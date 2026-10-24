@@ -1257,6 +1257,28 @@ pub struct ExternalSemanticQueryCatalogue {
     dependency_fingerprints: Arc<BudgetedSortedMap<QueryKey, ProductFingerprint>>,
 }
 
+impl ExternalSemanticQueryGeneration {
+    /// Exact `ConformanceDispatch` dependency facts of this generation's final
+    /// conformance authority. Dependency-only: no query root or product is
+    /// created, and no serialized copy is trusted beyond the final aggregate.
+    fn conformance_dispatch_facts(&self) -> impl Iterator<Item = (&crate::identity::ImplId, ProductFingerprint)> + '_ {
+        let plans = self.snapshot.conformance_witness_plans.iter().map(|(impl_id, _)| impl_id);
+        let rules = self.snapshot.derived_conformance_rules.iter().map(|rule| &rule.impl_id);
+        plans.chain(rules).filter_map(move |impl_id| {
+            crate::trait_dispatch::conformance_dispatch_fingerprint(&self.snapshot.conformance_witness_plans, &self.snapshot.derived_conformance_rules, impl_id)
+                .map(|fingerprint| (impl_id, fingerprint))
+        })
+    }
+
+    /// Upper bound on [`Self::conformance_dispatch_facts`] for budget sizing.
+    fn conformance_dispatch_capacity(&self) -> usize {
+        self.snapshot
+            .conformance_witness_plans
+            .len()
+            .saturating_add(self.snapshot.derived_conformance_rules.len())
+    }
+}
+
 impl ExternalSemanticQueryCatalogue {
     pub fn from_generations_with_allocation_budget(
         generations: Vec<ExternalSemanticQueryGeneration>,
@@ -1268,9 +1290,10 @@ impl ExternalSemanticQueryCatalogue {
             ))
         })?;
         let dependency_count = generations.iter().try_fold(query_count, |total, generation| {
-            total.checked_add(generation.dependency_fingerprints.iter().count()).ok_or(CanonicalImageError::Allocation(
-                phalcom_type_meta::allocation::AllocationError::Overflow,
-            ))
+            total
+                .checked_add(generation.dependency_fingerprints.iter().count())
+                .and_then(|total| total.checked_add(generation.conformance_dispatch_capacity()))
+                .ok_or(CanonicalImageError::Allocation(phalcom_type_meta::allocation::AllocationError::Overflow))
         })?;
 
         let mut owners = allocations.vector::<(QueryKey, usize)>(query_count)?;
@@ -1282,6 +1305,9 @@ impl ExternalSemanticQueryCatalogue {
             }
             for (key, fingerprint) in generation.dependency_fingerprints.iter() {
                 evidence.push((key.clone_with_allocation_budget(allocations)?, *fingerprint));
+            }
+            for (impl_id, fingerprint) in generation.conformance_dispatch_facts() {
+                evidence.push((QueryKey::ConformanceDispatch(impl_id.clone_with_allocation_budget(allocations)?), fingerprint));
             }
         }
 
@@ -1826,6 +1852,11 @@ fn build(provider: &UniverseSourceProvider) -> Result<Arc<CanonicalUniverseForma
 pub(crate) fn aggregate_structural_fingerprint(snapshot: &SemanticSnapshot, key: &QueryKey) -> Option<ProductFingerprint> {
     use crate::db::fingerprint;
     match key {
+        // Open-world dispatch is never a reusable root, but its exact witness
+        // fingerprint is dependency authority derivable from the final aggregate.
+        QueryKey::ConformanceDispatch(id) => {
+            crate::trait_dispatch::conformance_dispatch_fingerprint(&snapshot.conformance_witness_plans, &snapshot.derived_conformance_rules, id)
+        }
         QueryKey::CallableSignature(id) => snapshot.callable_signatures.get(id).map(fingerprint::callable_signature_product_fingerprint),
         QueryKey::FieldSignature(id) => snapshot.field_signatures.get(id).map(fingerprint::field_signature_product_fingerprint),
         QueryKey::DeclarationSurface(id) => snapshot.dispatch.get_surface(id).map(fingerprint::declaration_surface_product_fingerprint),
@@ -3216,6 +3247,31 @@ mod negative_fact_tests {
             Some(crate::db::SemanticProductOrigin::Canonical(image.world().clone()))
         );
         assert!(Arc::ptr_eq(db.product(first_key).unwrap(), product));
+    }
+
+    #[test]
+    fn conformance_dispatch_dependency_authority_is_not_a_query_root() {
+        let image = canonical_universe_formal_image().unwrap().clone();
+        let impl_id = image
+            .snapshot()
+            .conformance_witness_plans
+            .iter()
+            .map(|(impl_id, _)| impl_id.clone())
+            .next()
+            .expect("Universe carries source conformance witnesses");
+        let key = QueryKey::ConformanceDispatch(impl_id);
+
+        assert_eq!(
+            canonical_query_persistence(QueryKind::ConformanceDispatch),
+            CanonicalQueryPersistence::OpenWorld
+        );
+        let fingerprint = image.dependency_fingerprint(&key).expect("exact conformance dependency fingerprint");
+        assert_eq!(aggregate_structural_fingerprint(image.snapshot(), &key), Some(fingerprint));
+        assert!(image.query_image().entry(&key).is_none(), "dependency evidence must not create a reusable root");
+
+        let db = SemanticDb::with_canonical_image(crate::identity::WorkspaceId::from_raw(99), image.clone());
+        assert_eq!(db.dependency_fingerprint(&key), Some(fingerprint));
+        assert!(db.is_dependency_current(&key));
     }
 
     #[test]

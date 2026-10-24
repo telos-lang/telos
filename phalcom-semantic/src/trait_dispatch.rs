@@ -92,15 +92,25 @@ pub struct ConformanceSemanticView<'a> {
     pub callable_signatures: Option<&'a crate::signature::CallableSignatureTable>,
 }
 
+/// Returns the exact `ConformanceDispatch` dependency fingerprint for one impl.
+/// Source plans own their semantic contract fingerprint; guarded derived rules
+/// retain their existing independent fingerprint authority. Every consumer of
+/// that dependency (live view, artifact aggregate) must go through this rule.
+pub(crate) fn conformance_dispatch_fingerprint(
+    witness_plans: &crate::impls::ConformanceWitnessPlans,
+    derived_conformance_rules: &crate::derived_conformance::DerivedConformanceRuleIndex,
+    impl_id: &ImplId,
+) -> Option<ProductFingerprint> {
+    witness_plans
+        .get(impl_id)
+        .map(|plan| plan.fingerprint)
+        .or_else(|| derived_conformance_rules.get_rule(impl_id).map(|rule| rule.fingerprint))
+}
+
 impl ConformanceSemanticView<'_> {
     /// Returns the dependency fingerprint for one exact conformance view.
-    /// Source plans own their semantic contract fingerprint; guarded derived
-    /// rules retain their existing independent fingerprint authority.
     pub fn fingerprint_for(&self, impl_id: &ImplId) -> Option<ProductFingerprint> {
-        self.witness_plans
-            .get(impl_id)
-            .map(|plan| plan.fingerprint)
-            .or_else(|| self.derived_conformance_rules.get_rule(impl_id).map(|rule| rule.fingerprint))
+        conformance_dispatch_fingerprint(self.witness_plans, self.derived_conformance_rules, impl_id)
     }
 
     pub fn bucket_fingerprint(&self, key: &TraitDispatchBucketKey) -> ProductFingerprint {
