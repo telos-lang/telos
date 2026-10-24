@@ -2529,6 +2529,57 @@ mod tests {
     }
 
     #[test]
+    fn conformance_dispatch_census_must_agree_with_final_aggregate() {
+        let image = canonical_universe_formal_image().unwrap().clone();
+        let impl_id = image
+            .snapshot()
+            .conformance_witness_plans
+            .iter()
+            .map(|(impl_id, _)| impl_id.clone())
+            .next()
+            .expect("Universe carries source conformance witnesses");
+        let key = QueryKey::ConformanceDispatch(impl_id);
+        let expected = image.dependency_fingerprint(&key).expect("exact conformance dependency fingerprint");
+        let mut allocations = AllocationBudget::new(32 * 1024 * 1024);
+
+        let make_generation = |allocations: &mut AllocationBudget, census: BTreeMap<QueryKey, ProductFingerprint>| {
+            let queries = Arc::new(
+                CanonicalSemanticQueryImage::from_loaded_artifact_entries(
+                    image.world().clone(),
+                    CanonicalQueryEntries::Source(BTreeMap::new()),
+                    Arc::clone(&image.snapshot().store),
+                    Arc::clone(&image.snapshot().static_values),
+                    allocations,
+                )
+                .unwrap(),
+            );
+            ExternalSemanticQueryGeneration::from_validated_parts_with_allocation_budget(
+                image.world(),
+                Arc::clone(image.snapshot()),
+                queries,
+                Arc::new(CanonicalDependencyFingerprints::Source(census)),
+                image.snapshot().store.as_ref(),
+                image.snapshot().static_values.as_ref(),
+                allocations,
+            )
+            .unwrap()
+        };
+
+        let agreeing = make_generation(&mut allocations, BTreeMap::from([(key.clone(), expected)]));
+        let catalogue = ExternalSemanticQueryCatalogue::from_generations_with_allocation_budget(vec![agreeing], &mut allocations)
+            .expect("agreeing duplicate conformance evidence must deduplicate");
+        assert_eq!(catalogue.dependency_fingerprint(&key), Some(expected));
+
+        let disagreeing = make_generation(
+            &mut allocations,
+            BTreeMap::from([(key.clone(), ProductFingerprint(expected.0.wrapping_add(1)))]),
+        );
+        let error = ExternalSemanticQueryCatalogue::from_generations_with_allocation_budget(vec![disagreeing], &mut allocations)
+            .expect_err("disagreeing conformance dependency evidence must fail closed");
+        assert!(error.to_string().contains("disagree on dependency fingerprint"));
+    }
+
+    #[test]
     fn canonical_image_database_reads_are_immutable_leaves_across_local_rollback() {
         let image = canonical_universe_formal_image().unwrap().clone();
         let (key, entry) = image.query_image().entries().next().unwrap();
