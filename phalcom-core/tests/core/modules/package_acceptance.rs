@@ -332,7 +332,60 @@ fn fresh_process_package_acceptance_runner() {
                 .run_compiled(&compiled)
                 .expect("artifact-backed SHA-1 known answers");
         }
+        "parse-build" => {
+            let built = build_full_package_telosc(scratch.join("parse"), &universe, &[], &limits).expect("build real Parse full package artifact");
+            let loaded = load_package_telosc_from_bytes(&built.bytes, &universe, &[], &limits).expect("validate built Parse package artifact");
+            assert!(loaded.is_executable());
+            std::fs::write(scratch.join("parse.telosc"), built.bytes).unwrap();
+        }
+        "parse-source-unavailable" => {
+            assert!(!scratch.join("parse/src").exists());
+            assert!(
+                build_full_package_telosc(scratch.join("parse"), &universe, &[], &limits).is_err(),
+                "source-backed Parse package build must fail after source removal"
+            );
+        }
+        "parse-run" => {
+            assert!(!scratch.join("parse/src").exists());
+            let bytes = std::fs::read(scratch.join("parse.telosc")).unwrap();
+            let loaded = load_package_telosc_from_bytes(&bytes, &universe, &[], &limits).expect("admit Parse package artifact");
+            let mut vm = universe.new_vm().expect("source-free Universe VM");
+            println!("BEGIN_PARSE_ARTIFACT");
+            loaded.install_into(&mut vm).expect("initialize Parse from package bytecode");
+            println!("END_PARSE_ARTIFACT");
+        }
         mode => panic!("unknown package acceptance mode {mode}"),
     }
     assert_eq!(count(), 0, "artifact child must never build canonical source authority");
+}
+
+fn parse_copy(scratch: &Path) -> PathBuf {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../packages/parse");
+    let target = scratch.join("parse");
+    copy_source(&source.join("src"), &target.join("src"));
+    std::fs::copy(source.join("project.toml"), target.join("project.toml")).unwrap();
+    target
+}
+
+#[test]
+fn parse_full_package_executes_after_source_removal() {
+    let scratch = tempfile::tempdir().unwrap();
+    let universe = universe_path(scratch.path());
+    let package = parse_copy(scratch.path());
+    let analyzed = ProgramAnalyzer::analyze_entry_selection(EntrySelection::Project(package.clone())).expect("source-backed Parse analysis");
+    let expected = analyzed_output(&analyzed);
+    successful_child(&universe, scratch.path(), "parse-build");
+    std::fs::remove_dir_all(package.join("src")).unwrap();
+    assert_eq!(std::fs::read(package.join("src/main.ph")).unwrap_err().kind(), std::io::ErrorKind::NotFound);
+    successful_child(&universe, scratch.path(), "parse-source-unavailable");
+    let output = successful_child(&universe, scratch.path(), "parse-run");
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    let actual = stdout
+        .split_once("BEGIN_PARSE_ARTIFACT\n")
+        .unwrap()
+        .1
+        .split_once("END_PARSE_ARTIFACT\n")
+        .unwrap()
+        .0;
+    assert_eq!(actual.as_bytes(), expected);
 }
