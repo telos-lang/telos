@@ -4,7 +4,7 @@ program: ARTF001
 kind: checkpoint
 status: IN_PROGRESS
 completion: PARTIAL
-verification: FOCUSED_TESTED
+verification: BASELINE_BLOCKED
 ---
 
 # ARTF001.C1 — Artifact and Universe Consolidation Checkpoint
@@ -19,7 +19,7 @@ Establish the unified mainline integration branch, freeze starting baselines, re
 |---|---|---|---|---|
 | `ARTF001.C1.P1` | COMPLETE | IMPLEMENTED | BASELINED | Repository setup, current-main baseline, P7 and main persistence census, authority reconciliation matrix, and P2 handoff. |
 | `ARTF001.C1.P2.R3` | SUPERSEDED | PARTIAL | UNVERIFIED | Complete P2 before P3: native declaration/alias/hierarchy reconstruction, native witness/derived-conformance, source-free static program execution, complete native `CallableAnalysis`, module execution authority, dependency-closed query import, immutable imported canonical generation, ordinary `SemanticWorkspaceSession` publication without source access, whole-load allocation N/N-1/retry, and hostile matrix certification. Superseded by P2.R4. |
-| `ARTF001.C1.P2.R4` | IN_PROGRESS | PARTIAL | FOCUSED_TESTED | Final P2 closure: current-schema P7 recovery, ordinary session publication, consumer consolidation, and certification. Supersedes P2.R3. |
+| `ARTF001.C1.P2.R4` | IN_PROGRESS | PARTIAL | BASELINE_BLOCKED | Final P2 closure: current-schema P7 recovery, ordinary session publication, consumer consolidation, and certification. Supersedes P2.R3. |
 | `ARTF001.C1.P3` | PROPOSED | NOT_STARTED | UNVERIFIED | Do not start until P2 publishes reconstructed current-main semantic/query authority through the ordinary session. |
 | `ARTF001.C1.P4` | PROPOSED | NOT_STARTED | UNVERIFIED | Core canonical artifact compiler and source-free compilation path parity. |
 | `ARTF001.C1.P5` | PROPOSED | NOT_STARTED | UNVERIFIED | Universe source cutover from `phalcom-core/core/universe` to `packages/universe` retaining `ProjectIdentity::Universe`. |
@@ -27,34 +27,102 @@ Establish the unified mainline integration branch, freeze starting baselines, re
 
 ## Closure continuation (2026-10-24)
 
-Active plan remains P2.R4. The supplied assessment names `84e58af20`; the
-initial local checkout was behind it at `fd9bd5e0e`. Fetch/reconciliation
-retains the remote receipt, session-parent, provenance, Universe and SHA-1
-fixes. Earlier local investigations of those already-fixed defects are not
-current blockers or additional production changes.
+Active plan remains P2.R4. The user requested a stop at the current logical
+boundary and a handoff. The package implementation slice is
+`IMPLEMENTED / FOCUSED_TESTED`; overall P2.R4 remains
+`IN_PROGRESS / PARTIAL / BASELINE_BLOCKED`. Final P2/general-artifact acceptance
+is withheld. No P3 promotion is authorized.
 
-The immediate slice moves the stale query integration cases to
-`artifact::query::query_owner_catalog_regressions`, exercises the current
-resolver with an explicit V5 owner catalog, removes the retired Cargo target,
-and updates focused CI. The compatibility importer remains test-only.
+### Delivery and ownership
 
-A read-only adviser confirmed that the updated branch already attaches the
-canonical/external-seed module-binding parent correctly. Its earlier
-stale-checkout aggregate/accessor advice is superseded; no such change is
-included. The remote's package-owned receipt fixture is preserved unchanged.
+HEAD and fetched origin remain `3690f668ea67dd0041161c88430a654f3dada88c`.
+The delivered query-owner migration passed both focused CI jobs in
+[run 40075434005](https://github.com/aureat/phalcom-lang/actions/runs/40075434005).
+That resolves the former pending-CI sentence. The compatibility importer stays
+test-only and current-schema owner regressions use the private production
+resolver with an explicit V5 catalog.
 
-Current-head focused gates passed after reconciliation: semantic library and
-integration checks, 35 library unit tests (owner 4, compatibility 20, policy 6,
-required-root export 1, immutable leaves 1, image-backed publication 3), four
-image-session/zero-copy integration tests, and 13 compiler artifact round trips.
-The query-test slice is `IMPLEMENTED / FOCUSED_TESTED`; P2.R4 remains
-`IN_PROGRESS / PARTIAL / FOCUSED_TESTED`. No final P2/general-artifact
-acceptance receipt exists. Scoped `git diff --check` passed.
+The package producer corrections, acceptance tests, SHA-1 fixture correction,
+workflow changes and continuation records have now been committed and pushed
+as a focused package-acceptance slice. Its CI result is pending. The separate
+dirty main checkout and the starting revision's receipt, session-parent,
+provenance, memory and Universe fixes were preserved. No validation process
+remains running at handoff.
 
-Next: push the tested migration and observe focused CI, then prove real
-SlotMap full-package execution with source removal, determinism and hostile
-controls, and execute the existing SHA-1 vectors on source/artifact VM routes.
-Broader gates follow only after those focused paths pass.
+### Established producer decisions
+
+Read-only consultations approved canonical callable traversal before assigning
+data-construction ordinals, canonical runtime-root categories before exporter
+allocation and positional reference construction, and canonical owned metadata
+rows before allocating pools. Stable parameter ordering uses owner and
+owner-relative ordinal. Generic declaration order and all positional runtime
+mappings remain intact.
+
+Those changes made every non-executable section identical across publishing
+paths. Consultation decoded the retained executable payloads and isolated
+exactly 19 different construction exact-type digests, starting at pool 11,
+row 0 (`SlotKey`). All other decoded data matched. Complete construction
+metadata headers still hashed physical project paths, bypassing the existing
+publishing identity authority.
+
+The approved owning correction derives header provenance from sorted effective
+`StableProjectRef` values through the existing context conversion and
+fingerprint writer. The explicit package source-fingerprint override remains
+unchanged. Complete bundles remain the digest input; source identities retain
+URI/revision sensitivity and published/admitted fingerprints remain significant.
+The regression failed before the correction and passed afterward. The adviser
+accepted the patch with no findings. These were implementation-only corrections;
+no identity scheme, digest contract, runtime mapping or plan amendment changed.
+
+### Completed focused evidence
+
+- Metadata package projection regressions: 3 passed.
+- Complete SlotMap artifact byte determinism across fresh processes and
+  checkout paths: 1 passed, 18.13 seconds, using one fixed Universe input.
+- Real SlotMap full-package execution after source removal, hostile rejection
+  with valid retries, and strengthened source-removed diamond: 2 passed,
+  177.47 seconds. Artifact children assert zero canonical source bootstraps.
+- Existing SHA-1 vectors: 1 parent passed on both VM routes, 161.62 seconds;
+  it passed again in the broader core partition. Explicit expected
+  `List<Int>` bindings correct the accepted family-selection rule. Inputs,
+  octets and assertions are unchanged; no algorithm/equality repair was made.
+- Source-denied compilation, source-free runtime, positive compiled-program
+  parity, all five negative diagnostic comparisons, executable serialization,
+  loader controls and the three completed parse snapshot/entry checks passed
+  in the broader core command before its corpus cancellation.
+
+The fixed Universe input does not certify fresh Universe construction
+byte determinism. Two test-only lint cleanups followed the runtime runs; final
+core clippy typechecked them and has no warning for the new acceptance file.
+
+### Broader evidence and remaining work
+
+The [interim acceptance receipt](ARTF001.C1.P2.R4-package-acceptance-receipt.md)
+owns the detailed exit matrix and failure classification. Semantic library:
+381 passed / 7 baseline failures. Selected semantic integration: 71 passed /
+2 unrelated failures. Query-closure exact allocator regression: 1 passed;
+this is not whole-load certification. Core library: 264 passed / 4 failures.
+The allocation census, retained Random recipe and bootstrap-counter failures
+still need predecessor classification. No assertion or fallback was changed.
+
+The broad core command was canceled in the parse-runtime corpus after 28
+completed passing parents and 1147.21 seconds. Its test/CLI process tree was
+terminated. That command is incomplete; the two source SlotMap parents were
+not reached. Initial type-meta/compiler-artifact/modules commands stopped at
+unrelated failures, so later targets, including package authority, remain unrun.
+
+Workspace `--no-run` was executed and failed on the unchanged missing `main`
+in `phalcom-core/examples/perf_workloads.rs`. Repository-wide formatting fails
+outside task changes. Scoped formatter comparison found no overlap with task
+edits. Affected semantic/core clippy and documentation builds passed with
+existing warnings; the two new test warnings were corrected.
+
+The prepared serial resume queue and untouched predecessor archive are listed
+in the [package handoff](ARTF001.C1.P2.R4-package-acceptance-handoff.md). Do not
+restart the broad parse corpus or repeat completed parity checks by reflex.
+Finish the remaining target coverage and bounded failure classification, then
+update the receipt and checkpoint before promoting P2. The current package
+slice is delivered, but its CI and the remaining acceptance work are pending.
 
 ## Historical continuation state (2026-10-22)
 
@@ -144,7 +212,7 @@ slice.
 7. **Current-Main Semantic Products Authoritative (P2-INV-01):** Artifact encoding/decoding adapts to current-main data structures; current semantic representations are never regressed.
 8. **No Duplicate Semantic Ontology (P2-INV-02):** Artifact wire DTOs are encoding containers only. Durable authority resides solely in `phalcom-type-meta` and live semantic authority in `phalcom-semantic`.
 9. **No Store-Local Identity on Wire (P2-INV-03):** Internal indices, arena references, and raw addresses are forbidden on the wire; references use stable symbolic identity (`StableProjectRef`, `StableModuleRef`, `StableDeclarationRef`).
-10. **Validation Precedes Semantic Publication (P2-INV-04, PARTIAL):** Container, section, project, type, static-value, primary structural-owner, and typed query-owner validation occurs before returning staged import data. Publication into `SemanticSnapshot` or `SemanticDb` does not exist yet; remaining semantic families, query products, fingerprints, and dependency closure still require validation.
+10. **Validation Precedes Semantic Publication (P2-INV-04, PARTIAL):** Container, section, project, type, static-value, primary structural-owner, and typed query-owner validation occurs before returning staged import data. Ordinary image-backed session publication now exists and its focused tests pass; broader hostile and whole-load allocation acceptance remains incomplete.
 11. **Exact Allocation Accounting (P2-INV-05, PENDING):** Whole-load decode, reconstruction, retained indexes, and publication still need measured N/N-1/retry evidence. Existing import-only ledger evidence is narrower.
 12. **No Silent Compatibility Fallback (P2-INV-06):** Incompatible schemas, foreign native fingerprints, or malformed sections fail closed with typed errors.
 13. **Unchanged Default Compiler Behavior (P2-INV-07):** Normal `ProgramCompiler` execution continues through the canonical source path. Tests opt into artifact loading explicitly.

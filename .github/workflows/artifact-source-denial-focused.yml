@@ -8,6 +8,12 @@ on:
       - ".github/workflows/artifact-source-denial-focused.yml"
       - "phalcom-core/src/modules/canonical_artifact.rs"
       - "phalcom-core/src/modules/compile.rs"
+      - "phalcom-core/src/modules/semantic_lowering.rs"
+      - "phalcom-core/src/modules/package_executable.rs"
+      - "phalcom-core/tests/core/modules/package_acceptance.rs"
+      - "phalcom-core/tests/core/modules/package_chain.rs"
+      - "phalcom-semantic/src/metadata/export.rs"
+      - "packages/uuid/tests/src/sha1-test.ph"
       - "phalcom-core/tests/core/modules/canonical_artifact.rs"
       - "phalcom-modules/src/builtin.rs"
       - "phalcom-modules/src/resolver.rs"
@@ -50,3 +56,13 @@ jobs:
           test -p phalcom-core --test core
           modules_canonical_artifact::fresh_process_source_denied_artifact_compilation
           -- --exact --nocapture
+      - name: Real package execution, determinism, hostile controls and SHA-1 vectors
+        env:
+          RUST_MIN_STACK: "33554432"
+          PHALCOM_TEST_FULL_TELOSC_PATH: ${{ runner.temp }}/package-acceptance-universe.telosc
+        run: >-
+          cargo +nightly-2026-07-10
+          --config 'build.rustc-wrapper=""'
+          test -p phalcom-core --test core --
+          modules_package_acceptance modules_package_chain
+          --nocapture --test-threads=1

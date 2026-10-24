@@ -2571,10 +2571,9 @@ impl<'a> MetadataExporter<'a> {
         }
 
         if let Some(decls) = self.declarations {
-            for (decl_id, info) in decls.iter() {
-                if !self.owns_module(&decl_id.module) {
-                    continue;
-                }
+            let mut rows = decls.iter().filter(|(id, _)| self.owns_module(&id.module)).collect::<Vec<_>>();
+            rows.sort_by_cached_key(|(id, _)| self.stable_declaration(id));
+            for (decl_id, info) in rows {
                 let form_id = self.export_type_form(info.form)?;
                 let kind_id = self.export_kind(info.kind)?;
                 let sig_id = if let Some(ref sig) = info.generic_signature {
@@ -2604,6 +2603,8 @@ impl<'a> MetadataExporter<'a> {
                     }
                 }
 
+                instance_callables.sort();
+                class_callables.sort();
                 out_declarations.push(DeclarationTypeRecord {
                     declaration: self.stable_declaration(decl_id),
                     form: form_id,
@@ -2625,10 +2626,9 @@ impl<'a> MetadataExporter<'a> {
         }
 
         if let Some(aliases) = self.aliases {
-            for (decl_id, info) in aliases.iter() {
-                if !self.owns_module(&decl_id.module) {
-                    continue;
-                }
+            let mut rows = aliases.iter().filter(|(id, _)| self.owns_module(&id.module)).collect::<Vec<_>>();
+            rows.sort_by_cached_key(|(id, _)| self.stable_declaration(id));
+            for (decl_id, info) in rows {
                 let target = self.export_type_form(info.form)?;
                 let generic_signature = if let Some(ref sig) = info.generic_signature {
                     Some(self.export_generic_signature(sig)?)
@@ -2648,10 +2648,9 @@ impl<'a> MetadataExporter<'a> {
         }
 
         if let Some(call_table) = self.callables {
-            for (call_id, sig) in call_table.iter() {
-                if !self.owns_module(call_id.module()) {
-                    continue;
-                }
+            let mut rows = call_table.iter().filter(|(id, _)| self.owns_module(id.module())).collect::<Vec<_>>();
+            rows.sort_by_cached_key(|(id, _)| self.stable_callable(id));
+            for (call_id, sig) in rows {
                 let sig_id = if let Some(ref g) = sig.generics {
                     Some(self.export_generic_signature(g)?)
                 } else {
@@ -2695,10 +2694,9 @@ impl<'a> MetadataExporter<'a> {
         }
 
         if let Some(field_table) = self.fields {
-            for (field_id, sig) in field_table.iter() {
-                if !self.owns_module(&field_id.owner.module) {
-                    continue;
-                }
+            let mut rows = field_table.iter().filter(|(id, _)| self.owns_module(&id.owner.module)).collect::<Vec<_>>();
+            rows.sort_by_cached_key(|(id, _)| self.stable_field(id));
+            for (field_id, sig) in rows {
                 let ty_slot = self.export_declared_type_fact(&sig.declared_type);
                 out_fields.push(FieldSemanticRecord {
                     field: self.stable_field(field_id),
@@ -2733,19 +2731,18 @@ impl<'a> MetadataExporter<'a> {
         let revision_fingerprint = if let Some((_, source_fingerprint)) = &self.package_projection {
             *source_fingerprint
         } else if let Some(context) = self.identity_context.as_ref() {
-                let mut builder = FingerprintBuilder::new();
-                let mut projects = context
-                    .projects
-                    .projects()
-                    .iter()
-                    .map(|project| (project.source_identity.0.to_string_lossy().into_owned(), project.revision_fingerprint()))
-                    .collect::<Vec<_>>();
-                projects.sort_by(|left, right| left.0.cmp(&right.0));
-                for (source, revision) in projects {
-                    builder.write_str(&source);
-                    builder.write_fingerprint(Fingerprint128(revision.0));
-                }
-                builder.finish()
+            let mut builder = FingerprintBuilder::new();
+            let mut projects = context
+                .projects
+                .projects()
+                .iter()
+                .map(|project| to_stable_project_with_context(&phalcom_modules::ProjectIdentity::Resolved(project.id), context))
+                .collect::<Vec<_>>();
+            projects.sort();
+            for project in projects {
+                write_stable_project_fingerprint(&mut builder, &project);
+            }
+            builder.finish()
         } else {
             let mut builder = FingerprintBuilder::new();
             builder.write_u64(out_declarations.len() as u64);
@@ -2825,13 +2822,13 @@ impl<'a> MetadataExporter<'a> {
             let mut value_exporter = crate::metadata::static_value::StaticValueTableExporter::new(value_store, context);
             let mut constant_records = Vec::new();
             let package_scope = self.package_projection.as_ref().map(|(scope, _)| scope.clone());
-            for (_, product) in constants.iter() {
-                if package_scope.as_ref().is_some_and(|scope| !scope.owns_module(&product.id.0.module)) {
-                    continue;
-                }
-                if !product.is_successful() {
-                    continue;
-                }
+            let mut products = constants
+                .iter()
+                .map(|(_, product)| product)
+                .filter(|product| product.is_successful() && !package_scope.as_ref().is_some_and(|scope| !scope.owns_module(&product.id.0.module)))
+                .collect::<Vec<_>>();
+            products.sort_by_cached_key(|product| to_stable_static_constant_with_context(&product.id, &context));
+            for product in products {
                 let val_ref = product.value.expect("successful constant has a static value");
                 let val_node_id = {
                     let mut export_type = |ty: TypeId| {
@@ -3019,6 +3016,111 @@ mod package_projection_tests {
         callables.insert(callable_signature(owned_module, "owned"));
         callables.insert(callable_signature(dependency_module, "dependency"));
         callables
+    }
+
+    #[test]
+    fn construction_metadata_provenance_uses_effective_published_identity() {
+        use crate::metadata::stable_identity::artifact_scope::ArtifactIdentityScope;
+        use phalcom_compiler_artifact::digest::{ArtifactDigest, DOMAIN_METADATA};
+
+        let first_directory = tempfile::tempdir().unwrap();
+        let second_directory = tempfile::tempdir().unwrap();
+        let bundle = |root: &std::path::Path, published: Option<&StableProjectRef>| {
+            write_package(root);
+            let mut projects = ProjectUniverse::new();
+            let project = projects.load_standalone_package(root, None).unwrap();
+            let module = ModuleId::resolved(project, ModulePath::root());
+            let _scope = published.map(|identity| ArtifactIdentityScope::enter(&projects, Some((project, identity.clone()))));
+            let store = TypeStore::new();
+            MetadataExporter::new(&store, None, None, None, MetadataProfile::RuntimePublic)
+                .with_project_universe(&projects)
+                .build_bundle(&[(&module, "data", store.unit())])
+                .unwrap()
+        };
+        let published = StableProjectRef::Package {
+            package: "slotmap".into(),
+            version: "0.1.1".into(),
+            artifact_fingerprint: Fingerprint128([9; 16]),
+        };
+        let first = bundle(first_directory.path(), Some(&published));
+        let second = bundle(second_directory.path(), Some(&published));
+        assert_eq!(first.runtime_roots[0].module.project, published);
+        assert_eq!(first.header.source_fingerprint, second.header.source_fingerprint);
+        let bytes = |bundle: &SemanticMetadataBundle| serde_json::to_vec(bundle).unwrap();
+        assert!(
+            bytes(&first) == bytes(&second),
+            "complete construction metadata must ignore the publishing checkout path"
+        );
+
+        let changed = StableProjectRef::Package {
+            package: "slotmap".into(),
+            version: "0.1.1".into(),
+            artifact_fingerprint: Fingerprint128([8; 16]),
+        };
+        let changed = bundle(first_directory.path(), Some(&changed));
+        assert_ne!(first.header.source_fingerprint, changed.header.source_fingerprint);
+        assert_ne!(first.header.interface_fingerprint, changed.header.interface_fingerprint);
+        assert_ne!(
+            ArtifactDigest::digest_domain(DOMAIN_METADATA, &bytes(&first)),
+            ArtifactDigest::digest_domain(DOMAIN_METADATA, &bytes(&changed))
+        );
+
+        let first_source = bundle(first_directory.path(), None);
+        let second_source = bundle(second_directory.path(), None);
+        assert_ne!(first_source.header.source_fingerprint, second_source.header.source_fingerprint);
+        assert!(matches!(first_source.runtime_roots[0].module.project, StableProjectRef::SourceArtifact { .. }));
+    }
+
+    #[test]
+    fn metadata_owner_traversal_is_independent_of_hash_and_insertion_order() {
+        use crate::declarations::{DeclarationTypeBinding, DeclarationTypeInfo};
+        let module = ModuleId::universe_root();
+        let mut store = TypeStore::new();
+        let mut declarations = Vec::new();
+        let mut callables = Vec::new();
+        for index in 0..24 {
+            let name = format!("item{index:02}");
+            let signature = callable_signature(&module, &name);
+            let declaration = signature.owner.clone();
+            declarations.push(DeclarationTypeInfo {
+                form: store.nominal_type(declaration.clone()),
+                class_object_type: store.class_object_type(declaration.clone()),
+                declaration,
+                kind: KindId::TYPE,
+                binding: DeclarationTypeBinding::ordinary(),
+                generic_binder_header: None,
+                generic_signature: None,
+                supertype_template: None,
+            });
+            callables.push(signature.clone());
+            let mut second = signature;
+            second.selector = Selector::getter("other").unwrap();
+            second.callable = CallableId::new(second.owner.clone(), second.selector.clone(), second.side);
+            callables.push(second);
+        }
+        let bundle = |reverse: bool| {
+            let mut declarations = declarations.clone();
+            let mut callables = callables.clone();
+            if reverse {
+                declarations.reverse();
+                callables.reverse();
+            }
+            let mut declaration_table = DeclarationTypeTable::new();
+            let mut callable_table = CallableSignatureTable::new();
+            for declaration in declarations {
+                declaration_table.insert(declaration);
+            }
+            for callable in callables {
+                callable_table.insert(callable);
+            }
+            let exported = MetadataExporter::new(&store, Some(&declaration_table), Some(&callable_table), None, MetadataProfile::RuntimePublic)
+                .build_bundle(&[])
+                .unwrap();
+            assert_eq!(exported.declarations.len(), 24);
+            assert_eq!(exported.callables.len(), 48);
+            serde_json::to_vec(&exported).unwrap()
+        };
+        assert_eq!(bundle(false), bundle(true));
     }
 
     #[test]

@@ -2714,8 +2714,7 @@ fn collect_associated_data_construction_roots(
 pub fn data_construction_type_roots(module: &ModuleId, snapshot: &SemanticSnapshot) -> Result<Vec<TypeId>, ProjectionError> {
     let mut seen = BTreeSet::new();
     let mut roots = Vec::new();
-    for (callable, analysis) in snapshot.callable_analyses.iter().filter(|(callable, _)| callable.owner.module() == module) {
-        let _ = callable;
+    for (_, analysis) in snapshot.callable_analyses.iter_module(module) {
         for resolution in analysis.associated_resolutions.values() {
             collect_associated_data_construction_roots(resolution, snapshot, &mut seen, &mut roots)?;
         }

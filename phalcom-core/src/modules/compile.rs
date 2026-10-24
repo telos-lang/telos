@@ -2556,7 +2556,7 @@ impl ProgramCompiler {
             {
                 runtime_data_root_specs.push((id.clone(), ty, format!("data-construction-{ordinal}")));
             }
-            for (callable, analysis) in analyzed.semantic.callable_analyses.iter().filter(|(callable, _)| callable.owner.module() == id) {
+            for (callable, analysis) in analyzed.semantic.callable_analyses.iter_module(id) {
                 for expression in analysis.expressions.values() {
                     if let Some(realization) = expression.contextual_realization.as_ref() {
                         add_contextual_realization_trait_roots(&mut runtime_trait_root_specs, &mut runtime_trait_root_seen, id, realization);
@@ -2770,6 +2770,55 @@ impl ProgramCompiler {
                 }
             }
         }
+        let identity_context = package_projection.map_or_else(
+            || phalcom_semantic::metadata::stable_identity::StableIdentityContext::new(&analyzed.project_universe),
+            |(_, context, _)| context,
+        );
+        // Canonicalize producers before any metadata pool allocation. Positional
+        // root references and their runtime recipes must share this exact order.
+        use phalcom_semantic::metadata::stable_identity::{
+            to_stable_callable_with_context, to_stable_declaration_with_context, to_stable_dispatch_side, to_stable_impl_with_context,
+            to_stable_module_with_context,
+        };
+        let stable_module = |module: &ModuleId| to_stable_module_with_context(module, &identity_context);
+        let stable_parameter = |parameter| {
+            use phalcom_semantic::types::parameter::TypeParameterOwner;
+            use phalcom_type_meta::{StableTypeParameterOwnerRef, StableTypeParameterRef};
+            let data = analyzed.semantic.store().type_parameter(parameter);
+            let owner = match &data.owner {
+                TypeParameterOwner::Declaration(owner) => {
+                    StableTypeParameterOwnerRef::Declaration(to_stable_declaration_with_context(owner, &identity_context))
+                }
+                TypeParameterOwner::Callable(owner) => StableTypeParameterOwnerRef::Callable(to_stable_callable_with_context(owner, &identity_context)),
+                TypeParameterOwner::Impl(owner) => StableTypeParameterOwnerRef::Impl(to_stable_impl_with_context(owner, &identity_context)),
+            };
+            StableTypeParameterRef { owner, index: data.index }
+        };
+        runtime_root_specs.sort_by_cached_key(|(module, range, _, key)| (stable_module(module), range.start, range.end, key.clone()));
+        runtime_data_root_specs.sort_by_cached_key(|(module, _, key)| (stable_module(module), key.clone()));
+        runtime_call_root_specs.sort_by_cached_key(|(module, range, callable, parameter, _, key)| {
+            (
+                stable_module(module),
+                range.start,
+                range.end,
+                to_stable_callable_with_context(callable, &identity_context),
+                stable_parameter(*parameter),
+                key.clone(),
+            )
+        });
+        runtime_trait_root_specs.sort_by_cached_key(|(module, range, source_impl, requirement, parameter, _, key)| {
+            (
+                stable_module(module),
+                range.start,
+                range.end,
+                to_stable_impl_with_context(source_impl, &identity_context),
+                to_stable_declaration_with_context(&requirement.owner, &identity_context),
+                to_stable_dispatch_side(requirement.side),
+                requirement.selector.clone(),
+                stable_parameter(*parameter),
+                key.clone(),
+            )
+        });
         let runtime_root_refs = runtime_root_specs
             .iter()
             .map(|(module, _, ty, key)| (module, key.as_str(), *ty))
@@ -2777,10 +2826,6 @@ impl ProgramCompiler {
             .chain(runtime_call_root_specs.iter().map(|(module, _, _, _, ty, key)| (module, key.as_str(), *ty)))
             .chain(runtime_trait_root_specs.iter().map(|(module, _, _, _, _, ty, key)| (module, key.as_str(), *ty)))
             .collect::<Vec<_>>();
-        let identity_context = package_projection.map_or_else(
-            || phalcom_semantic::metadata::stable_identity::StableIdentityContext::new(&analyzed.project_universe),
-            |(_, context, _)| context,
-        );
         let exporter = phalcom_semantic::metadata::MetadataExporter::new(
             analyzed.semantic.store(),
             Some(analyzed.semantic.declarations()),

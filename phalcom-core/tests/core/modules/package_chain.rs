@@ -109,6 +109,20 @@ fn diamond_of_package_artifacts_runs_from_artifacts_in_any_dependency_order() {
     // them together, in an order unrelated to how either was built.
     let top = build(&top, &[&right, &keys, &left]);
 
+    // Loading has no package sources available, including transitive ones.
+    std::fs::remove_dir_all(&root).expect("remove every package source before admission");
+    let missing = load_package_telosc_from_bytes(&top, &universe, &[left.clone(), right.clone()], &limits)
+        .err()
+        .expect("a missing transitive package must fail admission");
+    assert!(
+        missing.to_string().contains("package dependency is missing its exact artifact authority"),
+        "missing keys dependency: {missing}"
+    );
+    let duplicate = load_package_telosc_from_bytes(&top, &universe, &[keys.clone(), left.clone(), left.clone(), right.clone()], &limits)
+        .err()
+        .expect("duplicate package ownership must fail admission");
+    assert!(duplicate.to_string().contains("one artifact twice"), "duplicate package admission: {duplicate}");
+
     for dependencies in [vec![&keys, &left, &right], vec![&right, &left, &keys]] {
         let dependencies = dependencies.into_iter().cloned().collect::<Vec<_>>();
         let loaded = load_package_telosc_from_bytes(&top, &universe, &dependencies, &limits).expect("load top over its dependency artifacts");
