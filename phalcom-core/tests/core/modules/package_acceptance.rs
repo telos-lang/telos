@@ -393,26 +393,30 @@ fn parse_full_package_executes_after_source_removal() {
 /// Loaded Universe authority exposes an exact open-world conformance dependency
 /// without publishing it as a reusable query root.
 #[test]
-fn loaded_universe_artifact_exposes_conformance_dispatch_dependency_without_root() {
+fn loaded_universe_artifact_reconstructs_conformance_dispatch_dependency_without_root() {
+    use phalcom_semantic::canonical_image::canonical_universe_formal_image;
     use phalcom_semantic::db::{QueryKey, SemanticDb};
     use phalcom_semantic::identity::WorkspaceId;
     let scratch = tempfile::tempdir().unwrap();
     let universe = universe_path(scratch.path());
     let loaded = load_universe_telosc(&universe, &ValidationLimits::default()).expect("load Universe artifact");
     let image = &loaded.formal_image;
-    let impl_id = image
-        .snapshot()
-        .conformance_witness_plans
-        .iter()
-        .map(|(impl_id, _)| impl_id.clone())
-        .next()
-        .expect("loaded Universe carries source conformance witnesses");
-    let key = QueryKey::ConformanceDispatch(impl_id);
-    let fingerprint = image.dependency_fingerprint(&key).expect("loaded conformance dependency fingerprint");
-    assert!(
-        !image.query_image().entries().any(|(candidate, _)| candidate == &key),
-        "open-world conformance dispatch must not be published as a reusable root"
-    );
+    let source = canonical_universe_formal_image().expect("source Universe authority");
+    let impl_ids: Vec<_> = source.snapshot().conformance_witness_plans.iter().map(|(impl_id, _)| impl_id.clone()).collect();
+    assert!(!impl_ids.is_empty(), "Universe carries source conformance witnesses");
     let db = SemanticDb::with_canonical_image(WorkspaceId::from_raw(7), std::sync::Arc::clone(image));
-    assert_eq!(db.dependency_fingerprint(&key), Some(fingerprint));
+    for impl_id in impl_ids {
+        let key = QueryKey::ConformanceDispatch(impl_id);
+        let fingerprint = image.dependency_fingerprint(&key).expect("loaded conformance dependency fingerprint");
+        assert_eq!(
+            source.dependency_fingerprint(&key),
+            Some(fingerprint),
+            "reconstructed dependency must equal source authority"
+        );
+        assert!(
+            !image.query_image().entries().any(|(candidate, _)| candidate == &key),
+            "open-world conformance dispatch must not be published as a reusable root"
+        );
+        assert_eq!(db.dependency_fingerprint(&key), Some(fingerprint));
+    }
 }

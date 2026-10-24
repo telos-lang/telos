@@ -4469,7 +4469,7 @@ pub fn export_semantic_world_scoped(
             .iter()
             .map(|diagnostic| export_semantic_diagnostic(diagnostic, None, Some(&portable_explanations), Some(&portable_causes), types))
             .collect::<Result<Vec<_>, _>>()?;
-        if plan.fingerprint != crate::impls::conformance_witness_plan_fingerprint(plan) {
+        if plan.fingerprint != crate::impls::conformance_witness_plan_fingerprint(plan, &snapshot.store) {
             return Err(referential("conformance witness plan fingerprint is stale"));
         }
         let fingerprint = plan.fingerprint.0;
@@ -5599,7 +5599,7 @@ fn validate_semantic_world_export_coverage(
         if owner != &plan.impl_id || plan.associated_type_plan.impl_id != plan.impl_id {
             return Err(referential("conformance witness plan identity disagrees with its owner"));
         }
-        if plan.fingerprint != crate::impls::conformance_witness_plan_fingerprint(plan) {
+        if plan.fingerprint != crate::impls::conformance_witness_plan_fingerprint(plan, &snapshot.store) {
             return Err(referential("conformance witness plan fingerprint is stale"));
         }
     }

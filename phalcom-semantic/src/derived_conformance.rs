@@ -413,6 +413,7 @@ mod parent_tests {
     use super::*;
     use crate::identity::ImplLocalId;
     use crate::types::parameter::TypeParameterOwner;
+    use crate::types::store::TypeStore;
 
     fn rule(module: ModuleId, ordinal: u32, trait_declaration: DeclarationId) -> DerivedConformanceRule {
         let impl_id = ImplId::new(module.clone(), ImplLocalId(ordinal));
@@ -432,7 +433,7 @@ mod parent_tests {
                 constraint_shapes: Box::new([]),
                 constraints: Box::new([]),
             },
-            ConformanceAssociatedTypePlan::empty(impl_id),
+            ConformanceAssociatedTypePlan::empty(impl_id, &TypeStore::new()),
             BTreeMap::new(),
             BTreeMap::new(),
             SemanticSourceSpan::new(module, phalcom_common::range::SourceRange::default()),
@@ -505,7 +506,7 @@ mod parent_tests {
             TypeId(3),
             TraitRef::new(trait_declaration, Box::<[TypeId]>::default()),
             generic_signature.clone(),
-            ConformanceAssociatedTypePlan::empty(impl_id.clone()),
+            ConformanceAssociatedTypePlan::empty(impl_id.clone(), &TypeStore::new()),
             BTreeMap::new(),
             BTreeMap::from([(requirement.clone(), selection.clone())]),
             source.clone(),

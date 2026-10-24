@@ -3213,6 +3213,7 @@ fn import_callable_derived_conformance_rule(
         &impl_id,
         &trait_ref.declaration,
         importer.relocation,
+        importer.store,
         importer.allocations,
     )?;
 
@@ -3315,6 +3316,7 @@ fn import_callable_associated_type_plan(
     expected_impl: &crate::identity::ImplId,
     expected_trait: &crate::identity::DeclarationId,
     relocation: &TypeRelocation,
+    store: &TypeStore,
     allocations: &mut AllocationBudget,
 ) -> Result<crate::impls::ConformanceAssociatedTypePlan, ArtifactError> {
     use phalcom_compiler_artifact::semantic::world::CallableAssociatedTypeBindingValueV1 as Value;
@@ -3366,6 +3368,7 @@ fn import_callable_associated_type_plan(
         bindings,
         allocations.boxed_slice(failures).map_err(allocation_error)?,
         diagnostics,
+        store,
     ))
 }
 
@@ -7386,7 +7389,8 @@ fn validate_and_import_semantic_world_inner(
             &mut witness_diagnostic_previous_observed,
             &mut witness_diagnostic_previous_ledger,
         );
-        let associated_type_plan = import_callable_associated_type_plan(&witness.associated_type_plan, &impl_id, &trait_decl, &type_relocation, allocations)?;
+        let associated_type_plan =
+            import_callable_associated_type_plan(&witness.associated_type_plan, &impl_id, &trait_decl, &type_relocation, &type_store, allocations)?;
         #[cfg(feature = "allocation-diagnostics")]
         record_callable_import_allocation_diagnostic_stage(
             43,
@@ -7419,6 +7423,7 @@ fn validate_and_import_semantic_world_inner(
             witness.invalid_explicit_members,
             completeness,
             diagnostics,
+            &type_store,
         );
         #[cfg(feature = "allocation-diagnostics")]
         record_callable_import_allocation_diagnostic_stage(

@@ -15,6 +15,7 @@ pub mod attribute_analysis;
 pub mod canonical_baseline;
 pub mod canonical_image;
 pub mod checker;
+mod conformance_identity;
 pub mod contracts;
 pub mod control_summary;
 pub mod core_surface;

@@ -621,7 +621,7 @@ pub struct ConformanceAssociatedTypePlan {
 }
 
 impl ConformanceAssociatedTypePlan {
-    pub fn empty(impl_id: ImplId) -> Self {
+    pub fn empty(impl_id: ImplId, store: &TypeStore) -> Self {
         let mut plan = Self {
             impl_id,
             bindings: AnalysisMap::new(),
@@ -629,7 +629,7 @@ impl ConformanceAssociatedTypePlan {
             diagnostics: Box::new([]),
             fingerprint: ProductFingerprint::default(),
         };
-        plan.fingerprint = associated_type_plan_fingerprint(&plan);
+        plan.fingerprint = associated_type_plan_fingerprint(&plan, store);
         plan
     }
 
@@ -638,6 +638,7 @@ impl ConformanceAssociatedTypePlan {
         bindings: AnalysisMap<crate::traits::AssociatedTypeRequirementId, AssociatedTypeBindingTemplate>,
         failures: Box<[AssociatedTypeBindingFailure]>,
         diagnostics: Box<[SemanticDiagnostic]>,
+        store: &TypeStore,
     ) -> Self {
         let mut plan = Self {
             impl_id,
@@ -646,7 +647,7 @@ impl ConformanceAssociatedTypePlan {
             diagnostics,
             fingerprint: ProductFingerprint::default(),
         };
-        plan.fingerprint = associated_type_plan_fingerprint(&plan);
+        plan.fingerprint = associated_type_plan_fingerprint(&plan, store);
         plan
     }
 
@@ -655,8 +656,9 @@ impl ConformanceAssociatedTypePlan {
         bindings: AnalysisMap<crate::traits::AssociatedTypeRequirementId, AssociatedTypeBindingTemplate>,
         failures: Box<[AssociatedTypeBindingFailure]>,
         diagnostics: Box<[SemanticDiagnostic]>,
+        store: &TypeStore,
     ) -> Self {
-        Self::from_frozen_parts(impl_id, bindings, failures, diagnostics)
+        Self::from_frozen_parts(impl_id, bindings, failures, diagnostics, store)
     }
 }
 
@@ -862,7 +864,7 @@ pub fn build_conformance_associated_type_plan(
         diagnostics: diagnostics.into_boxed_slice(),
         fingerprint: ProductFingerprint::default(),
     };
-    plan.fingerprint = associated_type_plan_fingerprint(&plan);
+    plan.fingerprint = associated_type_plan_fingerprint(&plan, ctx.store);
     plan
 }
 
@@ -1236,21 +1238,11 @@ fn projection_result_to_conformance_resolution(result: crate::types::ProjectionN
     }
 }
 
-pub fn associated_type_plan_fingerprint(plan: &ConformanceAssociatedTypePlan) -> ProductFingerprint {
-    let mut hasher = DefaultHasher::new();
-    plan.impl_id.hash(&mut hasher);
-    for (requirement, binding) in &plan.bindings {
-        requirement.hash(&mut hasher);
-        binding.value_template.hash(&mut hasher);
-        binding.source_impl.hash(&mut hasher);
-    }
-    for failure in &plan.failures {
-        failure.kind.hash(&mut hasher);
-        failure.name.hash(&mut hasher);
-        failure.reason.hash(&mut hasher);
-        failure.requirement.hash(&mut hasher);
-    }
-    ProductFingerprint::new(hasher.finish())
+/// Portable semantic fingerprint of an associated-type plan. Every bound type
+/// contributes its canonical structure, so the value is independent of the
+/// arena numbering of the store that holds it.
+pub fn associated_type_plan_fingerprint(plan: &ConformanceAssociatedTypePlan, store: &TypeStore) -> ProductFingerprint {
+    crate::conformance_identity::associated_plan_fingerprint(plan, store)
 }
 
 impl ConformanceContribution {
@@ -1974,6 +1966,7 @@ impl ConformanceWitnessPlan {
         invalid_explicit_members: bool,
         completeness: ConformanceCompleteness,
         diagnostics: Box<[SemanticDiagnostic]>,
+        store: &TypeStore,
     ) -> Self
     where
         RV: Into<crate::ordered_map::OrderedMap<crate::traits::TraitRequirementId, InstantiatedTraitRequirement>>,
@@ -1993,7 +1986,7 @@ impl ConformanceWitnessPlan {
             completeness,
             diagnostics,
         };
-        plan.fingerprint = conformance_witness_plan_fingerprint(&plan);
+        plan.fingerprint = conformance_witness_plan_fingerprint(&plan, store);
         plan
     }
 }
@@ -2450,35 +2443,15 @@ pub fn build_conformance_witness_plan(
         completeness,
         diagnostics: contribution.diagnostics.clone(),
     };
-    plan.fingerprint = conformance_witness_plan_fingerprint(&plan);
+    plan.fingerprint = conformance_witness_plan_fingerprint(&plan, store);
     plan
 }
 
 /// Computes the semantic identity of a source witness plan. Diagnostics and
 /// source ranges are deliberately excluded; requirement views and selections
 /// already carry the canonical contract and source identities they depend on.
-pub fn conformance_witness_plan_fingerprint(plan: &ConformanceWitnessPlan) -> ProductFingerprint {
-    let mut hasher = DefaultHasher::new();
-    plan.impl_id.hash(&mut hasher);
-    plan.source_module.hash(&mut hasher);
-    plan.target_template.hash(&mut hasher);
-    plan.trait_ref_template.hash(&mut hasher);
-    crate::db::fingerprint::hash_debug_without_allocation(&plan.generic_signature, &mut hasher);
-    plan.requirement_views.len().hash(&mut hasher);
-    for (requirement, view) in &plan.requirement_views {
-        requirement.hash(&mut hasher);
-        view.callable.hash(&mut hasher);
-        crate::db::fingerprint::callable_signature_product_fingerprint(&view.signature)
-            .raw()
-            .hash(&mut hasher);
-        view.visibility.hash(&mut hasher);
-        view.default_callable.hash(&mut hasher);
-    }
-    crate::db::fingerprint::hash_debug_without_allocation(&plan.requirements, &mut hasher);
-    plan.associated_type_plan.fingerprint.hash(&mut hasher);
-    plan.invalid_explicit_members.hash(&mut hasher);
-    crate::db::fingerprint::hash_debug_without_allocation(&plan.completeness, &mut hasher);
-    ProductFingerprint::new(hasher.finish())
+pub fn conformance_witness_plan_fingerprint(plan: &ConformanceWitnessPlan, store: &TypeStore) -> ProductFingerprint {
+    crate::conformance_identity::witness_plan_identity(plan, store)
 }
 
 pub(crate) fn conformance_evidence_fingerprint(
