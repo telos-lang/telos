@@ -3,7 +3,7 @@ use serde_json::json;
 use std::path::PathBuf;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
-#[path = "perf_workloads.rs"]
+#[path = "support/perf_workloads.rs"]
 mod perf_workloads;
 
 fn required_env(name: &str) -> String {

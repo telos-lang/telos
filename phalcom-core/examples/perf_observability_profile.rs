@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use telos_observability::{ObservabilityLevel, PerfLifecycle, PerfRecorder, PerfRunMetadata};
 
-#[path = "perf_workloads.rs"]
+#[path = "support/perf_workloads.rs"]
 mod perf_workloads;
 
 fn required_env(name: &str) -> String {

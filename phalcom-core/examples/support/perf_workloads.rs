@@ -5,10 +5,10 @@ use std::path::Path;
 use std::sync::Arc;
 use tempfile::TempDir;
 
-const FEATURE_DENSE_HELPERS: &str = include_str!("../../benchmarks/perf003/fixtures/feature-dense/helpers.ph");
-const FEATURE_DENSE_FACADE: &str = include_str!("../../benchmarks/perf003/fixtures/feature-dense/facade.ph");
-const FEATURE_DENSE_CLIENT: &str = include_str!("../../benchmarks/perf003/fixtures/feature-dense/client.ph");
-const FEATURE_DENSE_SHAPES: &str = include_str!("../../benchmarks/perf003/fixtures/feature-dense/shapes.ph");
+const FEATURE_DENSE_HELPERS: &str = include_str!("../../../benchmarks/perf003/fixtures/feature-dense/helpers.ph");
+const FEATURE_DENSE_FACADE: &str = include_str!("../../../benchmarks/perf003/fixtures/feature-dense/facade.ph");
+const FEATURE_DENSE_CLIENT: &str = include_str!("../../../benchmarks/perf003/fixtures/feature-dense/client.ph");
+const FEATURE_DENSE_SHAPES: &str = include_str!("../../../benchmarks/perf003/fixtures/feature-dense/shapes.ph");
 
 fn source_location(path: &Path) -> SourceLocation {
     SourceLocation {
