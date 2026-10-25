@@ -1,4 +1,8 @@
-@!documentation("Primordial language and object universe for Phalcom.")
+//! Primordial language and object universe for Telos.
+//!
+//! Provides the root namespace, primordial types, object model, standard
+//! error definitions, core collections, functional abstractions, concurrency,
+//! I/O, text processing, math, and system capabilities.
 
 expose .object
 expose .scalar
