@@ -2019,6 +2019,7 @@ fn typed_static_body(types: &ShiftedTypes, flip: Option<usize>) -> phalcom_seman
     ));
 
     phalcom_semantic::CheckedStaticBody {
+        local_proof_graph: Arc::new(Default::default()),
         owner,
         root: StaticDefinitionBodyRepr::Block(phalcom_ast::ast::LexicalBlock { body: Vec::new(), range }),
         expressions: Arc::new(expressions.into()),
@@ -2052,8 +2053,8 @@ fn checked_static_body_product_survives_type_allocation_shift() {
     let shifted = shifted_types(true);
     assert_ne!(plain.int, shifted.int, "fixture must allocate Int in a different slot");
     assert_eq!(
-        checked_static_body_product_fingerprint(&typed_static_body(&plain, None), &plain.store),
-        checked_static_body_product_fingerprint(&typed_static_body(&shifted, None), &shifted.store),
+        checked_static_body_product_fingerprint(&typed_static_body(&plain, None), &plain.store, &Default::default(), &Default::default()).unwrap(),
+        checked_static_body_product_fingerprint(&typed_static_body(&shifted, None), &shifted.store, &Default::default(), &Default::default()).unwrap(),
         "equal checked bodies must fingerprint equally regardless of TypeId allocation"
     );
 }
@@ -2061,12 +2062,26 @@ fn checked_static_body_product_survives_type_allocation_shift() {
 #[test]
 fn checked_static_body_product_covers_every_typed_site() {
     let shifted = shifted_types(true);
-    let base = checked_static_body_product_fingerprint(&typed_static_body(&shifted, None), &shifted.store);
+    let base = checked_static_body_product_fingerprint(&typed_static_body(&shifted, None), &shifted.store, &Default::default(), &Default::default()).unwrap();
     for site in 0..TYPED_STATIC_BODY_SITES {
         assert_ne!(
             base,
-            checked_static_body_product_fingerprint(&typed_static_body(&shifted, Some(site)), &shifted.store),
+            checked_static_body_product_fingerprint(&typed_static_body(&shifted, Some(site)), &shifted.store, &Default::default(), &Default::default()).unwrap(),
             "changing the type at site {site} must change the product fingerprint"
         );
     }
+}
+
+#[test]
+fn static_constant_expected_type_fingerprint_survives_allocation_shift() {
+    use phalcom_semantic::db::fingerprint::static_constant_input_fingerprint;
+    let plain = shifted_types(false);
+    let shifted = shifted_types(true);
+    assert_ne!(plain.int, shifted.int);
+    let parsed = parse("1", 0);
+    let phalcom_ast::ast::Statement::Expr { expr, .. } = &parsed.program.statements[0] else { panic!("expression") };
+    let id = phalcom_semantic::static_constant::StaticConstantId::new(ModuleId::universe_root(), "answer");
+    let fingerprint = |types: &ShiftedTypes, expected| static_constant_input_fingerprint(&id, expr, None, Some(expected), &types.store);
+    assert_eq!(fingerprint(&plain, plain.int), fingerprint(&shifted, shifted.int));
+    assert_ne!(fingerprint(&shifted, shifted.int), fingerprint(&shifted, shifted.string));
 }

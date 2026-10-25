@@ -186,8 +186,9 @@ pub struct ProjectUniverse {
     projects: Vec<ResolvedProject>,
     roots: BTreeMap<ProjectSourceIdentity, ResolvedProjectId>,
     package_authorities: BTreeMap<StableProjectRef, ValidatedPackageAuthorityReceipt>,
+    // Exact local registration provenance, not resolver authority for export.
+    artifact_registrations: BTreeMap<ProjectSourceIdentity, (String, String)>,
     synthetic_ids: SyntheticProjectIdAllocator,
-    package_identity_ids: bool,
 }
 
 impl Default for ProjectUniverse {
@@ -202,22 +203,9 @@ impl ProjectUniverse {
             projects: Vec::new(),
             roots: BTreeMap::new(),
             package_authorities: BTreeMap::new(),
+            artifact_registrations: BTreeMap::new(),
             synthetic_ids: SyntheticProjectIdAllocator,
-            package_identity_ids: false,
         }
-    }
-
-    /// Makes every manifest project registered from now on take its
-    /// package-identity id (see [`package_project_id`]) instead of the next
-    /// sequential one.
-    ///
-    /// Package artifacts always take package-identity ids. A session that
-    /// builds or loads package artifacts opts in so the package compiled from
-    /// source gets the same id it will have when later loaded as an artifact,
-    /// whatever other packages share the session. Fingerprints hash project
-    /// ids, so this is what keeps them reproducible across admission sets.
-    pub fn use_package_identity_ids(&mut self) {
-        self.package_identity_ids = true;
     }
 
     /// Every project whose id is in the [`ProjectIdNamespace::Ephemeral`]
@@ -225,29 +213,25 @@ impl ProjectUniverse {
     ///
     /// Such an id is a load-order slot, so a hash of it is not reproducible
     /// across sessions and the project can never be persisted. Synthetic and
-    /// standalone-package roots and unversioned manifests are always here, as
-    /// are versioned manifest projects registered before
-    /// [`Self::use_package_identity_ids`].
+    /// standalone-package roots and unversioned manifests are always here.
     pub fn ephemeral_projects(&self) -> impl Iterator<Item = &ResolvedProject> {
         self.projects.iter().filter(|project| project.id.namespace() == ProjectIdNamespace::Ephemeral)
     }
 
     /// Whether every project in this universe has a
-    /// [`ProjectIdNamespace::Stable`] id, so that persisted data derived from
-    /// the ids is reproducible across sessions and load orders.
+    /// [`ProjectIdNamespace::Stable`] id, without proving durable identity authority.
     ///
-    /// An empty universe is durable. This is the gate for persisting
-    /// fingerprints or artifacts; in-session use needs no such property.
+    /// An empty universe is durable. Artifact export additionally checks that
+    /// the serialized identity derives each ID.
     pub fn is_durable_numbered(&self) -> bool {
         self.ephemeral_projects().next().is_none()
     }
 
-    /// Allocates the id of a new project: its package-identity id when
-    /// `package` is given and either `force` or the session opted in, else
-    /// the next sequential id.
-    fn allocate_project_id(&self, package: Option<(&str, &str)>, force: bool) -> Result<ResolvedProjectId, ProjectError> {
+    /// Allocates a stable package-derived ID when versioned manifest authority
+    /// is available, otherwise an ephemeral session slot.
+    fn allocate_project_id(&self, package: Option<(&str, &str)>) -> Result<ResolvedProjectId, ProjectError> {
         match package {
-            Some((name, version)) if force || self.package_identity_ids => {
+            Some((name, version)) => {
                 let id = package_project_id(name, version);
                 if self.get_project(id).is_some() {
                     return Err(ProjectError::PackageProjectIdCollision { package: name.to_owned(), id });
@@ -405,10 +389,11 @@ impl ProjectUniverse {
     /// Registers a persistent package project that exists only as an artifact.
     ///
     /// No manifest or source tree is read: the project's source identity is
-    /// the logical `logical_uri`, it has no source root, and its only import
+    /// the local artifact locator, it has no source root, and its only import
     /// roots are Universe and its own namespace. Package authority is still
     /// granted only by a trusted-resolver receipt bound to this project id.
-    /// Re-registering the same logical identity returns the existing id; a
+    /// The artifact locator identifies a local realization, not a durable source URI.
+    /// Re-registering the same locator and package identity returns the existing id; a
     /// new package takes its package-identity id, so it is numbered the same
     /// in every session whatever else that session admits.
     ///
@@ -420,13 +405,19 @@ impl ProjectUniverse {
         name: &str,
         version: &str,
         namespace: ModuleComponent,
-        logical_uri: &str,
+        artifact_locator: &str,
     ) -> Result<ResolvedProjectId, ProjectError> {
-        let source_identity = ProjectSourceIdentity::from_path(logical_uri);
+        let source_identity = ProjectSourceIdentity::from_path(artifact_locator);
         if let Some(&id) = self.roots.get(&source_identity) {
+            let project = self.get_project(id).expect("registered root has a project");
+            if self.artifact_registrations.get(&source_identity).is_none_or(|(registered_name, registered_version)| registered_name != name || registered_version != version)
+                || project.namespace != namespace
+            {
+                return Err(ProjectError::InvalidResolvedGraph(format!("artifact locator {artifact_locator:?} is already bound to another package identity")));
+            }
             return Ok(id);
         }
-        let id = self.allocate_project_id(Some((name, version)), true)?;
+        let id = self.allocate_project_id(Some((name, version)))?;
         let mut import_roots = BTreeMap::new();
         import_roots.insert(ModuleComponent::from_identifier("universe").expect("valid identifier"), (ImportRootTarget::Universe, false));
         import_roots.insert(namespace.clone(), (ImportRootTarget::Resolved(id), true));
@@ -443,6 +434,7 @@ impl ProjectUniverse {
             persistent_project: true,
             manifest: None,
         });
+        self.artifact_registrations.insert(source_identity.clone(), (name.to_owned(), version.to_owned()));
         self.roots.insert(source_identity, id);
         Ok(id)
     }
@@ -623,7 +615,7 @@ impl ProjectUniverse {
         let existing = self.projects.iter().find(|project| project.persistent_project && project.source_identity == source_identity).map(|project| project.id);
         let next_id = match existing {
             Some(id) => id,
-            None => self.allocate_project_id(validated.version.as_deref().map(|version| (validated.name.as_str(), version)), false)?,
+            None => self.allocate_project_id(validated.version.as_deref().map(|version| (validated.name.as_str(), version)))?,
         };
 
         let mut import_roots = BTreeMap::new();

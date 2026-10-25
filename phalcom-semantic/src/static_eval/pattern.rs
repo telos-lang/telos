@@ -30,8 +30,8 @@ impl StaticPatternMatchOutcome {
 }
 
 /// Matches a resolved pattern against an immutable static value reference.
-pub(crate) fn match_pattern_against_value(
-    pattern: &PatternResolution,
+pub(crate) fn match_pattern_against_value<R, S, K>(
+    pattern: &PatternResolution<R, S, K>,
     value: StaticValueRef,
     store: &StaticValueStore,
     budget: &mut QueryBudget,

@@ -37,6 +37,7 @@ use std::sync::Arc;
 /// helpers.
 #[derive(Clone, Copy)]
 pub struct FormalQueryInputs<'a> {
+    pub static_values: &'a crate::static_value::StaticValueStore,
     pub sources: &'a BTreeMap<ModuleId, Arc<ParsedModuleUnit>>,
     pub source_resolution_input: InputFingerprint,
     pub linked_component_product: ProductFingerprint,
@@ -108,26 +109,6 @@ fn require_current_projection_dependencies(db: &SemanticDb, projections: &crate:
         }
     }
     QueryOutcome::Ready(())
-}
-
-fn signature_projection_input_fingerprint(
-    fingerprint: crate::db::InputFingerprint,
-    projections: Option<&crate::static_key::ProjectedRecordKeySet<'_>>,
-) -> crate::db::InputFingerprint {
-    let Some(projections) = projections else {
-        return fingerprint;
-    };
-    let mut hasher = StableHasher::new();
-    fingerprint.hash(&mut hasher);
-    projections.owner().hash(&mut hasher);
-    for fact in projections.facts() {
-        fact.use_id.hash(&mut hasher);
-        format!("{:?}", fact.checked.root).hash(&mut hasher);
-        format!("{:?}", fact.projection).hash(&mut hasher);
-        fact.checked.static_constant_reads.hash(&mut hasher);
-        fact.checked.dependencies.hash(&mut hasher);
-    }
-    crate::db::InputFingerprint::new(hasher.finish())
 }
 
 pub(crate) fn semantic_dependency_query_key(dependency: &crate::checker::analysis::SemanticDependency) -> QueryKey {
@@ -1381,7 +1362,7 @@ pub fn query_checked_static_body(
         }
     }
     let dependencies = recorder.finish();
-    let product_fingerprint = crate::db::fingerprint::checked_static_body_product_fingerprint(&product, store);
+    let product_fingerprint = match crate::db::fingerprint::checked_static_body_product_fingerprint(&product, store, inputs.static_values, &inputs.linked.universe) { Ok(fingerprint) => fingerprint, Err(error) => return query_failure(db, key, error), };
     if let Err(error) = publish_current_product(
         db,
         key.clone(),
@@ -1528,12 +1509,14 @@ pub fn query_static_definition(
     db: &mut SemanticDb,
     product: Arc<crate::static_definition::StaticDefinitionProduct>,
     store: &TypeStore,
+    values: &crate::static_value::StaticValueStore,
+    projects: &phalcom_modules::ProjectUniverse,
 ) -> QueryOutcome<Arc<crate::static_definition::StaticDefinitionProduct>> {
     let key = QueryKey::StaticDefinition(product.definition.id.clone());
-    let input_fingerprint = crate::db::fingerprint::static_definition_input_fingerprint(&product);
+    let input_fingerprint = crate::db::fingerprint::static_definition_input_fingerprint(&product, store);
     if db.validate_reuse(&key, input_fingerprint) {
         if let Some(cached) = db.product(&key).and_then(|value| value.as_static_definition())
-            && static_definition_outcome_matches(cached, &product, store)
+            && static_definition_outcome_matches(cached, &product, store, values, projects)
         {
             db.metrics().record_hit();
             return QueryOutcome::Ready(cached.clone());
@@ -1543,7 +1526,7 @@ pub fn query_static_definition(
         db.discard_for_recompute(&key);
     }
     db.metrics().record_miss();
-    let product_fingerprint = crate::db::fingerprint::static_definition_product_fingerprint(&product, store);
+    let product_fingerprint = match crate::db::fingerprint::static_definition_product_fingerprint(&product, store, values, projects) { Ok(fingerprint) => fingerprint, Err(error) => return query_failure(db, key, error), };
     if let Err(error) = publish_current_product(
         db,
         key.clone(),
@@ -1569,8 +1552,12 @@ fn static_definition_outcome_matches(
     cached: &crate::static_definition::StaticDefinitionProduct,
     fresh: &crate::static_definition::StaticDefinitionProduct,
     store: &TypeStore,
+    values: &crate::static_value::StaticValueStore,
+    projects: &phalcom_modules::ProjectUniverse,
 ) -> bool {
-    crate::db::fingerprint::static_definition_product_fingerprint(cached, store) == crate::db::fingerprint::static_definition_product_fingerprint(fresh, store)
+    let Ok(cached_fingerprint) = crate::db::fingerprint::static_definition_product_fingerprint(cached, store, values, projects) else { return false };
+    let Ok(fresh_fingerprint) = crate::db::fingerprint::static_definition_product_fingerprint(fresh, store, values, projects) else { return false };
+    cached_fingerprint == fresh_fingerprint
         && cached.alias_info == fresh.alias_info
         && cached.diagnostics == fresh.diagnostics
 }
@@ -1585,6 +1572,8 @@ pub fn query_static_definition_with_record_key_projections(
     alias_dependencies: &[crate::identity::DeclarationId],
     conformance_semantics: Option<&crate::trait_dispatch::ConformanceSemanticView<'_>>,
     store: &TypeStore,
+    values: &crate::static_value::StaticValueStore,
+    projects: &phalcom_modules::ProjectUniverse,
 ) -> QueryOutcome<Arc<crate::static_definition::StaticDefinitionProduct>> {
     let key = QueryKey::StaticDefinition(product.definition.id.clone());
     if projections.owner() != &key {
@@ -1621,7 +1610,7 @@ pub fn query_static_definition_with_record_key_projections(
         }
     }
 
-    let input_fingerprint = signature_projection_input_fingerprint(crate::db::fingerprint::static_definition_input_fingerprint(&product), Some(projections));
+    let input_fingerprint = crate::db::fingerprint::signature_projection_input_fingerprint(crate::db::fingerprint::static_definition_input_fingerprint(&product, store), Some(projections), store);
     if db.validate_reuse(&key, input_fingerprint)
         && let Some(cached) = db.product(&key).and_then(|value| value.as_static_definition())
     {
@@ -1655,7 +1644,7 @@ pub fn query_static_definition_with_record_key_projections(
             return query_failure(db, key, error);
         }
     }
-    let product_fingerprint = crate::db::fingerprint::static_definition_product_fingerprint(&product, store);
+    let product_fingerprint = match crate::db::fingerprint::static_definition_product_fingerprint(&product, store, values, projects) { Ok(fingerprint) => fingerprint, Err(error) => return query_failure(db, key, error), };
     if let Err(error) = publish_current_product(
         db,
         key.clone(),
@@ -2316,7 +2305,7 @@ pub(crate) fn ensure_formal_semantic_dependency_current(
             let Some(product) = inputs.base_resolver.resolve_static_definition(declaration) else {
                 return QueryOutcome::Blocked(BlockReason::SuppressedDependency);
             };
-            unit_outcome(query_static_definition(db, product, store))
+            unit_outcome(query_static_definition(db, product, store, inputs.static_values, &inputs.linked.universe))
         }
         crate::checker::analysis::SemanticDependency::ModuleStaticBindingCatalog(module) => {
             let key = QueryKey::ModuleStaticBindingCatalog(module.clone());
@@ -2982,7 +2971,7 @@ pub fn query_callable_signature_with_inputs(
     }
 
     let input_fingerprint = crate::db::fingerprint::input_fingerprint_with_diagnostics(
-        signature_projection_input_fingerprint(crate::db::fingerprint::callable_signature_input_fingerprint(&signature, &*store), record_key_projections),
+        crate::db::fingerprint::signature_projection_input_fingerprint(crate::db::fingerprint::callable_signature_input_fingerprint(&signature, &*store), record_key_projections, store),
         &signature_diagnostics,
     );
     if db.validate_reuse(&key, input_fingerprint) {
@@ -3201,7 +3190,7 @@ pub fn query_field_signature_with_inputs(
     let mut captured_dependencies = context.semantic_dependencies_snapshot();
     let signature_diagnostics = Arc::<[SemanticDiagnostic]>::from(context.diagnostics.into_boxed_slice());
     let input_fingerprint = crate::db::fingerprint::input_fingerprint_with_diagnostics(
-        signature_projection_input_fingerprint(crate::db::fingerprint::field_signature_input_fingerprint(&signature, &*store), record_key_projections),
+        crate::db::fingerprint::signature_projection_input_fingerprint(crate::db::fingerprint::field_signature_input_fingerprint(&signature, &*store), record_key_projections, store),
         &signature_diagnostics,
     );
     if db.validate_reuse(&key, input_fingerprint) {

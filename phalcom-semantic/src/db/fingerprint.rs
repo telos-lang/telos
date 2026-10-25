@@ -36,7 +36,6 @@ use phalcom_modules::project::{ProjectUniverse, ResolvedProject};
 use phalcom_modules::source::ModuleKind;
 use phalcom_type_meta::stable_hash::StableHasher;
 use std::collections::BTreeMap;
-use std::fmt::Write as _;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
@@ -65,29 +64,9 @@ pub(crate) fn hash_range(range: SourceRange, hasher: &mut impl Hasher) {
     range.end.hash(hasher);
 }
 
-/// Hashes parser output while excluding source-location metadata.
-///
-/// Callable semantic input is stable across trivia edits that move a body in
-/// the file. The AST's derived debug form is otherwise a compact structural
-/// representation of the parsed body, and its only source-position values are
-/// `CopyRange` records. Literal values, selectors, bindings, and all other
-/// semantic syntax remain part of the hash.
-fn hash_debug_without_source_ranges<T: std::fmt::Debug>(value: &T, hasher: &mut impl Hasher) {
-    let rendered = format!("{value:?}");
-    let mut normalized = String::with_capacity(rendered.len());
-    let mut remaining = rendered.as_str();
-    while let Some(start) = remaining.find("CopyRange {") {
-        normalized.push_str(&remaining[..start]);
-        let Some(close) = remaining[start..].find('}') else {
-            normalized.push_str(&remaining[start..]);
-            remaining = "";
-            break;
-        };
-        normalized.push_str("CopyRange");
-        remaining = &remaining[start + close + 1..];
-    }
-    normalized.push_str(remaining);
-    normalized.hash(hasher);
+/// Hashes the parser-owned structural syntax encoding without source positions.
+fn hash_ast_structure<T: phalcom_ast::StructuralHash + ?Sized>(value: &T, hasher: &mut impl Hasher) {
+    value.hash_structure(hasher);
 }
 
 fn hash_module_kind(kind: ModuleKind, hasher: &mut impl Hasher) {
@@ -2045,10 +2024,8 @@ pub fn callable_body_input_fingerprint_with_owner_generics(
         None => 0u8.hash(&mut hasher),
     }
     // Body input identity is syntax-sensitive but source-location agnostic.
-    // Product hashing below never relies on Debug representation; a future
-    // parser-owned syntax fingerprint can replace this without affecting
-    // dependency semantics.
-    hash_debug_without_source_ranges(&body, &mut hasher);
+    // The parser-owned encoding excludes source positions and Debug formatting.
+    hash_ast_structure(&body, &mut hasher);
     finish_input(hasher)
 }
 
@@ -2217,7 +2194,16 @@ pub fn callable_body_product_fingerprint(analysis: &CallableAnalysis, store: &Ty
         hash_internal_incident_shape(incident, &identity, &mut hasher);
     }
 
-    analysis.dependencies.hash(&mut hasher);
+    unordered(analysis.dependencies.iter().map(|dependency| {
+        let mut item = StableHasher::new();
+        dependency.hash(&mut item);
+        item.finish()
+    })).hash(&mut hasher);
+    unordered(analysis.semantic_dependencies.iter().map(|dependency| {
+        let mut item = StableHasher::new();
+        hash_semantic_dependency(dependency, &identity, &mut item);
+        item.finish()
+    })).hash(&mut hasher);
     analysis.constructor_super_initializer.hash(&mut hasher);
     hash_callable_analysis_status(analysis.status, &analysis.internal_incidents, &identity, &mut hasher);
     hash_return_contract_validation(analysis.return_validation, &mut hasher);
@@ -2858,10 +2844,30 @@ fn hash_pattern_resolution<R: Hash, S: Hash, K: Hash>(pat: &crate::match_semanti
             for c in v.candidates.iter() {
                 c.variant.hash(hasher);
                 identity.ty(c.exact_case).hash(hasher);
+                // Published occurrences use owner-relative frozen proof ordinals.
+                match &c.case_instantiation {
+                    None => 0u8.hash(hasher),
+                    Some(case) => {
+                        1u8.hash(hasher);
+                        case.variant.hash(hasher);
+                        case.scope.hash(hasher);
+                        unordered(case.local_rigids.iter().map(|(parameter, rigid)| {
+                            let mut item = StableHasher::new();
+                            identity.type_parameter(*parameter).hash(&mut item);
+                            rigid.hash(&mut item);
+                            item.finish()
+                        })).hash(hasher);
+                        case.payload_types.len().hash(hasher);
+                        for payload in &case.payload_types { identity.local_type(payload).hash(hasher); }
+                        identity.local_type(&case.result_type).hash(hasher);
+                        unordered(case.constraints.iter().map(|constraint| identity.local_constraint(constraint))).hash(hasher);
+                    }
+                }
                 c.fields.len().hash(hasher);
                 for f in c.fields.iter() {
                     f.field.hash(hasher);
                     hash_type_knowledge(&f.field_type, false, identity, hasher);
+                    f.local_type.as_ref().map(|local| identity.local_type(local)).hash(hasher);
                     hash_pattern_resolution(&f.child, identity, hasher);
                 }
                 hash_branch_proof_environment(&c.proof, identity, hasher);
@@ -3527,102 +3533,96 @@ pub fn public_export_product_fingerprint(product: &crate::db::product::PublicExp
     finish_product(hasher)
 }
 
-pub fn static_definition_input_fingerprint(product: &crate::static_definition::StaticDefinitionProduct) -> InputFingerprint {
-    let mut hasher = StableHasher::new();
-    product.definition.id.hash(&mut hasher);
-    format!("{:?}{:?}", product.definition.signature, product.definition.body).hash(&mut hasher);
-    finish_input(hasher)
+pub fn static_definition_input_fingerprint(product: &crate::static_definition::StaticDefinitionProduct, store: &TypeStore) -> InputFingerprint {
+    checked_static_body_source_input_fingerprint(&product.definition, None, store)
 }
 
-pub fn static_definition_product_fingerprint(product: &crate::static_definition::StaticDefinitionProduct, store: &TypeStore) -> ProductFingerprint {
+pub fn static_definition_product_fingerprint(product: &crate::static_definition::StaticDefinitionProduct, store: &TypeStore, values: &crate::static_value::StaticValueStore, projects: &ProjectUniverse) -> Result<ProductFingerprint, String> {
     let identity = PortableIdentity::new(store);
     let mut hasher = StableHasher::new();
-    let def = &product.definition;
-    def.id.hash(&mut hasher);
-    identity.static_value_domain(&def.signature.result_domain).hash(&mut hasher);
-    def.signature.parameters.len().hash(&mut hasher);
-    for p in def.signature.parameters.iter() {
-        p.name.hash(&mut hasher);
-        identity.static_value_domain(&p.domain).hash(&mut hasher);
-        p.mode.hash(&mut hasher);
-        p.index.hash(&mut hasher);
-        p.type_parameter_id.is_some().hash(&mut hasher);
-    }
-    match &def.signature.generic_signature {
-        Some(sig) => {
-            1u8.hash(&mut hasher);
-            hash_generic_signature_portable(sig, &identity, &mut hasher);
-        }
-        None => 0u8.hash(&mut hasher),
-    }
-    match &def.body {
-        crate::static_definition::StaticDefinitionBodyRepr::TypeForm(ann) => {
-            0u8.hash(&mut hasher);
-            hash_debug_without_source_ranges(ann, &mut hasher);
-        }
-        crate::static_definition::StaticDefinitionBodyRepr::Expression(expr) => {
-            1u8.hash(&mut hasher);
-            hash_debug_without_source_ranges(expr, &mut hasher);
-        }
-        crate::static_definition::StaticDefinitionBodyRepr::Block(block) => {
-            2u8.hash(&mut hasher);
-            hash_debug_without_source_ranges(block, &mut hasher);
-        }
-        crate::static_definition::StaticDefinitionBodyRepr::Operational(program) => {
-            3u8.hash(&mut hasher);
-            hash_canonical_static_program(program, &mut hasher);
-        }
-    }
+    product.definition.id.hash(&mut hasher);
+    hash_static_definition_signature(&product.definition.signature, &identity, &mut hasher);
+    hash_static_body_root(&product.definition.body, store, values, projects, &mut hasher)?;
     match product.checked_body.as_ref() {
-        Some(body) => {
-            1u8.hash(&mut hasher);
-            checked_static_body_product_fingerprint(body, store).hash(&mut hasher);
-        }
+        Some(body) => { 1u8.hash(&mut hasher); checked_static_body_product_fingerprint(body, store, values, projects)?.hash(&mut hasher); }
         None => 0u8.hash(&mut hasher),
     }
-    finish_product(hasher)
+    Ok(finish_product(hasher))
 }
 
-fn hash_canonical_static_program(program: &crate::static_definition::CanonicalStaticProgram, hasher: &mut impl Hasher) {
+fn hash_static_body_root(root: &crate::static_definition::StaticDefinitionBodyRepr, store: &TypeStore, values: &crate::static_value::StaticValueStore, projects: &ProjectUniverse, hasher: &mut impl Hasher) -> Result<(), String> {
+    use crate::static_definition::StaticDefinitionBodyRepr as B;
+    match root {
+        B::TypeForm(ann) => { 0u8.hash(hasher); hash_ast_structure(ann, hasher); }
+        B::Expression(expr) => { 1u8.hash(hasher); hash_ast_structure(expr, hasher); }
+        B::Block(block) => { 2u8.hash(hasher); hash_ast_structure(block, hasher); }
+        B::Operational(program) => { 3u8.hash(hasher); hash_canonical_static_program(program, store, values, projects, hasher)?; }
+    }
+    Ok(())
+}
+
+fn hash_canonical_static_program(program: &crate::static_definition::CanonicalStaticProgram, store: &TypeStore, values: &crate::static_value::StaticValueStore, projects: &ProjectUniverse, hasher: &mut impl Hasher) -> Result<(), String> {
+    let identity = PortableIdentity::new(store);
+    let mut semantic = crate::db::static_fingerprint::StaticSemanticFingerprinter::new(store, values, None, projects);
     program.owner.hash(hasher);
     program.parameter_count.hash(hasher);
     program.local_count.hash(hasher);
-    format!("{:?}", program.root).hash(hasher);
-    program.result.hash(hasher);
+    hash_operational_node(&program.root, &mut semantic, hasher)?;
+    identity.static_value_domain(&program.result).hash(hasher);
     program.kinded_parameters.hash(hasher);
     program.static_constant_reads.hash(hasher);
     program.module_binding_fingerprint.hash(hasher);
-    for dependency in program.dependencies.iter() {
-        format!("{dependency:?}").hash(hasher);
-    }
+    hash_unordered_dependencies(&program.dependencies, &identity, hasher);
     program.applications.len().hash(hasher);
     for application in program.applications.iter() {
         application.id.ordinal.hash(hasher);
         application.target.hash(hasher);
-        format!("{:?}", application.signature).hash(hasher);
+        hash_static_definition_signature(&application.signature, &identity, hasher);
         application.arguments.len().hash(hasher);
         for argument in application.arguments.iter() {
+            use crate::static_definition::CanonicalStaticApplicationArgument as A;
             match argument {
-                crate::static_definition::CanonicalStaticApplicationArgument::KindedTerm { parameter_index, term } => {
-                    0u8.hash(hasher);
-                    parameter_index.hash(hasher);
-                    term.hash(hasher);
-                }
-                crate::static_definition::CanonicalStaticApplicationArgument::KindedExpression {
-                    parameter_index,
-                    application_ordinal,
-                } => {
-                    1u8.hash(hasher);
-                    parameter_index.hash(hasher);
-                    application_ordinal.hash(hasher);
-                }
-                crate::static_definition::CanonicalStaticApplicationArgument::Value { parameter_index } => {
-                    2u8.hash(hasher);
-                    parameter_index.hash(hasher);
-                }
+                A::KindedTerm { parameter_index, term } => { 0u8.hash(hasher); parameter_index.hash(hasher); semantic.ty(*term)?.hash(hasher); }
+                A::KindedExpression { parameter_index, application_ordinal } => { 1u8.hash(hasher); parameter_index.hash(hasher); application_ordinal.hash(hasher); }
+                A::Value { parameter_index } => { 2u8.hash(hasher); parameter_index.hash(hasher); }
             }
         }
     }
+    Ok(())
+}
+
+fn hash_unordered_dependencies(dependencies: &[crate::checker::analysis::SemanticDependency], identity: &PortableIdentity<'_>, hasher: &mut impl Hasher) {
+    let mut hashes = dependencies.iter().map(|dependency| { let mut item = StableHasher::new(); hash_semantic_dependency(dependency, identity, &mut item); item.finish() }).collect::<Vec<_>>();
+    hashes.sort_unstable(); hashes.dedup(); hashes.hash(hasher);
+}
+
+fn hash_operational_node(node: &crate::static_definition::OperationalNode, semantic: &mut crate::db::static_fingerprint::StaticSemanticFingerprinter<'_>, hasher: &mut impl Hasher) -> Result<(), String> {
+    use crate::static_definition::OperationalNode as N;
+    match node {
+        N::Constant(value) => { 0u8.hash(hasher); semantic.value(*value)?.hash(hasher); }
+        N::ReadParameter(index) => { 1u8.hash(hasher); index.hash(hasher); }
+        N::ReadLocal(index) => { 2u8.hash(hasher); index.hash(hasher); }
+        N::ReadStaticConstant(symbol) => { 3u8.hash(hasher); symbol.hash(hasher); }
+        N::WriteLocal(index, value) => { 4u8.hash(hasher); index.hash(hasher); hash_operational_node(value, semantic, hasher)?; }
+        N::TypeForm(ty) => { 5u8.hash(hasher); semantic.ty(*ty)?.hash(hasher); }
+        N::Binary { op, left, right } => { 6u8.hash(hasher); op.hash(hasher); hash_operational_node(left, semantic, hasher)?; hash_operational_node(right, semantic, hasher)?; }
+        N::Unary { op, operand } => { 7u8.hash(hasher); op.hash(hasher); hash_operational_node(operand, semantic, hasher)?; }
+        N::StaticApplication { application_ordinal, arguments } => { 8u8.hash(hasher); application_ordinal.hash(hasher); hash_operational_nodes(arguments, semantic, hasher)?; }
+        N::StaticConstruction { target, result_type, arguments } => { 9u8.hash(hasher); target.hash(hasher); semantic.ty(*result_type)?.hash(hasher); hash_operational_nodes(arguments, semantic, hasher)?; }
+        N::MemberProjection { target, member } => { 10u8.hash(hasher); hash_operational_node(target, semantic, hasher)?; member.hash(hasher); }
+        N::If { condition, then_branch, else_branch } => { 11u8.hash(hasher); hash_operational_node(condition, semantic, hasher)?; hash_operational_node(then_branch, semantic, hasher)?; hash_operational_optional(else_branch.as_deref(), semantic, hasher)?; }
+        N::Sequence { result_type, elements } => { 12u8.hash(hasher); semantic.ty(*result_type)?.hash(hasher); hash_operational_nodes(elements, semantic, hasher)?; }
+        N::Tuple { elements } => { 13u8.hash(hasher); hash_operational_nodes(elements, semantic, hasher)?; }
+        N::Block { local_count, statements, result } => { 14u8.hash(hasher); local_count.hash(hasher); hash_operational_nodes(statements, semantic, hasher)?; hash_operational_optional(result.as_deref(), semantic, hasher)?; }
+        N::Return(value) => { 15u8.hash(hasher); hash_operational_optional(value.as_deref(), semantic, hasher)?; }
+    }
+    Ok(())
+}
+fn hash_operational_nodes(nodes: &[crate::static_definition::OperationalNode], semantic: &mut crate::db::static_fingerprint::StaticSemanticFingerprinter<'_>, hasher: &mut impl Hasher) -> Result<(), String> {
+    nodes.len().hash(hasher); for node in nodes { hash_operational_node(node, semantic, hasher)?; } Ok(())
+}
+fn hash_operational_optional(node: Option<&crate::static_definition::OperationalNode>, semantic: &mut crate::db::static_fingerprint::StaticSemanticFingerprinter<'_>, hasher: &mut impl Hasher) -> Result<(), String> {
+    node.is_some().hash(hasher); if let Some(node) = node { hash_operational_node(node, semantic, hasher)?; } Ok(())
 }
 
 fn hash_module_static_binding_index(index: &crate::module_bindings::ModuleStaticBindingIndex, hasher: &mut impl Hasher) {
@@ -3670,10 +3670,18 @@ pub fn module_static_binding_product_fingerprint(index: &crate::module_bindings:
 pub fn checked_static_body_source_input_fingerprint(
     definition: &crate::static_definition::StaticDefinition,
     module_binding_fingerprint: Option<ProductFingerprint>,
+    store: &TypeStore,
 ) -> InputFingerprint {
     let mut hasher = StableHasher::new();
     definition.id.hash(&mut hasher);
-    format!("{:?}{:?}", definition.signature, definition.body).hash(&mut hasher);
+    hash_static_definition_signature(&definition.signature, &PortableIdentity::new(store), &mut hasher);
+    match &definition.body {
+        crate::static_definition::StaticDefinitionBodyRepr::TypeForm(ann) => { 0u8.hash(&mut hasher); hash_ast_structure(ann, &mut hasher); }
+        crate::static_definition::StaticDefinitionBodyRepr::Expression(expr) => { 1u8.hash(&mut hasher); hash_ast_structure(expr, &mut hasher); }
+        crate::static_definition::StaticDefinitionBodyRepr::Block(block) => { 2u8.hash(&mut hasher); hash_ast_structure(block, &mut hasher); }
+        // Imported operational programs retain the checked source input identity.
+        crate::static_definition::StaticDefinitionBodyRepr::Operational(program) => { 3u8.hash(&mut hasher); program.input_fingerprint.hash(&mut hasher); }
+    }
     module_binding_fingerprint.hash(&mut hasher);
     finish_input(hasher)
 }
@@ -3693,8 +3701,8 @@ pub fn checked_static_body_input_fingerprint(body: &crate::static_definition::Ch
 ///
 /// `CheckedStaticBody` is destructured exhaustively: a new field fails the
 /// build until it is hashed or deliberately excluded here.
-pub fn checked_static_body_product_fingerprint(body: &crate::static_definition::CheckedStaticBody, store: &TypeStore) -> ProductFingerprint {
-    use crate::static_definition::{CheckedStaticBody, StaticDefinitionBodyRepr};
+pub fn checked_static_body_product_fingerprint(body: &crate::static_definition::CheckedStaticBody, store: &TypeStore, values: &crate::static_value::StaticValueStore, projects: &ProjectUniverse) -> Result<ProductFingerprint, String> {
+    use crate::static_definition::CheckedStaticBody;
     let identity = PortableIdentity::new(store);
     let hasher = &mut StableHasher::new();
     let CheckedStaticBody {
@@ -3712,6 +3720,7 @@ pub fn checked_static_body_product_fingerprint(body: &crate::static_definition::
         pattern_site_resolutions,
         static_iteration_lanes,
         proof_predicates,
+        local_proof_graph,
         parameter_bindings,
         kinded_parameters,
         local_slots,
@@ -3724,24 +3733,8 @@ pub fn checked_static_body_product_fingerprint(body: &crate::static_definition::
         diagnostics,
     } = body;
     owner.hash(hasher);
-    match root {
-        StaticDefinitionBodyRepr::TypeForm(annotation) => {
-            0u8.hash(hasher);
-            hash_debug_without_source_ranges(annotation, hasher);
-        }
-        StaticDefinitionBodyRepr::Expression(expr) => {
-            1u8.hash(hasher);
-            hash_debug_without_source_ranges(expr, hasher);
-        }
-        StaticDefinitionBodyRepr::Block(block) => {
-            2u8.hash(hasher);
-            hash_debug_without_source_ranges(block, hasher);
-        }
-        StaticDefinitionBodyRepr::Operational(program) => {
-            3u8.hash(hasher);
-            hash_canonical_static_program(program, hasher);
-        }
-    }
+    hash_callable_proof_graph(local_proof_graph, &identity, hasher);
+    hash_static_body_root(root, store, values, projects, hasher)?;
 
     expressions.len().hash(hasher);
     for (expression_id, expression) in expressions.iter() {
@@ -3897,7 +3890,7 @@ pub fn checked_static_body_product_fingerprint(body: &crate::static_definition::
             hash_diagnostic_guidance(guidance, &identity, hasher);
         }
     }
-    finish_product(std::mem::replace(hasher, StableHasher::new()))
+    Ok(finish_product(std::mem::replace(hasher, StableHasher::new())))
 }
 
 /// Hashes one checked static application: target, signature and arguments.
@@ -3965,7 +3958,7 @@ fn hash_static_definition_signature(signature: &crate::static_definition::Static
         None => 0u8.hash(hasher),
     }
     // Syntax, not a checked product: same policy as the definition body.
-    hash_debug_without_source_ranges(where_clause, hasher);
+    hash_ast_structure(where_clause, hasher);
 }
 
 /// Hashes one symbolic member projection by meaning.
@@ -4097,12 +4090,13 @@ pub fn static_constant_input_fingerprint(
     initializer: &phalcom_ast::ast::Expr,
     annotation: Option<&phalcom_ast::ast::TypeAnnotation>,
     expected_type: Option<crate::types::id::TypeId>,
+    store: &TypeStore,
 ) -> InputFingerprint {
     let mut hasher = StableHasher::new();
     id.hash(&mut hasher);
-    format!("{initializer:?}").hash(&mut hasher);
-    format!("{annotation:?}").hash(&mut hasher);
-    expected_type.hash(&mut hasher);
+    hash_ast_structure(initializer, &mut hasher);
+    hash_ast_structure(&annotation, &mut hasher);
+    expected_type.map(|ty| PortableIdentity::new(store).ty(ty)).hash(&mut hasher);
     finish_input(hasher)
 }
 
@@ -4128,15 +4122,13 @@ pub fn static_constant_product_fingerprint(
     match &product.outcome {
         crate::static_eval::StaticEvalOutcome::Reduced(val_ref) => {
             0u8.hash(&mut hasher);
-            if let Ok(content_hash) = store.content_fingerprint(*val_ref) {
-                content_hash.hash(&mut hasher);
-            } else {
-                val_ref.hash(&mut hasher);
-            }
+            let mut semantic = crate::db::static_fingerprint::StaticSemanticFingerprinter::new(types, store, product.residuals.as_deref(), projects);
+            semantic.value(*val_ref)?.hash(&mut hasher);
         }
         crate::static_eval::StaticEvalOutcome::ReducedKinded(type_id) => {
             1u8.hash(&mut hasher);
-            type_id.hash(&mut hasher);
+            let mut semantic = crate::db::static_fingerprint::StaticSemanticFingerprinter::new(types, store, product.residuals.as_deref(), projects);
+            semantic.ty(*type_id)?.hash(&mut hasher);
         }
         crate::static_eval::StaticEvalOutcome::Symbolic(residual_ref) => {
             2u8.hash(&mut hasher);
@@ -4146,7 +4138,7 @@ pub fn static_constant_product_fingerprint(
         }
         crate::static_eval::StaticEvalOutcome::Invalid(err) => {
             3u8.hash(&mut hasher);
-            format!("{err:?}").hash(&mut hasher);
+            hash_static_eval_error(err, &mut hasher);
         }
         crate::static_eval::StaticEvalOutcome::Recursive(cycle) => {
             4u8.hash(&mut hasher);
@@ -4168,11 +4160,11 @@ pub fn static_constant_product_fingerprint(
         }
         crate::static_eval::StaticEvalOutcome::Blocked(reason) => {
             8u8.hash(&mut hasher);
-            format!("{reason:?}").hash(&mut hasher);
+            hash_block_reason(reason, &mut hasher);
         }
         crate::static_eval::StaticEvalOutcome::Dynamic(obligation) => {
             9u8.hash(&mut hasher);
-            format!("{obligation:?}").hash(&mut hasher);
+            obligation.reason.hash(&mut hasher);
         }
     }
     for diag in product.diagnostics.iter() {
@@ -4314,5 +4306,104 @@ mod tests {
         let h_cause0 = make_summary(FieldContractValidity::Refuted, CausalInvalidity::One(crate::identity::DiagnosticCauseId(0)));
         let h_cause1 = make_summary(FieldContractValidity::Refuted, CausalInvalidity::One(crate::identity::DiagnosticCauseId(1)));
         assert_eq!(h_cause0, h_cause1);
+    }
+}
+
+#[cfg(test)]
+#[path = "fingerprint_case_tests.rs"]
+mod case_portability_tests;
+
+/// Includes owner-relative computed-key facts in reusable signature inputs.
+pub fn signature_projection_input_fingerprint(fingerprint: InputFingerprint, projections: Option<&crate::static_key::ProjectedRecordKeySet<'_>>, store: &TypeStore) -> InputFingerprint {
+    let Some(projections) = projections else { return fingerprint; };
+    let mut hasher = StableHasher::new();
+    let identity = PortableIdentity::new(store);
+    fingerprint.hash(&mut hasher);
+    projections.owner().hash(&mut hasher);
+    for fact in projections.facts() {
+        fact.use_id.hash(&mut hasher);
+        hash_ast_structure(&fact.checked.root, &mut hasher);
+        hash_callable_proof_graph(&fact.checked.local_proof_graph, &identity, &mut hasher);
+        hash_static_key_projection(&fact.projection, store, &mut hasher);
+        fact.checked.static_constant_reads.hash(&mut hasher);
+        hash_unordered_dependencies(&fact.checked.dependencies, &identity, &mut hasher);
+    }
+    finish_input(hasher)
+}
+
+fn hash_static_key_projection(projection: &crate::static_key::StaticKeyProjection, store: &TypeStore, hasher: &mut impl Hasher) {
+    use crate::static_key::{StaticKeyProjection as P, StaticKeyProjectionError as E};
+    match projection {
+        P::Concrete(key) => { 0u8.hash(hasher); key.hash(hasher); }
+        P::DeferredToP7 => 1u8.hash(hasher),
+        P::Invalid(error) => {
+            2u8.hash(hasher);
+            match error {
+                E::CheckerDiagnostics => 0u8.hash(hasher),
+                E::ConstantNotReduced(id) => { 1u8.hash(hasher); id.hash(hasher); }
+                E::KindedResult => 2u8.hash(hasher),
+                E::Evaluation(error) => { 3u8.hash(hasher); hash_static_eval_error(error, hasher); }
+                E::Recursive => 4u8.hash(hasher),
+                E::Unknown(reason) => { 5u8.hash(hasher); reason.hash(hasher); }
+                E::Blocked(reason) => { 6u8.hash(hasher); hash_block_reason(reason, hasher); }
+                E::Dynamic(obligation) => { 7u8.hash(hasher); obligation.reason.hash(hasher); }
+                E::InvalidFieldKey(error) => { 8u8.hash(hasher); hash_static_value_store_error(error, store, hasher); }
+            }
+        }
+    }
+}
+
+fn hash_static_eval_error(error: &crate::static_eval::StaticEvalError, hasher: &mut impl Hasher) {
+    use crate::static_eval::StaticEvalError as E;
+    match error {
+        E::AmbiguousExpressionSite { start, end } => { 0u8.hash(hasher); start.hash(hasher); end.hash(hasher); }
+        E::UnboundBinding(id) => { 1u8.hash(hasher); id.hash(hasher); }
+        E::UninitializedBinding(id) => { 2u8.hash(hasher); id.hash(hasher); }
+        E::InvalidLocalSlot { slot } => { 3u8.hash(hasher); slot.hash(hasher); }
+        E::UninitializedLocalSlot { slot } => { 4u8.hash(hasher); slot.hash(hasher); }
+        E::InvalidIntegerLiteral => 5u8.hash(hasher),
+        E::InvalidArgumentKind { index } => { 6u8.hash(hasher); index.hash(hasher); }
+        E::InvalidResultDomain => 7u8.hash(hasher),
+        E::InvalidArgumentCount { expected, actual } => { 8u8.hash(hasher); expected.hash(hasher); actual.hash(hasher); }
+        E::UnsupportedOperation(id) => { 9u8.hash(hasher); id.hash(hasher); }
+        E::InvalidOperationOperands => 10u8.hash(hasher),
+        E::UnsupportedExpression => 11u8.hash(hasher),
+        E::ExpectedBool => 12u8.hash(hasher),
+        E::ValueStore(message) => { 13u8.hash(hasher); message.hash(hasher); }
+        E::MissingMatchResolution(id) => { 14u8.hash(hasher); id.hash(hasher); }
+        E::MissingStaticIterationResolution(id) => { 15u8.hash(hasher); id.hash(hasher); }
+        E::MemberProjection(message) => { 16u8.hash(hasher); message.hash(hasher); }
+        E::StaticIterationNotFinite => 17u8.hash(hasher),
+        E::UnmatchedExhaustiveStaticMatch => 18u8.hash(hasher),
+        E::SpecializationEnvironment(error) => {
+            19u8.hash(hasher);
+            use crate::static_eval::application::StaticSpecializationEnvironmentError as S;
+            match error {
+                S::ConflictingArgumentBinding => 0u8.hash(hasher), S::ConflictingTypeBinding => 1u8.hash(hasher),
+                S::ArgumentDomainMismatch => 2u8.hash(hasher), S::ForeignStaticValueStore => 3u8.hash(hasher),
+                S::MalformedEnvironment => 4u8.hash(hasher), S::Cancelled => 5u8.hash(hasher),
+                S::BudgetExceeded(report) => { 6u8.hash(hasher); hash_budget_report(report, hasher); }
+                S::NonConvergentSubstitution => 7u8.hash(hasher), S::UnsupportedCanonicalSubstitution => 8u8.hash(hasher),
+            }
+        }
+    }
+}
+
+fn hash_static_value_store_error(error: &crate::static_value::StaticValueStoreError, store: &TypeStore, hasher: &mut impl Hasher) {
+    use crate::static_value::StaticValueStoreError as E;
+    let identity = PortableIdentity::new(store);
+    match error {
+        // Invalid arena references and lineage IDs are provenance, never meaning.
+        E::StoreMismatch { .. } => 0u8.hash(hasher), E::UnknownValue(_) => 1u8.hash(hasher), E::UnknownType(_) => 2u8.hash(hasher),
+        E::NonProperType { ty, kind } => { 3u8.hash(hasher); identity.ty(*ty).hash(hasher); identity.kind(*kind).hash(hasher); }
+        E::ProperTypeAsStaticTerm(ty) => { 4u8.hash(hasher); identity.ty(*ty).hash(hasher); }
+        E::StructuralValueNeedsSemanticProducts => 5u8.hash(hasher), E::InvalidRecordType => 6u8.hash(hasher), E::ForeignChild => 7u8.hash(hasher),
+        E::DuplicateRecordKey(key) => { 8u8.hash(hasher); key.hash(hasher); } E::NotAFieldKey => 9u8.hash(hasher),
+        E::DuplicatePackLabel(label) => { 10u8.hash(hasher); label.hash(hasher); }
+        E::InvalidPackSliceRange => 11u8.hash(hasher), E::InvalidDataComponents => 12u8.hash(hasher), E::InvalidDataIdentity => 13u8.hash(hasher), E::InvalidVariantPayload => 14u8.hash(hasher),
+        E::InvalidSequenceType(ty) => { 15u8.hash(hasher); identity.ty(*ty).hash(hasher); }
+        E::InvalidSequenceExtent(ty) => { 16u8.hash(hasher); identity.ty(*ty).hash(hasher); }
+        E::NegativeSequenceExtent(extent) => { 17u8.hash(hasher); extent.hash(hasher); }
+        E::SequenceExtentMismatch { extent, actual } => { 18u8.hash(hasher); extent.hash(hasher); actual.hash(hasher); }
     }
 }

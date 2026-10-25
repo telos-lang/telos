@@ -66,8 +66,10 @@ pub struct CheckedStaticExpression {
     pub static_constructions: Arc<BTreeMap<ExpressionId, CheckedStaticConstruction>>,
     pub associated_resolutions: Arc<AssociatedResolutionIndex>,
     pub sequence_literals: Arc<crate::checker::analysis::SequenceLiteralResolutionIndex>,
-    pub match_resolutions: Arc<crate::match_semantics::MatchResolutionIndex>,
-    pub pattern_site_resolutions: Arc<crate::match_semantics::PatternSiteResolutionIndex>,
+    pub match_resolutions: Arc<crate::types::proof::FrozenMatchResolutionIndex>,
+    pub pattern_site_resolutions: Arc<crate::types::proof::FrozenPatternSiteResolutionIndex>,
+    /// Owner-local definitions for every frozen rigid referenced by these proofs.
+    pub local_proof_graph: Arc<crate::types::proof::CallableProofGraph>,
     pub proof_predicates: Arc<crate::checker::proof_predicate::ProofPredicateResolutionIndex>,
     pub local_slots: Arc<BTreeMap<BindingId, u32>>,
     pub static_constant_bindings: Arc<BTreeMap<BindingId, SymbolId>>,

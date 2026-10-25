@@ -222,7 +222,7 @@ class Unrelated {
 
     let worker_id = DeclarationId::new(module.clone(), "Worker".into());
     let def_a = update_a.snapshot.static_definition(&worker_id).expect("worker def A");
-    let def_fp_a = static_definition_product_fingerprint(def_a, &update_a.snapshot.store);
+    let def_fp_a = static_definition_product_fingerprint(def_a, &update_a.snapshot.store, update_a.snapshot.static_values(), &update_a.snapshot.module_products.universe).unwrap();
 
     let consumer_id = callable_id(&update_a.snapshot, &module, "Consumer", "use", DispatchSide::Class);
     let sig_a = update_a.snapshot.callable_signatures.get(&consumer_id).expect("consumer sig A");
@@ -251,7 +251,7 @@ class Unrelated {
     assert!(!update_b.snapshot.has_errors(), "source B must be valid");
 
     let def_b = update_b.snapshot.static_definition(&worker_id).expect("worker def B");
-    let def_fp_b = static_definition_product_fingerprint(def_b, &update_b.snapshot.store);
+    let def_fp_b = static_definition_product_fingerprint(def_b, &update_b.snapshot.store, update_b.snapshot.static_values(), &update_b.snapshot.module_products.universe).unwrap();
 
     let sig_b = update_b.snapshot.callable_signatures.get(&consumer_id).expect("consumer sig B");
     let consumer_fp_b = callable_signature_product_fingerprint(sig_b, &update_b.snapshot.store);

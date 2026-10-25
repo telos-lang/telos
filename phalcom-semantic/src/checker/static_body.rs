@@ -160,7 +160,7 @@ pub fn analyze_static_constant_initializer_with_expected_and_diagnostic_start(
     diagnostic_start: usize,
 ) -> crate::static_constant::CheckedStaticConstantInitializer {
     let expected_type = expected.ty();
-    let input_fingerprint = crate::db::fingerprint::static_constant_input_fingerprint(constant_id, initializer, annotation, expected_type);
+    let input_fingerprint = crate::db::fingerprint::static_constant_input_fingerprint(constant_id, initializer, annotation, expected_type, context.store);
     let expression = analyze_static_expression_with_demands_at(context, initializer, expected, catalog, binding_states, intrinsics, diagnostic_start).0;
     crate::static_constant::CheckedStaticConstantInitializer {
         id: constant_id.clone(),
@@ -528,6 +528,7 @@ fn analyze_static_expression_with_demands_at(
     dependencies.sort();
     dependencies.dedup();
 
+    let proofs = freeze_static_owner_proofs(&mut context, &match_resolutions, &pattern_site_resolutions, initializer.range());
     let diagnostics = Arc::from(context.diagnostics[diagnostic_start..].to_vec().into_boxed_slice());
     let checked = crate::static_constant::CheckedStaticExpression {
         root: initializer.clone(),
@@ -538,8 +539,9 @@ fn analyze_static_expression_with_demands_at(
         static_constructions: Arc::new(static_constructions),
         associated_resolutions: Arc::new(associated_resolutions),
         sequence_literals: Arc::new(sequence_literals),
-        match_resolutions: Arc::new(match_resolutions),
-        pattern_site_resolutions: Arc::new(pattern_site_resolutions),
+        match_resolutions: Arc::new(proofs.matches),
+        pattern_site_resolutions: Arc::new(proofs.sites),
+        local_proof_graph: Arc::new(proofs.graph),
         proof_predicates: Arc::new(proof_predicates),
         local_slots: Arc::new(local_slots),
         static_constant_bindings: Arc::new(stable_bindings),
@@ -553,6 +555,32 @@ fn analyze_static_expression_with_demands_at(
         diagnostics,
     };
     (checked, context.semantic_query_demands_snapshot())
+}
+
+/// Publishes the retained owner facts through the callable proof freezer.
+/// Failure is retained as a terminal diagnostic; evaluator entry rejects it.
+fn freeze_static_owner_proofs(
+    context: &mut CheckingContext<'_>,
+    matches: &crate::match_semantics::MatchResolutionIndex,
+    sites: &crate::match_semantics::PatternSiteResolutionIndex,
+    range: SourceRange,
+) -> crate::types::proof::FrozenCallableProofs {
+    match crate::types::proof::freeze_callable_proofs(&context.rigids, context.store, matches, sites) {
+        Ok(proofs) => proofs,
+        Err(error) => {
+            context.diagnostics.push(SemanticDiagnostic::error_in(
+                context.current_module.clone(),
+                DiagnosticCode::AnalysisInternalFailure,
+                format!("static proof publication failed: {error:?}"),
+                range,
+            ));
+            crate::types::proof::FrozenCallableProofs {
+                graph: Default::default(),
+                matches: Default::default(),
+                sites: Default::default(),
+            }
+        }
+    }
 }
 
 fn analyze_static_body_inner(
@@ -784,6 +812,20 @@ fn analyze_static_body_inner(
     let static_constructions = std::mem::take(&mut context.checked_static_constructions);
     let member_projections = checked_member_projection_index(&context, &expressions);
     let dependencies: Arc<[SemanticDependency]> = context.semantic_dependencies_snapshot().into_iter().collect::<Vec<_>>().into();
+    let match_resolutions: crate::match_semantics::MatchResolutionIndex = context
+        .match_resolutions
+        .iter()
+        .filter(|(expression, _)| expressions.contains_key(expression))
+        .map(|(expression, resolution)| (*expression, resolution.clone()))
+        .collect();
+    let body_range = definition.body.range();
+    let pattern_site_resolutions: crate::match_semantics::PatternSiteResolutionIndex = context
+        .pattern_site_resolutions
+        .iter()
+        .filter(|(key, _)| body_range.contains_range(&key.range))
+        .map(|(key, resolution)| (*key, resolution.clone()))
+        .collect();
+    let proofs = freeze_static_owner_proofs(&mut context, &match_resolutions, &pattern_site_resolutions, body_range);
     let associated_resolutions = context
         .associated_resolutions
         .into_iter()
@@ -795,19 +837,6 @@ fn analyze_static_body_inner(
         .into_iter()
         .filter(|(expression, _)| expressions.contains_key(expression))
         .map(|(expression, resolution)| (*expression, resolution.clone()))
-        .collect();
-    let match_resolutions: crate::match_semantics::MatchResolutionIndex = context
-        .match_resolutions
-        .into_iter()
-        .filter(|(expression, _)| expressions.contains_key(expression))
-        .map(|(expression, resolution)| (*expression, resolution.clone()))
-        .collect();
-    let body_range = definition.body.range();
-    let pattern_site_resolutions: crate::match_semantics::PatternSiteResolutionIndex = context
-        .pattern_site_resolutions
-        .into_iter()
-        .filter(|(key, _)| body_range.contains_range(&key.range))
-        .map(|(key, resolution)| (*key, resolution.clone()))
         .collect();
     let static_iteration_lanes: crate::checker::static_iteration::StaticIterationLaneResolutionIndex = context
         .static_iteration_lanes
@@ -851,8 +880,9 @@ fn analyze_static_body_inner(
         member_projections: Arc::new(member_projections),
         associated_resolutions: Arc::new(associated_resolutions),
         sequence_literals: Arc::new(sequence_literals),
-        match_resolutions: Arc::new(match_resolutions),
-        pattern_site_resolutions: Arc::new(pattern_site_resolutions),
+        match_resolutions: Arc::new(proofs.matches),
+        pattern_site_resolutions: Arc::new(proofs.sites),
+        local_proof_graph: Arc::new(proofs.graph),
         static_iteration_lanes: Arc::new(static_iteration_lanes),
         proof_predicates: Arc::new(proof_predicates),
         parameter_bindings: Arc::new(parameter_bindings),
@@ -861,7 +891,7 @@ fn analyze_static_body_inner(
         static_constant_bindings: Arc::new(static_binding_symbols.clone()),
         static_constant_reads: static_constant_reads.into(),
         module_binding_fingerprint,
-        input_fingerprint: crate::db::fingerprint::checked_static_body_source_input_fingerprint(definition, module_binding_fingerprint),
+        input_fingerprint: crate::db::fingerprint::checked_static_body_source_input_fingerprint(definition, module_binding_fingerprint, context.store),
         dependencies,
         result: definition.signature.result_domain,
         diagnostics,
@@ -1002,6 +1032,153 @@ mod tests {
         fn resolve_type_name(&self, _current_module: &ModuleId, _root: &str, _members: &[String]) -> Option<DeclarationId> {
             None
         }
+    }
+
+    fn static_proof_fixture(noise: usize, independent: bool, dangling: bool) -> (crate::types::proof::FrozenCallableProofs, Vec<SemanticDiagnostic>) {
+        use crate::match_semantics::{
+            MatchResolutionIndex, PatternBindingResolution, PatternResolution, PatternSiteKey, PatternSiteKind, PatternSiteResolution, PatternUsefulness,
+        };
+        use crate::types::id::{KindId, RigidTypeVariableId};
+        use crate::types::rigid::{LocalType, RigidOrigin};
+        let mut store = TypeStore::new();
+        let declarations = DeclarationTypeTable::new();
+        let hierarchy = MapTypeHierarchy::new();
+        let resolver = EmptyResolver;
+        let dispatch = SurfaceDispatchResolver::new();
+        let mut context = CheckingContext::new_with_dispatch_ref(&mut store, &hierarchy, &resolver, &declarations, &dispatch, ModuleId::universe_root());
+        for _ in 0..noise {
+            let scope = context.rigids.fresh_scope(None);
+            context.rigids.fresh(scope, KindId::TYPE, RigidOrigin::Synthetic);
+        }
+        let scope = context.rigids.fresh_scope(None);
+        let first = context.rigids.fresh(scope, KindId::TYPE, RigidOrigin::Synthetic);
+        let second = if dangling {
+            RigidTypeVariableId(1000)
+        } else if independent {
+            context.rigids.fresh(scope, KindId::TYPE, RigidOrigin::Synthetic)
+        } else {
+            first
+        };
+        let range = SourceRange { start: 1, end: 2 };
+        let sites = [(
+            PatternSiteKey::new(PatternSiteKind::IfLet, range),
+            PatternSiteResolution {
+                kind: PatternSiteKind::IfLet,
+                range,
+                subject: TypeKnowledge::Unknown(UnknownReason::NoTypeEvidence),
+                pattern: PatternResolution::Wildcard,
+                bindings: vec![PatternBindingResolution {
+                    binding: BindingId(0),
+                    name: "proof_local".into(),
+                    knowledge: TypeKnowledge::Unknown(UnknownReason::NoTypeEvidence),
+                    source: range,
+                    local_type: Some(LocalType::Tuple(
+                        vec![
+                            crate::types::rigid::LocalTupleElement {
+                                label: None,
+                                ty: LocalType::Rigid(first),
+                            },
+                            crate::types::rigid::LocalTupleElement {
+                                label: None,
+                                ty: LocalType::Rigid(second),
+                            },
+                        ]
+                        .into_boxed_slice(),
+                    )),
+                }]
+                .into_boxed_slice(),
+                usefulness: PatternUsefulness::Useful,
+            },
+        )]
+        .into();
+        let proofs = freeze_static_owner_proofs(&mut context, &MatchResolutionIndex::new(), &sites, range);
+        (proofs, context.diagnostics)
+    }
+
+    #[test]
+    fn static_proof_publication_ignores_rigid_allocator_history_and_preserves_sharing() {
+        let (first, diagnostics) = static_proof_fixture(0, true, false);
+        assert!(diagnostics.is_empty());
+        let (shifted, diagnostics) = static_proof_fixture(19, true, false);
+        assert!(diagnostics.is_empty());
+        assert_eq!(first.graph, shifted.graph);
+        assert_eq!(first.sites, shifted.sites);
+        assert_eq!(first.graph.rigids().len(), 2);
+        let (shared, diagnostics) = static_proof_fixture(0, false, false);
+        assert!(diagnostics.is_empty());
+        assert_eq!(shared.graph.rigids().len(), 1);
+        assert_ne!(first.graph, shared.graph);
+        assert_ne!(first.sites, shared.sites);
+    }
+
+    #[test]
+    fn static_proof_publication_failure_cannot_execute_or_lower_empty_proofs() {
+        let (proofs, diagnostics) = static_proof_fixture(0, false, true);
+        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(diagnostics[0].code, DiagnosticCode::AnalysisInternalFailure);
+        assert!(diagnostics[0].message.contains("MissingRigid"));
+        assert!(proofs.sites.is_empty());
+        let expression = crate::static_constant::CheckedStaticExpression {
+            root: Expr::Boolean {
+                value: true,
+                range: SourceRange::default(),
+            },
+            expressions: Default::default(),
+            bindings: Default::default(),
+            static_operations: Default::default(),
+            static_applications: Arc::from([]),
+            static_constructions: Default::default(),
+            associated_resolutions: Default::default(),
+            sequence_literals: Default::default(),
+            match_resolutions: Arc::new(proofs.matches),
+            pattern_site_resolutions: Arc::new(proofs.sites),
+            local_proof_graph: Arc::new(proofs.graph),
+            proof_predicates: Default::default(),
+            local_slots: Default::default(),
+            static_constant_bindings: Default::default(),
+            static_constant_reads: Arc::from([]),
+            dependencies: Arc::from([]),
+            result_type: None,
+            diagnostics: diagnostics.into(),
+        };
+        let outcome = StaticEvaluator::for_checked_expression(
+            &expression,
+            &mut StaticValueStore::new(),
+            &mut QueryBudget::default(),
+            &CancellationToken::new(),
+        )
+        .evaluate();
+        assert_eq!(outcome, StaticEvalOutcome::Invalid(StaticEvalError::UnsupportedExpression));
+        let body = CheckedStaticBody {
+            owner: StaticBodyId(DeclarationId::new(ModuleId::universe_root(), "BadProof".into())),
+            root: StaticDefinitionBodyRepr::Expression(expression.root.clone()),
+            expressions: expression.expressions.clone(),
+            bindings: expression.bindings.clone(),
+            static_operations: expression.static_operations.clone(),
+            static_applications: expression.static_applications.clone(),
+            static_constructions: expression.static_constructions.clone(),
+            member_projections: Default::default(),
+            associated_resolutions: expression.associated_resolutions.clone(),
+            sequence_literals: expression.sequence_literals.clone(),
+            match_resolutions: expression.match_resolutions.clone(),
+            pattern_site_resolutions: expression.pattern_site_resolutions.clone(),
+            local_proof_graph: expression.local_proof_graph.clone(),
+            static_iteration_lanes: Default::default(),
+            proof_predicates: expression.proof_predicates.clone(),
+            parameter_bindings: Default::default(),
+            kinded_parameters: Default::default(),
+            local_slots: expression.local_slots.clone(),
+            static_constant_bindings: expression.static_constant_bindings.clone(),
+            static_constant_reads: Arc::from([]),
+            module_binding_fingerprint: None,
+            input_fingerprint: crate::db::InputFingerprint::new(0),
+            dependencies: Arc::from([]),
+            result: StaticValueDomain::ValueType(TypeStore::new().unit()),
+            diagnostics: expression.diagnostics.clone(),
+        };
+        let outcome = StaticEvaluator::new(&body, &mut StaticValueStore::new(), &mut QueryBudget::default(), &CancellationToken::new(), &[]).evaluate();
+        assert_eq!(outcome, StaticEvalOutcome::Invalid(StaticEvalError::UnsupportedExpression));
+        assert!(crate::static_definition::CanonicalStaticProgram::from_checked_body(&body, &mut StaticValueStore::new(), &TypeStore::new()).is_err());
     }
 
     #[test]

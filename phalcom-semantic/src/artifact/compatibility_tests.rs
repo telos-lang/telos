@@ -2322,7 +2322,6 @@ fn package_artifact_import_registers_trusted_receipt_in_retained_workspace_graph
     std::fs::write(project_root.join("src/package.ph"), "").expect("write package source");
     std::fs::write(project_root.join("src/core.ph"), "").expect("write core module source");
     let mut projects = phalcom_modules::ProjectUniverse::new();
-    projects.use_package_identity_ids();
     let project_id = projects.load_root(project_root.join("project.toml")).expect("load persistent resolver target");
     assert_eq!(
         project_id,
@@ -2487,7 +2486,6 @@ fn package_artifact_import_registers_trusted_receipt_in_retained_workspace_graph
     std::fs::write(second_target_root.join("src/core.ph"), "").expect("write second core module source");
 
     let mut relocated_projects = phalcom_modules::ProjectUniverse::new();
-    relocated_projects.use_package_identity_ids();
     relocated_projects.load_root(unrelated_manifest).expect("admit unrelated graph node first");
     let relocated_project_id = relocated_projects
         .load_root(second_target_root.join("project.toml"))

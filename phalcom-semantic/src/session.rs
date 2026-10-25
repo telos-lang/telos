@@ -3750,7 +3750,7 @@ impl SemanticWorkspaceSession {
                 &mut diagnostics,
             );
             diags_by_module.entry(module_id.clone()).or_default().extend(diagnostics);
-            let product = match query_static_definition(&mut self.db, Arc::new(product), &self.store) {
+            let product = match query_static_definition(&mut self.db, Arc::new(product), &self.store, &self.static_values, &input.linked.universe) {
                 QueryOutcome::Ready(product) => product,
                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
@@ -6857,6 +6857,7 @@ impl SemanticWorkspaceSession {
                     }
                     let previous_computation_revision = self.db.query_state(&query_key).and_then(|state| state.revision());
                     let formal_inputs = FormalQueryInputs {
+            static_values: &self.static_values,
                         sources: &retained_sources,
                         source_resolution_input,
                         linked_component_product,
@@ -7014,6 +7015,7 @@ impl SemanticWorkspaceSession {
                                 let query_key = QueryKey::CallableBody(callable_id.clone());
 
                                 let formal_inputs = FormalQueryInputs {
+            static_values: &self.static_values,
                                     sources: &retained_sources,
                                     source_resolution_input,
                                     linked_component_product,
@@ -7192,6 +7194,7 @@ impl SemanticWorkspaceSession {
                                 };
                                 let query_key = QueryKey::CallableBody(callable.clone());
                                 let formal_inputs = FormalQueryInputs {
+            static_values: &self.static_values,
                                     sources: &retained_sources,
                                     source_resolution_input,
                                     linked_component_product,
@@ -7430,6 +7433,7 @@ impl SemanticWorkspaceSession {
                                 let query_key = QueryKey::CallableBody(callable_id.clone());
 
                                 let formal_inputs = FormalQueryInputs {
+            static_values: &self.static_values,
                                     sources: &retained_sources,
                                     source_resolution_input,
                                     linked_component_product,
@@ -7558,6 +7562,7 @@ impl SemanticWorkspaceSession {
             let callable_signature_snapshot = callable_signatures.clone();
             let is_constructor = callable_signatures.get_for_body(&callable).is_some_and(|signature| signature.is_constructor());
             let formal_inputs = FormalQueryInputs {
+            static_values: &self.static_values,
                 sources: &retained_sources,
                 source_resolution_input,
                 linked_component_product,
@@ -7662,6 +7667,7 @@ impl SemanticWorkspaceSession {
                 callable_signatures: Some(&reanalysis_signature_snapshot),
             };
             let reanalysis_formal_inputs = FormalQueryInputs {
+            static_values: &self.static_values,
                 sources: &retained_sources,
                 source_resolution_input,
                 linked_component_product,
@@ -7822,6 +7828,7 @@ impl SemanticWorkspaceSession {
                 callable_signatures: Some(&reanalysis_signature_snapshot),
             };
             let formal_inputs = FormalQueryInputs {
+            static_values: &self.static_values,
                 sources: &retained_sources,
                 source_resolution_input,
                 linked_component_product,
@@ -8080,6 +8087,7 @@ impl SemanticWorkspaceSession {
             callable_signatures: Some(&module_body_signature_snapshot),
         };
         let module_body_inputs = FormalQueryInputs {
+            static_values: &self.static_values,
             sources: &retained_sources,
             source_resolution_input,
             linked_component_product,
@@ -8550,7 +8558,9 @@ impl SemanticWorkspaceSession {
             module_static_bindings.insert(module_id, module_bindings);
         }
 
+        let static_body_value_seed = Arc::clone(&self.static_values);
         let static_body_formal_inputs = FormalQueryInputs {
+            static_values: &static_body_value_seed,
             sources: &retained_sources,
             source_resolution_input,
             linked_component_product,
@@ -8584,7 +8594,7 @@ impl SemanticWorkspaceSession {
             };
             let definition = &definition_product.definition;
             let module_binding_fingerprint = module_bindings.product_fingerprint();
-            let input_fingerprint = crate::db::fingerprint::checked_static_body_source_input_fingerprint(definition, Some(module_binding_fingerprint));
+            let input_fingerprint = crate::db::fingerprint::checked_static_body_source_input_fingerprint(definition, Some(module_binding_fingerprint), &self.store);
             let body_id = crate::static_definition::StaticBodyId(definition_id.clone());
             let checked_body = if let Some(cached) = crate::db::query::cached_checked_static_body(&mut self.db, &body_id, input_fingerprint) {
                 cached
@@ -8622,7 +8632,7 @@ impl SemanticWorkspaceSession {
                     module_bindings,
                     &static_intrinsics,
                 ));
-                match crate::db::query::query_checked_static_body(&mut self.db, checked, &static_body_formal_inputs, Arc::make_mut(&mut self.store)) {
+                match crate::db::query::query_checked_static_body(&mut self.db, checked, &FormalQueryInputs { static_values: &self.static_values, ..static_body_formal_inputs }, Arc::make_mut(&mut self.store)) {
                     QueryOutcome::Ready(product) => product,
                     QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
                     QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
@@ -8720,7 +8730,7 @@ impl SemanticWorkspaceSession {
                                     knowledge.ty()
                                 });
                             let annotation = binding.annotation.as_ref();
-                            let input_fingerprint = crate::db::fingerprint::static_constant_input_fingerprint(&id, initializer, annotation, expected_type);
+                            let input_fingerprint = crate::db::fingerprint::static_constant_input_fingerprint(&id, initializer, annotation, expected_type, &self.store);
                             constant_declarations.insert(
                                 id.clone(),
                                 ConstantDeclInfo {
@@ -9019,7 +9029,7 @@ impl SemanticWorkspaceSession {
                         &mut self.db,
                         product,
                         &self.static_values,
-                        &static_body_formal_inputs,
+                        &FormalQueryInputs { static_values: &self.static_values, ..static_body_formal_inputs },
                         Arc::make_mut(&mut self.store),
                     ) {
                         QueryOutcome::Ready(p) => p,
@@ -9264,7 +9274,7 @@ impl SemanticWorkspaceSession {
                         &mut self.db,
                         product,
                         &self.static_values,
-                        &static_body_formal_inputs,
+                        &FormalQueryInputs { static_values: &self.static_values, ..static_body_formal_inputs },
                         Arc::make_mut(&mut self.store),
                     ) {
                         QueryOutcome::Ready(p) => p,
@@ -9283,6 +9293,7 @@ impl SemanticWorkspaceSession {
         }
 
         let attribute_formal_inputs = FormalQueryInputs {
+            static_values: &self.static_values,
             sources: &retained_sources,
             source_resolution_input,
             linked_component_product,

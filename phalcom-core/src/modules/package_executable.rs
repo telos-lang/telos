@@ -125,7 +125,6 @@ fn capture_resolved_graph(
     let (package_name, package_version, source_root) = (root_spec.name.clone(), root_spec.version.clone(), source_root.clone());
 
     let mut projects = prefix.base.projects().as_ref().clone();
-    projects.use_package_identity_ids();
     let ids = projects
         .register_resolved_project_graph(&graph.specs)
         .map_err(|error| executable_error(format!("resolved package graph rejected: {error}")))?;
@@ -379,7 +378,6 @@ fn admit_package_set(blobs: &[Vec<u8>], universe: &LoadedUniverseArtifact, limit
     let mut projects: ProjectUniverse = universe.formal_image.modules().projects().as_ref().clone();
     // Package projects, admitted here or compiled later over this base, are
     // numbered by package identity so fingerprints match their builds.
-    projects.use_package_identity_ids();
     let decoded_wires = blobs
         .iter()
         .map(|bytes| StagedTeloscCompilerWire::decode(bytes, limits, &mut budget).map_err(executable_error))

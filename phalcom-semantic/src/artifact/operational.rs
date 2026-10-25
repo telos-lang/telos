@@ -28,6 +28,13 @@ fn referential(message: impl Into<String>) -> ArtifactError {
 
 impl CanonicalStaticProgram {
     pub fn from_checked_body(body: &CheckedStaticBody, values: &mut StaticValueStore, types: &TypeStore) -> Result<Self, ArtifactError> {
+        if body
+            .diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.code == crate::diagnostic::DiagnosticCode::AnalysisInternalFailure)
+        {
+            return Err(referential("checked static body has failed semantic proof publication"));
+        }
         let parameter_count = body
             .parameter_bindings
             .keys()

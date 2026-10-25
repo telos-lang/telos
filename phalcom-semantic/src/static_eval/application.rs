@@ -131,7 +131,10 @@ impl StaticTrustedBranchContext {
         self.type_bindings.is_empty() && self.constraints.is_empty()
     }
 
-    pub(crate) fn overlay_branch_proofs<'a>(&self, environments: impl IntoIterator<Item = &'a crate::match_semantics::BranchProofEnvironment>) -> Self {
+    pub(crate) fn overlay_branch_proofs<'a, R: 'a, K: 'a>(
+        &self,
+        environments: impl IntoIterator<Item = &'a crate::match_semantics::BranchProofEnvironment<R, K>>,
+    ) -> Self {
         use std::collections::{BTreeMap, BTreeSet};
 
         let mut types: BTreeMap<_, _> = self.type_bindings.iter().copied().collect();
@@ -454,9 +457,9 @@ impl StaticSpecializationEnvironmentKey {
 
     /// Adds caller-supplied branch propositions to a normalized environment.
     /// These propositions do not carry evaluator proof provenance.
-    pub fn overlay_branch_proofs<'a>(
+    pub fn overlay_branch_proofs<'a, R: 'a, K: 'a>(
         &self,
-        environments: impl IntoIterator<Item = &'a crate::match_semantics::BranchProofEnvironment>,
+        environments: impl IntoIterator<Item = &'a crate::match_semantics::BranchProofEnvironment<R, K>>,
     ) -> Result<Self, StaticSpecializationEnvironmentError> {
         use std::collections::{BTreeMap, BTreeSet};
 

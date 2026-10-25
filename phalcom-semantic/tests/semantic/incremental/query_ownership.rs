@@ -311,7 +311,9 @@ class Owner {
     dispatch.register_surface(owner.clone(), (*surface).clone());
 
     let type_aliases = TypeAliasTable::new();
+    let static_values = Default::default();
     let formal_inputs = FormalQueryInputs {
+        static_values: &static_values,
         sources: &input.sources,
         source_resolution_input: phalcom_semantic::db::fingerprint::source_resolution_input_fingerprint(&input.interfaces),
         linked_component_product: phalcom_semantic::db::fingerprint::semantic_component_product_fingerprint(&input.linked),

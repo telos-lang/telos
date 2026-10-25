@@ -39,7 +39,9 @@ pub struct ResolvedProjectId(NonZeroU32);
 pub type ResolvedPackageId = ResolvedProjectId;
 
 impl ResolvedProjectId {
-    /// Constructs a resolved-project ID. `raw` must be non-zero.
+    /// Reconstructs an unchecked numeric ID. `raw` must be non-zero.
+    /// This does not establish durable identity authority. Prefer `ephemeral`
+    /// for session slots or `stable_project_id` for durable identities.
     pub fn from_raw(raw: u32) -> Self {
         Self(NonZeroU32::new(raw).expect("resolved project IDs are non-zero"))
     }
@@ -503,7 +505,8 @@ pub struct SourceLocation {
     pub display_path: PathBuf,
 }
 
-/// Physical or logical identity used to deduplicate resolved project graph nodes.
+/// Local physical realization used to deduplicate source graph nodes.
+/// This filesystem-backed key is not a durable cross-machine project identity.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct ProjectSourceIdentity(pub PathBuf);
 
@@ -513,7 +516,8 @@ impl ProjectSourceIdentity {
     }
 }
 
-/// Stable key for a project across compiler/toolchain boundaries.
+/// Legacy local, path-backed project key.
+/// Not an artifact identity; durable metadata must use `StableProjectRef`.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct StableProjectKey {
     pub source: ProjectSourceIdentity,
@@ -535,7 +539,8 @@ impl StableProjectKey {
     }
 }
 
-/// Stable key for a module across compiler/toolchain boundaries.
+/// Legacy local module key with a path-backed project component.
+/// Not a durable cross-machine module identity.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct StableModuleKey {
     pub project: StableProjectKey,

@@ -101,7 +101,6 @@ fn projects_without_a_stable_identity_are_ephemeral_and_never_durable() {
     // Unversioned manifests have no (name, version) to derive an id from, even
     // when the session opted into package identity ids.
     let mut opted_in = ProjectUniverse::new();
-    opted_in.use_package_identity_ids();
     let stable = opted_in.load_root(&versioned).unwrap();
     assert_eq!(stable, package_project_id("versioned", "1.0.0"));
     assert!(opted_in.is_durable_numbered());
@@ -110,16 +109,40 @@ fn projects_without_a_stable_identity_are_ephemeral_and_never_durable() {
     assert!(!opted_in.is_durable_numbered());
     assert_eq!(opted_in.ephemeral_projects().map(|project| project.id).collect::<Vec<_>>(), vec![ephemeral]);
 
-    // A versioned manifest is ephemeral until the session opts in.
+    // A versioned manifest is stable by default.
     let mut default_session = ProjectUniverse::new();
-    assert_eq!(default_session.load_root(&versioned).unwrap().namespace(), ProjectIdNamespace::Ephemeral);
+    assert_eq!(default_session.load_root(&versioned).unwrap(), package_project_id("versioned", "1.0.0"));
 
     // Synthetic and standalone roots are always ephemeral.
     let mut roots = ProjectUniverse::new();
-    roots.use_package_identity_ids();
     let synthetic = roots.load_synthetic_root("synthetic", temp.path().join("versioned/src"), "main").unwrap();
     let standalone = roots.load_standalone_package(temp.path().join("unversioned/src"), None).unwrap();
     assert_eq!(synthetic.namespace(), ProjectIdNamespace::Ephemeral);
     assert_eq!(standalone.namespace(), ProjectIdNamespace::Ephemeral);
     assert!(!roots.is_durable_numbered());
+}
+
+#[test]
+fn artifact_locator_cannot_alias_another_package() {
+    let namespace = phalcom_modules::ModuleComponent::from_identifier("alpha").unwrap();
+    let mut projects = ProjectUniverse::new();
+    let id = projects.register_artifact_package("alpha", "1.0.0", namespace.clone(), "local-artifact").unwrap();
+    assert_eq!(projects.register_artifact_package("alpha", "1.0.0", namespace.clone(), "local-artifact").unwrap(), id);
+    for (name, version) in [("beta", "1.0.0"), ("alpha", "2.0.0")] {
+        assert!(projects.register_artifact_package(name, version, namespace.clone(), "local-artifact").is_err());
+    }
+    assert_eq!(projects.projects().len(), 1);
+}
+
+#[test]
+fn versioned_manifest_ids_do_not_depend_on_load_order() {
+    let temp = tempfile::tempdir().unwrap();
+    let alpha = manifest_project(temp.path(), "alpha", Some("1.0.0"));
+    let beta = manifest_project(temp.path(), "beta", Some("1.0.0"));
+    let mut forward = ProjectUniverse::new();
+    let a = forward.load_root(&alpha).unwrap();
+    let b = forward.load_root(&beta).unwrap();
+    let mut reversed = ProjectUniverse::new();
+    assert_eq!(reversed.load_root(&beta).unwrap(), b);
+    assert_eq!(reversed.load_root(&alpha).unwrap(), a);
 }

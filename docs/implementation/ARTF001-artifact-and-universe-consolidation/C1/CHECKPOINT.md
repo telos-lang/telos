@@ -2127,3 +2127,31 @@ in 5.27 seconds; `cargo test -p phalcom-core --test core --no-run` passed in
 tests, comprising artifact regeneration/source-free execution and the six parity
 cases. The correction is `IMPLEMENTED / FOCUSED_TESTED`; full parity against a
 regenerated artifact remains unverified.
+
+## Fingerprint continuation — 2026-10-25
+
+Active plan remains P2.R4, starting from `f091ca5bd`. The fingerprint handoff
+covers L6 durable identity authority and default versioned-manifest numbering,
+L2/L4/L5 semantic store authority, and L3 dependency, case, and syntax hashing.
+Source logical-URI implementation remains deferred. The source-consumer ledger
+at the starting revision is inherited without duplication.
+
+The user approved an amendment to freeze checked static-body proofs through
+`types::proof::freeze_callable_proofs`, matching callable publication. Consultation
+found that raw static-body indexes still carried rigid-arena scopes and variables;
+TypeStore plumbing alone could not make their fingerprints portable. Frozen
+occurrences and their proof graph must travel together. Publication failure must
+reject evaluation and operational lowering; empty replacement indexes must never
+become executable authority. No artifact schema or source-URI authority changes
+are authorized by this amendment.
+
+L4's old latent-only classification is superseded: signature projections feed
+callable/field signature inputs, and V2/V4 query-root export serializes those
+input digests. Import-time reconstruction does not remove the exported bytes.
+
+Implementation is in progress. Focused L6 evidence acquired: modules namespace
+and resolved-graph targets, 15 tests; semantic durable-numbering unit filter,
+5 tests. Parser structural hashing: 4 tests. L5 expected-type allocation-shift
+regression: 1 test. These results do not certify the combined in-progress patch.
+The workspace format check reports pre-existing drift beginning in
+`archon/src/build.rs`; unrelated files are left intact.

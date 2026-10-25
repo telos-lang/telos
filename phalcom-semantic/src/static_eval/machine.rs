@@ -13,7 +13,7 @@ use crate::generic_evidence::{
     prove_conformance_with_context, prove_constraint,
 };
 use crate::identity::{BindingId, DeclarationId, ExpressionId};
-use crate::match_semantics::{BranchProofEnvironment, MatchResolutionIndex, PatternSiteKey, PatternSiteKind, PatternSiteResolutionIndex};
+use crate::match_semantics::{PatternSiteKey, PatternSiteKind};
 use crate::member_projection::{MemberDeclarationIdentity, MemberProjection, MemberProjectionArgument, MemberProjectionSubject};
 use crate::static_constant::{CheckedStaticConstantInitializer, CheckedStaticExpression, StaticConstantTable};
 use crate::static_definition::{
@@ -37,6 +37,10 @@ use crate::traits::TraitRef;
 use crate::types::id::{KindId, TypeId};
 use crate::types::outcome::RelationOutcome;
 use crate::types::parameter::{GenericConstraint, TypeTerm};
+use crate::types::proof::{
+    FrozenBranchProof as BranchProofEnvironment, FrozenMatchResolutionIndex as MatchResolutionIndex,
+    FrozenPatternSiteResolutionIndex as PatternSiteResolutionIndex,
+};
 use crate::types::relation::{TypeHierarchy, check_subtype_bounded};
 use crate::types::substitution::TypeSubstitution;
 use num_bigint::BigInt;
@@ -80,6 +84,18 @@ pub enum EvaluatorRootWork<'a> {
 }
 
 impl<'a> EvaluatorBody<'a> {
+    fn has_failed_proof_publication(&self) -> bool {
+        let diagnostics = match self {
+            Self::Definition(body) => body.diagnostics.as_ref(),
+            Self::Constant(body) => body.diagnostics.as_ref(),
+            Self::Expression(body) => body.diagnostics.as_ref(),
+            Self::CanonicalDefinition { .. } => return false,
+        };
+        diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.code == crate::diagnostic::DiagnosticCode::AnalysisInternalFailure)
+    }
+
     pub fn expressions(&self) -> &'a ExpressionAnalysisIndex {
         match self {
             Self::Definition(d) => &d.expressions,
@@ -2633,6 +2649,9 @@ impl<'a> StaticEvaluator<'a> {
     }
 
     fn run(&mut self) -> Result<StaticEvalResult, Stop> {
+        if self.body.has_failed_proof_publication() {
+            return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
+        }
         if let Some(error) = self.argument_error.take() {
             return Err(Stop::invalid(error));
         }
@@ -5247,6 +5266,9 @@ impl<'a> StaticEvaluator<'a> {
     }
 
     fn load_frame(&mut self, body: &'a CheckedStaticBody, arguments: &[StaticArgument]) -> Result<(), Stop> {
+        if EvaluatorBody::Definition(body).has_failed_proof_publication() {
+            return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
+        }
         let parameter_count = body
             .parameter_bindings
             .keys()

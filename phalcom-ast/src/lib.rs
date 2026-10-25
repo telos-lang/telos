@@ -20,8 +20,10 @@ mod expr_ref;
 pub mod lexer;
 pub mod parser;
 pub mod selector;
+pub mod structural_hash;
 pub mod token;
 pub mod util;
 
 pub use parser::{Parse, ParserResult, parse, parse_source};
+pub use structural_hash::StructuralHash;
 pub use selector::{comma_form, comma_form_from_labels, selector_from_member};

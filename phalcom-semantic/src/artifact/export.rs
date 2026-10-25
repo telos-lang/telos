@@ -31,28 +31,28 @@ fn referential(message: impl Into<String>) -> ArtifactError {
     ValidationError::ReferentialIntegrity(message.into()).into()
 }
 
-/// Fails closed unless every project behind `identity` is numbered in the
-/// package-identity namespace.
+/// Requires stable numbering backed by the exact identity serialized at export.
 ///
-/// Exported rows and query fingerprints hash [`phalcom_modules::ResolvedProjectId`]s
-/// through `ModuleId`, `DeclarationId` and `ImplId`. A session-sequential id
-/// depends on load order, so persisting data derived from one would make the
-/// artifact irreproducible. Checked in release builds; in-session
-/// fingerprints never reach an export and are unaffected.
+/// This conservatively checks the whole universe, including unrelated projects.
+/// A namespace bit alone is insufficient: publishing overrides and resolver
+/// receipts must derive the same numeric ID. Physical source realizations have
+/// no durable logical URI authority and cannot cross this boundary.
 pub(crate) fn require_durable_numbering(identity: &crate::metadata::stable_identity::StableIdentityContext<'_>) -> Result<(), ArtifactError> {
-    let projects = identity.projects;
-    if projects.is_durable_numbered() {
-        return Ok(());
+    use crate::metadata::stable_identity::to_stable_project_with_context;
+    use phalcom_modules::{ProjectIdNamespace, ProjectIdentity, stable_project_id};
+
+    for project in identity.projects.projects() {
+        let reject = |reason: String| ArtifactError::from(ValidationError::NonDurableProjectNumbering(format!("{} ({}): {reason}", project.name, project.id)));
+        if project.id.namespace() != ProjectIdNamespace::Stable {
+            return Err(reject("ephemeral project identities cannot participate in durable artifact export".into()));
+        }
+        let stable = to_stable_project_with_context(&ProjectIdentity::Resolved(project.id), identity);
+        let derived = stable_project_id(&stable).map_err(|error| reject(format!("project has no durable identity authority: {error}")))?;
+        if derived != project.id {
+            return Err(reject("project ID does not match the ID derived from its durable project identity".into()));
+        }
     }
-    let offenders = projects
-        .ephemeral_projects()
-        .map(|project| format!("{} ({})", project.name, project.id))
-        .collect::<Vec<_>>()
-        .join(", ");
-    Err(ValidationError::NonDurableProjectNumbering(format!(
-        "sequentially numbered projects cannot be exported: {offenders}; load them through package-identity numbering"
-    ))
-    .into())
+    Ok(())
 }
 
 /// Exports a parameter owner through the caller's stable identity authority.
@@ -7541,6 +7541,17 @@ mod durable_numbering_tests {
         let specs = order.iter().map(|name| spec(name, &package_tree(root, name))).collect::<Vec<_>>();
         let mut universe = ProjectUniverse::new();
         universe.register_resolved_project_graph(&specs).expect("register");
+        for project in universe.projects().to_vec() {
+            let stable = phalcom_type_meta::identity::StableProjectRef::Package {
+                package: project.name.into(),
+                version: "1.0.0".into(),
+                artifact_fingerprint: phalcom_type_meta::fingerprint::Fingerprint128([1; 16]),
+            };
+            let receipt = phalcom_modules::ValidatedPackageAuthorityReceipt::from_trusted_resolver(
+                stable.clone(), phalcom_compiler_artifact::digest::ArtifactDigest::ZERO, project.id,
+            ).unwrap();
+            universe.register_package_authority_receipt(&stable, receipt, None).unwrap();
+        }
         assert!(universe.is_durable_numbered());
         universe
     }
@@ -7596,6 +7607,29 @@ mod durable_numbering_tests {
         types.close_graph(&snapshot.store, &limits)?;
         statics.close_graph(&snapshot.static_values, &types, &limits)?;
         export_semantic_world_v4_scoped(projection, &types, &statics, module_world, &[], &limits)
+    }
+
+    #[test]
+    fn durable_numbering_requires_identity_authority_and_preserves_publishing() {
+        use phalcom_modules::{ProjectIdentity, ResolvedProjectId};
+        use phalcom_type_meta::{fingerprint::Fingerprint128, identity::StableProjectRef};
+        let temp = tempfile::tempdir().unwrap();
+        let mut projects = ProjectUniverse::new();
+        let ids = projects.register_resolved_project_graph(&[spec("alpha", &package_tree(temp.path(), "alpha"))]).unwrap();
+        let identity = StableIdentityContext::new(&projects);
+        let fallback = crate::metadata::stable_identity::to_stable_project_with_context(&ProjectIdentity::Resolved(ids[0]), &identity);
+        assert!(matches!(phalcom_modules::stable_project_id(&fallback), Err(phalcom_modules::StableProjectIdError::PhysicalLocation(_))));
+        assert!(require_durable_numbering(&identity).is_err());
+        let package = StableProjectRef::Package { package: "alpha".into(), version: "1.0.0".into(), artifact_fingerprint: Fingerprint128([1; 16]) };
+        assert!(require_durable_numbering(&StableIdentityContext::publishing(&projects, ids[0], &package)).is_ok());
+        // A stable-looking raw ID paired with a different serialized identity
+        // must fail even when the caller supplies a publishing override.
+        let forged = ResolvedProjectId::from_raw(ids[0].raw());
+        let other = StableProjectRef::Package { package: "other".into(), version: "1.0.0".into(), artifact_fingerprint: Fingerprint128([1; 16]) };
+        let error = require_durable_numbering(&StableIdentityContext::publishing(&projects, forged, &other)).unwrap_err().to_string();
+        assert!(error.contains("does not match"), "{error}");
+        projects.load_synthetic_root("local", temp.path().join("alpha/src"), "main").unwrap();
+        assert!(require_durable_numbering(&StableIdentityContext::publishing(&projects, ids[0], &package)).is_err());
     }
 
     #[test]
