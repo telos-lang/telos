@@ -2160,5 +2160,5 @@ The workspace format check reports pre-existing drift beginning in
 
 `feat/artifact-universe-consolidation` was merged into `main` at `488f3b764`. The only conflict was `phalcom-semantic/src/session.rs`, resolved to the branch side; two auto-merged `ParentMap` collects had to be reverted to `BTreeMap` to build. After the merge `cargo check` was green for `phalcom-semantic`, `phalcom-modules`, `archon` and `telos-cli`. The baseline is still not certified: the workspace suites were not run, and the usual unused-code warnings remain.
 
-Still blocked or open: the parse client suites `dsl` and `toml` fail with a VM `no active conformance target` internal error for `core.source.Source.size` when run from an artifact (parked as skips in `packages/parse/tests`); the parked `packages/snowflake` layout rewrite is on `refs/wip/main-dirty-2026-10-25`.
+Still blocked or open: the parse client suites `dsl` and `toml` now run; the cause was a body-wide SCC iteration budget (fixed, `docs/audit/scc-iteration-budget-was-per-query.md`), and `dsl` keeps annotated `let mut` locals for a separate literal-inference defect (`docs/audit/mut-local-literal-underconstrains-closure.md`); the parked `packages/snowflake` layout rewrite is on `refs/wip/main-dirty-2026-10-25`.
 
