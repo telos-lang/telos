@@ -1,3 +1,11 @@
 # Minimum supported Rust version. Edition 2024 requires >= 1.85.
 # Clippy uses this to avoid suggesting APIs newer than the MSRV.
 msrv = "1.85.0"
+
+# Durable fingerprints (query products, .telosc identity, runtime `hash`)
+# must use the pinned `phalcom_type_meta::stable_hash::StableHasher`.
+# `DefaultHasher`'s algorithm is unspecified across Rust releases and hashes
+# integers in native byte order at platform width.
+disallowed-types = [
+    { path = "std::collections::hash_map::DefaultHasher", reason = "unpinned algorithm; use phalcom_type_meta::stable_hash::StableHasher" },
+]

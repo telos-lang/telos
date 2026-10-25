@@ -217,7 +217,10 @@ pub struct IntrinsicRuntimeFacadeLoweringSpec {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct DataConstructionLoweringSpec {
     pub constructor: DataConstructorId,
-    pub exact_type: Arc<phalcom_type_meta::SemanticMetadataBundle>,
+    /// Source-compilation metadata used to establish the exact runtime root.
+    /// Validated executable artifacts relocate the canonical `type_recipe`
+    /// directly and therefore carry no duplicate metadata bundle here.
+    pub exact_type: Option<Arc<phalcom_type_meta::SemanticMetadataBundle>>,
     /// Closed constructions can cache their descriptor. Generic source
     /// methods carry a template which is instantiated against the active
     /// runtime type environment at each construction site.
@@ -826,6 +829,7 @@ fn build_data_construction_spec(
     result_type: TypeId,
     arity: u8,
     argument_mapping: Option<Box<[u32]>>,
+    portable_runtime_type: Option<RuntimeTypeRef>,
 ) -> Result<Arc<DataConstructionLoweringSpec>, ProjectionError> {
     if contains_exact_case(&snapshot.store, result_type) {
         return Err(ProjectionError::OpenDataConstructionType {
@@ -891,10 +895,14 @@ fn build_data_construction_spec(
         .runtime_roots
         .first()
         .ok_or_else(|| ProjectionError::DataTypeMetadata("missing runtime data type root".to_string()))?;
-    let runtime_type = RuntimeTypeRef::Base {
-        pool: crate::typing::MetadataPoolId(0),
+    // Pool 0 is reserved here for roots owned by the program's persisted
+    // RuntimePublic metadata bundle. A source-only exact bundle is deliberately
+    // marked with an impossible placeholder so materialization cannot
+    // accidentally reinterpret its node index as a P7 node.
+    let runtime_type = portable_runtime_type.unwrap_or(RuntimeTypeRef::Base {
+        pool: crate::typing::MetadataPoolId(u32::MAX),
         node: runtime_root.form,
-    };
+    });
     let type_recipe = if phalcom_semantic::checker::associated::contains_any_type_parameter(&snapshot.store, result_type) {
         RuntimeTypeRecipe::Template(runtime_type)
     } else {
@@ -903,7 +911,7 @@ fn build_data_construction_spec(
 
     Ok(Arc::new(DataConstructionLoweringSpec {
         constructor: constructor.clone(),
-        exact_type: Arc::new(metadata),
+        exact_type: Some(Arc::new(metadata)),
         type_recipe,
         layout: crate::product::ProductLayoutSpec::new(
             materialized_shape
@@ -927,6 +935,7 @@ fn project_data_constructor_target(
     constructor: &DataConstructorId,
     callable_type: TypeId,
     argument_mapping: Option<Box<[u32]>>,
+    runtime_data_type_roots: &BTreeMap<TypeId, RuntimeTypeRef>,
 ) -> Result<ExecutableInvocationTarget, ProjectionError> {
     use phalcom_semantic::types::store::TypeData;
     let (result_type, signature_arity) = match snapshot.store.get(callable_type) {
@@ -941,7 +950,15 @@ fn project_data_constructor_target(
     };
     let arity = argument_mapping.as_ref().map_or(signature_arity, |mapping| mapping.len());
     let arity_u8 = u8::try_from(arity).map_err(|_| ProjectionError::ArityOverflow(arity))?;
-    let construction = build_data_construction_spec(snapshot, projects, constructor, result_type, arity_u8, argument_mapping)?;
+    let construction = build_data_construction_spec(
+        snapshot,
+        projects,
+        constructor,
+        result_type,
+        arity_u8,
+        argument_mapping,
+        runtime_data_type_roots.get(&result_type).copied(),
+    )?;
     Ok(ExecutableInvocationTarget::DataConstructor {
         constructor: constructor.clone(),
         construction,
@@ -978,6 +995,7 @@ pub fn build_module_lowering_semantics_with_runtime_types_and_calls(
         snapshot,
         projects,
         runtime_type_roots,
+        &BTreeMap::new(),
         runtime_call_environment_recipes,
         &BTreeMap::new(),
     )
@@ -988,6 +1006,7 @@ pub fn build_module_lowering_semantics_with_runtime_types_calls_and_conditional_
     snapshot: &SemanticSnapshot,
     projects: &phalcom_modules::ProjectUniverse,
     runtime_type_roots: &BTreeMap<SourceRange, RuntimeTypeRef>,
+    runtime_data_type_roots: &BTreeMap<TypeId, RuntimeTypeRef>,
     runtime_call_environment_recipes: &BTreeMap<SourceRange, Arc<RuntimeCallEnvironmentRecipe>>,
     conditional_call_environment_recipes: &BTreeMap<(SourceRange, phalcom_semantic::identity::CallableId), Arc<RuntimeCallEnvironmentRecipe>>,
 ) -> Result<ModuleLoweringSemantics, ProjectionError> {
@@ -1066,7 +1085,7 @@ pub fn build_module_lowering_semantics_with_runtime_types_calls_and_conditional_
     // 1. Project Enums in this module
     let core_ids = phalcom_semantic::core_surface::CoreDeclarationIds::default();
     let mut enums = Vec::new();
-    for (owner, enum_info) in &snapshot.enum_semantics.enums {
+    for (owner, enum_info) in snapshot.enum_semantics.enums.iter() {
         if owner.module != *module {
             continue;
         }
@@ -1120,7 +1139,7 @@ pub fn build_module_lowering_semantics_with_runtime_types_calls_and_conditional_
 
     // 2. Project Data Declarations in this module
     let mut data_decls = Vec::new();
-    for (owner, data_info) in &snapshot.data_semantics.data_decls {
+    for (owner, data_info) in snapshot.data_semantics.data_decls.iter() {
         if owner.module != *module {
             continue;
         }
@@ -1327,7 +1346,7 @@ pub fn build_module_lowering_semantics_with_runtime_types_calls_and_conditional_
                 pack_constructions.insert(range);
                 continue;
             }
-            let (kind, spec) = project_associated_resolution(resolution, snapshot, projects)?;
+            let (kind, spec) = project_associated_resolution(resolution, snapshot, projects, runtime_data_type_roots)?;
             let site = LoweringSite::new(source_id.clone(), range, kind);
 
             if let Some(previous) = associated.get(&site) {
@@ -1356,6 +1375,7 @@ pub fn build_module_lowering_semantics_with_runtime_types_calls_and_conditional_
                 snapshot,
                 projects,
                 range,
+                runtime_data_type_roots,
                 runtime_call_environment_recipes,
                 conditional_call_environment_recipes,
             )?;
@@ -1396,6 +1416,20 @@ pub fn build_module_lowering_semantics_with_runtime_types_calls_and_conditional_
             .map_err(|error| ProjectionError::GenericEvidenceLayout(format!("{error:?}")))?;
             generic_evidence = generic_evidence
                 .try_compose(&owner_env, &snapshot.trait_surfaces)
+                .map_err(|error| ProjectionError::GenericEvidenceLayout(format!("{error:?}")))?;
+        }
+        if callable_id.side == phalcom_semantic::identity::DispatchSide::Instance
+            && let phalcom_semantic::identity::CallableOwnerId::Declaration(declaration) = &callable_id.owner
+            && let Some(surface) = snapshot.trait_surfaces.get(declaration)
+        {
+            let receiver_env = phalcom_semantic::generic_evidence::GenericEvidenceEnvironment::try_for_trait_default(
+                surface,
+                snapshot.store.as_ref(),
+                &snapshot.trait_surfaces,
+            )
+            .map_err(|error| ProjectionError::GenericEvidenceLayout(format!("{error:?}")))?;
+            generic_evidence = generic_evidence
+                .try_compose(&receiver_env, &snapshot.trait_surfaces)
                 .map_err(|error| ProjectionError::GenericEvidenceLayout(format!("{error:?}")))?;
         }
         if let Some(phalcom_semantic::impls::EffectiveCallableDefinition {
@@ -1492,7 +1526,7 @@ pub fn build_module_lowering_semantics_with_runtime_types_calls_and_conditional_
                     family: literal.family,
                     construction: literal.construction,
                     extent: literal.extent,
-                    exact_expansions: literal.exact_expansions.clone(),
+                    exact_expansions: literal.exact_expansions.iter().map(|(range, expansion)| (*range, expansion.clone())).collect(),
                     expected_extent: literal.extent.and_then(|extent| match snapshot.store.get(extent) {
                         TypeData::ConstInt(value) => u32::try_from(value.to_bigint()).ok(),
                         _ => None,
@@ -1529,7 +1563,7 @@ pub fn build_module_lowering_semantics_with_runtime_types_calls_and_conditional_
             }
 
             if let Some(realization) = expression.contextual_realization.as_ref() {
-                let spec = project_contextual_realization(realization, &generic_evidence, snapshot, projects)?;
+                let spec = project_contextual_realization(realization, &generic_evidence, snapshot, projects, runtime_data_type_roots)?;
                 if contextual_realizations.insert(realization.source_range, Arc::new(spec)).is_some() {
                     return Err(ProjectionError::AmbiguousContextualRealization(realization.source_range));
                 }
@@ -1543,6 +1577,9 @@ pub fn build_module_lowering_semantics_with_runtime_types_calls_and_conditional_
                     let call_environment_recipe = runtime_call_environment_recipes.get(&expression.range).cloned();
                     let callee_generic_evidence_len = if let Some(recipe) = &call_environment_recipe {
                         u16::try_from(recipe.conformance_slots.len()).map_err(|_| ProjectionError::SlotOverflow(recipe.conformance_slots.len()))?
+                    } else if let phalcom_semantic::impls::RequirementSelectionTemplate::TraitDefault { callable } = &selection.selection {
+                        let layout = trait_default_body_evidence_layout(callable, snapshot)?;
+                        u16::try_from(layout.len()).map_err(|_| ProjectionError::SlotOverflow(layout.len()))?
                     } else {
                         snapshot
                             .trait_headers
@@ -1627,7 +1664,7 @@ pub fn build_module_lowering_semantics_with_runtime_types_calls_and_conditional_
                 None => return Err(ProjectionError::MissingSourceRange(*expr_id)),
             };
 
-            let spec = project_family_application(snapshot, projects, fam_app)?;
+            let spec = project_family_application(snapshot, projects, fam_app, runtime_data_type_roots)?;
             let site = LoweringSite::new(source_id.clone(), range, LoweringSiteKind::FamilyApplication);
             family_application_sites.insert(site.clone());
 
@@ -1834,19 +1871,13 @@ fn project_for_iteration_requirement(
                     .get(requirement)
                     .copied()
                     .ok_or_else(|| ProjectionError::MissingTraitRequirementSlot(requirement.clone()))?;
-                let callee_generic_evidence_len = snapshot
-                    .trait_headers
-                    .get(&requirement.owner)
-                    .and_then(|h| h.generic_signature.as_ref())
-                    .and_then(|sig| {
-                        phalcom_semantic::generic_evidence::GenericEvidenceEnvironment::try_from_constraints(
-                            &sig.constraints,
-                            sig.owner.clone(),
-                            &snapshot.trait_surfaces,
-                        )
-                        .ok()
-                    })
-                    .map_or(0, |env| env.len() as u16);
+                let callee_generic_evidence_len = match &selection.selection {
+                    phalcom_semantic::impls::RequirementSelectionTemplate::TraitDefault { callable } => {
+                        let layout = trait_default_body_evidence_layout(callable, snapshot)?;
+                        u16::try_from(layout.len()).map_err(|_| ProjectionError::SlotOverflow(layout.len()))?
+                    }
+                    _ => 0,
+                };
                 let requirement_slot = callee_generic_evidence_len + raw_slot;
                 let req_slots = requirement_slots
                     .iter()
@@ -1898,19 +1929,13 @@ fn project_for_iteration_requirement(
                     .get(requirement)
                     .copied()
                     .ok_or_else(|| ProjectionError::MissingTraitRequirementSlot(requirement.clone()))?;
-                let callee_generic_evidence_len = snapshot
-                    .trait_headers
-                    .get(&requirement.owner)
-                    .and_then(|h| h.generic_signature.as_ref())
-                    .and_then(|sig| {
-                        phalcom_semantic::generic_evidence::GenericEvidenceEnvironment::try_from_constraints(
-                            &sig.constraints,
-                            sig.owner.clone(),
-                            &snapshot.trait_surfaces,
-                        )
-                        .ok()
-                    })
-                    .map_or(0, |env| env.len() as u16);
+                let callee_generic_evidence_len = match &selection.selection {
+                    phalcom_semantic::impls::RequirementSelectionTemplate::TraitDefault { callable } => {
+                        let layout = trait_default_body_evidence_layout(callable, snapshot)?;
+                        u16::try_from(layout.len()).map_err(|_| ProjectionError::SlotOverflow(layout.len()))?
+                    }
+                    _ => 0,
+                };
                 let requirement_slot = callee_generic_evidence_len + raw_slot;
                 let req_slots = requirement_slots
                     .iter()
@@ -2604,6 +2629,132 @@ pub fn anonymous_product_type_roots(module: &ModuleId, snapshot: &SemanticSnapsh
         .collect()
 }
 
+
+fn data_constructor_result_type(
+    snapshot: &SemanticSnapshot,
+    constructor: &DataConstructorId,
+    callable_type: TypeId,
+) -> Result<TypeId, ProjectionError> {
+    match snapshot.store.get(callable_type) {
+        TypeData::Callable(call) => Ok(call.return_type),
+        _ => snapshot
+            .data_semantics
+            .data_info(&constructor.owner)
+            .map(|info| info.constructor.result_type_template)
+            .ok_or_else(|| ProjectionError::MissingDataMetadata(constructor.owner.clone())),
+    }
+}
+
+fn push_data_construction_root(ty: TypeId, seen: &mut BTreeSet<TypeId>, roots: &mut Vec<TypeId>) {
+    // TypeId is a store-local coordinate. It is valid for duplicate detection
+    // within one snapshot, but must never determine portable runtime-root order.
+    if seen.insert(ty) {
+        roots.push(ty);
+    }
+}
+
+fn collect_associated_data_construction_roots(
+    resolution: &AssociatedResolution,
+    snapshot: &SemanticSnapshot,
+    seen: &mut BTreeSet<TypeId>,
+    roots: &mut Vec<TypeId>,
+) -> Result<(), ProjectionError> {
+    match &resolution.kind {
+        AssociatedResolutionKind::ExactValue {
+            member: AssociatedMemberId::DataConstructor(_),
+            value_type,
+        } => {
+            push_data_construction_root(*value_type, seen, roots);
+        }
+        AssociatedResolutionKind::ExactCallable {
+            target: InvocationTargetId::DataConstructor(constructor),
+            callable_type,
+            ..
+        } => {
+            let result_type = data_constructor_result_type(snapshot, constructor, *callable_type)?;
+            push_data_construction_root(result_type, seen, roots);
+        }
+        AssociatedResolutionKind::Family { members, .. } => {
+            for member in members.iter() {
+                let constructor = match (&member.member, &member.target) {
+                    (AssociatedMemberId::DataConstructor(constructor), _) => Some(constructor),
+                    (_, Some(InvocationTargetId::DataConstructor(constructor))) => Some(constructor),
+                    _ => None,
+                };
+                if let Some(constructor) = constructor {
+                    let result_type = data_constructor_result_type(snapshot, constructor, member.value_type)?;
+                    push_data_construction_root(result_type, seen, roots);
+                }
+            }
+        }
+        AssociatedResolutionKind::StaticInvoke {
+            target: InvocationTargetId::DataConstructor(_),
+            result_type,
+            ..
+        } => {
+            push_data_construction_root(*result_type, seen, roots);
+        }
+        AssociatedResolutionKind::DynamicInvoke { candidates, .. } => {
+            for candidate in candidates.iter() {
+                if let Some(InvocationTargetId::DataConstructor(constructor)) = &candidate.target {
+                    let result_type = data_constructor_result_type(snapshot, constructor, candidate.value_type)?;
+                    push_data_construction_root(result_type, seen, roots);
+                }
+            }
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+/// Returns every exact data-construction result type that executable lowering
+/// may materialize in this module. Root order follows canonical semantic
+/// traversal/first occurrence. Store-local TypeId values are used only for
+/// same-snapshot duplicate detection and never as a portable ordering key.
+pub fn data_construction_type_roots(module: &ModuleId, snapshot: &SemanticSnapshot) -> Result<Vec<TypeId>, ProjectionError> {
+    let mut seen = BTreeSet::new();
+    let mut roots = Vec::new();
+    for (_, analysis) in snapshot.callable_analyses.iter_module(module) {
+        for resolution in analysis.associated_resolutions.values() {
+            collect_associated_data_construction_roots(resolution, snapshot, &mut seen, &mut roots)?;
+        }
+        for resolution in analysis.callable_reference_resolutions.values() {
+            if let CallableReferenceResolutionKind::Associated(associated) = &resolution.kind {
+                collect_associated_data_construction_roots(associated, snapshot, &mut seen, &mut roots)?;
+            }
+        }
+        for family in analysis.family_applications.values() {
+            match &family.selection {
+                FamilyApplicationSelection::Static {
+                    target: Some(InvocationTargetId::DataConstructor(constructor)),
+                    callable_type,
+                    ..
+                } => {
+                    let result_type = data_constructor_result_type(snapshot, constructor, *callable_type)?;
+                    push_data_construction_root(result_type, &mut seen, &mut roots);
+                }
+                FamilyApplicationSelection::Dynamic { candidates, .. } => {
+                    for candidate in candidates.iter() {
+                        if let Some(InvocationTargetId::DataConstructor(constructor)) = &candidate.target {
+                            let result_type = data_constructor_result_type(snapshot, constructor, candidate.callable_type)?;
+                            push_data_construction_root(result_type, &mut seen, &mut roots);
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        for expression in analysis.expressions.values() {
+            if let Some(realization) = expression.contextual_realization.as_ref()
+                && let phalcom_semantic::checker::analysis::ContextualRealizationOperation::Basis { basis_type, .. } = &realization.operation
+            {
+                push_data_construction_root(*basis_type, &mut seen, &mut roots);
+            }
+        }
+    }
+    Ok(roots)
+}
+
 fn project_slot_repr_type(ty: TypeId, store: &TypeStore) -> crate::product::ProductSlotRepr {
     let core_ids = phalcom_semantic::core_surface::CoreDeclarationIds::default();
     match store.get(ty) {
@@ -2614,8 +2765,8 @@ fn project_slot_repr_type(ty: TypeId, store: &TypeStore) -> crate::product::Prod
     }
 }
 
-fn project_match_resolution(
-    resolution: &phalcom_semantic::match_semantics::MatchResolution,
+fn project_match_resolution<R, S, K>(
+    resolution: &phalcom_semantic::match_semantics::MatchResolution<R, S, K>,
     snapshot: &SemanticSnapshot,
 ) -> Result<MatchLoweringSpec, ProjectionError> {
     if !matches!(resolution.exhaustiveness, phalcom_semantic::match_semantics::ExhaustivenessResult::Proven) {
@@ -2647,8 +2798,8 @@ fn project_match_resolution(
     Ok(MatchLoweringSpec { arms: arms.into_boxed_slice() })
 }
 
-fn project_pattern_site_resolution(
-    site: &phalcom_semantic::match_semantics::PatternSiteResolution,
+fn project_pattern_site_resolution<R, S, K>(
+    site: &phalcom_semantic::match_semantics::PatternSiteResolution<R, S, K>,
     snapshot: &SemanticSnapshot,
 ) -> Result<PatternSiteLoweringSpec, ProjectionError> {
     let bindings = site
@@ -2667,9 +2818,9 @@ fn project_pattern_site_resolution(
     Ok(PatternSiteLoweringSpec { pattern, bindings })
 }
 
-fn project_pattern_resolution(
-    pattern: &phalcom_semantic::match_semantics::PatternResolution,
-    bindings: &[phalcom_semantic::match_semantics::PatternBindingResolution],
+fn project_pattern_resolution<R, S, K>(
+    pattern: &phalcom_semantic::match_semantics::PatternResolution<R, S, K>,
+    bindings: &[phalcom_semantic::match_semantics::PatternBindingResolution<R, K>],
     snapshot: &SemanticSnapshot,
 ) -> Result<ExecutablePattern, ProjectionError> {
     match pattern {
@@ -2780,6 +2931,7 @@ fn project_associated_resolution(
     resolution: &AssociatedResolution,
     snapshot: &SemanticSnapshot,
     projects: &phalcom_modules::ProjectUniverse,
+    runtime_data_type_roots: &BTreeMap<TypeId, RuntimeTypeRef>,
 ) -> Result<(LoweringSiteKind, AssociatedLoweringSpec), ProjectionError> {
     match &resolution.kind {
         AssociatedResolutionKind::ExactValue { member, value_type } => {
@@ -2795,7 +2947,7 @@ fn project_associated_resolution(
                         .data_info(&dc.owner)
                         .ok_or_else(|| ProjectionError::MissingDataMetadata(dc.owner.clone()))?;
                     let arity = u8::try_from(dinfo.components.len()).map_err(|_| ProjectionError::ArityOverflow(dinfo.components.len()))?;
-                    let construction = build_data_construction_spec(snapshot, projects, dc, *value_type, arity, None)?;
+                    let construction = build_data_construction_spec(snapshot, projects, dc, *value_type, arity, None, runtime_data_type_roots.get(value_type).copied())?;
                     AssociatedLoweringSpec::ConstructData {
                         constructor: dc.clone(),
                         arity,
@@ -2827,7 +2979,7 @@ fn project_associated_resolution(
                     operation: variant_constructor_operation(snapshot, &vc.variant)?,
                 },
                 InvocationTargetId::DataConstructor(dc) => {
-                    let target = project_data_constructor_target(snapshot, projects, dc, *callable_type, None)?;
+                    let target = project_data_constructor_target(snapshot, projects, dc, *callable_type, None, runtime_data_type_roots)?;
                     let construction = match target {
                         ExecutableInvocationTarget::DataConstructor { construction, .. } => construction,
                         _ => unreachable!(),
@@ -2849,7 +3001,7 @@ fn project_associated_resolution(
                         (ExecutableFamilyTarget::Singleton { variant: variant.clone() }, FamilyMemberTypeKind::Value)
                     }
                     (AssociatedMemberId::DataConstructor(dc), _) | (_, Some(InvocationTargetId::DataConstructor(dc))) => {
-                        let target = project_data_constructor_target(snapshot, projects, dc, member.value_type, None)?;
+                        let target = project_data_constructor_target(snapshot, projects, dc, member.value_type, None, runtime_data_type_roots)?;
                         let construction = match target {
                             ExecutableInvocationTarget::DataConstructor { construction, .. } => construction,
                             _ => unreachable!(),
@@ -2923,7 +3075,7 @@ fn project_associated_resolution(
                         .ok_or_else(|| ProjectionError::MissingDataMetadata(dc.owner.clone()))?;
                     let arity = u8::try_from(argument_mapping.as_ref().map_or(dinfo.components.len(), |mapping| mapping.len()))
                         .map_err(|_| ProjectionError::ArityOverflow(argument_mapping.as_ref().map_or(dinfo.components.len(), |mapping| mapping.len())))?;
-                    let construction = build_data_construction_spec(snapshot, projects, dc, *result_type, arity, argument_mapping.clone())?;
+                    let construction = build_data_construction_spec(snapshot, projects, dc, *result_type, arity, argument_mapping.clone(), runtime_data_type_roots.get(result_type).copied())?;
                     AssociatedLoweringSpec::ConstructData {
                         constructor: dc.clone(),
                         arity,
@@ -2956,7 +3108,7 @@ fn project_associated_resolution(
                         rest_mode: executable_rest_mode(snapshot, cid),
                     }),
                     Some(InvocationTargetId::VariantConstructor(vc)) => Some(ExecutableInvocationTarget::VariantConstructor { variant: vc.variant.clone() }),
-                    Some(InvocationTargetId::DataConstructor(dc)) => Some(project_data_constructor_target(snapshot, projects, dc, c.value_type, None)?),
+                    Some(InvocationTargetId::DataConstructor(dc)) => Some(project_data_constructor_target(snapshot, projects, dc, c.value_type, None, runtime_data_type_roots)?),
                     None => None,
                 };
                 exec_candidates.push(ExecutableFamilyCandidate {
@@ -2980,6 +3132,7 @@ fn project_callable_reference_resolution(
     snapshot: &SemanticSnapshot,
     projects: &phalcom_modules::ProjectUniverse,
     range: SourceRange,
+    runtime_data_type_roots: &BTreeMap<TypeId, RuntimeTypeRef>,
     runtime_call_environment_recipes: &BTreeMap<SourceRange, Arc<RuntimeCallEnvironmentRecipe>>,
     conditional_call_environment_recipes: &BTreeMap<(SourceRange, phalcom_semantic::identity::CallableId), Arc<RuntimeCallEnvironmentRecipe>>,
 ) -> Result<CallableReferenceLoweringSpec, ProjectionError> {
@@ -3017,7 +3170,7 @@ fn project_callable_reference_resolution(
             })
         }
         CallableReferenceResolutionKind::Associated(associated) => {
-            let (_, spec) = project_associated_resolution(associated, snapshot, projects)?;
+            let (_, spec) = project_associated_resolution(associated, snapshot, projects, runtime_data_type_roots)?;
             match spec {
                 AssociatedLoweringSpec::MakeResolvedBoundMethod { target } => Ok(CallableReferenceLoweringSpec::MakeResolvedBoundMethod { target }),
                 AssociatedLoweringSpec::MakeVariantConstructorThunk { variant, operation } => {
@@ -3046,7 +3199,7 @@ fn exact_prerequisite_has_flat_runtime_environment(exact: &phalcom_semantic::imp
         .trait_header_contract
         .iter()
         .any(|constraint| matches!(constraint, phalcom_semantic::types::parameter::GenericConstraint::Conforms { .. }))
-        && exact.trait_header_conformance_proofs.as_ref().is_some_and(BTreeMap::is_empty)
+        && exact.trait_header_conformance_proofs.as_ref().is_some_and(|proofs| proofs.is_empty())
 }
 
 fn project_antecedent_slots(
@@ -3219,6 +3372,55 @@ pub(crate) fn trait_default_requirement_slots(
     Ok(slots)
 }
 
+/// Returns the canonical evidence layout used while compiling a trait-default
+/// callable body. Abstract requirement slots are offset by this complete
+/// layout, including owner bounds, the implicit receiver conformance, and
+/// callable-local bounds.
+fn trait_default_body_evidence_layout(
+    callable: &phalcom_semantic::identity::CallableId,
+    snapshot: &SemanticSnapshot,
+) -> Result<phalcom_semantic::generic_evidence::GenericEvidenceEnvironment, ProjectionError> {
+    use phalcom_semantic::generic_evidence::GenericEvidenceEnvironment;
+    use phalcom_semantic::identity::{CallableOwnerId, DispatchSide};
+
+    let CallableOwnerId::Declaration(owner) = &callable.owner else {
+        return Err(ProjectionError::GenericEvidenceLayout(format!(
+            "trait-default callable {callable:?} has no declaration owner"
+        )));
+    };
+    let mut layout = GenericEvidenceEnvironment::empty();
+    if let Some(signature) = snapshot
+        .declarations
+        .generic_signature(owner)
+        .or_else(|| snapshot.trait_headers.get(owner).and_then(|header| header.generic_signature.as_ref()))
+    {
+        let owner_layout = GenericEvidenceEnvironment::try_from_constraints(&signature.constraints, signature.owner.clone(), &snapshot.trait_surfaces)
+            .map_err(|error| ProjectionError::GenericEvidenceLayout(format!("{error:?}")))?;
+        layout = layout
+            .try_compose(&owner_layout, &snapshot.trait_surfaces)
+            .map_err(|error| ProjectionError::GenericEvidenceLayout(format!("{error:?}")))?;
+    }
+    if callable.side == DispatchSide::Instance
+        && let Some(surface) = snapshot.trait_surfaces.get(owner)
+    {
+        let receiver_layout = GenericEvidenceEnvironment::try_for_trait_default(surface, snapshot.store.as_ref(), &snapshot.trait_surfaces)
+            .map_err(|error| ProjectionError::GenericEvidenceLayout(format!("{error:?}")))?;
+        layout = layout
+            .try_compose(&receiver_layout, &snapshot.trait_surfaces)
+            .map_err(|error| ProjectionError::GenericEvidenceLayout(format!("{error:?}")))?;
+    }
+    if let Some(signature) = snapshot.callable_signatures.get(callable)
+        && let Some(generics) = &signature.generics
+    {
+        let callable_layout = GenericEvidenceEnvironment::try_from_constraints(&generics.constraints, generics.owner.clone(), &snapshot.trait_surfaces)
+            .map_err(|error| ProjectionError::GenericEvidenceLayout(format!("{error:?}")))?;
+        layout = layout
+            .try_compose(&callable_layout, &snapshot.trait_surfaces)
+            .map_err(|error| ProjectionError::GenericEvidenceLayout(format!("{error:?}")))?;
+    }
+    Ok(layout)
+}
+
 fn project_trait_invocation_spec(
     selection: &phalcom_semantic::trait_dispatch::TraitDispatchSelection,
     snapshot: &SemanticSnapshot,
@@ -3227,15 +3429,13 @@ fn project_trait_invocation_spec(
     let Some(&raw_slot) = default_requirement_slots.get(&selection.requirement) else {
         return Err(ProjectionError::MissingTraitRequirementSlot(selection.requirement.clone()));
     };
-    let callee_generic_evidence_len = snapshot
-        .trait_headers
-        .get(&selection.requirement.owner)
-        .and_then(|h| h.generic_signature.as_ref())
-        .and_then(|sig| {
-            phalcom_semantic::generic_evidence::GenericEvidenceEnvironment::try_from_constraints(&sig.constraints, sig.owner.clone(), &snapshot.trait_surfaces)
-                .ok()
-        })
-        .map_or(0, |env| env.len() as u16);
+    let callee_generic_evidence_len = match &selection.selection {
+        phalcom_semantic::impls::RequirementSelectionTemplate::TraitDefault { callable } => {
+            let layout = trait_default_body_evidence_layout(callable, snapshot)?;
+            u16::try_from(layout.len()).map_err(|_| ProjectionError::SlotOverflow(layout.len()))?
+        }
+        _ => 0,
+    };
     let requirement_slot = callee_generic_evidence_len + raw_slot;
     let requirement_slots = default_requirement_slots
         .into_iter()
@@ -3258,6 +3458,7 @@ fn project_contextual_realization(
     generic_evidence: &phalcom_semantic::generic_evidence::GenericEvidenceEnvironment,
     snapshot: &SemanticSnapshot,
     projects: &phalcom_modules::ProjectUniverse,
+    runtime_data_type_roots: &BTreeMap<TypeId, RuntimeTypeRef>,
 ) -> Result<ContextualRealizationLoweringSpec, ProjectionError> {
     use phalcom_semantic::checker::analysis::{ContextualRealizationOperation, RealizationCapabilitySelection, RealizationCoefficientSource};
 
@@ -3343,7 +3544,15 @@ fn project_contextual_realization(
                 .cloned()
                 .ok_or(ProjectionError::MissingContextualRealizationClass(realization.source_expression))?;
             let basis_construction =
-                build_data_construction_spec(snapshot, projects, &DataConstructorId::new(basis_class), *basis_type, 0, Some(Box::new([])))?;
+                build_data_construction_spec(
+                    snapshot,
+                    projects,
+                    &DataConstructorId::new(basis_class),
+                    *basis_type,
+                    0,
+                    Some(Box::new([])),
+                    runtime_data_type_roots.get(basis_type).copied(),
+                )?;
             let (coefficient_receiver, coefficient_one) = match coefficient {
                 RealizationCoefficientSource::One { scalar_type, one } => {
                     let (receiver, invocation) = project_capability(realization.source_expression, *scalar_type, one, generic_evidence, snapshot, projects)?;
@@ -3613,6 +3822,7 @@ fn project_family_application(
     snapshot: &SemanticSnapshot,
     projects: &phalcom_modules::ProjectUniverse,
     fam_app: &FamilyApplicationResolution,
+    runtime_data_type_roots: &BTreeMap<TypeId, RuntimeTypeRef>,
 ) -> Result<FamilyApplicationLoweringSpec, ProjectionError> {
     match &fam_app.selection {
         FamilyApplicationSelection::Static {
@@ -3622,7 +3832,7 @@ fn project_family_application(
             ..
         } => {
             let exec_target = match target {
-                Some(target) => Some(executable_invocation_target(snapshot, projects, target, operation, *callable_type)?),
+                Some(target) => Some(executable_invocation_target(snapshot, projects, target, operation, *callable_type, runtime_data_type_roots)?),
                 None => None,
             };
             let arity = u8::try_from(operation.slots.len()).map_err(|_| ProjectionError::ArityOverflow(operation.slots.len()))?;
@@ -3644,6 +3854,7 @@ fn project_family_application(
                             target,
                             &candidate.operation,
                             candidate.callable_type,
+                            runtime_data_type_roots,
                         )?),
                         None => None,
                     };
@@ -3668,6 +3879,7 @@ fn executable_invocation_target(
     target: &InvocationTargetId,
     operation: &FamilyOperationShape,
     callable_type: TypeId,
+    runtime_data_type_roots: &BTreeMap<TypeId, RuntimeTypeRef>,
 ) -> Result<ExecutableInvocationTarget, ProjectionError> {
     match target {
         InvocationTargetId::Behavioral(c) => {
@@ -3692,7 +3904,7 @@ fn executable_invocation_target(
             })
         }
         InvocationTargetId::VariantConstructor(vc) => Ok(ExecutableInvocationTarget::VariantConstructor { variant: vc.variant.clone() }),
-        InvocationTargetId::DataConstructor(dc) => project_data_constructor_target(snapshot, projects, dc, callable_type, None),
+        InvocationTargetId::DataConstructor(dc) => project_data_constructor_target(snapshot, projects, dc, callable_type, None, runtime_data_type_roots),
     }
 }
 
@@ -3743,9 +3955,9 @@ mod tests {
             exact_target: TypeId::DUMMY,
             exact_trait_ref: TraitRef::new(trait_declaration, Box::<[TypeId]>::default()),
             impl_environment: TypeEnvironment::default(),
-            requirement_views: BTreeMap::new(),
-            requirements: BTreeMap::new(),
-            associated_types: BTreeMap::new(),
+            requirement_views: BTreeMap::new().into(),
+            requirements: BTreeMap::new().into(),
+            associated_types: BTreeMap::new().into(),
             trait_header_contract: Box::default(),
             trait_header_conformance_proofs: None,
             fingerprint: Default::default(),
@@ -3869,16 +4081,14 @@ mod tests {
         let gate_ref = TraitRef::new(DeclarationId::new(ModuleId::universe_root(), "Gate".into()), Box::<[TypeId]>::default());
         let gate_key = GenericConformanceKey::new(TypeTerm::Canonical(TypeId::DUMMY), gate_ref);
         let mut completed_prerequisite = (*exact_conformance_evidence()).clone();
-        completed_prerequisite.trait_header_conformance_proofs = Some(BTreeMap::new());
+        completed_prerequisite.trait_header_conformance_proofs = Some(BTreeMap::new().into());
         let mut completed_parent = (*exact_conformance_evidence()).clone();
         completed_parent.trait_header_contract = Box::new([phalcom_semantic::types::parameter::GenericConstraint::Conforms {
             subject: TypeTerm::Canonical(TypeId::DUMMY),
             trait_ref: gate_key.trait_ref.clone(),
         }]);
-        completed_parent.trait_header_conformance_proofs = Some(BTreeMap::from([(
-            gate_key,
-            GenericConformanceEvidence::Exact(Arc::new(completed_prerequisite)),
-        )]));
+        completed_parent.trait_header_conformance_proofs =
+            Some(BTreeMap::from([(gate_key, GenericConformanceEvidence::Exact(Arc::new(completed_prerequisite)))]).into());
         assert_eq!(
             classify_realization_prerequisite_projection(&selection, &GenericConformanceEvidence::Exact(Arc::new(completed_parent)), true),
             Ok(false),
@@ -3886,25 +4096,31 @@ mod tests {
         );
 
         let mut recursive_prerequisite = (*exact_conformance_evidence()).clone();
-        recursive_prerequisite.trait_header_conformance_proofs = Some(BTreeMap::from([(
-            GenericConformanceKey::new(
-                TypeTerm::Canonical(TypeId::DUMMY),
-                TraitRef::new(DeclarationId::new(ModuleId::universe_root(), "Nested".into()), Box::<[TypeId]>::default()),
-            ),
-            GenericConformanceEvidence::Exact(exact_conformance_evidence()),
-        )]));
+        recursive_prerequisite.trait_header_conformance_proofs = Some(
+            BTreeMap::from([(
+                GenericConformanceKey::new(
+                    TypeTerm::Canonical(TypeId::DUMMY),
+                    TraitRef::new(DeclarationId::new(ModuleId::universe_root(), "Nested".into()), Box::<[TypeId]>::default()),
+                ),
+                GenericConformanceEvidence::Exact(exact_conformance_evidence()),
+            )])
+            .into(),
+        );
         let mut recursive_parent = (*exact_conformance_evidence()).clone();
         recursive_parent.trait_header_contract = Box::new([phalcom_semantic::types::parameter::GenericConstraint::Conforms {
             subject: TypeTerm::Canonical(TypeId::DUMMY),
             trait_ref: TraitRef::new(DeclarationId::new(ModuleId::universe_root(), "Gate".into()), Box::<[TypeId]>::default()),
         }]);
-        recursive_parent.trait_header_conformance_proofs = Some(BTreeMap::from([(
-            GenericConformanceKey::new(
-                TypeTerm::Canonical(TypeId::DUMMY),
-                TraitRef::new(DeclarationId::new(ModuleId::universe_root(), "Gate".into()), Box::<[TypeId]>::default()),
-            ),
-            GenericConformanceEvidence::Exact(Arc::new(recursive_prerequisite)),
-        )]));
+        recursive_parent.trait_header_conformance_proofs = Some(
+            BTreeMap::from([(
+                GenericConformanceKey::new(
+                    TypeTerm::Canonical(TypeId::DUMMY),
+                    TraitRef::new(DeclarationId::new(ModuleId::universe_root(), "Gate".into()), Box::<[TypeId]>::default()),
+                ),
+                GenericConformanceEvidence::Exact(Arc::new(recursive_prerequisite)),
+            )])
+            .into(),
+        );
         assert_eq!(
             classify_realization_prerequisite_projection(&selection, &GenericConformanceEvidence::Exact(Arc::new(recursive_parent)), true),
             Err(ProjectionError::UnsupportedContextualRealizationEvidence(

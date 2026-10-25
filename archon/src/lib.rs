@@ -1,0 +1,16 @@
+//! Archon: the Telos package manager and build orchestrator.
+//!
+//! Archon decides what exact package world should exist; the compiler realizes
+//! that already-resolved world. Archon reads `Archon.toml`, discovers the
+//! project, selects the toolchain and target, resolves the dependency graph,
+//! and calls the compiler in-process with a
+//! [`phalcom_core::toolchain::ResolvedBuildPlan`]. It contains no compiler
+//! semantics: every check, build, and run goes through the same plan executor
+//! the `telos` driver uses.
+
+pub mod build;
+pub mod cli;
+pub mod discovery;
+pub mod manifest;
+pub mod target;
+pub mod toolchain;

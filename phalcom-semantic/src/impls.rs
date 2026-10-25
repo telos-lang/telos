@@ -1,5 +1,6 @@
 //! Canonical inherent implementation fragment analysis, target resolution, and contribution publication.
 
+use crate::checker::analysis_map::AnalysisMap;
 use crate::checker::context::{CheckerControl, CheckingContext};
 use crate::checker::declaration_signature::{
     CallableSyntaxRef, DelegationError, callable_id_for_syntax, delegated_accessor_signatures, delegated_member_visibility,
@@ -16,7 +17,7 @@ use crate::surface::MemberVisibility;
 use crate::traits::{InstantiatedTraitRequirement, TraitHeaderTable, TraitRef, TraitRefFormationError, TraitSurface, TraitSurfaceTable};
 use crate::types::annotation::{
     GenericBinderSite, ScopedTypeResolver, TypeFormationOutcome, TypeFormationSite, TypeLevelBinding, TypeResolver, resolve_generic_signature,
-    resolve_type_annotation, type_level_binding_for_parameter,
+    resolve_type_annotation, resolve_type_form, type_level_binding_for_parameter,
 };
 use crate::types::environment::TypeEnvironment;
 use crate::types::evidence::{TypeKnowledge, UnknownReason};
@@ -29,9 +30,9 @@ use crate::types::store::{StaticArgument, TypeData, TypeStore};
 use crate::types::substitution::TypeSubstitution;
 use phalcom_ast::ast::{BehaviorMember, ImplDef, ImplMember, TypeAnnotationExpr};
 use phalcom_native_meta::UniverseKey;
-use std::collections::hash_map::DefaultHasher;
+use phalcom_type_meta::allocation::{AllocationBudget, AllocationError};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::hash::{Hash, Hasher};
+use std::hash::Hash;
 
 /// Computes the conditional inherent members selected for one canonical
 /// receiver form. This is the shared semantic query used by non-checker
@@ -335,14 +336,36 @@ pub(crate) fn specialize_witness_signature(
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct CoveringImplSubstitution {
     /// Mapping: impl-owned TypeParameterId -> declaration-owned TypeParameterId
-    pub impl_to_decl: HashMap<TypeParameterId, TypeParameterId>,
+    pub impl_to_decl: crate::ordered_map::OrderedMap<TypeParameterId, TypeParameterId>,
     /// Inverse: declaration-owned TypeParameterId -> impl-owned TypeParameterId
-    pub decl_to_impl: HashMap<TypeParameterId, TypeParameterId>,
+    pub decl_to_impl: crate::ordered_map::OrderedMap<TypeParameterId, TypeParameterId>,
 }
 
 impl CoveringImplSubstitution {
+    pub(crate) fn clone_with_allocation_budget(&self, allocations: &mut AllocationBudget) -> Result<Self, AllocationError> {
+        fn clone_map(
+            map: &crate::ordered_map::OrderedMap<TypeParameterId, TypeParameterId>,
+            allocations: &mut AllocationBudget,
+        ) -> Result<crate::ordered_map::OrderedMap<TypeParameterId, TypeParameterId>, AllocationError> {
+            let mut entries = allocations.vector(map.len())?;
+            entries.extend(map.iter().map(|(key, value)| (*key, *value)));
+            crate::ordered_map::OrderedMap::from_frozen_entries_with_allocation_budget(entries, allocations).map_err(|error| match error {
+                crate::ordered_map::FrozenOrderedMapError::Allocation(error) => error,
+                crate::ordered_map::FrozenOrderedMapError::DuplicateKey => AllocationError::Failed,
+            })
+        }
+
+        Ok(Self {
+            impl_to_decl: clone_map(&self.impl_to_decl, allocations)?,
+            decl_to_impl: clone_map(&self.decl_to_impl, allocations)?,
+        })
+    }
+
     pub fn new(impl_to_decl: HashMap<TypeParameterId, TypeParameterId>, decl_to_impl: HashMap<TypeParameterId, TypeParameterId>) -> Self {
-        Self { impl_to_decl, decl_to_impl }
+        Self {
+            impl_to_decl: impl_to_decl.into_iter().collect::<BTreeMap<_, _>>().into(),
+            decl_to_impl: decl_to_impl.into_iter().collect::<BTreeMap<_, _>>().into(),
+        }
     }
 
     /// Converts the `impl_to_decl` map into a `TypeSubstitution` replacing impl parameter types with declaration parameter types.
@@ -590,23 +613,51 @@ pub struct AssociatedTypeBindingFailure {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ConformanceAssociatedTypePlan {
     pub impl_id: ImplId,
-    pub bindings: BTreeMap<crate::traits::AssociatedTypeRequirementId, AssociatedTypeBindingTemplate>,
+    pub bindings: AnalysisMap<crate::traits::AssociatedTypeRequirementId, AssociatedTypeBindingTemplate>,
     pub failures: Box<[AssociatedTypeBindingFailure]>,
     pub diagnostics: Box<[SemanticDiagnostic]>,
     pub fingerprint: ProductFingerprint,
 }
 
 impl ConformanceAssociatedTypePlan {
-    pub fn empty(impl_id: ImplId) -> Self {
+    pub fn empty(impl_id: ImplId, store: &TypeStore) -> Self {
         let mut plan = Self {
             impl_id,
-            bindings: BTreeMap::new(),
+            bindings: AnalysisMap::new(),
             failures: Box::new([]),
             diagnostics: Box::new([]),
             fingerprint: ProductFingerprint::default(),
         };
-        plan.fingerprint = associated_type_plan_fingerprint(&plan);
+        plan.fingerprint = associated_type_plan_fingerprint(&plan, store);
         plan
+    }
+
+    pub(crate) fn from_frozen_parts(
+        impl_id: ImplId,
+        bindings: AnalysisMap<crate::traits::AssociatedTypeRequirementId, AssociatedTypeBindingTemplate>,
+        failures: Box<[AssociatedTypeBindingFailure]>,
+        diagnostics: Box<[SemanticDiagnostic]>,
+        store: &TypeStore,
+    ) -> Self {
+        let mut plan = Self {
+            impl_id,
+            bindings,
+            failures,
+            diagnostics,
+            fingerprint: ProductFingerprint::default(),
+        };
+        plan.fingerprint = associated_type_plan_fingerprint(&plan, store);
+        plan
+    }
+
+    pub(crate) fn from_parts(
+        impl_id: ImplId,
+        bindings: AnalysisMap<crate::traits::AssociatedTypeRequirementId, AssociatedTypeBindingTemplate>,
+        failures: Box<[AssociatedTypeBindingFailure]>,
+        diagnostics: Box<[SemanticDiagnostic]>,
+        store: &TypeStore,
+    ) -> Self {
+        Self::from_frozen_parts(impl_id, bindings, failures, diagnostics, store)
     }
 }
 
@@ -807,12 +858,12 @@ pub fn build_conformance_associated_type_plan(
 
     let mut plan = ConformanceAssociatedTypePlan {
         impl_id: impl_id.clone(),
-        bindings,
+        bindings: bindings.into(),
         failures: failures.into_boxed_slice(),
         diagnostics: diagnostics.into_boxed_slice(),
         fingerprint: ProductFingerprint::default(),
     };
-    plan.fingerprint = associated_type_plan_fingerprint(&plan);
+    plan.fingerprint = associated_type_plan_fingerprint(&plan, ctx.store);
     plan
 }
 
@@ -832,7 +883,7 @@ fn normalize_source_associated_bindings(
     // results are independent of source order.
     let source_plan = ConformanceAssociatedTypePlan {
         impl_id: impl_id.clone(),
-        bindings: bindings.clone(),
+        bindings: bindings.clone().into(),
         failures: Box::new([]),
         diagnostics: Box::new([]),
         fingerprint: ProductFingerprint::default(),
@@ -1009,9 +1060,9 @@ fn normalize_exact_requirement_signature(
     store: &mut TypeStore,
     trait_ref: &TraitRef,
     target: TypeId,
-    associated_types: &BTreeMap<crate::traits::AssociatedTypeRequirementId, ExactAssociatedTypeBinding>,
+    associated_types: &AnalysisMap<crate::traits::AssociatedTypeRequirementId, ExactAssociatedTypeBinding>,
     index: &ConformanceIndex,
-    plans: &BTreeMap<ImplId, Arc<ConformanceWitnessPlan>>,
+    plans: &ConformanceWitnessPlans,
     trait_surfaces: &TraitSurfaceTable,
     declarations: &DeclarationTypeTable,
     hierarchy: &dyn TypeHierarchy,
@@ -1096,7 +1147,7 @@ pub(crate) fn project_inferred_trait_default_signature(
     canonical_signature: &CallableSemanticSignature,
     trait_surfaces: &TraitSurfaceTable,
     conformance_index: &ConformanceIndex,
-    witness_plans: &BTreeMap<ImplId, Arc<ConformanceWitnessPlan>>,
+    witness_plans: &ConformanceWitnessPlans,
     declarations: &DeclarationTypeTable,
     hierarchy: &dyn TypeHierarchy,
 ) -> Option<CallableSemanticSignature> {
@@ -1149,14 +1200,13 @@ pub(crate) fn project_inferred_trait_default_signature(
                 exact_subject,
                 exact_trait_ref,
             } => {
-                let environment = conformance_environment(
-                    store,
-                    Some(declarations),
-                    surface,
-                    exact_trait_ref,
-                    *exact_subject,
-                    derived.impl_bindings.bindings(),
-                );
+                let impl_bindings = derived
+                    .impl_bindings
+                    .bindings()
+                    .iter()
+                    .map(|(parameter, ty)| (*parameter, *ty))
+                    .collect::<HashMap<_, _>>();
+                let environment = conformance_environment(store, Some(declarations), surface, exact_trait_ref, *exact_subject, &impl_bindings);
                 let signature = member.instantiate(store, &environment).signature;
                 Some(normalize_source_signature_in_store(
                     store,
@@ -1187,21 +1237,11 @@ fn projection_result_to_conformance_resolution(result: crate::types::ProjectionN
     }
 }
 
-pub fn associated_type_plan_fingerprint(plan: &ConformanceAssociatedTypePlan) -> ProductFingerprint {
-    let mut hasher = DefaultHasher::new();
-    plan.impl_id.hash(&mut hasher);
-    for (requirement, binding) in &plan.bindings {
-        requirement.hash(&mut hasher);
-        binding.value_template.hash(&mut hasher);
-        binding.source_impl.hash(&mut hasher);
-    }
-    for failure in &plan.failures {
-        failure.kind.hash(&mut hasher);
-        failure.name.hash(&mut hasher);
-        failure.reason.hash(&mut hasher);
-        failure.requirement.hash(&mut hasher);
-    }
-    ProductFingerprint::new(hasher.finish())
+/// Portable semantic fingerprint of an associated-type plan. Every bound type
+/// contributes its canonical structure, so the value is independent of the
+/// arena numbering of the store that holds it.
+pub fn associated_type_plan_fingerprint(plan: &ConformanceAssociatedTypePlan, store: &TypeStore) -> ProductFingerprint {
+    crate::conformance_identity::associated_plan_fingerprint(plan, store)
 }
 
 impl ConformanceContribution {
@@ -1899,13 +1939,55 @@ pub struct ConformanceWitnessPlan {
     pub generic_signature: Option<GenericSignature>,
     /// Source-level trait requirements after binding the trait arguments and
     /// symbolic `Self` to the conformance head template.
-    pub requirement_views: BTreeMap<crate::traits::TraitRequirementId, InstantiatedTraitRequirement>,
-    pub requirements: BTreeMap<crate::traits::TraitRequirementId, RequirementSelectionTemplate>,
+    pub requirement_views: crate::ordered_map::OrderedMap<crate::traits::TraitRequirementId, InstantiatedTraitRequirement>,
+    pub requirements: crate::ordered_map::OrderedMap<crate::traits::TraitRequirementId, RequirementSelectionTemplate>,
     pub associated_type_plan: ConformanceAssociatedTypePlan,
     pub fingerprint: ProductFingerprint,
     pub invalid_explicit_members: bool,
     pub completeness: ConformanceCompleteness,
     pub diagnostics: Box<[SemanticDiagnostic]>,
+}
+
+/// Frozen canonical witness plans with source-local workspace overlays.
+pub type ConformanceWitnessPlans = crate::parent_map::ParentMap<ImplId, Arc<ConformanceWitnessPlan>>;
+
+impl ConformanceWitnessPlan {
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn from_parts<RV, R>(
+        impl_id: ImplId,
+        source_module: crate::identity::ModuleId,
+        target_template: TypeId,
+        trait_ref_template: TraitRef,
+        generic_signature: Option<GenericSignature>,
+        requirement_views: RV,
+        requirements: R,
+        associated_type_plan: ConformanceAssociatedTypePlan,
+        invalid_explicit_members: bool,
+        completeness: ConformanceCompleteness,
+        diagnostics: Box<[SemanticDiagnostic]>,
+        store: &TypeStore,
+    ) -> Self
+    where
+        RV: Into<crate::ordered_map::OrderedMap<crate::traits::TraitRequirementId, InstantiatedTraitRequirement>>,
+        R: Into<crate::ordered_map::OrderedMap<crate::traits::TraitRequirementId, RequirementSelectionTemplate>>,
+    {
+        let mut plan = Self {
+            impl_id,
+            source_module,
+            target_template,
+            trait_ref_template,
+            generic_signature,
+            requirement_views: requirement_views.into(),
+            requirements: requirements.into(),
+            associated_type_plan,
+            fingerprint: ProductFingerprint::default(),
+            invalid_explicit_members,
+            completeness,
+            diagnostics,
+        };
+        plan.fingerprint = conformance_witness_plan_fingerprint(&plan, store);
+        plan
+    }
 }
 
 /// Exact target/TraitRef proof instantiated from a source witness plan.
@@ -1915,9 +1997,9 @@ pub struct ConformanceEvidence {
     pub exact_target: TypeId,
     pub exact_trait_ref: TraitRef,
     pub impl_environment: TypeEnvironment,
-    pub requirement_views: BTreeMap<crate::traits::TraitRequirementId, InstantiatedTraitRequirement>,
-    pub requirements: BTreeMap<crate::traits::TraitRequirementId, RequirementSelectionTemplate>,
-    pub associated_types: BTreeMap<crate::traits::AssociatedTypeRequirementId, ExactAssociatedTypeBinding>,
+    pub requirement_views: AnalysisMap<crate::traits::TraitRequirementId, InstantiatedTraitRequirement>,
+    pub requirements: AnalysisMap<crate::traits::TraitRequirementId, RequirementSelectionTemplate>,
+    pub associated_types: AnalysisMap<crate::traits::AssociatedTypeRequirementId, ExactAssociatedTypeBinding>,
     /// Trait-header constraints instantiated for this exact target and trait
     /// application, with exact associated projections normalized. The raw
     /// witness resolver records these obligations; the generic proof session
@@ -1927,8 +2009,40 @@ pub struct ConformanceEvidence {
     /// `None` marks a raw witness that has not passed the generic proof session;
     /// `Some(empty)` is a proof-complete exact witness with no conformance
     /// prerequisites.
-    pub trait_header_conformance_proofs: Option<BTreeMap<crate::generic_evidence::GenericConformanceKey, crate::generic_evidence::GenericConformanceEvidence>>,
+    pub trait_header_conformance_proofs:
+        Option<AnalysisMap<crate::generic_evidence::GenericConformanceKey, crate::generic_evidence::GenericConformanceEvidence>>,
     pub fingerprint: ProductFingerprint,
+}
+
+impl ConformanceEvidence {
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn from_frozen_parts(
+        source_impl: ImplId,
+        exact_target: TypeId,
+        exact_trait_ref: TraitRef,
+        impl_environment: TypeEnvironment,
+        requirement_views: AnalysisMap<crate::traits::TraitRequirementId, InstantiatedTraitRequirement>,
+        requirements: AnalysisMap<crate::traits::TraitRequirementId, RequirementSelectionTemplate>,
+        associated_types: AnalysisMap<crate::traits::AssociatedTypeRequirementId, ExactAssociatedTypeBinding>,
+        trait_header_contract: Box<[GenericConstraint]>,
+        trait_header_conformance_proofs: Option<
+            AnalysisMap<crate::generic_evidence::GenericConformanceKey, crate::generic_evidence::GenericConformanceEvidence>,
+        >,
+        fingerprint: ProductFingerprint,
+    ) -> Self {
+        Self {
+            source_impl,
+            exact_target,
+            exact_trait_ref,
+            impl_environment,
+            requirement_views,
+            requirements,
+            associated_types,
+            trait_header_contract,
+            trait_header_conformance_proofs,
+            fingerprint,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -2014,7 +2128,7 @@ pub fn build_conformance_witness_plan(
         }
         let explicit = callable_signatures.iter().find_map(|(callable, _)| {
             (callable.conformance_owner() == Some(&contribution.impl_id) && callable.selector == requirement.selector && callable.side == requirement.side)
-                .then_some(callable.clone())
+                .then(|| callable.clone())
         });
         if let Some(callable) = explicit {
             if bodyful_callables.contains(&callable) {
@@ -2146,7 +2260,7 @@ pub fn build_conformance_witness_plan(
                 &TypeTerm::Canonical(contribution.target_head),
                 &contribution.trait_ref,
             );
-            let staged_associated_types = associated_type_plan
+            let staged_associated_types: AnalysisMap<_, _> = associated_type_plan
                 .bindings
                 .iter()
                 .map(|(req, binding)| {
@@ -2160,9 +2274,9 @@ pub fn build_conformance_witness_plan(
                         },
                     )
                 })
-                .collect::<BTreeMap<_, _>>();
+                .collect();
 
-            let witness_plans_map: BTreeMap<crate::identity::ImplId, std::sync::Arc<ConformanceWitnessPlan>> = all_associated_type_plans
+            let witness_plans_map: ConformanceWitnessPlans = all_associated_type_plans
                 .iter()
                 .map(|(impl_id, p)| {
                     let (target_template, trait_ref_template, generic_signature) = if let Some(contrib) = conformance_index.get(impl_id) {
@@ -2185,8 +2299,8 @@ pub fn build_conformance_witness_plan(
                             target_template,
                             trait_ref_template,
                             generic_signature,
-                            requirement_views: BTreeMap::new(),
-                            requirements: BTreeMap::new(),
+                            requirement_views: BTreeMap::new().into(),
+                            requirements: BTreeMap::new().into(),
                             associated_type_plan: p.clone(),
                             fingerprint: ProductFingerprint::default(),
                             invalid_explicit_members: false,
@@ -2320,75 +2434,47 @@ pub fn build_conformance_witness_plan(
         target_template: contribution.target_head,
         trait_ref_template: contribution.trait_ref.clone(),
         generic_signature: contribution.generic_signature.clone(),
-        requirement_views,
-        requirements,
+        requirement_views: requirement_views.into(),
+        requirements: requirements.into(),
         associated_type_plan,
         fingerprint: ProductFingerprint::default(),
         invalid_explicit_members,
         completeness,
         diagnostics: contribution.diagnostics.clone(),
     };
-    plan.fingerprint = conformance_witness_plan_fingerprint(&plan);
+    plan.fingerprint = conformance_witness_plan_fingerprint(&plan, store);
     plan
 }
 
 /// Computes the semantic identity of a source witness plan. Diagnostics and
 /// source ranges are deliberately excluded; requirement views and selections
 /// already carry the canonical contract and source identities they depend on.
-pub fn conformance_witness_plan_fingerprint(plan: &ConformanceWitnessPlan) -> ProductFingerprint {
-    let mut hasher = DefaultHasher::new();
-    plan.impl_id.hash(&mut hasher);
-    plan.source_module.hash(&mut hasher);
-    plan.target_template.hash(&mut hasher);
-    plan.trait_ref_template.hash(&mut hasher);
-    format!("{:?}", plan.generic_signature).hash(&mut hasher);
-    plan.requirement_views.len().hash(&mut hasher);
-    for (requirement, view) in &plan.requirement_views {
-        requirement.hash(&mut hasher);
-        view.callable.hash(&mut hasher);
-        crate::db::fingerprint::callable_signature_product_fingerprint(&view.signature)
-            .raw()
-            .hash(&mut hasher);
-        view.visibility.hash(&mut hasher);
-        view.default_callable.hash(&mut hasher);
-    }
-    format!("{:?}", plan.requirements).hash(&mut hasher);
-    plan.associated_type_plan.fingerprint.hash(&mut hasher);
-    plan.invalid_explicit_members.hash(&mut hasher);
-    format!("{:?}", plan.completeness).hash(&mut hasher);
-    ProductFingerprint::new(hasher.finish())
+pub fn conformance_witness_plan_fingerprint(plan: &ConformanceWitnessPlan, store: &TypeStore) -> ProductFingerprint {
+    crate::conformance_identity::witness_plan_identity(plan, store)
 }
 
-fn conformance_evidence_fingerprint(
+pub(crate) fn conformance_evidence_fingerprint(
     source_plan: ProductFingerprint,
     target: TypeId,
     trait_ref: &TraitRef,
     environment: &TypeEnvironment,
-    requirement_views: &BTreeMap<crate::traits::TraitRequirementId, InstantiatedTraitRequirement>,
-    requirements: &BTreeMap<crate::traits::TraitRequirementId, RequirementSelectionTemplate>,
-    associated_types: &BTreeMap<crate::traits::AssociatedTypeRequirementId, ExactAssociatedTypeBinding>,
+    requirement_views: &AnalysisMap<crate::traits::TraitRequirementId, InstantiatedTraitRequirement>,
+    requirements: &AnalysisMap<crate::traits::TraitRequirementId, RequirementSelectionTemplate>,
+    associated_types: &AnalysisMap<crate::traits::AssociatedTypeRequirementId, ExactAssociatedTypeBinding>,
     trait_header_contract: &[GenericConstraint],
+    store: &TypeStore,
 ) -> ProductFingerprint {
-    let mut hasher = DefaultHasher::new();
-    source_plan.hash(&mut hasher);
-    target.hash(&mut hasher);
-    trait_ref.hash(&mut hasher);
-    let mut bindings = environment.bindings.iter().collect::<Vec<_>>();
-    bindings.sort_by_key(|(parameter, _)| **parameter);
-    bindings.hash(&mut hasher);
-    let mut row_bindings = environment.row_bindings.iter().collect::<Vec<_>>();
-    row_bindings.sort_by_key(|(parameter, _)| **parameter);
-    row_bindings.hash(&mut hasher);
-    environment.self_binding.hash(&mut hasher);
-    format!("{:?}", requirement_views).hash(&mut hasher);
-    format!("{:?}", requirements).hash(&mut hasher);
-    for (requirement, binding) in associated_types {
-        requirement.hash(&mut hasher);
-        binding.value.hash(&mut hasher);
-        binding.source_impl.hash(&mut hasher);
-    }
-    trait_header_contract.hash(&mut hasher);
-    ProductFingerprint::new(hasher.finish())
+    crate::conformance_identity::conformance_evidence_identity(
+        source_plan,
+        target,
+        trait_ref,
+        environment,
+        requirement_views,
+        requirements,
+        associated_types,
+        trait_header_contract,
+        store,
+    )
 }
 
 fn normalize_exact_contract_term(
@@ -2445,7 +2531,7 @@ fn normalize_exact_trait_contract_constraint(
 /// repeating witness/default selection.
 pub fn resolve_conformance_evidence(
     index: &ConformanceIndex,
-    plans: &BTreeMap<ImplId, Arc<ConformanceWitnessPlan>>,
+    plans: &ConformanceWitnessPlans,
     trait_surface: &TraitSurface,
     declarations: &DeclarationTypeTable,
     store: &mut TypeStore,
@@ -2463,7 +2549,7 @@ pub fn resolve_conformance_evidence(
 /// applications without rebuilding a second conformance query.
 pub fn resolve_conformance_evidence_with_surfaces(
     index: &ConformanceIndex,
-    plans: &BTreeMap<ImplId, Arc<ConformanceWitnessPlan>>,
+    plans: &ConformanceWitnessPlans,
     trait_surfaces: &TraitSurfaceTable,
     declarations: &DeclarationTypeTable,
     store: &mut TypeStore,
@@ -2573,7 +2659,7 @@ pub fn resolve_conformance_evidence_with_surfaces(
                 },
             )
         })
-        .collect::<BTreeMap<_, _>>();
+        .collect::<AnalysisMap<_, _>>();
     for requirement in plan.associated_type_plan.bindings.keys() {
         let value = associated_types
             .get(requirement)
@@ -2602,7 +2688,11 @@ pub fn resolve_conformance_evidence_with_surfaces(
             crate::types::ProjectionNormalizationResult::Normalized(value) | crate::types::ProjectionNormalizationResult::Symbolic(value) => value,
             other => return projection_result_to_conformance_resolution(other, head.impl_id.clone()),
         };
-        associated_types.get_mut(requirement).expect("associated binding remains staged").value = AssociatedTypeBindingValue::Type(value);
+        associated_types
+            .get_source_mut(requirement)
+            .expect("exact associated bindings are source mutable")
+            .expect("associated binding remains staged")
+            .value = AssociatedTypeBindingValue::Type(value);
     }
     let mut trait_header_contract = Vec::new();
     if let Some(signature) = &trait_surface.generic_signature {
@@ -2678,6 +2768,8 @@ pub fn resolve_conformance_evidence_with_surfaces(
             Err(result) => return projection_result_to_conformance_resolution(result, head.impl_id.clone()),
         };
     }
+    let requirement_views: AnalysisMap<_, _> = requirement_views.into();
+    let requirements: AnalysisMap<_, _> = requirements.into();
     let fingerprint = conformance_evidence_fingerprint(
         plan.fingerprint,
         target,
@@ -2687,14 +2779,15 @@ pub fn resolve_conformance_evidence_with_surfaces(
         &requirements,
         &associated_types,
         &trait_header_contract,
+        store,
     );
     ConformanceResolution::Proven(Arc::new(ConformanceEvidence {
         source_impl: head.impl_id.clone(),
         exact_target: target,
         exact_trait_ref: head.exact_trait_ref.clone(),
         impl_environment: environment,
-        requirement_views,
-        requirements,
+        requirement_views: requirement_views.into(),
+        requirements: requirements.into(),
         associated_types,
         trait_header_contract,
         trait_header_conformance_proofs: None,
@@ -2875,9 +2968,10 @@ fn specialize_inherent_applicability(
 }
 
 /// Workspace-level source index for explicit conformance heads.
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Debug, Default)]
 pub struct ConformanceIndex {
-    contributions: BTreeMap<ImplId, ConformanceContribution>,
+    parent: Option<Arc<Self>>,
+    contributions: crate::parent_map::ParentMap<ImplId, ConformanceContribution>,
 }
 
 impl ConformanceIndex {
@@ -2885,7 +2979,30 @@ impl ConformanceIndex {
         Self::default()
     }
 
+    /// Shares an immutable canonical conformance index with a local overlay.
+    pub(crate) fn with_parent(parent: Arc<Self>) -> Self {
+        assert!(parent.parent.is_none(), "conformance index parent must be a canonical root");
+        Self {
+            parent: Some(parent),
+            contributions: crate::parent_map::ParentMap::default(),
+        }
+    }
+
+    pub(crate) fn from_frozen_entries_with_allocation_budget(
+        entries: Vec<(ImplId, ConformanceContribution)>,
+        allocations: &mut AllocationBudget,
+    ) -> Result<Self, crate::parent_map::FrozenParentMapError> {
+        Ok(Self {
+            parent: None,
+            contributions: crate::parent_map::ParentMap::from_frozen_entries_with_allocation_budget(entries, allocations)?,
+        })
+    }
+
     pub fn insert(&mut self, contribution: ConformanceContribution) {
+        assert!(
+            !self.parent.as_ref().is_some_and(|parent| parent.get(&contribution.impl_id).is_some()),
+            "cannot overwrite a canonical conformance head"
+        );
         self.contributions.insert(contribution.impl_id.clone(), contribution);
     }
 
@@ -2898,11 +3015,16 @@ impl ConformanceIndex {
     }
 
     pub fn get(&self, impl_id: &ImplId) -> Option<&ConformanceContribution> {
-        self.contributions.get(impl_id)
+        self.contributions
+            .get(impl_id)
+            .or_else(|| self.parent.as_ref().and_then(|parent| parent.get(impl_id)))
     }
 
     pub fn iter(&self) -> impl Iterator<Item = (&ImplId, &ConformanceContribution)> {
-        self.contributions.iter()
+        self.parent
+            .iter()
+            .flat_map(|parent| parent.contributions.iter())
+            .chain(self.contributions.iter())
     }
 
     /// Returns every eligible source head matching the exact target and trait
@@ -2910,7 +3032,7 @@ impl ConformanceIndex {
     /// matches rather than choosing by insertion or source order.
     pub fn query_exact(&self, store: &mut TypeStore, target: TypeId, trait_ref: &TraitRef) -> Vec<ConformanceHeadMatch> {
         let mut matches = Vec::new();
-        for contribution in self.contributions.values().filter(|contribution| contribution.is_lookup_eligible()) {
+        for (_, contribution) in self.iter().filter(|(_, contribution)| contribution.is_lookup_eligible()) {
             if contribution.trait_ref.declaration != trait_ref.declaration || contribution.trait_ref.arguments.len() != trait_ref.arguments.len() {
                 continue;
             }
@@ -2954,8 +3076,8 @@ impl ConformanceIndex {
     /// patterns overlap. No precedence or specialization rule is applied.
     pub fn overlap_conflicts(&self, store: &mut TypeStore) -> Vec<(ImplId, ImplId)> {
         let contributions = self
-            .contributions
-            .values()
+            .iter()
+            .map(|(_, contribution)| contribution)
             .filter(|contribution| contribution.is_lookup_eligible())
             .collect::<Vec<_>>();
         let mut conflicts = Vec::new();
@@ -2982,6 +3104,14 @@ impl ConformanceIndex {
         conflicts
     }
 }
+
+impl PartialEq for ConformanceIndex {
+    fn eq(&self, other: &Self) -> bool {
+        self.iter().count() == other.iter().count() && self.iter().all(|(id, contribution)| other.get(id) == Some(contribution))
+    }
+}
+
+impl Eq for ConformanceIndex {}
 
 fn impl_parameter(store: &TypeStore, ty: TypeId) -> Option<TypeParameterId> {
     let TypeData::Parameter(parameter) = store.get(ty) else { return None };
@@ -3485,8 +3615,8 @@ pub fn resolve_conformance_head(
                     ));
                     continue;
                 };
-                let TypeKnowledge::Known(evidence) =
-                    resolve_type_annotation(ctx.store, ctx.declarations, &impl_resolver, &formation_site, argument, &mut diagnostics)
+                let TypeFormationOutcome::Ready(argument_type) =
+                    resolve_type_form(ctx.store, ctx.declarations, &impl_resolver, &formation_site, argument, &mut diagnostics)
                 else {
                     diagnostics.push(SemanticDiagnostic::error_in(
                         ctx.current_module.clone(),
@@ -3496,7 +3626,7 @@ pub fn resolve_conformance_head(
                     ));
                     continue;
                 };
-                resolved.push(evidence.ty());
+                resolved.push(argument_type);
             }
             resolved
         }
@@ -3856,6 +3986,8 @@ pub struct InherentMemberContribution {
     pub visibility: MemberVisibility,
     pub source_member: usize,
     pub is_requirement: bool,
+    /// Portable authority for how this contributed callable body is obtained.
+    pub body_provenance: CallableDefinitionBodyProvenance,
 }
 
 /// Canonical contribution product for an inherent impl block.
@@ -3914,7 +4046,40 @@ pub struct ConditionalInherentMember {
 pub struct ConditionalInherentMemberSet {
     pub target: Option<InherentImplTarget>,
     pub members: Vec<ConditionalInherentMember>,
-    pub by_selector: HashMap<(DispatchSide, Selector), Vec<usize>>,
+    pub by_selector: ConditionalInherentSelectorIndex,
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct ConditionalInherentSelectorIndex {
+    source: HashMap<(DispatchSide, Selector), Vec<usize>>,
+    frozen: Option<crate::ordered_map::OrderedMap<(DispatchSide, Selector), Vec<usize>>>,
+}
+
+impl ConditionalInherentSelectorIndex {
+    fn insert(&mut self, key: (DispatchSide, Selector), index: usize) {
+        assert!(self.frozen.is_none(), "cannot mutate a frozen conditional selector index");
+        self.source.entry(key).or_default().push(index);
+    }
+
+    fn get(&self, key: &(DispatchSide, Selector)) -> Option<&[usize]> {
+        self.source
+            .get(key)
+            .map(Vec::as_slice)
+            .or_else(|| self.frozen.as_ref().and_then(|entries| entries.get(key).map(Vec::as_slice)))
+    }
+
+    fn from_frozen_entries_with_allocation_budget(
+        entries: Vec<((DispatchSide, Selector), Vec<usize>)>,
+        allocations: &mut AllocationBudget,
+    ) -> Result<Self, crate::ordered_map::FrozenOrderedMapError> {
+        Ok(Self {
+            source: HashMap::new(),
+            frozen: Some(crate::ordered_map::OrderedMap::from_frozen_entries_with_allocation_budget(
+                entries,
+                allocations,
+            )?),
+        })
+    }
 }
 
 impl ConditionalInherentMemberSet {
@@ -3922,8 +4087,54 @@ impl ConditionalInherentMemberSet {
         Self {
             target,
             members: Vec::new(),
-            by_selector: HashMap::new(),
+            by_selector: ConditionalInherentSelectorIndex::default(),
         }
+    }
+
+    pub(crate) fn from_frozen_import_parts_with_allocation_budget(
+        target: Option<InherentImplTarget>,
+        members: Vec<ConditionalInherentMember>,
+        allocations: &mut AllocationBudget,
+    ) -> Result<Self, crate::ordered_map::FrozenOrderedMapError> {
+        let mut ordered = allocations
+            .vector::<((DispatchSide, Selector), usize)>(members.len())
+            .map_err(crate::ordered_map::FrozenOrderedMapError::Allocation)?;
+        for (index, member) in members.iter().enumerate() {
+            ordered.push((
+                (
+                    member.signature_template.side,
+                    crate::traits::clone_selector_with_allocation_budget(&member.signature_template.callable.selector, allocations)
+                        .map_err(crate::ordered_map::FrozenOrderedMapError::Allocation)?,
+                ),
+                index,
+            ));
+        }
+        ordered.sort_unstable_by(|left, right| left.0.cmp(&right.0));
+        let mut index_entries = allocations
+            .vector::<((DispatchSide, Selector), Vec<usize>)>(ordered.len())
+            .map_err(crate::ordered_map::FrozenOrderedMapError::Allocation)?;
+        let mut start = 0;
+        while start < ordered.len() {
+            let mut end = start + 1;
+            while end < ordered.len() && ordered[start].0 == ordered[end].0 {
+                end += 1;
+            }
+            let mut indices = allocations
+                .vector::<usize>(end - start)
+                .map_err(crate::ordered_map::FrozenOrderedMapError::Allocation)?;
+            indices.extend(ordered[start..end].iter().map(|(_, index)| *index));
+            index_entries.push((
+                (
+                    ordered[start].0.0,
+                    crate::traits::clone_selector_with_allocation_budget(&ordered[start].0.1, allocations)
+                        .map_err(crate::ordered_map::FrozenOrderedMapError::Allocation)?,
+                ),
+                indices,
+            ));
+            start = end;
+        }
+        let by_selector = ConditionalInherentSelectorIndex::from_frozen_entries_with_allocation_budget(index_entries, allocations)?;
+        Ok(Self { target, members, by_selector })
     }
 
     pub fn add_member(&mut self, member: ConditionalInherentMember) {
@@ -3931,11 +4142,11 @@ impl ConditionalInherentMemberSet {
         let selector = member.signature_template.callable.selector.clone();
         let index = self.members.len();
         self.members.push(member);
-        self.by_selector.entry((side, selector)).or_default().push(index);
+        self.by_selector.insert((side, selector), index);
     }
 
     pub fn get_members(&self, side: DispatchSide, selector: &Selector) -> Option<&[usize]> {
-        self.by_selector.get(&(side, selector.clone())).map(|v| v.as_slice())
+        self.by_selector.get(&(side, selector.clone()))
     }
 
     pub fn get_member(&self, side: DispatchSide, selector: &Selector) -> Option<&ConditionalInherentMember> {
@@ -3950,7 +4161,7 @@ pub struct InherentImplSpecialization {
     pub impl_id: ImplId,
     pub receiver: TypeId,
     pub owner_view: TypeId,
-    pub bindings: HashMap<TypeParameterId, TypeId>,
+    pub bindings: AnalysisMap<TypeParameterId, TypeId>,
     pub environment: TypeEnvironment,
     /// Provenance for every conformance constraint in the selected impl
     /// signature. `None` means applicability was checked without an evidence
@@ -3999,6 +4210,17 @@ pub enum CallableDefinitionOrigin {
     ConformanceWitness(ImplId),
 }
 
+/// Portable provenance for how an accepted callable body is obtained.
+///
+/// Transplanted from certified PERF003 P7. The distinction is required for a
+/// source-free compiler image: generated delegation bodies cannot be recovered
+/// by pretending they were source members.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum CallableDefinitionBodyProvenance {
+    SourceBody,
+    GeneratedDelegation { target_field: Box<str> },
+}
+
 /// Canonical definition provenance for an accepted callable.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct EffectiveCallableDefinition {
@@ -4006,9 +4228,58 @@ pub struct EffectiveCallableDefinition {
     pub origin: CallableDefinitionOrigin,
     pub source_member_index: usize,
     pub signature: CallableSemanticSignature,
+    /// Portable authority for how the callable body is obtained.
+    pub body_provenance: CallableDefinitionBodyProvenance,
     /// Source-only provenance for an accepted inherent implementation body.
     /// The published signature remains declaration-canonical.
     pub inherent_body_context: Option<InherentBodyContext>,
+}
+
+impl EffectiveCallableDefinition {
+    pub(crate) fn clone_with_allocation_budget(&self, allocations: &mut AllocationBudget) -> Result<Self, AllocationError> {
+        let origin = match &self.origin {
+            CallableDefinitionOrigin::PrimaryDeclaration => CallableDefinitionOrigin::PrimaryDeclaration,
+            CallableDefinitionOrigin::InherentImpl(implementation) => {
+                CallableDefinitionOrigin::InherentImpl(implementation.clone_with_allocation_budget(allocations)?)
+            }
+            CallableDefinitionOrigin::ConformanceWitness(implementation) => {
+                CallableDefinitionOrigin::ConformanceWitness(implementation.clone_with_allocation_budget(allocations)?)
+            }
+        };
+        let body_provenance = match &self.body_provenance {
+            CallableDefinitionBodyProvenance::SourceBody => CallableDefinitionBodyProvenance::SourceBody,
+            CallableDefinitionBodyProvenance::GeneratedDelegation { target_field } => CallableDefinitionBodyProvenance::GeneratedDelegation {
+                target_field: allocations.boxed_str(target_field)?,
+            },
+        };
+        let inherent_body_context = self
+            .inherent_body_context
+            .as_ref()
+            .map(|context| {
+                Ok::<_, AllocationError>(InherentBodyContext {
+                    generic_signature: context
+                        .generic_signature
+                        .as_ref()
+                        .map(|signature| signature.clone_with_allocation_budget(allocations))
+                        .transpose()?,
+                    covering: context
+                        .covering
+                        .as_ref()
+                        .map(|covering| covering.clone_with_allocation_budget(allocations))
+                        .transpose()?,
+                    source_target_head: context.source_target_head,
+                })
+            })
+            .transpose()?;
+        Ok(Self {
+            callable: self.callable.clone_with_allocation_budget(allocations)?,
+            origin,
+            source_member_index: self.source_member_index,
+            signature: self.signature.clone_with_allocation_budget(allocations)?,
+            body_provenance,
+            inherent_body_context,
+        })
+    }
 }
 
 /// The impl-relative coordinate system used when checking an inherent member's
@@ -4272,6 +4543,7 @@ pub fn build_effective_surface(
                         origin: CallableDefinitionOrigin::PrimaryDeclaration,
                         source_member_index: 0,
                         signature: sem_sig.clone(),
+                        body_provenance: CallableDefinitionBodyProvenance::SourceBody,
                         inherent_body_context: None,
                     },
                 );
@@ -4384,6 +4656,7 @@ pub fn build_effective_surface(
                         origin: CallableDefinitionOrigin::InherentImpl(contribution.id.clone()),
                         source_member_index: member.source_member,
                         signature: member.signature.clone(),
+                        body_provenance: member.body_provenance.clone(),
                         inherent_body_context: Some(InherentBodyContext {
                             generic_signature: contribution.generic_signature.clone(),
                             covering: contribution.covering.clone(),
@@ -4835,7 +5108,7 @@ pub fn check_impl_domain_applicability(
         impl_id: domain.impl_id.clone(),
         receiver,
         owner_view,
-        bindings,
+        bindings: bindings.into(),
         environment: env,
         conformance_provenance: None,
     })
@@ -4847,7 +5120,7 @@ pub fn check_impl_domain_applicability(
 pub struct ConditionalImplProofContext<'a> {
     pub lexical_evidence: Option<&'a crate::generic_evidence::GenericEvidenceEnvironment>,
     pub conformance_index: Option<&'a ConformanceIndex>,
-    pub witness_plans: Option<&'a BTreeMap<ImplId, std::sync::Arc<ConformanceWitnessPlan>>>,
+    pub witness_plans: Option<&'a ConformanceWitnessPlans>,
     pub trait_surfaces: Option<&'a TraitSurfaceTable>,
     pub derived_rules: Option<&'a crate::derived_conformance::DerivedConformanceRuleIndex>,
     pub declarations: Option<&'a DeclarationTypeTable>,
@@ -5897,6 +6170,32 @@ fn abi_erased_native_anchor_error(
     None
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum EnumRootBodylessMemberPolicy {
+    Requirement,
+    ConcreteImplementation,
+    CatalogOwnedNative,
+    Unsupported,
+}
+
+fn enum_root_bodyless_member_policy(
+    implementation: phalcom_common::modifier::ImplementationKind,
+    has_native_anchor: bool,
+    native_catalog_owns: bool,
+) -> EnumRootBodylessMemberPolicy {
+    use phalcom_common::modifier::ImplementationKind;
+
+    match implementation {
+        ImplementationKind::Phalcom => EnumRootBodylessMemberPolicy::Requirement,
+        ImplementationKind::Native if has_native_anchor => EnumRootBodylessMemberPolicy::ConcreteImplementation,
+        ImplementationKind::Native if native_catalog_owns => EnumRootBodylessMemberPolicy::CatalogOwnedNative,
+        ImplementationKind::Native | ImplementationKind::Intrinsic => EnumRootBodylessMemberPolicy::Unsupported,
+        // LANG006 retains bodyless Foreign as a semantic callable and makes
+        // lowering fail explicitly at the unsupported binding boundary.
+        ImplementationKind::Foreign => EnumRootBodylessMemberPolicy::ConcreteImplementation,
+    }
+}
+
 /// Builds the canonical `InherentImplContribution` from an `ImplDef`.
 pub fn build_inherent_impl_contribution(ctx: &mut CheckingContext<'_>, impl_id: &ImplId, impl_def: &ImplDef) -> InherentImplContribution {
     let resolved_target = resolve_inherent_impl_target(ctx, impl_id, impl_def);
@@ -6060,6 +6359,9 @@ pub fn build_inherent_impl_contribution_with_prepared_target_and_record_keys(
                     visibility: delegated_member_visibility(&delegation.name, &delegation.attributes),
                     source_member: source_member_idx,
                     is_requirement: false,
+                    body_provenance: CallableDefinitionBodyProvenance::GeneratedDelegation {
+                        target_field: delegation.target_field.clone().into_boxed_str(),
+                    },
                 });
             }
             continue;
@@ -6094,10 +6396,10 @@ pub fn build_inherent_impl_contribution_with_prepared_target_and_record_keys(
             };
         let side = if is_class_side { DispatchSide::Class } else { DispatchSide::Instance };
 
-        let native_anchor_record = if !syntax.has_body()
-            && syntax.implementation() == phalcom_common::modifier::ImplementationKind::Native
-            && ctx.declarations.intrinsic_runtime_owner(target_owner.declaration()).is_some()
-        {
+        let native_anchor_record = if !syntax.has_body() && syntax.implementation() == phalcom_common::modifier::ImplementationKind::Native {
+            // ABI-erased source anchors are not limited to intrinsic runtime
+            // owners. Source-defined roots such as Option can own a native
+            // catalog row while retaining their ordinary semantic identity.
             let source_callable = callable_id_for_syntax(&target_owner, syntax, side);
             let candidates = phalcom_native_surface::NATIVE_SURFACES
                 .iter()
@@ -6167,19 +6469,41 @@ pub fn build_inherent_impl_contribution_with_prepared_target_and_record_keys(
         }
 
         let is_requirement = if is_enum_root {
-            if !syntax.has_body() {
-                if is_class_side {
-                    diagnostics.push(SemanticDiagnostic::error_in(
-                        ctx.current_module.clone(),
-                        DiagnosticCode::EnumCaseStaticBehaviorUnsupported,
-                        "class-side requirement is not supported on enums",
-                        syntax.range(),
-                    ));
-                    continue;
-                }
-                true
-            } else {
+            if syntax.has_body() {
                 false
+            } else {
+                let native_catalog_owns = syntax.implementation() == phalcom_common::modifier::ImplementationKind::Native
+                    && ctx.declarations.intrinsic_runtime_owner(target_owner.declaration()).is_some()
+                    && native_anchor_record.is_none();
+                match enum_root_bodyless_member_policy(
+                    syntax.implementation(),
+                    native_anchor_record.is_some(),
+                    native_catalog_owns,
+                ) {
+                    EnumRootBodylessMemberPolicy::Requirement => {
+                        if is_class_side {
+                            diagnostics.push(SemanticDiagnostic::error_in(
+                                ctx.current_module.clone(),
+                                DiagnosticCode::EnumCaseStaticBehaviorUnsupported,
+                                "class-side requirement is not supported on enums",
+                                syntax.range(),
+                            ));
+                            continue;
+                        }
+                        true
+                    }
+                    EnumRootBodylessMemberPolicy::ConcreteImplementation => false,
+                    EnumRootBodylessMemberPolicy::CatalogOwnedNative => continue,
+                    EnumRootBodylessMemberPolicy::Unsupported => {
+                        diagnostics.push(SemanticDiagnostic::error_in(
+                            ctx.current_module.clone(),
+                            DiagnosticCode::ImplBodylessMemberUnsupported,
+                            "bodyless enum-root behavior requires a Phalcom requirement, retained Foreign binding, or canonical native implementation",
+                            syntax.range(),
+                        ));
+                        continue;
+                    }
+                }
             }
         } else if !is_exact_case {
             if !syntax.has_body() {
@@ -6293,6 +6617,7 @@ pub fn build_inherent_impl_contribution_with_prepared_target_and_record_keys(
             visibility,
             source_member: source_member_idx,
             is_requirement,
+            body_provenance: CallableDefinitionBodyProvenance::SourceBody,
         });
     }
 
@@ -6323,6 +6648,37 @@ mod completeness_tests {
 
     fn impl_id() -> ImplId {
         ImplId::new(ModuleId::resolved(ResolvedProjectId::from_raw(9), ModulePath::root()), ImplLocalId(4))
+    }
+
+    #[test]
+    fn enum_root_native_anchor_is_concrete_behavior_not_requirement() {
+        use super::EnumRootBodylessMemberPolicy;
+        use phalcom_common::modifier::ImplementationKind;
+
+        assert_eq!(
+            super::enum_root_bodyless_member_policy(ImplementationKind::Phalcom, false, false),
+            EnumRootBodylessMemberPolicy::Requirement
+        );
+        assert_eq!(
+            super::enum_root_bodyless_member_policy(ImplementationKind::Native, true, false),
+            EnumRootBodylessMemberPolicy::ConcreteImplementation
+        );
+        assert_eq!(
+            super::enum_root_bodyless_member_policy(ImplementationKind::Native, false, true),
+            EnumRootBodylessMemberPolicy::CatalogOwnedNative
+        );
+        assert_eq!(
+            super::enum_root_bodyless_member_policy(ImplementationKind::Native, false, false),
+            EnumRootBodylessMemberPolicy::Unsupported
+        );
+        assert_eq!(
+            super::enum_root_bodyless_member_policy(ImplementationKind::Foreign, false, false),
+            EnumRootBodylessMemberPolicy::ConcreteImplementation
+        );
+        assert_eq!(
+            super::enum_root_bodyless_member_policy(ImplementationKind::Intrinsic, false, false),
+            EnumRootBodylessMemberPolicy::Unsupported
+        );
     }
 
     #[test]

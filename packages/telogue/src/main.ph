@@ -1,54 +1,34 @@
+//! A family-relations example using facts, a Horn rule, and an answer variable.
+
 from prolog.predicate import Predicate
 from prolog.variable import Variable
 from prolog.query import Query
-from prolog.rule import Rule
-from prolog.relationship import Relationship
 from prolog.base import KnowledgeBase
+from prolog.engine import LogicEngine
 
-data Person {
-  Alice
-  Bob
-  Charlie
-  Diana
-}
+// parent(alice, bob). parent(bob, charlie).
+let parent = Predicate<*(Symbol, Symbol)>.named(#parent)
+let grandparent = Predicate<*(Symbol, Symbol)>.named(#grandparent)
+let x = Variable<Symbol>.named(#X)
+let y = Variable<Symbol>.named(#Y)
+let z = Variable<Symbol>.named(#Z)
 
-let parent = Predicate<*(Person, Person)>.named(#parent)
-let grandparent = Predicate<*(Person, Person)>.named(#grandparent)
-
-let ancestor = Variable<Person>.named(#ancestor)
-let middle = Variable<Person>.named(#middle)
-let descendant = Variable<Person>.named(#descendant)
-
-let query = Query.of(
-  grandparent(Person::Alice, descendant)
+// grandparent(X, Z) :- parent(X, Y), parent(Y, Z).
+let family = KnowledgeBase.of(
+  parent(#alice, #bob),
+  parent(#bob, #charlie),
+  grandparent(x, z).when((
+    parent(x, y),
+    parent(y, z),
+  ))
 )
 
-let query2 = Query.of(
-  parent(Person::Alice, middle),
-  parent(middle, descendant)
-)
+// ?- grandparent(alice, Who).
+let who = Variable<Symbol>.named(#Who)
+let answers = LogicEngine.new(family).solve(Query.of(grandparent(#alice, who))).unwrap
+let mut index = 0
 
-let gpRule = Rule {
-  head: grandparent(ancestor, descendant),
-  body: (
-    parent(ancestor, middle),
-    parent(middle, descendant),
-  ),
+while index < answers.size {
+  System.print("Who = \(answers.at(index).value(of: who))")
+  index = index + 1
 }
-
-let directParent = Rule {
-  head: parent(Person::Alice, Person::Bob),
-  body: (
-    parent(Person::Alice, Person::Bob),
-  ),
-}
-
-let kb = KnowledgeBase.of(
-  gpRule,
-  directParent
-)
-
-System.print("query goals: \(query.size)")
-System.print("query2 goals: \(query2.size)")
-System.print("rule body: \(gpRule.size)")
-System.print("kb clauses: \(kb.size)")

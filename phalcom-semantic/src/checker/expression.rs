@@ -1163,7 +1163,11 @@ fn analyze_non_binary_expression(ctx: &mut CheckingContext<'_>, expr: &Expr, exp
             if let Some(proof_predicate) = analyze_checked_proof_predicate(ctx, annotation) {
                 return proof_predicate;
             }
-            let resolver = ctx.resolver.inner();
+            // Static-case reads (`Domain::Case`) must be recorded, or an edited
+            // case catalog lets a stale body be reused. Name and shell reads
+            // stay untracked here: a type form may name a static definition,
+            // which has no declaration shell to depend on.
+            let resolver = ctx.resolver.static_case_tracking();
             let mut site = if let Some(owner) = ctx.current_class.clone() {
                 crate::types::annotation::TypeFormationSite::member(ctx.current_module.clone(), owner, ctx.current_side)
             } else {
@@ -1172,7 +1176,7 @@ fn analyze_non_binary_expression(ctx: &mut CheckingContext<'_>, expr: &Expr, exp
             if let Some(self_type) = ctx.instance_self_override {
                 site = site.with_self_type_override(self_type);
             }
-            let (resolution, causal_invalidity) = ctx.resolve_type_form(resolver, &site, annotation);
+            let (resolution, causal_invalidity) = ctx.resolve_type_form(&resolver, &site, annotation);
             let mut typed = match resolution {
                 crate::types::annotation::TypeFormResolution::Ready(form) => {
                     let denotation = SemanticDenotation::TypeForm(form);
@@ -1472,11 +1476,17 @@ fn specialize_data_constructor_target(
             };
             match argument {
                 crate::types::store::StaticArgument::Term(ty) => {
-                    environment.bind_param(parameter, *ty);
+                    environment
+                        .bind_param(parameter, *ty)
+                        .expect("expression specialization environment is source mutable");
                     fixed_generics.push((parameter, *ty));
                 }
-                crate::types::store::StaticArgument::RecordRow(row) => environment.bind_row(parameter, *row),
-                crate::types::store::StaticArgument::DynamicType => environment.bind_dynamic(parameter),
+                crate::types::store::StaticArgument::RecordRow(row) => environment
+                    .bind_row(parameter, *row)
+                    .expect("expression specialization environment is source mutable"),
+                crate::types::store::StaticArgument::DynamicType => environment
+                    .bind_dynamic(parameter)
+                    .expect("expression specialization environment is source mutable"),
             }
         }
     }
@@ -1758,7 +1768,7 @@ fn analyze_checked_static_application(ctx: &mut CheckingContext<'_>, annotation:
         }
     }
 
-    let application = ctx.record_checked_static_application(target.clone(), *range, target, signature.clone(), checked_arguments.into_boxed_slice())?;
+    let application = ctx.record_checked_static_application(*range, target, signature.clone(), checked_arguments.into_boxed_slice())?;
     let mut typed = match signature.result_domain {
         crate::static_domain::StaticValueDomain::Kind(_) => TypedExpression::unknown(UnknownReason::UncheckedExpression),
         crate::static_domain::StaticValueDomain::ValueType(result_type) => TypedExpression::assumed(result_type, EvidenceOrigin::CallableSignature, *range),
@@ -1778,8 +1788,13 @@ fn analyze_checked_proof_predicate(ctx: &mut CheckingContext<'_>, annotation: &p
         return None;
     };
     let members: Vec<String> = reference.members.iter().map(|m| m.name.clone()).collect();
-    let declaration = ctx.resolver.resolve_type_name(&ctx.current_module, &reference.root, &members)?;
+    // Probe the origin untracked: every type application reaches this check,
+    // and only a proof predicate reads its declaration shell here. Recording
+    // the shell for any other origin would attach a dependency that a
+    // shell-less declaration, such as a static definition, can never satisfy.
+    let declaration = ctx.resolver.inner().resolve_type_name(&ctx.current_module, &reference.root, &members)?;
     let kind = is_proof_predicate_declaration(&declaration)?;
+    ctx.resolver.resolve_type_name(&ctx.current_module, &reference.root, &members)?;
 
     if ctx
         .resolver
@@ -2668,11 +2683,15 @@ fn synthesize_associated_invoke_with_receiver(
                 ) {
                     match arg {
                         crate::types::store::StaticArgument::Term(ty) => {
-                            env.bind_param(param_id, ty);
+                            env.bind_param(param_id, ty).expect("expression specialization environment is source mutable");
                             fixed_generics.push((param_id, ty));
                         }
-                        crate::types::store::StaticArgument::RecordRow(row) => env.bind_row(param_id, row),
-                        crate::types::store::StaticArgument::DynamicType => env.bind_dynamic(param_id),
+                        crate::types::store::StaticArgument::RecordRow(row) => {
+                            env.bind_row(param_id, row).expect("expression specialization environment is source mutable")
+                        }
+                        crate::types::store::StaticArgument::DynamicType => {
+                            env.bind_dynamic(param_id).expect("expression specialization environment is source mutable")
+                        }
                     }
                 }
             }
@@ -2751,11 +2770,15 @@ fn synthesize_associated_invoke_with_receiver(
                 ) {
                     match arg {
                         crate::types::store::StaticArgument::Term(ty) => {
-                            env.bind_param(param_id, ty);
+                            env.bind_param(param_id, ty).expect("expression specialization environment is source mutable");
                             fixed_generics.push((param_id, ty));
                         }
-                        crate::types::store::StaticArgument::RecordRow(row) => env.bind_row(param_id, row),
-                        crate::types::store::StaticArgument::DynamicType => env.bind_dynamic(param_id),
+                        crate::types::store::StaticArgument::RecordRow(row) => {
+                            env.bind_row(param_id, row).expect("expression specialization environment is source mutable")
+                        }
+                        crate::types::store::StaticArgument::DynamicType => {
+                            env.bind_dynamic(param_id).expect("expression specialization environment is source mutable")
+                        }
                     }
                 }
             }
@@ -3109,7 +3132,9 @@ fn synthesize_tuple_literal(ctx: &mut CheckingContext<'_>, tup: &phalcom_ast::as
                     if let TypeKnowledge::Known(evidence) = &typed.knowledge {
                         let (resolution, _) = crate::checker::iteration::resolve_positional_expansion(ctx, typed.expression_id, evidence.ty(), *range);
                         if let Some(resolution) = resolution {
-                            ctx.positional_expansions.insert(resolution.source_expression, resolution);
+                            ctx.positional_expansions
+                                .insert_source(resolution.source_expression, resolution)
+                                .expect("checking context positional expansions are source mutable");
                         } else {
                             crate::checker::iteration::record_known_invalid_positional_expansion(ctx, typed.expression_id, evidence.ty(), *range);
                         }
@@ -6205,11 +6230,7 @@ pub(crate) fn coverage_subject_for_expression(
     ctx: &mut CheckingContext<'_>,
     typed: &TypedExpression,
 ) -> (crate::checker::coverage::CoverageSubject, Option<crate::types::outcome::BlockReason>) {
-    let knowledge_block = match &typed.knowledge {
-        TypeKnowledge::Unknown(reason) => Some(crate::types::outcome::BlockReason::UnknownType(reason.clone())),
-        TypeKnowledge::Dynamic(_) => Some(crate::types::outcome::BlockReason::ReflectionBoundary),
-        TypeKnowledge::Known(_) => None,
-    };
+    let knowledge_block = crate::checker::pattern::subject_knowledge_block(&typed.knowledge);
     let original_ty = typed.knowledge.ty().unwrap_or_else(|| ctx.store.unit());
     let refinement = {
         let empty_surfaces = crate::traits::TraitSurfaceTable::new();
@@ -6540,7 +6561,8 @@ fn pattern_common_proof(
     let mut proof = first.clone();
     proof
         .bindings
-        .retain(|parameter, ty| alternatives.iter().all(|alternative| alternative.bindings.get(parameter) == Some(ty)));
+        .retain_source(|parameter, ty| alternatives.iter().all(|alternative| alternative.bindings.get(parameter) == Some(ty)))
+        .expect("new GADT branch proofs use source-mutable maps");
     proof.equalities = proof
         .equalities
         .iter()

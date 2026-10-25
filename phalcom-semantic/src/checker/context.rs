@@ -241,6 +241,15 @@ impl<'a> TrackingTypeResolver<'a> {
         self.inner
     }
 
+    /// Returns a view that answers every read from the untracked resolver but
+    /// records the static-case catalog and signature products it selects.
+    pub(crate) fn static_case_tracking(&self) -> StaticCaseTrackingResolver<'a> {
+        StaticCaseTrackingResolver {
+            inner: self.inner,
+            dependencies: Rc::clone(&self.dependencies),
+        }
+    }
+
     /// Resolves an application target through the ordinary linked-name
     /// resolver while recording the static-definition product as its
     /// declaration dependency. Value-domain static definitions do not publish
@@ -466,6 +475,98 @@ impl TypeResolver for TrackingTypeResolver<'_> {
     }
 }
 
+/// Resolver view that records only static-case catalog and signature reads.
+///
+/// Type-form expressions resolve names that may denote static definitions,
+/// which publish no declaration shell, so they cannot use the full
+/// [`TrackingTypeResolver`]. A static-case selection is still a semantic input
+/// of the checked body and is recorded here.
+pub(crate) struct StaticCaseTrackingResolver<'a> {
+    inner: &'a dyn TypeResolver,
+    dependencies: SharedSemanticDependencies,
+}
+
+impl TypeResolver for StaticCaseTrackingResolver<'_> {
+    fn resolve_type_name(&self, current_module: &ModuleId, root: &str, members: &[String]) -> Option<DeclarationId> {
+        self.inner.resolve_type_name(current_module, root, members)
+    }
+
+    fn projected_record_key(&self, syntax: &phalcom_ast::ast::RecordKeySyntax) -> Option<crate::static_key::ProjectedRecordKeyFact> {
+        self.inner.projected_record_key(syntax)
+    }
+
+    fn resolve_trait_name(&self, current_module: &ModuleId, root: &str, members: &[String]) -> Option<DeclarationId> {
+        self.inner.resolve_trait_name(current_module, root, members)
+    }
+
+    fn resolve_type_level_binding(&self, name: &str) -> Option<TypeLevelBinding> {
+        self.inner.resolve_type_level_binding(name)
+    }
+
+    fn resolve_alias_form(&self, declaration: &DeclarationId) -> Option<TypeId> {
+        self.inner.resolve_alias_form(declaration)
+    }
+
+    fn resolve_static_definition(&self, declaration: &DeclarationId) -> Option<Arc<crate::static_definition::StaticDefinitionProduct>> {
+        self.inner.resolve_static_definition(declaration)
+    }
+
+    fn resolve_type_parameter(&self, name: &str) -> Option<TypeId> {
+        self.inner.resolve_type_parameter(name)
+    }
+
+    fn resolve_module_alias(&self, current_module: &ModuleId, alias: &str) -> Option<ModuleId> {
+        self.inner.resolve_module_alias(current_module, alias)
+    }
+
+    fn resolve_import_binding_id(&self, current_module: &ModuleId, name: &str) -> Option<phalcom_modules::identity::SourceImportBindingId> {
+        self.inner.resolve_import_binding_id(current_module, name)
+    }
+
+    fn resolve_associated_type_requirement(&self, trait_declaration: &DeclarationId, name: &str) -> Option<crate::traits::AssociatedTypeRequirementId> {
+        self.inner.resolve_associated_type_requirement(trait_declaration, name)
+    }
+
+    fn resolve_associated_type_member(
+        &self,
+        owner: &DeclarationId,
+        selector: &crate::types::type_member::TypeMemberSelector,
+    ) -> Option<Arc<crate::db::product::TypeMemberDeclarationProduct>> {
+        self.inner.resolve_associated_type_member(owner, selector)
+    }
+
+    fn resolve_associated_type_member_id(
+        &self,
+        owner: &DeclarationId,
+        selector: &crate::types::type_member::TypeMemberSelector,
+    ) -> Option<crate::types::type_member::TypeMemberDeclarationId> {
+        self.inner.resolve_associated_type_member_id(owner, selector)
+    }
+
+    fn resolve_static_case_catalog(
+        &self,
+        domain: &crate::identity::StaticDomainDeclarationId,
+    ) -> Option<Arc<crate::static_case::StaticDomainCaseCatalogProduct>> {
+        let product = self.inner.resolve_static_case_catalog(domain);
+        if product.is_some() {
+            record_query_dependency(&self.dependencies, SemanticDependency::StaticDomainCaseCatalog(domain.clone()));
+        }
+        product
+    }
+
+    fn resolve_static_case_signature(&self, case: &crate::identity::StaticCaseId) -> Option<Arc<crate::static_case::StaticCaseSignatureProduct>> {
+        let product = self.inner.resolve_static_case_signature(case);
+        if product.is_some() {
+            record_query_dependency(&self.dependencies, SemanticDependency::StaticCaseSignature(case.clone()));
+        }
+        product
+    }
+
+    fn resolve_associated_static_domain(&self, owner: &DeclarationId, name: &str) -> Option<crate::identity::AssociatedStaticDomainDeclarationId> {
+        self.inner.resolve_associated_static_domain(owner, name)
+    }
+}
+
 /// Hierarchy wrapper that records each mutable direct edge consumed by body checking.
 #[derive(Clone)]
 pub struct TrackingTypeHierarchy<'a> {
@@ -589,7 +690,7 @@ pub struct CheckingContext<'a> {
     pub phase: EvaluationPhase,
     /// Checked module value facts available to this body. These facts retain
     /// canonical source `SymbolId`s even when reached through an import alias.
-    module_value_bindings: Option<&'a BTreeMap<ModuleId, Arc<crate::module_bindings::ModuleStaticBindingIndex>>>,
+    module_value_bindings: Option<&'a crate::parent_map::ParentMap<ModuleId, Arc<crate::module_bindings::ModuleStaticBindingIndex>>>,
     /// Linked public value exports keyed by the exporting module and public
     /// spelling. This is deliberately separate from ordinary object dispatch.
     module_value_exports: Option<&'a BTreeMap<(ModuleId, String), phalcom_modules::linker::SymbolId>>,
@@ -601,6 +702,9 @@ pub struct CheckingContext<'a> {
     /// Owner whose canonical instance constructor body is currently checked.
     /// Set only from a declaration signature carrying constructor semantics.
     pub(crate) current_constructor_owner: Option<DeclarationId>,
+    /// Stable identity of the enclosing checked static-definition body.
+    /// Static application ordinals are local to this owner, not to their target.
+    pub(crate) current_static_body_owner: Option<crate::static_definition::StaticBodyId>,
     pub internal_failure_policy: InternalFailurePolicy,
     pub control: CheckerControl,
     pub expected_return: Option<CallableReturnContract>,
@@ -651,6 +755,13 @@ pub struct CheckingContext<'a> {
     pub flow_graph: Option<std::sync::Arc<crate::checker::flow::graph::FlowGraph>>,
     pub dependencies: BTreeSet<CallableId>,
     semantic_dependencies: SharedSemanticDependencies,
+    /// Import provenance follows the selected lexical identity, so shadowing
+    /// does not observe a module product merely because an import was seeded.
+    module_binding_dependencies: BTreeMap<BindingId, Vec<SemanticDependency>>,
+    /// Storage origins for module values copied into this callable's scope.
+    /// Other binding handles are body-local and are materialized as such when
+    /// the callable analysis is finalized.
+    seeded_module_value_origins: BTreeMap<BindingId, crate::checker::analysis::CallableBindingOrigin>,
     field_signatures: Option<&'a FieldSignatureTable>,
     field_lifecycle: Option<&'a crate::checker::field_lifecycle::FieldLifecycleTable>,
     pub(crate) constructor_initializations: Option<&'a crate::signature::ConstructorInitializationTable>,
@@ -737,6 +848,8 @@ impl<'a> CheckingContext<'a> {
             caller_package: None,
             access_topology: None,
             phase: EvaluationPhase::Runtime,
+            module_binding_dependencies: BTreeMap::new(),
+            seeded_module_value_origins: BTreeMap::new(),
             module_value_bindings: None,
             module_value_exports: None,
             current_class: None,
@@ -745,6 +858,7 @@ impl<'a> CheckingContext<'a> {
             imported_source_bindings: BTreeMap::new(),
             observed_import_phases: BTreeMap::new(),
             current_constructor_owner: None,
+            current_static_body_owner: None,
             internal_failure_policy: InternalFailurePolicy::Contain,
             control: CheckerControl::default(),
             expected_return: None,
@@ -765,11 +879,11 @@ impl<'a> CheckingContext<'a> {
             expressions: ExpressionAnalysisIndex::new(),
             checked_static_applications: Vec::new(),
             checked_static_constructions: BTreeMap::new(),
-            for_iteration_lanes: BTreeMap::new(),
-            static_iteration_lanes: BTreeMap::new(),
-            positional_expansions: BTreeMap::new(),
-            known_invalid_positional_expansions: BTreeMap::new(),
-            sequence_literals: BTreeMap::new(),
+            for_iteration_lanes: Default::default(),
+            static_iteration_lanes: Default::default(),
+            positional_expansions: Default::default(),
+            known_invalid_positional_expansions: Default::default(),
+            sequence_literals: Default::default(),
             sequence_publication: Default::default(),
             call_publication_owners: BTreeMap::new(),
             deferred_applications: BTreeMap::new(),
@@ -857,6 +971,8 @@ impl<'a> CheckingContext<'a> {
             caller_package: None,
             access_topology: None,
             phase: EvaluationPhase::Runtime,
+            module_binding_dependencies: BTreeMap::new(),
+            seeded_module_value_origins: BTreeMap::new(),
             module_value_bindings: None,
             module_value_exports: None,
             current_class: None,
@@ -865,6 +981,7 @@ impl<'a> CheckingContext<'a> {
             imported_source_bindings: BTreeMap::new(),
             observed_import_phases: BTreeMap::new(),
             current_constructor_owner: None,
+            current_static_body_owner: None,
             internal_failure_policy: InternalFailurePolicy::Contain,
             control,
             expected_return: None,
@@ -885,11 +1002,11 @@ impl<'a> CheckingContext<'a> {
             expressions: ExpressionAnalysisIndex::new(),
             checked_static_applications: Vec::new(),
             checked_static_constructions: BTreeMap::new(),
-            for_iteration_lanes: BTreeMap::new(),
-            static_iteration_lanes: BTreeMap::new(),
-            positional_expansions: BTreeMap::new(),
-            known_invalid_positional_expansions: BTreeMap::new(),
-            sequence_literals: BTreeMap::new(),
+            for_iteration_lanes: Default::default(),
+            static_iteration_lanes: Default::default(),
+            positional_expansions: Default::default(),
+            known_invalid_positional_expansions: Default::default(),
+            sequence_literals: Default::default(),
             sequence_publication: Default::default(),
             call_publication_owners: BTreeMap::new(),
             deferred_applications: BTreeMap::new(),
@@ -956,6 +1073,8 @@ impl<'a> CheckingContext<'a> {
             caller_package: self.caller_package.clone(),
             access_topology: self.access_topology,
             phase: self.phase,
+            module_binding_dependencies: self.module_binding_dependencies.clone(),
+            seeded_module_value_origins: self.seeded_module_value_origins.clone(),
             module_value_bindings: self.module_value_bindings,
             module_value_exports: self.module_value_exports,
             current_class: self.current_class.clone(),
@@ -964,6 +1083,7 @@ impl<'a> CheckingContext<'a> {
             imported_source_bindings: self.imported_source_bindings.clone(),
             observed_import_phases: self.observed_import_phases.clone(),
             current_constructor_owner: self.current_constructor_owner.clone(),
+            current_static_body_owner: self.current_static_body_owner.clone(),
             internal_failure_policy: self.internal_failure_policy,
             control: self.control.clone(),
             expected_return: self.expected_return.clone(),
@@ -1061,19 +1181,49 @@ impl<'a> CheckingContext<'a> {
     /// index owns the exported value's type and denotation.
     pub(crate) fn attach_module_value_exports(
         &mut self,
-        bindings: &'a BTreeMap<ModuleId, Arc<crate::module_bindings::ModuleStaticBindingIndex>>,
+        bindings: &'a crate::parent_map::ParentMap<ModuleId, Arc<crate::module_bindings::ModuleStaticBindingIndex>>,
         exports: &'a BTreeMap<(ModuleId, String), phalcom_modules::linker::SymbolId>,
     ) {
         self.module_value_bindings = Some(bindings);
         self.module_value_exports = Some(exports);
     }
 
-    /// Seeds selective imports in a callable body's outer scope from the
-    /// canonical linked target while retaining the source binding's identity.
+    /// Seeds the current module's already checked values plus selective
+    /// imports into a callable body's outer scope.
     pub(crate) fn seed_linked_module_import_values(
         &mut self,
         linked_module: &phalcom_modules::linker::LinkedModule,
-        bindings: &BTreeMap<ModuleId, Arc<crate::module_bindings::ModuleStaticBindingIndex>>,
+        bindings: &crate::parent_map::ParentMap<ModuleId, Arc<crate::module_bindings::ModuleStaticBindingIndex>>,
+    ) {
+        self.seed_current_module_values(bindings);
+        self.seed_linked_import_values(linked_module, bindings);
+    }
+
+    /// Seeds the current module's already checked top-level values into a
+    /// callable body's outer scope.
+    pub(crate) fn seed_current_module_values(
+        &mut self,
+        bindings: &crate::parent_map::ParentMap<ModuleId, Arc<crate::module_bindings::ModuleStaticBindingIndex>>,
+    ) {
+        if let Some(index) = bindings.get(&self.current_module).cloned() {
+            for (name, fact) in index.visible_bindings() {
+                if fact.symbol.module != self.current_module {
+                    continue;
+                }
+                self.declare_module_value_binding(name.to_owned(), &fact.state, fact.phase, fact.symbol.clone(), None);
+            }
+        }
+    }
+
+    /// Seeds only selective imports from the canonical linked target.
+    ///
+    /// Top-level module rechecking must use this form: its local declarations
+    /// are about to be checked from source and seeding their already checked
+    /// facts would redeclare every local binding in the same lexical scope.
+    pub(crate) fn seed_linked_import_values(
+        &mut self,
+        linked_module: &phalcom_modules::linker::LinkedModule,
+        bindings: &crate::parent_map::ParentMap<ModuleId, Arc<crate::module_bindings::ModuleStaticBindingIndex>>,
     ) {
         for (local_name, import_id) in &linked_module.bindings.imports {
             let Some(phalcom_modules::linker::LinkedReadSpec::Binding(symbol)) = linked_module.linked_reads.get(import_id.0 as usize) else {
@@ -1082,12 +1232,7 @@ impl<'a> CheckingContext<'a> {
             let Some(fact) = bindings.get(&symbol.module).and_then(|index| index.get(symbol)) else {
                 continue;
             };
-            self.record_semantic_dependency(crate::checker::analysis::SemanticDependency::LinkedName(
-                self.current_module.clone(),
-                local_name.to_string(),
-            ));
-            self.record_semantic_dependency(crate::checker::analysis::SemanticDependency::ModuleStaticBindings(symbol.module.clone()));
-            self.declare_checked_binding(local_name.to_string(), &fact.state, fact.phase);
+            self.declare_module_value_binding(local_name.to_string(), &fact.state, fact.phase, symbol.clone(), Some(*import_id));
         }
     }
 
@@ -1101,7 +1246,8 @@ impl<'a> CheckingContext<'a> {
     pub(crate) fn seed_symbolic_module_import_values(
         &mut self,
         semantic_module: &phalcom_modules::linker::SemanticLinkedModule,
-        bindings: &BTreeMap<ModuleId, Arc<crate::module_bindings::ModuleStaticBindingIndex>>,
+        linked_module: &phalcom_modules::linker::LinkedModule,
+        bindings: &crate::parent_map::ParentMap<ModuleId, Arc<crate::module_bindings::ModuleStaticBindingIndex>>,
     ) {
         for import_binding in semantic_module.imports.bindings.values() {
             let phalcom_modules::linker::SymbolicImportTarget::Binding(ref symbol) = import_binding.target else {
@@ -1111,15 +1257,42 @@ impl<'a> CheckingContext<'a> {
                 continue;
             };
             let local_name = import_binding.local_name.to_string();
+            let import_id = linked_module
+                .bindings
+                .imports
+                .get(local_name.as_str())
+                .copied()
+                .expect("symbolic imported binding must have a linked import slot");
+            assert!(
+                matches!(
+                    linked_module.linked_reads.get(import_id.0 as usize),
+                    Some(phalcom_modules::linker::LinkedReadSpec::Binding(linked_symbol)) if linked_symbol == symbol
+                ),
+                "symbolic imported binding slot must resolve to the same canonical symbol"
+            );
             self.record_semantic_dependency(crate::checker::analysis::SemanticDependency::LinkedName(
                 self.current_module.clone(),
                 local_name.clone(),
             ));
             self.record_semantic_dependency(crate::checker::analysis::SemanticDependency::ModuleStaticBindings(symbol.module.clone()));
-            if let BindingDeclarationResult::Inserted(binding_id) = self.declare_checked_binding(local_name, &fact.state, fact.phase) {
+            if let BindingDeclarationResult::Inserted(binding_id) =
+                self.declare_module_value_binding(local_name, &fact.state, fact.phase, symbol.clone(), Some(import_id))
+            {
                 self.imported_source_bindings.insert(binding_id, import_binding.id.clone());
             }
         }
+    }
+
+    /// Seeds the current module's checked top-level values and its symbolic
+    /// imports into a callable body's outer scope.
+    pub(crate) fn seed_symbolic_module_values(
+        &mut self,
+        semantic_module: &phalcom_modules::linker::SemanticLinkedModule,
+        linked_module: &phalcom_modules::linker::LinkedModule,
+        bindings: &crate::parent_map::ParentMap<ModuleId, Arc<crate::module_bindings::ModuleStaticBindingIndex>>,
+    ) {
+        self.seed_current_module_values(bindings);
+        self.seed_symbolic_module_import_values(semantic_module, linked_module, bindings);
     }
 
     /// Resolves `module_alias.public_name` as an exported *value*, without
@@ -1127,6 +1300,8 @@ impl<'a> CheckingContext<'a> {
     pub(crate) fn resolve_module_export_value(&self, module_alias: &str, public_name: &str) -> Option<ValueSemanticFact> {
         self.record_semantic_dependency(SemanticDependency::LinkedName(self.current_module.clone(), module_alias.to_owned()));
         let module = self.resolver.resolve_module_alias(&self.current_module, module_alias)?;
+        self.record_semantic_dependency(SemanticDependency::PublicExport(module.clone(), public_name.to_owned()));
+        self.record_semantic_dependency(SemanticDependency::ModuleStaticBindingCatalog(module.clone()));
         let exports = self.module_value_exports?;
         let symbol = exports.get(&(module.clone(), public_name.to_owned()))?;
         let bindings = self.module_value_bindings?;
@@ -1213,6 +1388,8 @@ impl<'a> CheckingContext<'a> {
 
         probe.caller_package = self.caller_package.clone();
         probe.access_topology = self.access_topology;
+        probe.module_binding_dependencies = self.module_binding_dependencies.clone();
+        probe.seeded_module_value_origins = self.seeded_module_value_origins.clone();
         probe.module_value_bindings = self.module_value_bindings;
         probe.module_value_exports = self.module_value_exports;
         probe.current_class = self.current_class.clone();
@@ -1514,7 +1691,9 @@ impl<'a> CheckingContext<'a> {
 
     pub(crate) fn reject_sequence_expression(&mut self, expression: ExpressionId) {
         self.sequence_publication.discard_expression(expression);
-        self.sequence_literals.remove(&expression);
+        self.sequence_literals
+            .remove_source(&expression)
+            .expect("checking context sequence products are source mutable");
     }
 
     pub(crate) fn reject_all_sequence_products(&mut self) {
@@ -1546,7 +1725,11 @@ impl<'a> CheckingContext<'a> {
                         requirements.range,
                     ));
                 }
-                if let Some(expression) = self.expressions.get_mut(&requirements.expression) {
+                if let Some(expression) = self
+                    .expressions
+                    .get_source_mut(&requirements.expression)
+                    .expect("checking context expression products are source mutable")
+                {
                     expression.status = status.clone();
                 }
                 self.record_terminal_status(status.clone());
@@ -1648,18 +1831,15 @@ impl<'a> CheckingContext<'a> {
 
     pub(crate) fn record_checked_static_application(
         &mut self,
-        owner: DeclarationId,
         source_range: SourceRange,
         target: DeclarationId,
         signature: crate::static_definition::StaticDefinitionSignature,
         arguments: Box<[crate::static_definition::CheckedStaticApplicationArgument]>,
     ) -> Option<crate::static_definition::StaticApplicationId> {
         let expression = self.current_expression_id()?;
+        let body = self.current_static_body_owner.clone()?;
         let ordinal = u32::try_from(self.checked_static_applications.len()).ok()?;
-        let id = crate::static_definition::StaticApplicationId {
-            body: crate::static_definition::StaticBodyId(owner),
-            ordinal,
-        };
+        let id = crate::static_definition::StaticApplicationId { body, ordinal };
         self.checked_static_applications.push(crate::static_definition::CheckedStaticApplication {
             id: id.clone(),
             expression,
@@ -2058,7 +2238,11 @@ impl<'a> CheckingContext<'a> {
 
         if let Some(owner) = owner {
             if let Some(status) = status.clone() {
-                if let Some(analysis) = self.expressions.get_mut(&owner) {
+                if let Some(analysis) = self
+                    .expressions
+                    .get_source_mut(&owner)
+                    .expect("checking context expression products are source mutable")
+                {
                     analysis.status = status;
                     if let Some(cause) = cause {
                         analysis.causal_invalidity = analysis.causal_invalidity.join(crate::checker::causal::CausalInvalidity::One(cause));
@@ -2118,6 +2302,12 @@ impl<'a> CheckingContext<'a> {
         self.internal_failure_policy = policy;
     }
 
+    fn lexical_types_equivalent(&self, actual: TypeId, expected: TypeId) -> bool {
+        self.generic_evidence
+            .are_types_equivalent(self.store, actual, expected)
+            .is_proven()
+    }
+
     pub fn apply_assignability(
         &mut self,
         actual: &TypeKnowledge,
@@ -2126,9 +2316,12 @@ impl<'a> CheckingContext<'a> {
         message: impl Into<String>,
         range: SourceRange,
     ) -> RelationApplication {
-        let outcome = self
-            .control
-            .relation(|budget, cancellation| check_assignability_bounded(self.store, &self.hierarchy, actual, expected, budget, cancellation));
+        let outcome = match (actual.ty(), expected.ty()) {
+            (Some(actual_ty), Some(expected_ty)) if self.lexical_types_equivalent(actual_ty, expected_ty) => RelationOutcome::proven(()),
+            _ => self
+                .control
+                .relation(|budget, cancellation| check_assignability_bounded(self.store, &self.hierarchy, actual, expected, budget, cancellation)),
+        };
         let explanation = expected.ty().map(|expected_ty| self.record_type_relation(actual, expected_ty, &outcome, range));
         self.apply_relation_outcome(outcome, code, message, range, None, explanation)
     }
@@ -2141,9 +2334,12 @@ impl<'a> CheckingContext<'a> {
         message: impl Into<String>,
         range: SourceRange,
     ) -> RelationApplication {
-        let outcome = self
-            .control
-            .relation(|budget, cancellation| check_knowledge_against_type_bounded(self.store, &self.hierarchy, actual, expected, budget, cancellation));
+        let outcome = if actual.ty().is_some_and(|actual_ty| self.lexical_types_equivalent(actual_ty, expected)) {
+            RelationOutcome::proven(())
+        } else {
+            self.control
+                .relation(|budget, cancellation| check_knowledge_against_type_bounded(self.store, &self.hierarchy, actual, expected, budget, cancellation))
+        };
         let explanation = Some(self.record_type_relation(actual, expected, &outcome, range));
         self.apply_relation_outcome(outcome, code, message, range, None, explanation)
     }
@@ -2151,8 +2347,12 @@ impl<'a> CheckingContext<'a> {
     /// Evaluates one contract relation while sharing this body's budget and
     /// cancellation state. The caller owns diagnostic policy and reconciliation.
     pub fn check_knowledge_against_type(&mut self, actual: &TypeKnowledge, expected: TypeId) -> RelationOutcome {
-        self.control
-            .relation(|budget, cancellation| check_knowledge_against_type_bounded(self.store, &self.hierarchy, actual, expected, budget, cancellation))
+        if actual.ty().is_some_and(|actual_ty| self.lexical_types_equivalent(actual_ty, expected)) {
+            RelationOutcome::proven(())
+        } else {
+            self.control
+                .relation(|budget, cancellation| check_knowledge_against_type_bounded(self.store, &self.hierarchy, actual, expected, budget, cancellation))
+        }
     }
 
     pub fn apply_knowledge_against_type_owned(
@@ -2164,9 +2364,12 @@ impl<'a> CheckingContext<'a> {
         range: SourceRange,
         owner: ExpressionId,
     ) -> RelationApplication {
-        let outcome = self
-            .control
-            .relation(|budget, cancellation| check_knowledge_against_type_bounded(self.store, &self.hierarchy, actual, expected, budget, cancellation));
+        let outcome = if actual.ty().is_some_and(|actual_ty| self.lexical_types_equivalent(actual_ty, expected)) {
+            RelationOutcome::proven(())
+        } else {
+            self.control
+                .relation(|budget, cancellation| check_knowledge_against_type_bounded(self.store, &self.hierarchy, actual, expected, budget, cancellation))
+        };
         let explanation = Some(self.record_type_relation(actual, expected, &outcome, range));
         let application = self.apply_relation_outcome(outcome, code, message, range, Some(owner), explanation);
         if let Some(cause) = application.cause {
@@ -2204,7 +2407,9 @@ impl<'a> CheckingContext<'a> {
         analysis.binding_read = typed.binding_read;
         analysis.binding_write = typed.binding_write;
 
-        self.expressions.insert(id, analysis.clone());
+        self.expressions
+            .insert_source(id, analysis.clone())
+            .expect("checking context expression products are source mutable");
         analysis
     }
 
@@ -2214,7 +2419,11 @@ impl<'a> CheckingContext<'a> {
         let Some(id) = typed.expression_id else {
             return;
         };
-        let Some(analysis) = self.expressions.get_mut(&id) else {
+        let Some(analysis) = self
+            .expressions
+            .get_source_mut(&id)
+            .expect("checking context expression products are source mutable")
+        else {
             return;
         };
 
@@ -2395,6 +2604,37 @@ impl<'a> CheckingContext<'a> {
         BindingDeclarationResult::Inserted(binding_id)
     }
 
+    /// Imports a checked module value under a fresh local binding handle and
+    /// retains its canonical storage owner. The source binding's range may be
+    /// owned by a different module; callers attach the local import site via
+    /// the module source index rather than treating it as a body-local token.
+    pub(crate) fn declare_module_value_binding(
+        &mut self,
+        name: String,
+        source: &crate::checker::analysis::BindingState,
+        phase: crate::module_bindings::ModuleBindingPhase,
+        symbol: phalcom_modules::linker::SymbolId,
+        import: Option<phalcom_modules::linker::ImportBindingId>,
+    ) -> BindingDeclarationResult {
+        let result = self.declare_checked_binding(name.clone(), source, phase);
+        if let BindingDeclarationResult::Inserted(binding) = &result {
+            self.seeded_module_value_origins.insert(
+                *binding,
+                crate::checker::analysis::CallableBindingOrigin::ModuleValue {
+                    symbol: symbol.clone(),
+                    import,
+                },
+            );
+            let mut dependencies = Vec::with_capacity(2);
+            if import.is_some() {
+                dependencies.push(crate::checker::analysis::SemanticDependency::LinkedName(self.current_module.clone(), name));
+            }
+            dependencies.push(crate::checker::analysis::SemanticDependency::ModuleStaticBindings(symbol.module.clone()));
+            self.module_binding_dependencies.insert(*binding, dependencies);
+        }
+        result
+    }
+
     pub fn bind_callable_parameter(&mut self, name: impl Into<String>, current: TypeKnowledge, range: SourceRange) -> BindingDeclarationResult {
         self.bind_callable_parameter_with_identity(name, current, range, crate::checker::causal::CausalInvalidity::Clean, None)
     }
@@ -2528,6 +2768,11 @@ impl<'a> CheckingContext<'a> {
     pub fn lookup_binding_info(&self, name: &str) -> Option<&LocalBindingInfo> {
         for scope in self.scopes.iter().rev() {
             if let Some(info) = scope.get(name) {
+                if let Some(dependencies) = self.module_binding_dependencies.get(&info.id) {
+                    for dependency in dependencies {
+                        self.record_semantic_dependency(dependency.clone());
+                    }
+                }
                 return Some(info);
             }
         }
@@ -2618,7 +2863,12 @@ impl<'a> CheckingContext<'a> {
     }
 
     pub fn lookup_local(&self, name: &str) -> Option<ValueSemanticFact> {
-        let info = self.lookup_binding_info(name)?;
+        let Some(info) = self.lookup_binding_info(name) else {
+            if self.module_value_bindings.is_some() {
+                self.record_semantic_dependency(SemanticDependency::ModuleStaticBindingCatalog(self.current_module.clone()));
+            }
+            return None;
+        };
         let state = self.flow.get_binding(info.id)?;
         Some(ValueSemanticFact {
             knowledge: state.current.clone(),
@@ -3109,7 +3359,12 @@ impl<'a> CheckingContext<'a> {
                         }
                     })
             });
-            signature.generics = remains_in_signature.then_some(generics);
+            // A callable may have no callable-owned binders while its `where`
+            // clause constrains a declaration-owned parameter (for example, a
+            // generic class constructor requiring `I |= Iterator`). Keep that
+            // contract through receiver specialization so call checking can
+            // discharge and publish its proof even when `parameters` is empty.
+            signature.generics = (remains_in_signature || !generics.constraints.is_empty()).then_some(generics);
         }
         Ok((signature, specialization))
     }
@@ -3301,11 +3556,11 @@ impl<'a> CheckingContext<'a> {
             let mut type_env = crate::types::environment::TypeEnvironment::default();
             // The proven subject may be a rigid caller parameter. Trait
             // `Self` denotes that subject for either requirement side.
-            type_env.bind_self(receiver);
+            type_env.bind_self(receiver).expect("dispatch type environment is source mutable");
             if let Some(generics) = &surface.generic_signature {
                 for (idx, &param) in generics.parameters.iter().enumerate() {
                     if let Some(&arg) = conformance_key.trait_ref.arguments.get(idx) {
-                        type_env.bind_param(param, arg);
+                        type_env.bind_param(param, arg).expect("dispatch type environment is source mutable");
                     }
                 }
             }
@@ -3646,7 +3901,7 @@ impl<'a> CheckingContext<'a> {
                                         let unspecialized_return = signature.return_type.clone();
                                         let mut environment = receiver_spec.environment;
                                         for (&p, &t) in &capability.applicability.bindings {
-                                            environment.bind_param(p, t);
+                                            environment.bind_param(p, t).expect("conditional dispatch environment is source mutable");
                                         }
                                         let env = environment.clone();
                                         let specialize_type = |ctx: &mut Self, ty| {
@@ -3959,7 +4214,10 @@ impl<'a> CheckingContext<'a> {
     }
 
     pub fn resolve_type_name(&self, name: &str) -> Option<DeclarationId> {
-        self.resolver.resolve_type_name(&self.current_module, name, &[])
+        self.resolver.resolve_type_name(&self.current_module, name, &[]).or_else(|| {
+            let current = self.current_class.as_ref()?;
+            (current.module == self.current_module && current.name.as_ref() == name && self.declarations.contains(current)).then(|| current.clone())
+        })
     }
 
     pub fn resolve_type_name_with_path(&self, root: &str, members: &[String]) -> Option<DeclarationId> {
@@ -4011,7 +4269,9 @@ impl<'a> CheckingContext<'a> {
         evidence: Vec<crate::explain::EvidenceRef>,
         parents: Vec<crate::identity::ExplanationId>,
     ) -> crate::identity::ExplanationId {
-        self.explanations.alloc_full(step, rule, status, origin, evidence, parents)
+        self.explanations
+            .alloc_full(step, rule, status, origin, evidence, parents)
+            .expect("checking context explanation arena is source mutable")
     }
 
     /// Legacy compatibility query. Suppression is now carried by the owning
@@ -4046,6 +4306,19 @@ impl<'a> CheckingContext<'a> {
             };
         }
         let return_validation = self.validate_return_contract(status, &normal_returns);
+        let frozen_proofs = match crate::types::proof::freeze_callable_proofs(&self.rigids, self.store, &self.match_resolutions, &self.pattern_site_resolutions)
+        {
+            Ok(proofs) => proofs,
+            Err(error) => {
+                let incident = self.publish_analysis_incident(format!("callable proof publication failed: {error:?}"));
+                status = super::analysis::CallableAnalysisStatus::InternalFailure(incident);
+                crate::types::proof::FrozenCallableProofs {
+                    graph: Default::default(),
+                    matches: Default::default(),
+                    sites: Default::default(),
+                }
+            }
+        };
         let semantic_dependencies = self.semantic_dependencies_snapshot();
         let entry_flow = self.current_flow_summary();
         let flow_graph = self
@@ -4053,40 +4326,59 @@ impl<'a> CheckingContext<'a> {
             .unwrap_or_else(|| std::sync::Arc::new(crate::checker::flow::graph::FlowGraph::default()));
 
         let return_summary = crate::checker::analysis::normal_return_summary(self.store, &normal_returns);
-        let return_explanation = Some(self.explanations.alloc(
-            crate::explain::ExplanationStep::CallableReturnSummary {
-                callable: callable.clone(),
-                returns: normal_returns.iter().map(|exit| exit.knowledge.clone()).collect::<Vec<_>>().into_boxed_slice(),
-                result: return_summary.clone(),
-            },
-            return_summary.status().unwrap_or(crate::types::evidence::EvidenceStatus::Assumed),
-            return_summary.origin().unwrap_or(crate::types::evidence::EvidenceOrigin::Flow),
-            Vec::new(),
-        ));
+        let return_explanation = Some(
+            self.explanations
+                .alloc(
+                    crate::explain::ExplanationStep::CallableReturnSummary {
+                        callable: callable.clone(),
+                        returns: normal_returns.iter().map(|exit| exit.knowledge.clone()).collect::<Vec<_>>().into_boxed_slice(),
+                        result: return_summary.clone(),
+                    },
+                    return_summary.status().unwrap_or(crate::types::evidence::EvidenceStatus::Assumed),
+                    return_summary.origin().unwrap_or(crate::types::evidence::EvidenceOrigin::Flow),
+                    Vec::new(),
+                )
+                .expect("checking context explanation arena is source mutable"),
+        );
         let exits = crate::checker::analysis::BodyExitFacts {
             normal_returns,
             throws: self.throw_exit_flows,
             unreachable: false,
         };
+        let mut bindings: crate::checker::analysis::BindingAnalysisIndex = self.binding_history.into();
+        bindings
+            .extend_source(self.flow.bindings)
+            .expect("checking context binding products are source mutable");
+        let binding_origins = bindings
+            .keys()
+            .map(|binding| {
+                (
+                    *binding,
+                    self.seeded_module_value_origins
+                        .get(binding)
+                        .cloned()
+                        .unwrap_or(crate::checker::analysis::CallableBindingOrigin::BodyLocal),
+                )
+            })
+            .collect::<crate::checker::analysis::CallableBindingOriginIndex>();
 
         crate::checker::analysis::CallableAnalysis {
             callable,
             body_range,
+            body_source_owner: None,
             expressions: self.expressions,
             for_iteration_lanes: std::sync::Arc::new(self.for_iteration_lanes),
             positional_expansions: std::sync::Arc::new(self.positional_expansions),
             known_invalid_positional_expansions: std::sync::Arc::new(self.known_invalid_positional_expansions),
             sequence_literals: std::sync::Arc::new(self.sequence_literals),
-            bindings: {
-                let mut bindings = self.binding_history;
-                bindings.extend(self.flow.bindings);
-                bindings
-            },
+            bindings,
+            binding_origins,
             associated_resolutions: std::sync::Arc::new(self.associated_resolutions),
             callable_reference_resolutions: std::sync::Arc::new(self.callable_reference_resolutions),
             family_applications: std::sync::Arc::new(self.family_applications),
-            match_resolutions: std::sync::Arc::new(self.match_resolutions),
-            pattern_site_resolutions: std::sync::Arc::new(self.pattern_site_resolutions),
+            match_resolutions: std::sync::Arc::new(frozen_proofs.matches),
+            pattern_site_resolutions: std::sync::Arc::new(frozen_proofs.sites),
+            local_proof_graph: std::sync::Arc::new(frozen_proofs.graph),
             flow_graph,
             entry_flow,
             exits,
@@ -4100,29 +4392,39 @@ impl<'a> CheckingContext<'a> {
             constructor_super_initializer: self.constructor_super_initializer,
             dependency_fingerprint: crate::db::ProductFingerprint::new(0),
             status,
-            observed_import_phases: std::sync::Arc::new(self.observed_import_phases),
+            observed_import_phases: std::sync::Arc::new(crate::checker::analysis_map::AnalysisMap::from_source(self.observed_import_phases)),
         }
     }
 
     pub fn record_associated_resolution(&mut self, expr_id: ExpressionId, resolution: crate::checker::associated::AssociatedResolution) {
-        self.associated_resolutions.insert(expr_id, resolution);
+        self.associated_resolutions
+            .insert_source(expr_id, resolution)
+            .expect("checking context associated resolutions are source mutable");
     }
 
     pub fn record_callable_reference_resolution(&mut self, expr_id: ExpressionId, resolution: crate::checker::associated::CallableReferenceResolution) {
-        self.callable_reference_resolutions.insert(expr_id, resolution);
+        self.callable_reference_resolutions
+            .insert_source(expr_id, resolution)
+            .expect("checking context callable references are source mutable");
     }
 
     pub fn record_family_application(&mut self, expr_id: ExpressionId, resolution: crate::checker::associated::FamilyApplicationResolution) {
-        self.family_applications.insert(expr_id, resolution);
+        self.family_applications
+            .insert_source(expr_id, resolution)
+            .expect("checking context family applications are source mutable");
     }
 
     pub fn record_match_resolution(&mut self, expr_id: ExpressionId, resolution: crate::match_semantics::MatchResolution) {
-        self.match_resolutions.insert(expr_id, resolution);
+        self.match_resolutions
+            .insert_source(expr_id, resolution)
+            .expect("checking context match resolutions are source mutable");
     }
 
     pub fn record_pattern_site_resolution(&mut self, resolution: crate::match_semantics::PatternSiteResolution) {
         let key = crate::match_semantics::PatternSiteKey::new(resolution.kind, resolution.range);
-        self.pattern_site_resolutions.insert(key, resolution);
+        self.pattern_site_resolutions
+            .insert_source(key, resolution)
+            .expect("checking context pattern resolutions are source mutable");
     }
 
     pub fn record_proof_predicate(&mut self, resolution: crate::checker::proof_predicate::ProofPredicateResolution) {
@@ -4495,7 +4797,9 @@ mod tests {
             _owner: &DeclarationId,
             _selector: &TypeMemberSelector,
         ) -> Option<std::sync::Arc<crate::db::product::TypeMemberDeclarationProduct>> {
-            panic!("an unready product must not be fetched from the stale resolver view")
+            // The surface selects the member, but its checked product has not
+            // reached this resolver view yet.
+            None
         }
     }
 

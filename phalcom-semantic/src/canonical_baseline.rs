@@ -46,6 +46,10 @@ pub struct CanonicalUniverseSemanticBaseline {
     pub(crate) base_associated_surface_products: Vec<Arc<AssociatedSurface>>,
     pub(crate) base_type_member_declarations: BTreeMap<TypeMemberDeclarationId, Arc<TypeMemberDeclarationProduct>>,
     pub(crate) base_type_member_products: Vec<Arc<TypeMemberDeclarationProduct>>,
+    /// Universe type members whose signatures could not be checked before the
+    /// canonical aliases they name are lowered; the session completes them on
+    /// its first update.
+    pub(crate) canonical_pending_type_members: BTreeMap<TypeMemberDeclarationId, (ModuleId, phalcom_ast::ast::TypeMemberDef)>,
     pub(crate) base_enum_requirements: EnumRequirementTable,
     pub(crate) base_enum_requirement_products: Vec<(DeclarationId, Arc<EnumRequirementsProduct>)>,
     pub(crate) canonical_alias_sources: BTreeMap<DeclarationId, (ModuleId, phalcom_ast::ast::TypeAliasDef)>,
@@ -320,10 +324,16 @@ impl CanonicalUniverseSemanticBaseline {
                 .unwrap_or_else(|e| panic!("failed to load universe module {module_id}: {e}"));
             for stmt in &parsed.program.statements {
                 let Statement::Class(class_def) = stmt else { continue };
-                let declaration = base_declarations
+                let Some(declaration) = base_declarations
                     .iter()
                     .find_map(|(declaration, _)| (declaration.module == module_id && declaration.name.as_ref() == class_def.name).then(|| declaration.clone()))
-                    .unwrap_or_else(|| panic!("canonical Universe class declaration is missing: {module_id}::{}", class_def.name));
+                else {
+                    // Source-only classes in a private Universe provider are
+                    // discovered by the workspace update. This baseline pass
+                    // enriches only declarations owned by the native core
+                    // surface with canonical superclass authority.
+                    continue;
+                };
                 let (resolved_super_decl, _) = crate::checker::context::resolve_source_class_superclass(&declaration, class_def, &resolver);
                 let source_super_decl = resolved_super_decl.or_else(|| {
                     // A few runtime-owned source classes spell a parent that
@@ -472,7 +482,7 @@ impl CanonicalUniverseSemanticBaseline {
                         };
                         base_enum_semantics.insert_enum(enum_product.info.clone());
                         for v in enum_product.variants.iter() {
-                            base_enum_semantics.insert_variant(Arc::new(v.clone()));
+                            base_enum_semantics.insert_variant(v.clone());
                         }
                         base_enum_products.push(Arc::new(enum_product));
                     } else {
@@ -677,6 +687,7 @@ impl CanonicalUniverseSemanticBaseline {
         let mut base_type_member_declarations = BTreeMap::new();
         let mut base_type_member_products = Vec::new();
         let mut base_type_member_shells = BTreeMap::<DeclarationId, Vec<crate::associated::AssociatedMemberShell>>::new();
+        let mut canonical_pending_type_members = BTreeMap::new();
 
         for node in provider.nodes() {
             let path = phalcom_modules::ModulePath::from_components(
@@ -706,36 +717,43 @@ impl CanonicalUniverseSemanticBaseline {
                                 &resolver,
                                 &module_id,
                             );
+                            // The namespace shell is identity-only (owner plus canonical selector), so
+                            // it is published even when the signature cannot be checked yet. A member
+                            // whose domains name a canonical alias is retained as pending and completed
+                            // by the session after first-update alias lowering instead of vanishing.
+                            let selector = crate::types::type_member::TypeMemberSelector::from_syntax(&definition.selector);
+                            let member_id = crate::types::type_member::TypeMemberDeclarationId::new(owner.clone(), selector.clone());
+                            let base = match &selector {
+                                crate::types::type_member::TypeMemberSelector::Named(name) => {
+                                    phalcom_common::selector::SelectorBase::Named(name.to_string())
+                                }
+                                crate::types::type_member::TypeMemberSelector::Subscript => phalcom_common::selector::SelectorBase::Subscript,
+                            };
+                            let kind = if base_declarations
+                                .intrinsic_type_owner(&owner)
+                                .and_then(|owner| crate::types::type_member::lookup_intrinsic_type_operation(owner, &selector))
+                                .is_some()
+                            {
+                                crate::associated::AssociatedFamilyKind::IntrinsicTypeMember
+                            } else {
+                                crate::associated::AssociatedFamilyKind::TypeMember
+                            };
+                            base_type_member_shells
+                                .entry(owner.clone())
+                                .or_default()
+                                .push(crate::associated::AssociatedMemberShell {
+                                    base,
+                                    kind,
+                                    member: crate::associated::AssociatedMemberId::TypeMember(member_id.clone()),
+                                    module: module_id.clone(),
+                                    source_range: definition.range,
+                                });
                             if let Some(product) = product {
-                                let selector = crate::types::type_member::TypeMemberSelector::from_syntax(&definition.selector);
-                                let base = match &selector {
-                                    crate::types::type_member::TypeMemberSelector::Named(name) => {
-                                        phalcom_common::selector::SelectorBase::Named(name.to_string())
-                                    }
-                                    crate::types::type_member::TypeMemberSelector::Subscript => phalcom_common::selector::SelectorBase::Subscript,
-                                };
-                                let kind = if base_declarations
-                                    .intrinsic_type_owner(&owner)
-                                    .and_then(|owner| crate::types::type_member::lookup_intrinsic_type_operation(owner, &selector))
-                                    .is_some()
-                                {
-                                    crate::associated::AssociatedFamilyKind::IntrinsicTypeMember
-                                } else {
-                                    crate::associated::AssociatedFamilyKind::TypeMember
-                                };
-                                base_type_member_shells
-                                    .entry(owner.clone())
-                                    .or_default()
-                                    .push(crate::associated::AssociatedMemberShell {
-                                        base,
-                                        kind,
-                                        member: crate::associated::AssociatedMemberId::TypeMember(product.id.clone()),
-                                        module: module_id.clone(),
-                                        source_range: definition.range,
-                                    });
                                 let arc_prod = Arc::new(product);
                                 base_type_member_declarations.insert(arc_prod.id.clone(), arc_prod.clone());
                                 base_type_member_products.push(arc_prod);
+                            } else {
+                                canonical_pending_type_members.insert(member_id, (module_id.clone(), definition.clone()));
                             }
                         }
                     }
@@ -755,36 +773,43 @@ impl CanonicalUniverseSemanticBaseline {
                                 &resolver,
                                 &module_id,
                             );
+                            // The namespace shell is identity-only (owner plus canonical selector), so
+                            // it is published even when the signature cannot be checked yet. A member
+                            // whose domains name a canonical alias is retained as pending and completed
+                            // by the session after first-update alias lowering instead of vanishing.
+                            let selector = crate::types::type_member::TypeMemberSelector::from_syntax(&definition.selector);
+                            let member_id = crate::types::type_member::TypeMemberDeclarationId::new(owner.clone(), selector.clone());
+                            let base = match &selector {
+                                crate::types::type_member::TypeMemberSelector::Named(name) => {
+                                    phalcom_common::selector::SelectorBase::Named(name.to_string())
+                                }
+                                crate::types::type_member::TypeMemberSelector::Subscript => phalcom_common::selector::SelectorBase::Subscript,
+                            };
+                            let kind = if base_declarations
+                                .intrinsic_type_owner(&owner)
+                                .and_then(|owner| crate::types::type_member::lookup_intrinsic_type_operation(owner, &selector))
+                                .is_some()
+                            {
+                                crate::associated::AssociatedFamilyKind::IntrinsicTypeMember
+                            } else {
+                                crate::associated::AssociatedFamilyKind::TypeMember
+                            };
+                            base_type_member_shells
+                                .entry(owner.clone())
+                                .or_default()
+                                .push(crate::associated::AssociatedMemberShell {
+                                    base,
+                                    kind,
+                                    member: crate::associated::AssociatedMemberId::TypeMember(member_id.clone()),
+                                    module: module_id.clone(),
+                                    source_range: definition.range,
+                                });
                             if let Some(product) = product {
-                                let selector = crate::types::type_member::TypeMemberSelector::from_syntax(&definition.selector);
-                                let base = match &selector {
-                                    crate::types::type_member::TypeMemberSelector::Named(name) => {
-                                        phalcom_common::selector::SelectorBase::Named(name.to_string())
-                                    }
-                                    crate::types::type_member::TypeMemberSelector::Subscript => phalcom_common::selector::SelectorBase::Subscript,
-                                };
-                                let kind = if base_declarations
-                                    .intrinsic_type_owner(&owner)
-                                    .and_then(|owner| crate::types::type_member::lookup_intrinsic_type_operation(owner, &selector))
-                                    .is_some()
-                                {
-                                    crate::associated::AssociatedFamilyKind::IntrinsicTypeMember
-                                } else {
-                                    crate::associated::AssociatedFamilyKind::TypeMember
-                                };
-                                base_type_member_shells
-                                    .entry(owner.clone())
-                                    .or_default()
-                                    .push(crate::associated::AssociatedMemberShell {
-                                        base,
-                                        kind,
-                                        member: crate::associated::AssociatedMemberId::TypeMember(product.id.clone()),
-                                        module: module_id.clone(),
-                                        source_range: definition.range,
-                                    });
                                 let arc_prod = Arc::new(product);
                                 base_type_member_declarations.insert(arc_prod.id.clone(), arc_prod.clone());
                                 base_type_member_products.push(arc_prod);
+                            } else {
+                                canonical_pending_type_members.insert(member_id, (module_id.clone(), definition.clone()));
                             }
                         }
                     }
@@ -805,7 +830,11 @@ impl CanonicalUniverseSemanticBaseline {
             base_associated_surface_products.push(surface);
         }
 
-        resolver.update_associated_type_members(&base_associated_surfaces, &base_type_member_declarations);
+        let base_type_member_declarations_index = base_type_member_declarations
+            .iter()
+            .map(|(key, value)| (key.clone(), value.clone()))
+            .collect::<crate::parent_map::ParentMap<_, _>>();
+        resolver.update_associated_type_members(&base_associated_surfaces, &base_type_member_declarations_index);
 
         Self {
             provider,
@@ -823,6 +852,7 @@ impl CanonicalUniverseSemanticBaseline {
             base_associated_surface_products,
             base_type_member_declarations,
             base_type_member_products,
+            canonical_pending_type_members,
             base_enum_requirements,
             base_enum_requirement_products,
             canonical_alias_sources,

@@ -190,6 +190,23 @@ fn analyze_callable_body_with_attribute_context(
         parent: resolver,
         type_parameters,
     };
+    let empty_surfaces = crate::traits::TraitSurfaceTable::new();
+    let trait_surfaces = conformance_semantics
+        .or(request_conformance_semantics)
+        .map(|v| v.trait_surfaces)
+        .unwrap_or(&empty_surfaces);
+    let implicit_trait_receiver_env = if callable.side == crate::identity::DispatchSide::Instance
+        && let Some(surface) = trait_surface
+        && matches!(&callable.owner, crate::identity::CallableOwnerId::Declaration(owner) if owner == &surface.declaration)
+    {
+        Some(crate::generic_evidence::GenericEvidenceEnvironment::try_for_trait_default(
+            surface,
+            store,
+            trait_surfaces,
+        ))
+    } else {
+        None
+    };
     let mut ctx = CheckingContext::new_with_dispatch_ref_and_control(store, hierarchy, &scoped_resolver, declarations, dispatch, module, control);
     if let Some(package) = caller_package {
         ctx.set_caller_package(package);
@@ -200,7 +217,8 @@ fn analyze_callable_body_with_attribute_context(
     if let Some(module_values) = module_values {
         ctx.attach_module_value_exports(module_values.bindings, module_values.exports);
         if let Some(semantic_linked_module) = semantic_linked_module {
-            ctx.seed_symbolic_module_import_values(semantic_linked_module, module_values.bindings);
+            let linked_module = linked_module.expect("semantic import authority must include its executable linked layout");
+            ctx.seed_symbolic_module_values(semantic_linked_module, linked_module, module_values.bindings);
         } else if let Some(linked_module) = linked_module {
             ctx.seed_linked_module_import_values(linked_module, module_values.bindings);
         }
@@ -227,12 +245,6 @@ fn analyze_callable_body_with_attribute_context(
         ctx.receiver_value_override = Some(domain.head_type);
     }
 
-    let empty_surfaces = crate::traits::TraitSurfaceTable::new();
-    let trait_surfaces = conformance_semantics
-        .or(request_conformance_semantics)
-        .map(|v| v.trait_surfaces)
-        .unwrap_or(&empty_surfaces);
-
     let mut generic_evidence = crate::generic_evidence::GenericEvidenceEnvironment::empty();
     let owner_sig = owner_generic_signature.or_else(|| {
         if callable.side == crate::identity::DispatchSide::Instance {
@@ -246,6 +258,10 @@ fn analyze_callable_body_with_attribute_context(
             let owner_env =
                 crate::generic_evidence::GenericEvidenceEnvironment::try_from_constraints(&owner_sig.constraints, owner_sig.owner.clone(), trait_surfaces)?;
             generic_evidence = generic_evidence.try_compose(&owner_env, trait_surfaces)?;
+        }
+        if let Some(receiver_env) = implicit_trait_receiver_env {
+            let receiver_env = receiver_env?;
+            generic_evidence = generic_evidence.try_compose(&receiver_env, trait_surfaces)?;
         }
         if let Some((_, signature)) = declared_signature {
             if let Some(generics) = &signature.generics {
@@ -433,7 +449,11 @@ fn analyze_callable_body_with_attribute_context(
                         .unwrap_or_default()
                 };
                 let mut typed = crate::checker::expression::analyze_expression(&mut ctx, expr, &expected);
-                if attribute_context.is_none() && !constructor_body && !setter_body {
+                // A tail expression contributes to the callable result only when it can
+                // complete normally. Non-fallthrough expressions (for example an
+                // unconditional loop with no reachable break) deliberately leave the
+                // flow unreachable and must not be compared as an implicit Unit return.
+                if attribute_context.is_none() && !constructor_body && !setter_body && ctx.flow.is_reachable() {
                     if let Some(expected_return) = ctx.expected_return.clone() {
                         let relation = ctx.apply_knowledge_against_type(
                             &typed.knowledge,

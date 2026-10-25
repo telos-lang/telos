@@ -464,6 +464,14 @@ fn declaration_type_level_bindings(ctx: &mut CheckingContext<'_>, owner: &Declar
         .collect()
 }
 
+fn canonical_core_class_new_callable() -> CallableId {
+    CallableId::new(
+        crate::core_surface::universe_declaration(phalcom_native_meta::UniverseKey::Class),
+        Selector::method("new", Vec::new()).expect("root Class.new selector must be valid"),
+        DispatchSide::Instance,
+    )
+}
+
 /// Canonical declaration for the root `Class.new()` allocator behavior.
 ///
 /// The member is inherited by class objects through ordinary instance-side
@@ -471,9 +479,9 @@ fn declaration_type_level_bindings(ctx: &mut CheckingContext<'_>, owner: &Declar
 /// Standalone checker contexts project this declaration into dispatch, while
 /// workspace sessions also retain it in `CallableSignatureTable`.
 pub(crate) fn canonical_core_class_new_signature(store: &mut crate::types::store::TypeStore) -> CallableSemanticSignature {
-    let owner = crate::core_surface::universe_declaration(phalcom_native_meta::UniverseKey::Class);
-    let selector = Selector::method("new", Vec::new()).expect("root Class.new selector must be valid");
-    let callable = CallableId::new(owner.clone(), selector.clone(), DispatchSide::Instance);
+    let callable = canonical_core_class_new_callable();
+    let owner = callable.declaration_owner().clone();
+    let selector = callable.selector.clone();
     let self_type = store.self_type(crate::types::parameter::SelfTypeTerm {
         owner: owner.clone(),
         side: DispatchSide::Instance,
@@ -698,7 +706,15 @@ pub(crate) fn semantic_signature_for_syntax_with_owner_and_site(
                 .collect::<Vec<_>>()
                 .into_boxed_slice();
             let is_constructor = method.is_constructor || method.attributes.iter().any(|attribute| attribute.name == "constructor");
-            let declared_return = if is_constructor {
+            let declared_return = if callable == canonical_core_class_new_callable()
+                && generic_signature.is_none()
+                && parameters.is_empty()
+                && method.return_annotation.is_none()
+            {
+                // Source publication supplies the allocator body without replacing
+                // the existing canonical receiver-specialized constructor contract.
+                canonical_core_class_new_signature(ctx.store).declared_return
+            } else if is_constructor {
                 let self_type = ctx.store.self_type(crate::types::parameter::SelfTypeTerm {
                     owner: declaration_owner.clone(),
                     side: DispatchSide::Class,
@@ -950,7 +966,8 @@ fn resolve_callable_local_generics(
     range: SourceRange,
     callable_kind: &str,
 ) -> Option<crate::types::parameter::GenericSignature> {
-    if generic_parameters.is_empty() {
+    let has_where_constraints = where_clause.is_some_and(|clause| !clause.constraints.is_empty());
+    if generic_parameters.is_empty() && !has_where_constraints {
         return None;
     }
 
@@ -1079,4 +1096,92 @@ pub(crate) fn project_semantic_signature(signature: &CallableSemanticSignature) 
         projected = projected.with_generics(generics.clone());
     }
     projected
+}
+
+pub(crate) fn project_semantic_signature_with_allocation_budget(
+    signature: &CallableSemanticSignature,
+    allocations: &mut phalcom_type_meta::allocation::AllocationBudget,
+) -> Result<CallableSignature, phalcom_type_meta::allocation::AllocationError> {
+    use crate::dispatch::{CallableParameterContract, RestValueContractKnowledge};
+    use crate::signature::{ParameterContract, RestValueContract};
+    use phalcom_common::selector::{SelectorBase, SelectorSlot};
+
+    fn clone_selector(
+        selector: &Selector,
+        allocations: &mut phalcom_type_meta::allocation::AllocationBudget,
+    ) -> Result<Selector, phalcom_type_meta::allocation::AllocationError> {
+        let base = match &selector.base {
+            SelectorBase::Named(name) => SelectorBase::Named(allocations.string(name)?),
+            SelectorBase::Subscript => SelectorBase::Subscript,
+        };
+        let mut slots = allocations.vector(selector.slots.len())?;
+        for slot in selector.slots.iter() {
+            slots.push(match slot {
+                SelectorSlot::Positional => SelectorSlot::Positional,
+                SelectorSlot::Label(label) => SelectorSlot::Label(allocations.string(label)?),
+            });
+        }
+        Ok(Selector {
+            base,
+            kind: selector.kind,
+            slots: allocations.boxed_slice(slots)?,
+        })
+    }
+
+    let mut parameters = allocations.vector(signature.parameters.len())?;
+    for parameter in signature.parameters.iter() {
+        let contract = match &parameter.contract {
+            ParameterContract::Fixed(fact) => CallableParameterContract::Fixed(fact.to_knowledge_with_allocation_budget(allocations)?),
+            ParameterContract::Rest { mode, contract } => CallableParameterContract::Rest {
+                mode: *mode,
+                contract: match contract {
+                    RestValueContract::Unconstrained => RestValueContractKnowledge::Unconstrained,
+                    RestValueContract::Element(fact) => RestValueContractKnowledge::Element(fact.to_knowledge_with_allocation_budget(allocations)?),
+                    RestValueContract::Lane(lane) => RestValueContractKnowledge::Lane(*lane),
+                    RestValueContract::Invalid(reason) => RestValueContractKnowledge::Invalid(reason.clone_with_allocation_budget(allocations)?),
+                },
+            },
+        };
+        let ty = match &contract {
+            CallableParameterContract::Fixed(ty) => ty.clone_with_allocation_budget(allocations)?,
+            CallableParameterContract::Rest {
+                contract: RestValueContractKnowledge::Element(ty),
+                ..
+            } => ty.clone_with_allocation_budget(allocations)?,
+            CallableParameterContract::Rest {
+                contract: RestValueContractKnowledge::Invalid(reason),
+                ..
+            } => crate::types::evidence::TypeKnowledge::Unknown(reason.clone_with_allocation_budget(allocations)?),
+            CallableParameterContract::Rest { .. } => crate::types::evidence::TypeKnowledge::Unknown(crate::types::evidence::UnknownReason::NoTypeEvidence),
+        };
+        parameters.push(CallableParameter {
+            external_label: parameter.external_label.as_ref().map(|label| allocations.string(label)).transpose()?,
+            local_name: allocations.string(&parameter.local_name)?,
+            ty,
+            rest: contract.rest_mode(),
+            contract,
+        });
+    }
+
+    let kind = if signature.declared_return.basis == DeclaredTypeBasis::ConstructorSemantics {
+        CallableSemanticKind::Constructor
+    } else if signature.implementation != phalcom_common::modifier::ImplementationKind::Phalcom {
+        CallableSemanticKind::Native
+    } else {
+        CallableSemanticKind::Ordinary
+    };
+    let return_type = signature.published_return_knowledge_with_allocation_budget(allocations)?;
+    let generics = signature
+        .generics
+        .as_ref()
+        .map(|generics| generics.clone_with_allocation_budget(allocations))
+        .transpose()?;
+
+    Ok(CallableSignature {
+        selector: clone_selector(&signature.selector, allocations)?,
+        parameters,
+        return_type,
+        generics,
+        kind,
+    })
 }

@@ -474,7 +474,7 @@ fn tuple_entries_is_complete_pack_projection_for_concrete_and_symbolic_tuples() 
     let mut budget = QueryBudget::new(100);
     let cancel = CancellationToken::new();
     let conformance_index = phalcom_semantic::impls::ConformanceIndex::new();
-    let witness_plans = std::collections::BTreeMap::new();
+    let witness_plans = phalcom_semantic::parent_map::ParentMap::default();
     let trait_surfaces = phalcom_semantic::traits::TraitSurfaceTable::new();
     let empty_hierarchy = phalcom_semantic::types::relation::MapTypeHierarchy::new();
     let mode = ProjectionNormalizationMode::Exact {
@@ -554,7 +554,7 @@ fn complete_type_pack_projections_and_map_preserve_both_lanes() {
     let mut budget = QueryBudget::new(200);
     let cancel = CancellationToken::new();
     let conformance_index = phalcom_semantic::impls::ConformanceIndex::new();
-    let witness_plans = std::collections::BTreeMap::new();
+    let witness_plans = phalcom_semantic::parent_map::ParentMap::default();
     let trait_surfaces = phalcom_semantic::traits::TraitSurfaceTable::new();
     let hierarchy = phalcom_semantic::types::relation::MapTypeHierarchy::new();
     let mode = ProjectionNormalizationMode::Exact {
@@ -732,7 +732,7 @@ fn tuple_element_unions_payloads_and_preserves_unsolved_pack_projection() {
     let mut budget = QueryBudget::new(200);
     let cancel = CancellationToken::new();
     let conformance_index = phalcom_semantic::impls::ConformanceIndex::new();
-    let witness_plans = std::collections::BTreeMap::new();
+    let witness_plans = phalcom_semantic::parent_map::ParentMap::default();
     let trait_surfaces = phalcom_semantic::traits::TraitSurfaceTable::new();
     let hierarchy = phalcom_semantic::types::relation::MapTypeHierarchy::new();
     let mode = ProjectionNormalizationMode::Exact {
@@ -831,7 +831,7 @@ fn record_value_unions_closed_fields_and_preserves_open_row_projection() {
     let mut budget = QueryBudget::new(200);
     let cancel = CancellationToken::new();
     let conformance_index = phalcom_semantic::impls::ConformanceIndex::new();
-    let witness_plans = std::collections::BTreeMap::new();
+    let witness_plans = phalcom_semantic::parent_map::ParentMap::default();
     let trait_surfaces = phalcom_semantic::traits::TraitSurfaceTable::new();
     let hierarchy = phalcom_semantic::types::relation::MapTypeHierarchy::new();
     let mode = ProjectionNormalizationMode::Exact {
@@ -1119,7 +1119,7 @@ fn test_symbolic_projection_survives_generic_substitution() {
     let mut budget = QueryBudget::new(100);
     let cancel = CancellationToken::new();
     let conformance_index = phalcom_semantic::impls::ConformanceIndex::new();
-    let witness_plans = std::collections::BTreeMap::new();
+    let witness_plans = phalcom_semantic::parent_map::ParentMap::default();
     let trait_surfaces = phalcom_semantic::traits::TraitSurfaceTable::new();
     let empty_hier = phalcom_semantic::types::relation::MapTypeHierarchy::new();
     let declarations = DeclarationTypeTable::new();

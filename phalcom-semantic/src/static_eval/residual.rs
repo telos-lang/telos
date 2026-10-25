@@ -13,7 +13,7 @@ use crate::static_value::StaticValueRef;
 use crate::types::id::TypeId;
 use crate::types::outcome::{BudgetReport, QueryBudget};
 use std::collections::HashMap;
-use std::collections::hash_map::DefaultHasher;
+use phalcom_type_meta::stable_hash::StableHasher;
 use std::hash::{Hash, Hasher};
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -482,7 +482,7 @@ impl StaticResidualStore {
     /// identity is deferred to T12/P8.
     pub fn content_fingerprint(&self, reference: StaticResidualRef) -> Result<u64, StaticResidualStoreError> {
         let node = self.get(reference)?;
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = StableHasher::new();
         self.fingerprint_node(node, &mut hasher)?;
         Ok(hasher.finish())
     }
@@ -562,7 +562,7 @@ impl StaticResidualStore {
         Ok(())
     }
 
-    fn fingerprint_term(&self, term: &StaticEvalTerm, hasher: &mut DefaultHasher) -> Result<(), StaticResidualStoreError> {
+    fn fingerprint_term(&self, term: &StaticEvalTerm, hasher: &mut StableHasher) -> Result<(), StaticResidualStoreError> {
         match term {
             StaticEvalTerm::Value(v) => {
                 0u8.hash(hasher);
@@ -581,7 +581,7 @@ impl StaticResidualStore {
         Ok(())
     }
 
-    fn fingerprint_node(&self, node: &StaticResidualData, hasher: &mut DefaultHasher) -> Result<(), StaticResidualStoreError> {
+    fn fingerprint_node(&self, node: &StaticResidualData, hasher: &mut StableHasher) -> Result<(), StaticResidualStoreError> {
         match node {
             StaticResidualData::Parameter { parameter } => {
                 10u8.hash(hasher);

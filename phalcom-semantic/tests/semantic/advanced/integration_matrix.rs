@@ -99,18 +99,21 @@ fn test_matrix_2_effects_pipeline_intra_and_interprocedural() {
 
     let leaf_analysis = CallableAnalysis {
         callable: leaf_id.clone(),
+        body_source_owner: None,
         body_range: RANGE,
-        expressions: leaf_exprs,
-        bindings: BTreeMap::new(),
-        for_iteration_lanes: Arc::new(BTreeMap::new()),
-        positional_expansions: Arc::new(BTreeMap::new()),
-        known_invalid_positional_expansions: Arc::new(BTreeMap::new()),
-        sequence_literals: Arc::new(BTreeMap::new()),
-        associated_resolutions: Arc::new(BTreeMap::new()),
-        callable_reference_resolutions: Arc::new(BTreeMap::new()),
-        family_applications: Arc::new(BTreeMap::new()),
-        match_resolutions: Arc::new(BTreeMap::new()),
-        pattern_site_resolutions: Arc::new(BTreeMap::new()),
+        expressions: leaf_exprs.into(),
+        bindings: BTreeMap::new().into(),
+        binding_origins: BTreeMap::new().into(),
+        for_iteration_lanes: Arc::new(BTreeMap::new().into()),
+        positional_expansions: Arc::new(BTreeMap::new().into()),
+        known_invalid_positional_expansions: Arc::new(BTreeMap::new().into()),
+        sequence_literals: Arc::new(BTreeMap::new().into()),
+        associated_resolutions: Arc::new(BTreeMap::new().into()),
+        callable_reference_resolutions: Arc::new(BTreeMap::new().into()),
+        family_applications: Arc::new(BTreeMap::new().into()),
+        match_resolutions: Arc::new(BTreeMap::new().into()),
+        pattern_site_resolutions: Arc::new(Default::default()),
+        local_proof_graph: Arc::new(Default::default()),
         flow_graph: Arc::new(phalcom_semantic::checker::flow::graph::FlowGraph::default()),
         entry_flow: phalcom_semantic::checker::FlowStateSummary::default(),
         exits: phalcom_semantic::checker::BodyExitFacts::default(),
@@ -124,23 +127,26 @@ fn test_matrix_2_effects_pipeline_intra_and_interprocedural() {
         constructor_super_initializer: None,
         dependency_fingerprint: phalcom_semantic::db::ProductFingerprint::new(0),
         status: CallableAnalysisStatus::Complete,
-        observed_import_phases: Arc::new(BTreeMap::new()),
+        observed_import_phases: Arc::new(Default::default()),
     };
 
     let caller_analysis = CallableAnalysis {
         callable: caller_id.clone(),
+        body_source_owner: None,
         body_range: RANGE,
-        expressions: BTreeMap::new(),
-        bindings: BTreeMap::new(),
-        for_iteration_lanes: Arc::new(BTreeMap::new()),
-        positional_expansions: Arc::new(BTreeMap::new()),
-        known_invalid_positional_expansions: Arc::new(BTreeMap::new()),
-        sequence_literals: Arc::new(BTreeMap::new()),
-        associated_resolutions: Arc::new(BTreeMap::new()),
-        callable_reference_resolutions: Arc::new(BTreeMap::new()),
-        family_applications: Arc::new(BTreeMap::new()),
-        match_resolutions: Arc::new(BTreeMap::new()),
-        pattern_site_resolutions: Arc::new(BTreeMap::new()),
+        expressions: BTreeMap::new().into(),
+        bindings: BTreeMap::new().into(),
+        binding_origins: BTreeMap::new().into(),
+        for_iteration_lanes: Arc::new(BTreeMap::new().into()),
+        positional_expansions: Arc::new(BTreeMap::new().into()),
+        known_invalid_positional_expansions: Arc::new(BTreeMap::new().into()),
+        sequence_literals: Arc::new(BTreeMap::new().into()),
+        associated_resolutions: Arc::new(BTreeMap::new().into()),
+        callable_reference_resolutions: Arc::new(BTreeMap::new().into()),
+        family_applications: Arc::new(BTreeMap::new().into()),
+        match_resolutions: Arc::new(BTreeMap::new().into()),
+        pattern_site_resolutions: Arc::new(Default::default()),
+        local_proof_graph: Arc::new(Default::default()),
         flow_graph: Arc::new(phalcom_semantic::checker::flow::graph::FlowGraph::default()),
         entry_flow: phalcom_semantic::checker::FlowStateSummary::default(),
         exits: phalcom_semantic::checker::BodyExitFacts::default(),
@@ -154,7 +160,7 @@ fn test_matrix_2_effects_pipeline_intra_and_interprocedural() {
         constructor_super_initializer: None,
         dependency_fingerprint: phalcom_semantic::db::ProductFingerprint::new(0),
         status: CallableAnalysisStatus::Complete,
-        observed_import_phases: Arc::new(BTreeMap::new()),
+        observed_import_phases: Arc::new(Default::default()),
     };
 
     // Intraprocedural
@@ -174,11 +180,11 @@ fn test_matrix_2_effects_pipeline_intra_and_interprocedural() {
 fn test_matrix_3_termination_and_control_facts() {
     let cid = test_callable_id("terminating_fn");
     let mut graph = FlowGraph::new();
-    let entry = graph.add_node(FlowNodeKind::Entry, RANGE);
-    let exit = graph.add_node(FlowNodeKind::Exit, RANGE);
-    graph.entry = Some(entry);
-    graph.exits.push(exit);
-    graph.add_edge(entry, exit, None);
+    let entry = graph.add_node(FlowNodeKind::Entry, RANGE).unwrap();
+    let exit = graph.add_node(FlowNodeKind::Exit, RANGE).unwrap();
+    graph.try_set_entry(Some(entry)).unwrap();
+    graph.try_push_exit(exit).unwrap();
+    graph.add_edge(entry, exit, None).unwrap();
 
     let facts = ControlFacts::from_flow_graph(&graph);
     assert!(facts.may_return_normally);
@@ -186,18 +192,21 @@ fn test_matrix_3_termination_and_control_facts() {
 
     let analysis = CallableAnalysis {
         callable: cid.clone(),
+        body_source_owner: None,
         body_range: RANGE,
-        expressions: BTreeMap::new(),
-        bindings: BTreeMap::new(),
-        for_iteration_lanes: Arc::new(BTreeMap::new()),
-        positional_expansions: Arc::new(BTreeMap::new()),
-        known_invalid_positional_expansions: Arc::new(BTreeMap::new()),
-        sequence_literals: Arc::new(BTreeMap::new()),
-        associated_resolutions: Arc::new(BTreeMap::new()),
-        callable_reference_resolutions: Arc::new(BTreeMap::new()),
-        family_applications: Arc::new(BTreeMap::new()),
-        match_resolutions: Arc::new(BTreeMap::new()),
-        pattern_site_resolutions: Arc::new(BTreeMap::new()),
+        expressions: BTreeMap::new().into(),
+        bindings: BTreeMap::new().into(),
+        binding_origins: BTreeMap::new().into(),
+        for_iteration_lanes: Arc::new(BTreeMap::new().into()),
+        positional_expansions: Arc::new(BTreeMap::new().into()),
+        known_invalid_positional_expansions: Arc::new(BTreeMap::new().into()),
+        sequence_literals: Arc::new(BTreeMap::new().into()),
+        associated_resolutions: Arc::new(BTreeMap::new().into()),
+        callable_reference_resolutions: Arc::new(BTreeMap::new().into()),
+        family_applications: Arc::new(BTreeMap::new().into()),
+        match_resolutions: Arc::new(BTreeMap::new().into()),
+        pattern_site_resolutions: Arc::new(Default::default()),
+        local_proof_graph: Arc::new(Default::default()),
         flow_graph: Arc::new(phalcom_semantic::checker::flow::graph::FlowGraph::default()),
         entry_flow: phalcom_semantic::checker::FlowStateSummary::default(),
         exits: phalcom_semantic::checker::BodyExitFacts::default(),
@@ -211,7 +220,7 @@ fn test_matrix_3_termination_and_control_facts() {
         constructor_super_initializer: None,
         dependency_fingerprint: phalcom_semantic::db::ProductFingerprint::new(0),
         status: CallableAnalysisStatus::Complete,
-        observed_import_phases: Arc::new(BTreeMap::new()),
+        observed_import_phases: Arc::new(Default::default()),
     };
 
     let term = analyze_callable_termination(Some(&graph), &analysis, None);
@@ -285,18 +294,21 @@ fn test_matrix_5_invariants_hold_across_boundaries() {
     );
     let analysis = CallableAnalysis {
         callable: cid.clone(),
+        body_source_owner: None,
         body_range: RANGE,
-        expressions: exprs,
-        bindings: BTreeMap::new(),
-        for_iteration_lanes: Arc::new(BTreeMap::new()),
-        positional_expansions: Arc::new(BTreeMap::new()),
-        known_invalid_positional_expansions: Arc::new(BTreeMap::new()),
-        sequence_literals: Arc::new(BTreeMap::new()),
-        associated_resolutions: Arc::new(BTreeMap::new()),
-        callable_reference_resolutions: Arc::new(BTreeMap::new()),
-        family_applications: Arc::new(BTreeMap::new()),
-        match_resolutions: Arc::new(BTreeMap::new()),
-        pattern_site_resolutions: Arc::new(BTreeMap::new()),
+        expressions: exprs.into(),
+        bindings: BTreeMap::new().into(),
+        binding_origins: BTreeMap::new().into(),
+        for_iteration_lanes: Arc::new(BTreeMap::new().into()),
+        positional_expansions: Arc::new(BTreeMap::new().into()),
+        known_invalid_positional_expansions: Arc::new(BTreeMap::new().into()),
+        sequence_literals: Arc::new(BTreeMap::new().into()),
+        associated_resolutions: Arc::new(BTreeMap::new().into()),
+        callable_reference_resolutions: Arc::new(BTreeMap::new().into()),
+        family_applications: Arc::new(BTreeMap::new().into()),
+        match_resolutions: Arc::new(BTreeMap::new().into()),
+        pattern_site_resolutions: Arc::new(Default::default()),
+        local_proof_graph: Arc::new(Default::default()),
         flow_graph: Arc::new(phalcom_semantic::checker::flow::graph::FlowGraph::default()),
         entry_flow: phalcom_semantic::checker::FlowStateSummary::default(),
         exits: phalcom_semantic::checker::BodyExitFacts::default(),
@@ -310,7 +322,7 @@ fn test_matrix_5_invariants_hold_across_boundaries() {
         constructor_super_initializer: None,
         dependency_fingerprint: phalcom_semantic::db::ProductFingerprint::new(0),
         status: CallableAnalysisStatus::Complete,
-        observed_import_phases: Arc::new(BTreeMap::new()),
+        observed_import_phases: Arc::new(Default::default()),
     };
     let eff = infer_intraprocedural_effects(&analysis);
     assert_eq!(eff, EffectKnowledge::Opaque(EffectOpaqueReason::ForeignBoundary));

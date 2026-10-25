@@ -5,7 +5,7 @@
 //! uncertainty never become formal checker state.
 
 use std::collections::BTreeMap;
-use std::collections::hash_map::DefaultHasher;
+use phalcom_type_meta::stable_hash::StableHasher;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
@@ -91,13 +91,28 @@ impl Default for AdvisoryWorkspace {
 }
 
 impl AdvisoryWorkspace {
+    /// Combines empty module and callable maps with budget accounting.
+    pub fn empty_with_allocation_budget(
+        allocations: &mut phalcom_type_meta::allocation::AllocationBudget,
+    ) -> Result<Self, phalcom_type_meta::allocation::AllocationError> {
+        let mut hasher = StableHasher::new();
+        AdvisoryProductStatus::Complete.hash(&mut hasher);
+        let fingerprint = ProductFingerprint::new(hasher.finish());
+        Ok(Self {
+            modules: allocations.arc(BTreeMap::new())?,
+            callables: allocations.arc(BTreeMap::new())?,
+            status: AdvisoryProductStatus::Complete,
+            fingerprint,
+        })
+    }
+
     /// Combines immutable module shards and callable summaries into one facade.
     pub fn from_parts(
         modules: BTreeMap<ModuleId, Arc<AdvisoryModuleProduct>>,
         callables: BTreeMap<CallableId, Arc<AdvisoryCallableSummary>>,
         status: AdvisoryProductStatus,
     ) -> Self {
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = StableHasher::new();
         for (module, shard) in &modules {
             module.hash(&mut hasher);
             shard.fingerprint.hash(&mut hasher);
@@ -194,7 +209,7 @@ fn fingerprint_module(
     targets: &BTreeMap<SourceSiteId, AdvisoryTargetResolution>,
     status: &AdvisoryProductStatus,
 ) -> ProductFingerprint {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     module.hash(&mut hasher);
     hash_facts(&mut hasher, expressions);
     hash_facts(&mut hasher, bindings);

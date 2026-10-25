@@ -47,7 +47,7 @@ pub(crate) struct TimeZoneAdapter {
 impl TimeZoneAdapter {
     pub(crate) fn identity_hash(&self, zone: &ZoneHandle) -> i64 {
         use std::hash::{Hash, Hasher};
-        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        let mut hasher = phalcom_type_meta::stable_hash::StableHasher::new();
         self.generation.hash(&mut hasher);
         zone.identity.hash(&mut hasher);
         hasher.finish() as i64

@@ -2,7 +2,7 @@
 from .algebra import Semigroup, Monoid
 from .chain import Chain, NonEmpty
 from .validation import Validation
-from universe.collections.iterator_laws import Iterable
+from universe.collections.iteration import Iterable
 
 class Folds {
   @class
@@ -20,7 +20,7 @@ class Folds {
   @class
   combineAll<I, M>(_ source: I) -> M
     where I |= Iterable, <I as Iterable>::Item == M, M |= Semigroup, M |= Monoid
-  { Folds.foldMap<I, M>(source, using: |value| { value }) }
+  { Folds.foldMap(source, using: |value| { value }) }
 
   /// Stops at the first Error; neither f nor next is called for later inputs.
   /// Empty input succeeds with an empty persistent sequence.

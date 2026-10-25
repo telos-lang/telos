@@ -786,7 +786,9 @@ fn analyze_application_argument_owned(
         if let TypeKnowledge::Known(evidence) = &typed.knowledge {
             let (resolution, _) = crate::checker::iteration::resolve_positional_expansion(ctx, typed.expression_id, evidence.ty(), range);
             if let Some(resolution) = resolution {
-                ctx.positional_expansions.insert(resolution.source_expression, resolution);
+                ctx.positional_expansions
+                    .insert_source(resolution.source_expression, resolution)
+                    .expect("checking context positional expansions are source mutable");
             } else {
                 crate::checker::iteration::record_known_invalid_positional_expansion(ctx, typed.expression_id, evidence.ty(), range);
             }
@@ -1838,24 +1840,38 @@ fn apply_generic_callable_in_context(
     // Result::Error(Derived.new())`). The same early ordering is needed when
     // the selected result parameter is callable, so an unannotated closure
     // receives its parameter and return expectations before it is analyzed.
+    // An unannotated block argument needs the same ordering even when the
+    // result carries no callable payload (`Rule<Text, T>.new |cursor| ...`):
+    // otherwise its parameters bind untyped, and sends through them lose the
+    // conformance evidence their callees' `where` clauses require.
     let expected_result_seeded = if row_session.is_none() {
         let is_variant_constructor = target
             .target
             .as_ref()
             .is_some_and(|target| matches!(target, crate::identity::InvocationTargetId::VariantConstructor(_)));
         if let (Some(return_term), Some(expected_ty)) = (return_term.as_ref(), expected.ty())
-            && (is_variant_constructor || target.data_constructor_shape.is_some() || expected_type_contains_callable_payload(ctx.store, expected_ty))
+            && (is_variant_constructor
+                || target.data_constructor_shape.is_some()
+                || expected_type_contains_callable_payload(ctx.store, expected_ty)
+                || arguments_contain_contextual_block(args))
         {
-            let expected_term = InferenceTerm::Canonical(expected_ty);
-            let term_to_constrain = session_handle.borrow().term_for_expected(return_term);
-            session_handle.borrow_mut().add_constraint(
-                InferenceRelation::Subtype(term_to_constrain, expected_term),
-                ConstraintOrigin::ExpectedResult { expression: call_id },
-                None,
-            );
-            let _ = ctx
-                .inference_session(context)
-                .map(|session| ctx.solve_inference_in_frame(&mut session.borrow_mut(), frame));
+            let lexically_equivalent = session_handle
+                .borrow()
+                .materialize(return_term, ctx.store)
+                .ok()
+                .is_some_and(|return_ty| ctx.generic_evidence.are_types_equivalent(ctx.store, return_ty, expected_ty).is_proven());
+            if !lexically_equivalent {
+                let expected_term = InferenceTerm::Canonical(expected_ty);
+                let term_to_constrain = session_handle.borrow().term_for_expected(return_term);
+                session_handle.borrow_mut().add_constraint(
+                    InferenceRelation::Subtype(term_to_constrain, expected_term),
+                    ConstraintOrigin::ExpectedResult { expression: call_id },
+                    None,
+                );
+                let _ = ctx
+                    .inference_session(context)
+                    .map(|session| ctx.solve_inference_in_frame(&mut session.borrow_mut(), frame));
+            }
             true
         } else {
             false
@@ -2568,7 +2584,7 @@ fn apply_generic_callable_in_context(
         _ => None,
     };
 
-    let outcome = if matches!(
+    let mut outcome = if matches!(
         &argument_outcome,
         crate::checker::inference::InferenceOutcome::Solved(_) | crate::checker::inference::InferenceOutcome::Underconstrained(_)
     ) && !expected.is_none()
@@ -2631,12 +2647,25 @@ fn apply_generic_callable_in_context(
                     };
 
                     let term_to_constrain = canonicalized_return_term.as_ref().unwrap_or(return_term);
-                    let term_to_constrain = session_handle.borrow().term_for_expected(term_to_constrain);
-                    session_handle.borrow_mut().add_constraint(
-                        InferenceRelation::Subtype(term_to_constrain, expected_term),
-                        ConstraintOrigin::ExpectedResult { expression: call_id },
-                        None,
-                    );
+                    let lexically_equivalent = expected.ty().is_some_and(|expected_ty| {
+                        session_handle
+                            .borrow()
+                            .materialize(term_to_constrain, ctx.store)
+                            .ok()
+                            .is_some_and(|return_ty| {
+                                ctx.generic_evidence
+                                    .are_types_equivalent(ctx.store, return_ty, expected_ty)
+                                    .is_proven()
+                            })
+                    });
+                    if !lexically_equivalent {
+                        let term_to_constrain = session_handle.borrow().term_for_expected(term_to_constrain);
+                        session_handle.borrow_mut().add_constraint(
+                            InferenceRelation::Subtype(term_to_constrain, expected_term),
+                            ConstraintOrigin::ExpectedResult { expression: call_id },
+                            None,
+                        );
+                    }
                 }
                 session_handle.borrow_mut().record_context_selection(return_term);
                 if let Some(expected_ty) = expected.ty() {
@@ -2686,6 +2715,59 @@ fn apply_generic_callable_in_context(
     if let Some(row_outcome) = row_outcome.as_ref() {
         record_row_solve_outcome(ctx, row_outcome, call_range);
     }
+    let proven_lexical_equalities = match (&outcome, callable.as_ref()) {
+        (crate::checker::inference::InferenceOutcome::Underconstrained(underconstrained), Some(callable))
+            if underconstrained.unsolved_vars.is_empty() && !ctx.call_status_is_recorded() && !matches!(expected, ExpectedType::Inference { .. }) =>
+        {
+            let session = session_handle.borrow();
+            let residuals = session.residual_obligations();
+            if residuals.is_empty() || !var_map.values().all(|term| session.materialize(term, ctx.store).is_ok()) {
+                None
+            } else {
+                residuals
+                    .iter()
+                    .map(|obligation| {
+                        if !matches!(
+                            &obligation.origin,
+                            ConstraintOrigin::GenericWhere { callable: owner, .. } if owner == callable
+                        ) {
+                            return None;
+                        }
+                        let InferenceRelation::Equivalent(left, right) = &obligation.relation else {
+                            return None;
+                        };
+                        if !matches!(left, InferenceTerm::AssociatedProjection { .. }) && !matches!(right, InferenceTerm::AssociatedProjection { .. }) {
+                            return None;
+                        }
+                        let (Ok(left_ty), Ok(right_ty)) = (session.materialize(left, ctx.store), session.materialize(right, ctx.store)) else {
+                            return None;
+                        };
+                        let left_term = crate::types::parameter::TypeTerm::Canonical(left_ty);
+                        let right_term = crate::types::parameter::TypeTerm::Canonical(right_ty);
+                        let proof = ctx.generic_evidence.are_equivalent(&left_term, &right_term);
+                        let proof = if proof.is_proven() {
+                            proof
+                        } else {
+                            ctx.generic_evidence.are_types_equivalent(ctx.store, left_ty, right_ty)
+                        };
+                        proof.is_proven().then(|| (obligation.constraint_index, obligation.relation.clone(), proof))
+                    })
+                    .collect::<Option<Vec<_>>>()
+                    .filter(|proofs| !proofs.is_empty())
+            }
+        }
+        _ => None,
+    };
+    if let Some(proven_equalities) = proven_lexical_equalities {
+        let mut session = session_handle.borrow_mut();
+        let all_discharged = proven_equalities
+            .into_iter()
+            .all(|(index, relation, proof)| session.discharge_residual_equivalence_with_lexical_proof(index, &relation, proof));
+        if all_discharged {
+            outcome = session.finish_frame(frame);
+        }
+    }
+
     let context_resolved = match (&argument_underconstrained, &outcome) {
         (Some(initial), crate::checker::inference::InferenceOutcome::Solved(solution)) => {
             initial.unsolved_vars.iter().all(|variable| solution.substitutions.contains_key(variable))
@@ -2710,10 +2792,26 @@ fn apply_generic_callable_in_context(
         // mandatory and do not publish a specialization for this call.
         let unproved_equality = underconstrained.unsolved_vars.is_empty() && {
             let session = session_handle.borrow();
-            var_map.values().all(|term| session.materialize(term, ctx.store).is_ok())
+            let evidence = &ctx.generic_evidence;
+            let store = &mut *ctx.store;
+            var_map.values().all(|term| session.materialize(term, store).is_ok())
                 && session.residual_obligations().iter().any(|obligation| {
-                    matches!(&obligation.origin, ConstraintOrigin::GenericWhere { callable: owner, .. } if Some(owner) == callable.as_ref())
-                        && matches!(obligation.relation, InferenceRelation::Equivalent(_, _))
+                    if !matches!(&obligation.origin, ConstraintOrigin::GenericWhere { callable: owner, .. } if Some(owner) == callable.as_ref()) {
+                        return false;
+                    }
+                    let InferenceRelation::Equivalent(left, right) = &obligation.relation else {
+                        return false;
+                    };
+                    let Ok(left_ty) = session.materialize(left, store) else {
+                        return true;
+                    };
+                    let Ok(right_ty) = session.materialize(right, store) else {
+                        return true;
+                    };
+                    let left_term = crate::types::parameter::TypeTerm::Canonical(left_ty);
+                    let right_term = crate::types::parameter::TypeTerm::Canonical(right_ty);
+                    !evidence.are_equivalent(&left_term, &right_term).is_proven()
+                        && !evidence.are_types_equivalent(store, left_ty, right_ty).is_proven()
                 })
         };
         let parameter = underconstrained
@@ -2969,6 +3067,20 @@ fn apply_generic_callable_in_context(
     }
 }
 
+/// Whether any argument is a block literal with an unannotated parameter.
+///
+/// Such a block takes its parameter types from the callee's expectation, so
+/// the expected result must reach inference before the block is analyzed.
+fn arguments_contain_contextual_block(arguments: &[ApplicationArgument<'_>]) -> bool {
+    arguments.iter().any(|argument| match argument.expression() {
+        Some(Expr::Block(block)) => {
+            block.params.fixed.iter().any(|parameter| parameter.annotation.is_none())
+                || block.params.positional_rest.as_ref().is_some_and(|parameter| parameter.annotation.is_none())
+        }
+        _ => false,
+    })
+}
+
 fn expected_type_contains_callable_payload(store: &TypeStore, ty: TypeId) -> bool {
     match store.get(ty) {
         TypeData::Callable(_) => true,
@@ -3190,6 +3302,11 @@ fn record_generic_return_materialization_failure(ctx: &mut CheckingContext<'_>, 
         return TypeKnowledge::Unknown(UnknownReason::InferenceBlocked);
     }
     match error {
+        TypeMaterializationError::DynamicBoundary(_) => {
+            let reason = DynamicReason::ExplicitEscape;
+            ctx.record_call_status(AnalysisStatus::DynamicBoundary(reason.clone()));
+            return TypeKnowledge::Dynamic(reason);
+        }
         TypeMaterializationError::UnresolvedRowParameter(parameter) => record_blocked_row_diagnostic(
             ctx,
             DiagnosticCode::RecordRowInferenceUnderconstrained,
@@ -3693,12 +3810,16 @@ fn apply_generic_callable(
 fn discharge_generic_conformance_obligations(
     ctx: &mut CheckingContext<'_>,
     domains: &GenericApplicationDomains<'_>,
-    bindings: &std::collections::BTreeMap<TypeParameterId, TypeId>,
+    bindings: &std::collections::BTreeMap<TypeParameterId, crate::types::store::StaticArgument>,
     call_range: SourceRange,
 ) -> Option<Box<[crate::checker::analysis::GenericCallConformanceBinding]>> {
     let mut instantiation = crate::types::instantiation::GenericInstantiation::default();
-    for (&param, &ty) in bindings {
-        instantiation.bind_type(param, ty);
+    for (&param, &argument) in bindings {
+        match argument {
+            crate::types::store::StaticArgument::Term(ty) => instantiation.bind_type(param, ty),
+            crate::types::store::StaticArgument::RecordRow(row) => instantiation.bind_row(param, row),
+            crate::types::store::StaticArgument::DynamicType => instantiation.bind_dynamic(param),
+        }
     }
 
     discharge_generic_obligations_with_instantiation(ctx, domains, &instantiation, call_range)
@@ -3715,6 +3836,19 @@ fn discharge_generic_obligations_with_instantiation(
 
     for signature in domains.signatures() {
         for constraint in signature.constraints.iter() {
+            if generic_constraint_depends_on_dynamic(ctx.store, constraint, instantiation) {
+                failed = true;
+                let diagnostic = SemanticDiagnostic::error_in(
+                    ctx.current_module.clone(),
+                    DiagnosticCode::GenericConstraintUnsatisfied,
+                    "generic constraint cannot be proven for an explicit Dynamic argument",
+                    call_range,
+                );
+                if let Some(cause) = ctx.emit_diagnostic(diagnostic) {
+                    ctx.record_call_status(AnalysisStatus::Invalid(cause));
+                }
+                continue;
+            }
             match constraint {
                 GenericConstraint::Conforms { subject, trait_ref } => {
                     let instantiated_subject = match subject {
@@ -3919,7 +4053,9 @@ fn discharge_generic_obligations_with_instantiation(
                             .unwrap_or(instantiated_right);
                         let norm_left_term = TypeTerm::Canonical(norm_left);
                         let norm_right_term = TypeTerm::Canonical(norm_right);
-                        norm_left == norm_right || ctx.generic_evidence.are_equivalent(&norm_left_term, &norm_right_term).is_proven()
+                        norm_left == norm_right
+                            || ctx.generic_evidence.are_equivalent(&norm_left_term, &norm_right_term).is_proven()
+                            || ctx.generic_evidence.are_types_equivalent(ctx.store, norm_left, norm_right).is_proven()
                     };
 
                     if !satisfied {
@@ -3941,6 +4077,22 @@ fn discharge_generic_obligations_with_instantiation(
     }
 
     if failed { None } else { Some(conformances.into_boxed_slice()) }
+}
+
+fn generic_constraint_depends_on_dynamic(
+    store: &TypeStore,
+    constraint: &GenericConstraint,
+    instantiation: &crate::types::instantiation::GenericInstantiation,
+) -> bool {
+    let term_depends = |term: &TypeTerm| match term {
+        TypeTerm::Canonical(ty) => instantiation.dynamic_bindings().any(|parameter| store.contains_type_parameter(*ty, parameter)),
+        TypeTerm::SelfType(_) | TypeTerm::Infer(_) => false,
+    };
+    let type_depends = |ty| instantiation.dynamic_bindings().any(|parameter| store.contains_type_parameter(ty, parameter));
+    match constraint {
+        GenericConstraint::Conforms { subject, trait_ref } => term_depends(subject) || trait_ref.arguments.iter().copied().any(type_depends),
+        GenericConstraint::Equivalent { left, right } | GenericConstraint::Subtype { lower: left, upper: right } => term_depends(left) || term_depends(right),
+    }
 }
 
 fn exact_conformance_arguments(
@@ -4003,7 +4155,7 @@ fn publish_call_specialization(
     };
     let mut bindings = std::collections::BTreeMap::new();
     for &(parameter, ty) in fixed_generics {
-        bindings.insert(parameter, ty);
+        bindings.insert(parameter, crate::types::store::StaticArgument::Term(ty));
     }
     for parameter in domains.signatures().flat_map(|signature| signature.parameters.iter()).copied() {
         if ctx.store.type_parameter(parameter).kind == crate::types::id::KindId::RECORD_ROW {
@@ -4016,9 +4168,13 @@ fn publish_call_specialization(
         let Some(ty) = ty else {
             return;
         };
-        bindings.insert(parameter, ty);
+        bindings.insert(parameter, crate::types::store::StaticArgument::Term(ty));
     }
-    bindings.extend(exact_conformance_arguments(ctx.store, domains, exact_argument_bindings));
+    bindings.extend(
+        exact_conformance_arguments(ctx.store, domains, exact_argument_bindings)
+            .into_iter()
+            .map(|(parameter, ty)| (parameter, crate::types::store::StaticArgument::Term(ty))),
+    );
 
     let Some(conformances) = discharge_generic_conformance_obligations(ctx, domains, &bindings, call_range) else {
         return;
@@ -4044,7 +4200,7 @@ fn publish_call_specialization(
             .parameters
             .iter()
             .zip(selected.parameters.iter())
-            .filter_map(|(&source, &target)| bindings.get(&source).copied().map(|ty| (source, target, ty)))
+            .filter_map(|(&source, &target)| bindings.get(&source).copied().map(|argument| (source, target, argument)))
             .collect::<Vec<_>>();
         for (source, _, _) in &renamed {
             bindings.remove(source);
@@ -4107,11 +4263,21 @@ fn finalize_owner_call_specialization(ctx: &mut CheckingContext<'_>, target: &Ca
         .map(|specialization| specialization.bindings.into_vec().into_iter().collect::<std::collections::BTreeMap<_, _>>())
         .unwrap_or_default();
     for &parameter in owner.parameters.iter() {
-        let Some(ty) = target.specialization.as_ref().and_then(|dispatch| dispatch.environment.get_param(parameter)) else {
+        let Some(argument) = target.specialization.as_ref().and_then(|dispatch| dispatch.environment.argument(parameter)) else {
             ctx.publish_analysis_incident("receiver specialization is missing a required owner binding");
             return;
         };
-        if bindings.insert(parameter, ty).is_some_and(|previous| previous != ty) {
+        let parameter_kind = ctx.store.type_parameter(parameter).kind;
+        let category_matches = match argument {
+            crate::types::store::StaticArgument::Term(ty) => ctx.store.kind_of(ty) == parameter_kind,
+            crate::types::store::StaticArgument::RecordRow(_) => parameter_kind == KindId::RECORD_ROW,
+            crate::types::store::StaticArgument::DynamicType => parameter_kind == KindId::TYPE,
+        };
+        if !category_matches {
+            ctx.publish_analysis_incident("receiver specialization argument category does not match its owner parameter kind");
+            return;
+        }
+        if bindings.insert(parameter, argument).is_some_and(|previous| previous != argument) {
             ctx.publish_analysis_incident("receiver and callable specialization disagree on an owner binding");
             return;
         }

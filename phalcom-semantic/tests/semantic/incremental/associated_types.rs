@@ -189,8 +189,8 @@ fn trait_default_body_edit_preserves_associated_identity_and_contract_product() 
         second_surface.associated_type_by_name("Item").expect("updated Item").requirement,
     );
     assert_eq!(
-        trait_surface_product_fingerprint(first_surface),
-        trait_surface_product_fingerprint(second_surface)
+        trait_surface_product_fingerprint(first_surface, &first.snapshot.store),
+        trait_surface_product_fingerprint(second_surface, &second.snapshot.store)
     );
 }
 
@@ -226,7 +226,7 @@ impl Iterable for Box {
     assert!(!first.snapshot.has_errors(), "initial diagnostics: {:?}", first.snapshot.diagnostics);
     let first_box = first.snapshot.declarations.form(&box_declaration).expect("initial Box form");
     let first_evidence = first.snapshot.conformance_evidence_for(first_box, &trait_ref).expect("initial evidence");
-    let first_surface_fingerprint = trait_surface_product_fingerprint(first.snapshot.trait_surfaces.get(&trait_declaration).expect("initial surface"));
+    let first_surface_fingerprint = trait_surface_product_fingerprint(first.snapshot.trait_surfaces.get(&trait_declaration).expect("initial surface"), &first.snapshot.store);
     assert!(first_evidence.requirement_views.is_empty(), "the initial trait has no behavioral requirement");
 
     let second = session
@@ -237,7 +237,7 @@ impl Iterable for Box {
     let second_evidence = second.snapshot.conformance_evidence_for(second_box, &trait_ref).expect("updated evidence");
     assert_ne!(
         first_surface_fingerprint,
-        trait_surface_product_fingerprint(second.snapshot.trait_surfaces.get(&trait_declaration).expect("updated surface")),
+        trait_surface_product_fingerprint(second.snapshot.trait_surfaces.get(&trait_declaration).expect("updated surface"), &second.snapshot.store),
         "adding a projection-bearing method must update the trait surface product"
     );
     let next = second

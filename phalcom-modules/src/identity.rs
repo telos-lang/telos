@@ -11,6 +11,27 @@ use std::sync::atomic::{AtomicU64, Ordering};
 ///
 /// Zero is unrepresentable: builtin and synthetic identities are separate enum
 /// variants rather than numeric conventions.
+///
+/// # Namespaces
+///
+/// The id space is split by the top bit into two [`ProjectIdNamespace`]s,
+/// and the split is a property of how an id is made, not a convention:
+///
+/// - **Stable** (top bit set): a pure function of a [`StableProjectRef`]
+///   (see [`crate::stable_project_id`]). The same project numbers
+///   identically in every session, whatever else is loaded and in whatever
+///   order, so data derived from the id is reproducible.
+/// - **Ephemeral** (top bit clear): the next free slot of one session's
+///   [`crate::ProjectUniverse`] ([`Self::ephemeral`]). Meaningful only inside
+///   that session. Synthetic roots, standalone packages and unversioned
+///   manifests are always ephemeral: they have no stable identity to derive
+///   an id from, and are never persisted.
+///
+/// [`Self::namespace`] tells them apart. Persisted fingerprints and artifacts
+/// may only be derived from stable ids; see
+/// [`crate::ProjectUniverse::is_durable_numbered`].
+///
+/// [`StableProjectRef`]: phalcom_type_meta::identity::StableProjectRef
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct ResolvedProjectId(NonZeroU32);
 
@@ -18,7 +39,9 @@ pub struct ResolvedProjectId(NonZeroU32);
 pub type ResolvedPackageId = ResolvedProjectId;
 
 impl ResolvedProjectId {
-    /// Constructs a resolved-project ID. `raw` must be non-zero.
+    /// Reconstructs an unchecked numeric ID. `raw` must be non-zero.
+    /// This does not establish durable identity authority. Prefer `ephemeral`
+    /// for session slots or `stable_project_id` for durable identities.
     pub fn from_raw(raw: u32) -> Self {
         Self(NonZeroU32::new(raw).expect("resolved project IDs are non-zero"))
     }
@@ -27,6 +50,50 @@ impl ResolvedProjectId {
     pub const fn raw(self) -> u32 {
         self.0.get()
     }
+
+    /// Which [`ProjectIdNamespace`] this id belongs to.
+    pub const fn namespace(self) -> ProjectIdNamespace {
+        if self.raw() & STABLE_NAMESPACE_BIT != 0 {
+            ProjectIdNamespace::Stable
+        } else {
+            ProjectIdNamespace::Ephemeral
+        }
+    }
+
+    /// Makes the session-local id for the `slot`-th project of a universe.
+    ///
+    /// # Panics
+    ///
+    /// Panics when `slot` is zero or reaches into the stable namespace
+    /// (2^31 projects in one session), which would let an ephemeral id pose
+    /// as a stable one.
+    pub fn ephemeral(slot: u32) -> Self {
+        assert!(slot & STABLE_NAMESPACE_BIT == 0, "ephemeral project slot {slot} overflows into the stable namespace");
+        Self::from_raw(slot)
+    }
+
+    /// Makes a stable id from a 31-bit digest of a stable project identity.
+    ///
+    /// Only [`crate::stable_project_id`] and [`crate::package_project_id`]
+    /// derive digests, so every stable id traces back to a `StableProjectRef`.
+    pub(crate) fn stable(digest: u32) -> Self {
+        Self::from_raw(STABLE_NAMESPACE_BIT | (digest & !STABLE_NAMESPACE_BIT))
+    }
+}
+
+/// The top bit of a [`ResolvedProjectId`]: set for the stable namespace.
+const STABLE_NAMESPACE_BIT: u32 = 0x8000_0000;
+
+/// Which half of the [`ResolvedProjectId`] space an id lives in.
+///
+/// See the type documentation of [`ResolvedProjectId`] for what each half
+/// guarantees.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum ProjectIdNamespace {
+    /// Derived from a stable project identity; reproducible across sessions.
+    Stable,
+    /// Session-local slot; never valid in persisted data.
+    Ephemeral,
 }
 
 impl fmt::Display for ResolvedProjectId {
@@ -173,6 +240,38 @@ impl ModuleComponent {
         Ok(Self(s.into()))
     }
 
+    pub fn from_owned_identifier(identifier: Box<str>) -> Result<Self, Box<str>> {
+        let mut chars = identifier.chars();
+        let Some(first) = chars.next() else {
+            return Err(identifier);
+        };
+        if !first.is_ascii_lowercase() && first != '_' {
+            return Err(identifier);
+        }
+        if chars.any(|c| !c.is_ascii_lowercase() && !c.is_ascii_digit() && c != '_') {
+            return Err(identifier);
+        }
+        Ok(Self(identifier))
+    }
+
+    /// Validates logical snake_case spelling without allocating.
+    pub fn validate_identifier(s: &str) -> Result<(), &'static str> {
+        if s.is_empty() {
+            return Err("empty identifier");
+        }
+        let mut chars = s.chars();
+        let first = chars.next().unwrap();
+        if !first.is_ascii_lowercase() && first != '_' {
+            return Err("invalid leading character in identifier");
+        }
+        for c in chars {
+            if !c.is_ascii_lowercase() && !c.is_ascii_digit() && c != '_' {
+                return Err("invalid character in identifier");
+            }
+        }
+        Ok(())
+    }
+
     /// Canonical physical spelling used for source discovery.
     pub fn to_kebab(&self) -> String {
         self.0.replace('_', "-")
@@ -250,16 +349,26 @@ impl fmt::Debug for ModulePath {
         if self.0.is_empty() {
             write!(f, "<root>")
         } else {
-            let joined = self.0.iter().map(|c| c.as_str()).collect::<Vec<_>>().join(".");
-            write!(f, "{joined}")
+            for (index, component) in self.0.iter().enumerate() {
+                if index > 0 {
+                    f.write_str(".")?;
+                }
+                f.write_str(component.as_str())?;
+            }
+            Ok(())
         }
     }
 }
 
 impl fmt::Display for ModulePath {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let joined = self.0.iter().map(|c| c.as_str()).collect::<Vec<_>>().join(".");
-        f.write_str(&joined)
+        for (index, component) in self.0.iter().enumerate() {
+            if index > 0 {
+                f.write_str(".")?;
+            }
+            f.write_str(component.as_str())?;
+        }
+        Ok(())
     }
 }
 
@@ -298,6 +407,23 @@ impl ModuleId {
             project: ProjectIdentity::Synthetic(project),
             path,
         }
+    }
+
+    /// Clones this module identity, budgeting the component slice and each component string.
+    pub fn clone_with_allocation_budget(
+        &self,
+        allocations: &mut phalcom_type_meta::allocation::AllocationBudget,
+    ) -> Result<Self, phalcom_type_meta::allocation::AllocationError> {
+        let comps = self.path.components();
+        let mut components = allocations.vector::<ModuleComponent>(comps.len())?;
+        for comp in comps {
+            let boxed_spelling = allocations.boxed_str(comp.as_str())?;
+            let comp = ModuleComponent::from_owned_identifier(boxed_spelling).map_err(|_| phalcom_type_meta::allocation::AllocationError::Failed)?;
+            components.push(comp);
+        }
+        let components = allocations.boxed_slice(components)?;
+        let path = ModulePath::from_components(components);
+        Ok(ModuleId { project: self.project, path })
     }
 }
 
@@ -379,7 +505,8 @@ pub struct SourceLocation {
     pub display_path: PathBuf,
 }
 
-/// Physical or logical identity used to deduplicate resolved project graph nodes.
+/// Local physical realization used to deduplicate source graph nodes.
+/// This filesystem-backed key is not a durable cross-machine project identity.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct ProjectSourceIdentity(pub PathBuf);
 
@@ -389,7 +516,8 @@ impl ProjectSourceIdentity {
     }
 }
 
-/// Stable key for a project across compiler/toolchain boundaries.
+/// Legacy local, path-backed project key.
+/// Not an artifact identity; durable metadata must use `StableProjectRef`.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct StableProjectKey {
     pub source: ProjectSourceIdentity,
@@ -411,7 +539,8 @@ impl StableProjectKey {
     }
 }
 
-/// Stable key for a module across compiler/toolchain boundaries.
+/// Legacy local module key with a path-backed project component.
+/// Not a durable cross-machine module identity.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct StableModuleKey {
     pub project: StableProjectKey,

@@ -16,6 +16,11 @@ members = [
     "phalcom-test-support",
     "phalcom-diagnostics",
     "phalcom-type-meta",
+    "phalcom-type-meta-derive",
+    "phalcom-compiler-artifact",
+    "telos-observability",
+    "telos-cli",
+    "archon",
 ]
 resolver = "2"
 default-members = [
@@ -32,6 +37,11 @@ default-members = [
     "phalcom-semantic",
     "phalcom-diagnostics",
     "phalcom-type-meta",
+    "phalcom-type-meta-derive",
+    "phalcom-compiler-artifact",
+    "telos-observability",
+    "telos-cli",
+    "archon",
 ]
 
 [profile.dev]
@@ -58,6 +68,22 @@ codegen-units = 256
 debug = false
 opt-level = 3
 
+# Every test process loads and validates the committed `artifacts/universe.telosc`
+# (26 MB). Unoptimized, the artifact codec and stable-identity crates make that
+# load take seconds; they change rarely, so optimizing them costs little rebuild
+# time and keeps per-process Universe bootstrap cheap.
+[profile.dev.package.phalcom-compiler-artifact]
+opt-level = 3
+
+[profile.dev.package.phalcom-type-meta]
+opt-level = 3
+
+[profile.test.package.phalcom-compiler-artifact]
+opt-level = 3
+
+[profile.test.package.phalcom-type-meta]
+opt-level = 3
+
 [profile.release]
 opt-level = 3          # Maximum optimizations (Default for release)
 lto = true             # Enable Link-Time Optimization across all crates
@@ -65,6 +91,8 @@ codegen-units = 1      # Reduce parallel code generation units for better optimi
 panic = "abort"
 
 [workspace.dependencies]
+bitflags = "2.9"
+blake3 = "1"
 thiserror = "2.0.12"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1"

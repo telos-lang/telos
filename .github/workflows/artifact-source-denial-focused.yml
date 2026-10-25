@@ -1,0 +1,68 @@
+name: Artifact source-denial focused verification
+
+on:
+  push:
+    branches:
+      - feat/artifact-universe-consolidation
+    paths:
+      - ".github/workflows/artifact-source-denial-focused.yml"
+      - "phalcom-core/src/modules/canonical_artifact.rs"
+      - "phalcom-core/src/modules/compile.rs"
+      - "phalcom-core/src/modules/semantic_lowering.rs"
+      - "phalcom-core/src/modules/package_executable.rs"
+      - "phalcom-core/tests/core/modules/package_acceptance.rs"
+      - "phalcom-core/tests/core/modules/package_chain.rs"
+      - "phalcom-semantic/src/metadata/export.rs"
+      - "packages/uuid/tests/src/sha1-test.ph"
+      - "phalcom-core/tests/core/modules/canonical_artifact.rs"
+      - "phalcom-modules/src/builtin.rs"
+      - "phalcom-modules/src/resolver.rs"
+      - "phalcom-modules/src/session.rs"
+      - "phalcom-semantic/src/canonical_image.rs"
+      - "phalcom-semantic/src/artifact/export.rs"
+      - "phalcom-semantic/src/artifact/query_policy.rs"
+      - "phalcom-semantic/src/session.rs"
+      - "phalcom-semantic/src/prelude.rs"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: artifact-source-denial-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+  RUSTFLAGS: ""
+  RUSTC_WRAPPER: ""
+
+jobs:
+  fresh-process:
+    name: Fresh-process artifact source denial
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: nightly-2026-07-10
+          components: rustc-codegen-cranelift-preview
+      - uses: Swatinem/rust-cache@v2
+      - name: Loaded artifact compiles with canonical source access denied
+        run: >-
+          cargo +nightly-2026-07-10
+          --config 'build.rustc-wrapper=""'
+          test -p phalcom-core --test core
+          modules_canonical_artifact::fresh_process_source_denied_artifact_compilation
+          -- --exact --nocapture
+      - name: Real package execution, determinism, hostile controls and SHA-1 vectors
+        env:
+          RUST_MIN_STACK: "33554432"
+          PHALCOM_TEST_FULL_TELOSC_PATH: ${{ runner.temp }}/package-acceptance-universe.telosc
+        run: >-
+          cargo +nightly-2026-07-10
+          --config 'build.rustc-wrapper=""'
+          test -p phalcom-core --test core --
+          modules_package_acceptance modules_package_chain
+          --nocapture --test-threads=1

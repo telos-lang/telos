@@ -17,10 +17,24 @@ mod native_adt_runtime;
 
 #[path = "compiler/semantic_boundary.rs"]
 mod compiler_semantic_boundary;
+#[path = "modules/canonical_artifact.rs"]
+mod modules_canonical_artifact;
 #[path = "modules/compile.rs"]
 mod modules_compile;
+#[path = "modules/executable_serialization.rs"]
+mod modules_executable_serialization;
 #[path = "modules/linking.rs"]
 mod modules_linking;
+#[path = "modules/package_acceptance.rs"]
+mod modules_package_acceptance;
+#[path = "modules/package_artifact.rs"]
+mod modules_package_artifact;
+#[path = "modules/package_chain.rs"]
+mod modules_package_chain;
+#[path = "modules/universe_artifact_store.rs"]
+mod modules_universe_artifact_store;
+#[path = "modules/plan_parity.rs"]
+mod modules_plan_parity;
 #[path = "modules/package_info.rs"]
 mod modules_package_info;
 #[path = "modules/parity.rs"]

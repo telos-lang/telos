@@ -25,6 +25,20 @@ impl StaticInt {
         }
     }
 
+    /// Creates a normalized exact integer with allocation budget tracking for heap allocation.
+    pub fn new_with_allocation_budget(
+        value: BigInt,
+        allocations: &mut crate::allocation::AllocationBudget,
+    ) -> Result<Self, crate::allocation::AllocationError> {
+        match i64::try_from(&value).ok() {
+            Some(small) => Ok(Self::Small(small)),
+            None => {
+                let arc = allocations.arc(value)?;
+                Ok(Self::Large(arc))
+            }
+        }
+    }
+
     /// Normalizes compatibility inputs that directly constructed `Large`.
     pub fn normalized(self) -> Self {
         match self {
@@ -157,6 +171,15 @@ impl From<i64> for StaticInt {
     }
 }
 
+impl std::str::FromStr for StaticInt {
+    type Err = num_bigint::ParseBigIntError;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        let bi: BigInt = s.parse()?;
+        Ok(Self::new(bi))
+    }
+}
+
 impl From<BigInt> for StaticInt {
     fn from(value: BigInt) -> Self {
         Self::new(value)
@@ -167,7 +190,23 @@ impl Ord for StaticInt {
     fn cmp(&self, other: &Self) -> std::cmp::Ordering {
         match (self, other) {
             (Self::Small(a), Self::Small(b)) => a.cmp(b),
-            _ => self.to_bigint().cmp(&other.to_bigint()),
+            (Self::Small(a), Self::Large(b)) => match i64::try_from(b.as_ref()).ok() {
+                Some(b_i64) => a.cmp(&b_i64),
+                None => match b.sign() {
+                    num_bigint::Sign::Minus => std::cmp::Ordering::Greater,
+                    num_bigint::Sign::NoSign => std::cmp::Ordering::Equal,
+                    num_bigint::Sign::Plus => std::cmp::Ordering::Less,
+                },
+            },
+            (Self::Large(a), Self::Small(b)) => match i64::try_from(a.as_ref()).ok() {
+                Some(a_i64) => a_i64.cmp(b),
+                None => match a.sign() {
+                    num_bigint::Sign::Minus => std::cmp::Ordering::Less,
+                    num_bigint::Sign::NoSign => std::cmp::Ordering::Equal,
+                    num_bigint::Sign::Plus => std::cmp::Ordering::Greater,
+                },
+            },
+            (Self::Large(a), Self::Large(b)) => a.as_ref().cmp(b.as_ref()),
         }
     }
 }

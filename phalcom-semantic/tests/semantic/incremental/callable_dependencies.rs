@@ -413,12 +413,12 @@ class Client {
                 interface: LinkedModuleInterface {
                     module: api_mod.clone(),
                     kind: ModuleKind::Module,
-                    exports: api_exports,
+                    exports: phalcom_modules::authority::ModuleAuthorityMap::Source(api_exports),
                     metadata: ModuleMetadata::default(),
                 },
                 bindings: ModuleBindingLayout {
-                    local_globals: BTreeMap::from([("Service".into(), GlobalBindingId(0))]),
-                    imports: BTreeMap::new(),
+                    local_globals: phalcom_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([("Service".into(), GlobalBindingId(0))])),
+                    imports: phalcom_modules::authority::ModuleAuthorityMap::Source(BTreeMap::new()),
                 },
                 linked_reads: Vec::new(),
                 runtime_dependencies: Vec::new(),
@@ -433,12 +433,12 @@ class Client {
                 interface: LinkedModuleInterface {
                     module: client_mod.clone(),
                     kind: ModuleKind::Module,
-                    exports: BTreeMap::new(),
+                    exports: phalcom_modules::authority::ModuleAuthorityMap::Source(BTreeMap::new()),
                     metadata: ModuleMetadata::default(),
                 },
                 bindings: ModuleBindingLayout {
-                    local_globals: BTreeMap::from([("Client".into(), GlobalBindingId(0))]),
-                    imports: client_imports,
+                    local_globals: phalcom_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([("Client".into(), GlobalBindingId(0))])),
+                    imports: phalcom_modules::authority::ModuleAuthorityMap::Source(client_imports),
                 },
                 linked_reads: vec![phalcom_modules::linker::LinkedReadSpec::Binding(SymbolId {
                     module: api_mod.clone(),
@@ -450,7 +450,7 @@ class Client {
 
         let linked = Arc::new(LinkedProgram {
             universe: Arc::new(phalcom_modules::project::ProjectUniverse::new()),
-            modules,
+            modules: modules.into(),
             graphs: phalcom_modules::graph::ModuleGraphs::default(),
             entry: client_mod.clone(),
             initialization_order: vec![api_mod.clone(), client_mod.clone()],
@@ -837,6 +837,7 @@ class Top { @class value() { Middle.value() } }
     let initial_signature_fingerprints = [&leaf, &middle, &top].map(|callable| {
         phalcom_semantic::db::fingerprint::callable_signature_product_fingerprint(
             first.snapshot.callable_signatures.get(callable).expect("initial callable signature"),
+            &first.snapshot.store,
         )
     });
 
@@ -862,7 +863,7 @@ class Top { @class value() { Middle.value() } }
         let signature = second.snapshot.callable_signatures.get(callable).expect("updated callable signature");
         assert_eq!(signature.inferred_return.as_ref().and_then(|result| result.ty()), Some(int_type));
         assert_eq!(
-            phalcom_semantic::db::fingerprint::callable_signature_product_fingerprint(signature),
+            phalcom_semantic::db::fingerprint::callable_signature_product_fingerprint(signature, &second.snapshot.store),
             initial_signature_fingerprints[index],
             "same-result body edits must preserve the canonical signature product fingerprint"
         );
@@ -939,6 +940,7 @@ class Probe {
     let unrelated_body_before = first.snapshot.callable_analyses[&unrelated].clone();
     let unrelated_signature_before = phalcom_semantic::db::fingerprint::callable_signature_product_fingerprint(
         first.snapshot.callable_signatures.get(&unrelated).expect("unrelated signature"),
+        &first.snapshot.store,
     );
     assert_eq!(
         first.snapshot.callable_analyses[&left].exits.normal_returns[0]
@@ -950,6 +952,7 @@ class Probe {
     let stage_a_scc_fingerprints = [&left, &right].map(|callable_id| {
         phalcom_semantic::db::fingerprint::callable_signature_product_fingerprint(
             first.snapshot.callable_signatures.get(callable_id).expect("stage-A SCC signature"),
+            &first.snapshot.store,
         )
     });
 
@@ -962,7 +965,8 @@ class Probe {
     );
     assert_eq!(
         phalcom_semantic::db::fingerprint::callable_signature_product_fingerprint(
-            second.snapshot.callable_signatures.get(&unrelated).expect("unrelated signature")
+            second.snapshot.callable_signatures.get(&unrelated).expect("unrelated signature"),
+            &second.snapshot.store,
         ),
         unrelated_signature_before,
         "unrelated provider signature must remain stable across SCC retraction"
@@ -1025,6 +1029,7 @@ class Probe {
     let stage_b_scc_fingerprints = [&left, &right].map(|callable_id| {
         phalcom_semantic::db::fingerprint::callable_signature_product_fingerprint(
             second.snapshot.callable_signatures.get(callable_id).expect("stage-B SCC signature"),
+            &second.snapshot.store,
         )
     });
     for index in 0..stage_a_scc_fingerprints.len() {
@@ -1054,12 +1059,12 @@ class Probe {
             .is_unknown()
     );
     let with_edge = second.snapshot.callable_analyses[&left].as_ref();
-    let edge_fingerprint = phalcom_semantic::db::fingerprint::callable_body_product_fingerprint(with_edge);
+    let edge_fingerprint = phalcom_semantic::db::fingerprint::callable_body_product_fingerprint(with_edge, &phalcom_semantic::types::store::TypeStore::new());
     let mut without_edge = with_edge.clone();
     without_edge.exits.normal_returns[0].direct_result_dependency = None;
     assert_ne!(
         edge_fingerprint,
-        phalcom_semantic::db::fingerprint::callable_body_product_fingerprint(&without_edge),
+        phalcom_semantic::db::fingerprint::callable_body_product_fingerprint(&without_edge, &phalcom_semantic::types::store::TypeStore::new()),
         "the direct result identity must participate in the body product fingerprint"
     );
 
@@ -1113,6 +1118,7 @@ class Probe {
     let stage_c_scc_fingerprints = [&left, &right].map(|callable_id| {
         phalcom_semantic::db::fingerprint::callable_signature_product_fingerprint(
             third.snapshot.callable_signatures.get(callable_id).expect("stage-C SCC signature"),
+            &third.snapshot.store,
         )
     });
     for index in 0..stage_b_scc_fingerprints.len() {

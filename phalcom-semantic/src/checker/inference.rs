@@ -5,6 +5,7 @@
 
 use super::context::CheckerControl;
 use super::row_inference::{InferenceRecord, InferenceRecordField, InferenceRecordTail};
+use crate::generic_evidence::GenericEquivalenceProof;
 use crate::identity::{CallableId, DeclarationId, ExplanationId, ExpressionId, InferVarId};
 use crate::traits::AssociatedTypeRequirementId;
 use crate::types::application::TypeApplicationError;
@@ -626,7 +627,7 @@ impl InferenceOutcome {
 use crate::types::parameter::{GenericSignature, TypeTerm};
 
 /// Solver-local inference session.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct InferenceSession {
     variables: Vec<InferenceVariable>,
     constraints: Vec<InferenceConstraint>,
@@ -652,9 +653,44 @@ pub struct InferenceSession {
     /// Mandatory constraints that are currently neither proven nor refuted.
     /// The key is the stable index in `constraints`.
     residual_obligations: HashMap<u32, ResidualInferenceObligation>,
+    /// Declaration equalities discharged by exact lexical generic evidence.
+    /// These remain in the stable constraint list but must not be re-deferred
+    /// when a shared inference session propagates again.
+    lexically_proven_constraints: HashMap<u32, GenericEquivalenceProof>,
     /// Constraint currently being evaluated. Projection unification uses this
     /// only to attach a residual proof obligation to its owning relation.
     active_constraint_index: Option<u32>,
+}
+
+impl Default for InferenceSession {
+    fn default() -> Self {
+        #[cfg(feature = "perf-observability")]
+        telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::GenericInferenceSessions, 1);
+        Self {
+            variables: Vec::new(),
+            constraints: Vec::new(),
+            substitutions: HashMap::new(),
+            lower_bounds: HashMap::new(),
+            upper_bounds: HashMap::new(),
+            var_aliases: HashMap::new(),
+            var_terms: HashMap::new(),
+            required_premises: Vec::new(),
+            subtype_edges: Vec::new(),
+            bound_origins: HashMap::new(),
+            bound_roles: HashMap::new(),
+            variable_constraint_indices: HashMap::new(),
+            next_var_index: 0,
+            frames: Vec::new(),
+            root_frame: None,
+            next_frame_index: 0,
+            row_solver: Weak::new(),
+            pending_row_equations: Vec::new(),
+            queued_row_equations: Vec::new(),
+            residual_obligations: HashMap::new(),
+            lexically_proven_constraints: HashMap::new(),
+            active_constraint_index: None,
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -678,6 +714,36 @@ impl InferenceSession {
         let mut obligations = self.residual_obligations.values().cloned().collect::<Vec<_>>();
         obligations.sort_by_key(|obligation| obligation.constraint_index);
         obligations
+    }
+
+    /// Discharges one residual generic equality only after its owner has
+    /// proved the exact materialized relation from lexical generic evidence.
+    /// The proof is retained so later propagation cannot re-defer it.
+    pub(crate) fn discharge_residual_equivalence_with_lexical_proof(
+        &mut self,
+        constraint_index: u32,
+        expected_relation: &InferenceRelation,
+        proof: GenericEquivalenceProof,
+    ) -> bool {
+        if !proof.is_proven() || !matches!(expected_relation, InferenceRelation::Equivalent(_, _)) {
+            return false;
+        }
+        let Some(obligation) = self.residual_obligations.get(&constraint_index) else {
+            return false;
+        };
+        if obligation.relation != *expected_relation || !matches!(obligation.origin, ConstraintOrigin::GenericWhere { .. }) {
+            return false;
+        }
+        let Some(constraint) = self.constraints.get(constraint_index as usize) else {
+            return false;
+        };
+        if constraint.relation != *expected_relation || constraint.origin != obligation.origin {
+            return false;
+        }
+
+        self.lexically_proven_constraints.insert(constraint_index, proof);
+        self.residual_obligations.remove(&constraint_index);
+        true
     }
 
     /// Stable append-only constraint position for application-local readiness.
@@ -854,6 +920,8 @@ impl InferenceSession {
     /// Adds a constraint to the session.
     pub fn add_constraint(&mut self, relation: InferenceRelation, origin: ConstraintOrigin, explanation: Option<ExplanationId>) {
         let role = Self::role_for_origin(&origin);
+        #[cfg(feature = "perf-observability")]
+        telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::GenericInferenceConstraintsGenerated, 1);
         self.constraints.push(InferenceConstraint {
             relation,
             origin,
@@ -871,6 +939,8 @@ impl InferenceSession {
         explanation: Option<ExplanationId>,
         role: InferenceConstraintRole,
     ) {
+        #[cfg(feature = "perf-observability")]
+        telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::GenericInferenceConstraintsGenerated, 1);
         self.constraints.push(InferenceConstraint {
             relation,
             origin,
@@ -890,6 +960,8 @@ impl InferenceSession {
     ) {
         let role = Self::role_for_origin(&origin);
         self.record_relation_support(&relation, support);
+        #[cfg(feature = "perf-observability")]
+        telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::GenericInferenceConstraintsGenerated, 1);
         self.constraints.push(InferenceConstraint {
             relation,
             origin,
@@ -2481,6 +2553,12 @@ impl InferenceSession {
         hierarchy: &dyn TypeHierarchy,
         control: &CheckerControl,
     ) -> Result<bool, Box<InferenceOutcome>> {
+        #[cfg(feature = "perf-observability")]
+        {
+            let context = telos_observability::PerfContext::current_thread();
+            context.record_counter(telos_observability::PerfCounter::GenericInferenceSolveCalls, 1);
+            context.record_distribution_sample("generic_inference_constraints_per_solve", self.constraints.len() as u64);
+        }
         let mut any_changed = false;
         loop {
             if control.is_cancelled() {
@@ -2492,6 +2570,8 @@ impl InferenceSession {
             let mut changed = false;
             let constraints = self.constraints.clone();
             for (constraint_index, constraint) in constraints.iter().enumerate() {
+                #[cfg(feature = "perf-observability")]
+                telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::GenericInferenceConstraintsVisited, 1);
                 if control.is_cancelled() {
                     return Err(Box::new(InferenceOutcome::Cancelled));
                 }
@@ -2499,6 +2579,14 @@ impl InferenceSession {
                     return Err(Box::new(InferenceOutcome::BudgetExceeded(report)));
                 }
                 let constraint_index = constraint_index as u32;
+                if self
+                    .lexically_proven_constraints
+                    .get(&constraint_index)
+                    .is_some_and(GenericEquivalenceProof::is_proven)
+                {
+                    self.residual_obligations.remove(&constraint_index);
+                    continue;
+                }
                 // Retrying a constraint invalidates its previous residual
                 // state. If it is still unresolved, the projection branch
                 // records it again during this evaluation.
@@ -4613,6 +4701,14 @@ impl InferenceSession {
                     self.defer_active_constraint();
                     Ok(SolveEffect::Unchanged)
                 }
+            }
+            (InferenceTerm::AssociatedProjection { .. }, _) | (_, InferenceTerm::AssociatedProjection { .. }) => {
+                // An associated projection may be equal to a compound type
+                // established by lexical generic evidence. Its subject must
+                // not be solved backwards from that equality; preserve the
+                // obligation for the generic proof layer instead.
+                self.defer_active_constraint();
+                Ok(SolveEffect::Unchanged)
             }
             // Type-member operations are not injective. Their subjects and
             // arguments may become canonical after other constraints solve,

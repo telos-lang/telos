@@ -105,8 +105,8 @@ class Consumer {
 
     let sig_unrelated_a = update_a.snapshot.callable_signatures.get(&unrelated_id).expect("unrelated sig A");
     let sig_consumer_a = update_a.snapshot.callable_signatures.get(&consumer_id).expect("consumer sig A");
-    let fp_unrelated_a = callable_signature_product_fingerprint(sig_unrelated_a);
-    let fp_consumer_a = callable_signature_product_fingerprint(sig_consumer_a);
+    let fp_unrelated_a = callable_signature_product_fingerprint(sig_unrelated_a, &update_a.snapshot.store);
+    let fp_consumer_a = callable_signature_product_fingerprint(sig_consumer_a, &update_a.snapshot.store);
 
     // Edit Payload: Pack<*: Int> -> Pack<*: String>
     let source_b = r#"
@@ -128,8 +128,8 @@ class Consumer {
 
     let sig_unrelated_b = update_b.snapshot.callable_signatures.get(&unrelated_id).expect("unrelated sig B");
     let sig_consumer_b = update_b.snapshot.callable_signatures.get(&consumer_id).expect("consumer sig B");
-    let fp_unrelated_b = callable_signature_product_fingerprint(sig_unrelated_b);
-    let fp_consumer_b = callable_signature_product_fingerprint(sig_consumer_b);
+    let fp_unrelated_b = callable_signature_product_fingerprint(sig_unrelated_b, &update_b.snapshot.store);
+    let fp_consumer_b = callable_signature_product_fingerprint(sig_consumer_b, &update_b.snapshot.store);
 
     // Exact dependent product signature changed
     assert_ne!(
@@ -174,7 +174,7 @@ class Consumer {
     assert!(!update_a.snapshot.has_errors(), "initial source must be valid");
     let consumer_id = callable_id(&update_a.snapshot, &module, "Consumer", "consume", DispatchSide::Class);
     let sig_consumer_a = update_a.snapshot.callable_signatures.get(&consumer_id).expect("consumer sig A");
-    let fp_consumer_a = callable_signature_product_fingerprint(sig_consumer_a);
+    let fp_consumer_a = callable_signature_product_fingerprint(sig_consumer_a, &update_a.snapshot.store);
 
     // Edit labeled remainder: Int -> String
     let source_b = r#"
@@ -190,7 +190,7 @@ class Consumer {
         .expect("semantic test update should succeed");
     assert!(!update_b.snapshot.has_errors(), "updated source must be valid");
     let sig_consumer_b = update_b.snapshot.callable_signatures.get(&consumer_id).expect("consumer sig B");
-    let fp_consumer_b = callable_signature_product_fingerprint(sig_consumer_b);
+    let fp_consumer_b = callable_signature_product_fingerprint(sig_consumer_b, &update_b.snapshot.store);
 
     assert_ne!(
         fp_consumer_a, fp_consumer_b,
@@ -222,15 +222,15 @@ class Unrelated {
 
     let worker_id = DeclarationId::new(module.clone(), "Worker".into());
     let def_a = update_a.snapshot.static_definition(&worker_id).expect("worker def A");
-    let def_fp_a = static_definition_product_fingerprint(def_a);
+    let def_fp_a = static_definition_product_fingerprint(def_a, &update_a.snapshot.store, update_a.snapshot.static_values(), &update_a.snapshot.module_products.universe).unwrap();
 
     let consumer_id = callable_id(&update_a.snapshot, &module, "Consumer", "use", DispatchSide::Class);
     let sig_a = update_a.snapshot.callable_signatures.get(&consumer_id).expect("consumer sig A");
-    let consumer_fp_a = callable_signature_product_fingerprint(sig_a);
+    let consumer_fp_a = callable_signature_product_fingerprint(sig_a, &update_a.snapshot.store);
 
     let unrelated_id = callable_id(&update_a.snapshot, &module, "Unrelated", "keep", DispatchSide::Class);
     let sig_unrelated_a = update_a.snapshot.callable_signatures.get(&unrelated_id).expect("unrelated sig A");
-    let unrelated_fp_a = callable_signature_product_fingerprint(sig_unrelated_a);
+    let unrelated_fp_a = callable_signature_product_fingerprint(sig_unrelated_a, &update_a.snapshot.store);
 
     // Edit mode of Ts from * (positional pack) to ** (labeled pack) and update application
     let source_b = r#"
@@ -251,13 +251,13 @@ class Unrelated {
     assert!(!update_b.snapshot.has_errors(), "source B must be valid");
 
     let def_b = update_b.snapshot.static_definition(&worker_id).expect("worker def B");
-    let def_fp_b = static_definition_product_fingerprint(def_b);
+    let def_fp_b = static_definition_product_fingerprint(def_b, &update_b.snapshot.store, update_b.snapshot.static_values(), &update_b.snapshot.module_products.universe).unwrap();
 
     let sig_b = update_b.snapshot.callable_signatures.get(&consumer_id).expect("consumer sig B");
-    let consumer_fp_b = callable_signature_product_fingerprint(sig_b);
+    let consumer_fp_b = callable_signature_product_fingerprint(sig_b, &update_b.snapshot.store);
 
     let sig_unrelated_b = update_b.snapshot.callable_signatures.get(&unrelated_id).expect("unrelated sig B");
-    let unrelated_fp_b = callable_signature_product_fingerprint(sig_unrelated_b);
+    let unrelated_fp_b = callable_signature_product_fingerprint(sig_unrelated_b, &update_b.snapshot.store);
 
     assert_ne!(def_fp_a, def_fp_b, "StaticParameter mode edit must invalidate definition product");
     assert_ne!(consumer_fp_a, consumer_fp_b, "StaticParameter mode edit must invalidate application product");
@@ -364,7 +364,7 @@ class Stable { @class value() -> Int { 1 } }
     assert_eq!(parameter(&warm.snapshot), parameter(&cold.snapshot));
     let stable = callable_id(&warm.snapshot, &module, "Stable", "value", DispatchSide::Class);
     assert_eq!(
-        callable_signature_product_fingerprint(before.snapshot.callable_signatures.get(&stable).unwrap()),
-        callable_signature_product_fingerprint(warm.snapshot.callable_signatures.get(&stable).unwrap()),
+        callable_signature_product_fingerprint(before.snapshot.callable_signatures.get(&stable).unwrap(), &before.snapshot.store),
+        callable_signature_product_fingerprint(warm.snapshot.callable_signatures.get(&stable).unwrap(), &warm.snapshot.store),
     );
 }

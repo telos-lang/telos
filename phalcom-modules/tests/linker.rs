@@ -175,7 +175,8 @@ fn finalization_omits_proven_interface_import_and_keeps_unknown_runtime() {
                 phase: DependencyPhase::InterfaceOnly,
                 observed: true,
             },
-        )]),
+        )])
+        .into(),
         coverage: PhaseEvidenceCoverage::Complete,
     };
     let executable = linker
@@ -210,7 +211,8 @@ fn finalization_includes_generated_runtime_requirements() {
                 phase: DependencyPhase::InterfaceOnly,
                 observed: true,
             },
-        )]),
+        )])
+        .into(),
         coverage: PhaseEvidenceCoverage::Complete,
     };
     let requirement = RuntimeDependencyRequirement {
@@ -298,6 +300,9 @@ fn exact_availability_proof_removes_edge_but_keeps_canonical_read_slot() {
     assert_eq!(executable.modules[&importer].linked_reads, vec![read.clone()]);
     assert_eq!(executable.runtime_read(&importer, &read), Some(ImportBindingId(0)));
     assert_eq!(executable.runtime_requirements(), &[requirement]);
+    assert_eq!(executable.runtime_availability_witnesses().len(), 1);
+    assert_eq!(executable.runtime_availability_witnesses()[0].requirement.read_target, Some(read));
+    assert_eq!(executable.runtime_availability_witnesses()[0].proof.authority, AvailabilityAuthority::NativeBindingCatalog);
 }
 
 #[test]
@@ -372,6 +377,8 @@ fn metadata_descriptor_requirement_uses_exact_metadata_proof_without_a_read_slot
         .expect("exact metadata proof should remove only the metadata edge");
     assert!(executable.graphs.runtime.edges_from(&importer).is_empty());
     assert!(executable.modules[&importer].linked_reads.is_empty());
+    assert_eq!(executable.runtime_availability_witnesses().len(), 1);
+    assert_eq!(executable.runtime_availability_witnesses()[0].proof.product, RuntimeRequirementProduct::MetadataDescriptor);
 }
 
 #[test]
@@ -398,6 +405,11 @@ fn module_proof_can_satisfy_whole_module_import_but_binding_proof_cannot() {
         .expect("module proof should satisfy whole-module object availability");
     assert!(executable.graphs.runtime.edges_from(&importer).is_empty());
     assert_eq!(executable.modules[&importer].linked_reads, vec![LinkedReadSpec::Module(exporter.clone())]);
+    assert_eq!(executable.runtime_availability_witnesses().len(), 1);
+    assert_eq!(
+        executable.runtime_availability_witnesses()[0].proof.authority,
+        AvailabilityAuthority::FullyInitializedUniverse
+    );
 
     let binding_proof = AvailabilityContract::from_proofs([proof(
         RuntimeRequirementTarget::Binding {
@@ -514,6 +526,71 @@ fn generated_requirement_read_slots_are_ordered_independently_of_input_order() {
             }),
         ]
     );
+}
+
+#[test]
+fn finalizer_rejects_exact_and_producer_only_runtime_obligation_duplicates() {
+    let importer = module("importer");
+    let dependency = module("dependency");
+    let linker = ModuleLinker::new(
+        Arc::new(ProjectUniverse::new()),
+        interfaces(&[(importer.clone(), "class Importer {}\n"), (dependency.clone(), "class Dependency {}\n")]),
+    );
+    let semantic = linker.link_semantic(importer.clone(), &BTreeMap::new()).expect("symbolic linking should succeed");
+    let callable_owner = requirement(
+        &importer,
+        &dependency,
+        None,
+        RuntimeRequirementProducer::CallableOwner,
+        RuntimeRequirementProduct::CanonicalIdentity,
+        RuntimeRequirementTiming::BeforeSourceExecution,
+    );
+    let exact_duplicate = callable_owner.clone();
+    let mut producer_only_duplicate = callable_owner.clone();
+    producer_only_duplicate.provenance.producer = RuntimeRequirementProducer::MetadataTypeOwner;
+
+    for duplicates in [vec![callable_owner.clone(), exact_duplicate], vec![callable_owner.clone(), producer_only_duplicate]] {
+        let error = linker
+            .finalize_executable_with_requirements(semantic.clone(), &BTreeMap::new(), &duplicates)
+            .expect_err("one semantic obligation cannot be owned twice");
+        assert!(matches!(error, LinkError::DuplicateRuntimeDependencyRequirement { .. }), "unexpected error: {error:?}");
+    }
+}
+
+#[test]
+fn finalizer_preserves_distinct_runtime_capabilities_at_one_source_span() {
+    let importer = module("importer");
+    let dependency = module("dependency");
+    let linker = ModuleLinker::new(
+        Arc::new(ProjectUniverse::new()),
+        interfaces(&[(importer.clone(), "class Importer {}\n"), (dependency.clone(), "class Dependency {}\n")]),
+    );
+    let semantic = linker.link_semantic(importer.clone(), &BTreeMap::new()).expect("symbolic linking should succeed");
+    let module_identity = requirement(
+        &importer,
+        &dependency,
+        None,
+        RuntimeRequirementProducer::MetadataTypeOwner,
+        RuntimeRequirementProduct::CanonicalIdentity,
+        RuntimeRequirementTiming::BeforeSourceExecution,
+    );
+    let binding_value = requirement(
+        &importer,
+        &dependency,
+        Some(LinkedReadSpec::Binding(SymbolId {
+            module: dependency.clone(),
+            name: "Dependency".into(),
+        })),
+        RuntimeRequirementProducer::CallableOwner,
+        RuntimeRequirementProduct::RuntimeObject,
+        RuntimeRequirementTiming::DuringModuleInitializer,
+    );
+
+    let executable = linker
+        .finalize_executable_with_requirements(semantic, &BTreeMap::new(), &[module_identity.clone(), binding_value.clone()])
+        .expect("distinct target/product/timing obligations at one source span remain legal");
+
+    assert_eq!(executable.runtime_requirements(), &[module_identity, binding_value]);
 }
 
 #[test]
@@ -900,4 +977,80 @@ fn tolerant_runtime_cycle_preserves_independent_survivor_order() {
 
     // X/Y cycle is blocked in res_x, diagnostic reported
     assert!(!res_x.diagnostics.is_empty() || !res_x.blocked_modules.is_empty());
+}
+
+/// Tests for external linker target acceptance:
+/// - Valid canonical external target -> accepted
+/// - Valid local target -> accepted
+/// - Unknown/non-authoritative target -> rejected with LinkError::UnresolvedImport
+#[test]
+fn external_linker_target_acceptance_positive_and_negative() {
+    use phalcom_modules::ModuleTopology;
+    use phalcom_modules::authority::ModuleAuthorityMap;
+    use phalcom_modules::canonical_products::CanonicalExternalModuleWorld;
+
+    // 1. Construct external world with module `ext`
+    let ext_mod = module("ext");
+    let ext_iface_map = interfaces(&[(ext_mod.clone(), "class ExtItem {}\nexport ExtItem\n")]);
+    let ext_linker = ModuleLinker::new(Arc::new(ProjectUniverse::new()), ext_iface_map.clone());
+    let ext_linked = Arc::new(ext_linker.link(ext_mod.clone(), &BTreeMap::new()).expect("link external"));
+
+    let mut iface_auth = ModuleAuthorityMap::new();
+    iface_auth.insert(ext_mod.clone(), Arc::new(ext_iface_map[&ext_mod].clone()));
+    let topology = Arc::new(ModuleTopology::from_parts(
+        phalcom_modules::ResolverGeneration(0),
+        &ext_linked.universe,
+        &ext_iface_map,
+        &BTreeMap::new(),
+    ));
+    let ext_world = Arc::new(CanonicalExternalModuleWorld::from_parts(ext_linked, iface_auth, topology).expect("ext world"));
+
+    // 2. Local module importing from external `ext` and local `helper`
+    let local_mod = module("local");
+    let local_helper = module("helper");
+    let local_iface_map = interfaces(&[
+        (local_mod.clone(), "from .ext import ExtItem\nfrom .helper import HelperItem\n"),
+        (local_helper.clone(), "class HelperItem {}\nexport HelperItem\n"),
+    ]);
+
+    let valid_resolved = BTreeMap::from([
+        ((local_mod.clone(), ".ext".to_string()), ext_mod.clone()),
+        ((local_mod.clone(), ".helper".to_string()), local_helper.clone()),
+    ]);
+
+    let linker = ModuleLinker::new(Arc::new(ProjectUniverse::new()), local_iface_map.clone()).with_external_modules(ext_world.clone());
+
+    // Positive case: valid canonical external target and valid local target both accepted
+    let linked = linker.link(local_mod.clone(), &valid_resolved).expect("valid targets must link");
+    assert!(linked.modules.contains_key(&local_mod));
+    assert!(linked.modules.contains_key(&local_helper));
+    // External module does not become local linking work
+    assert!(!linked.modules.contains_key(&ext_mod));
+    assert_eq!(
+        linked.modules[&local_mod].linked_reads,
+        vec![
+            LinkedReadSpec::Binding(SymbolId {
+                module: ext_mod.clone(),
+                name: "ExtItem".into(),
+            }),
+            LinkedReadSpec::Binding(SymbolId {
+                module: local_helper.clone(),
+                name: "HelperItem".into(),
+            }),
+        ]
+    );
+
+    // Negative case: resolved import pointing to an unknown/non-authoritative target
+    let unknown_mod = module("nonexistent_target");
+    let invalid_resolved = BTreeMap::from([
+        ((local_mod.clone(), ".ext".to_string()), unknown_mod.clone()),
+        ((local_mod.clone(), ".helper".to_string()), local_helper.clone()),
+    ]);
+    let err = linker.link(local_mod.clone(), &invalid_resolved).expect_err("unknown target must be rejected");
+    assert!(
+        matches!(err, LinkError::UnresolvedImport { ref module, ref path, .. }
+            if module == &local_mod && path == ".ext"),
+        "expected UnresolvedImport for unknown target, got {:?}",
+        err
+    );
 }

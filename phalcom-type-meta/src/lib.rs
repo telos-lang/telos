@@ -1,5 +1,9 @@
+#![feature(allocator_api)]
+#![feature(hasher_prefixfree_extras)]
 //! Standalone, store-independent, versioned semantic metadata models, indexed graphs, and artifact schema.
 
+pub mod allocation;
+pub mod budgeted;
 pub mod bundle;
 pub mod declaration;
 pub mod encode;
@@ -11,11 +15,14 @@ pub mod identity;
 pub mod kind;
 pub mod scalar;
 pub mod scoped_type;
+pub mod stable_hash;
 pub mod static_definition;
 pub mod static_value;
 pub mod type_node;
 pub mod validate;
 
+pub use allocation::*;
+pub use budgeted::*;
 pub use bundle::*;
 pub use declaration::*;
 pub use encode::*;

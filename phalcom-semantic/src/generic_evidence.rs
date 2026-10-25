@@ -1,14 +1,15 @@
 //! Canonical generic conformance evidence, lexical evidence environments,
 //! deterministic evidence layout, and direct proof queries.
 
+use crate::checker::analysis_map::AnalysisMap;
 use crate::declarations::DeclarationTypeTable;
 use crate::identity::ImplId;
-use crate::impls::{ConformanceEvidence, ConformanceIndex, ConformanceResolution, ConformanceWitnessPlan};
+use crate::impls::{ConformanceEvidence, ConformanceIndex, ConformanceResolution};
 use crate::traits::{TraitRef, TraitRequirementId, TraitSurfaceTable};
 use crate::types::evidence::UnknownReason;
 use crate::types::id::TypeId;
 use crate::types::outcome::{BlockReason, BudgetReport, CancellationToken, DynamicBoundaryObligation, QueryBudget, RelationOutcome};
-use crate::types::parameter::{GenericConstraint, TypeParameterOwner, TypeTerm};
+use crate::types::parameter::{GenericConstraint, SelfRole, SelfTypeTerm, TypeParameterOwner, TypeTerm};
 use crate::types::relation::TypeHierarchy;
 use crate::types::store::TypeStore;
 use crate::types::substitution::TypeSubstitution;
@@ -72,14 +73,14 @@ impl DerivedConformanceEvidence {
         }
     }
 
-    pub fn requirements(&self) -> &BTreeMap<crate::traits::TraitRequirementId, crate::impls::RequirementSelectionTemplate> {
+    pub fn requirements(&self) -> &AnalysisMap<crate::traits::TraitRequirementId, crate::impls::RequirementSelectionTemplate> {
         match &self.origin {
             DerivedConformanceOrigin::ConditionalSource { exact_source } => &exact_source.requirements,
             DerivedConformanceOrigin::GuardedRule { rule, .. } => &rule.requirements,
         }
     }
 
-    pub fn requirement_views(&self) -> &BTreeMap<crate::traits::TraitRequirementId, crate::traits::InstantiatedTraitRequirement> {
+    pub fn requirement_views(&self) -> &AnalysisMap<crate::traits::TraitRequirementId, crate::traits::InstantiatedTraitRequirement> {
         match &self.origin {
             DerivedConformanceOrigin::ConditionalSource { exact_source } => &exact_source.requirement_views,
             DerivedConformanceOrigin::GuardedRule { rule, .. } => &rule.requirement_views,
@@ -200,6 +201,7 @@ impl GenericEvidenceSlotKey {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum GenericEvidenceLayoutError {
     SlotCapacityExceeded(usize),
+    MissingTraitParameterForm(crate::types::id::TypeParameterId),
 }
 
 /// Deterministic executable evidence slot layout.
@@ -385,6 +387,51 @@ impl GenericEvidenceEnvironment {
         })
     }
 
+    /// Builds the lexical receiver-conformance assumption available inside an
+    /// instance default body owned by `surface`.
+    ///
+    /// The trait reference carries the owner's exact generic parameters so
+    /// body checking and compiler layout construction use the same stable key.
+    /// This environment assumption is intentionally not added to a published
+    /// trait or callable generic signature.
+    pub fn try_for_trait_default(
+        surface: &crate::traits::TraitSurface,
+        store: &TypeStore,
+        trait_surfaces: &TraitSurfaceTable,
+    ) -> Result<Self, GenericEvidenceLayoutError> {
+        let arguments = surface
+            .generic_signature
+            .as_ref()
+            .map(|signature| {
+                signature
+                    .parameters
+                    .iter()
+                    .map(|parameter| {
+                        store
+                            .find_parameter_form(*parameter)
+                            .ok_or(GenericEvidenceLayoutError::MissingTraitParameterForm(*parameter))
+                    })
+                    .collect::<Result<Vec<_>, _>>()
+            })
+            .transpose()?
+            .unwrap_or_default()
+            .into_boxed_slice();
+        let trait_ref = TraitRef::new(surface.declaration.clone(), arguments);
+        let constraint = GenericConstraint::Conforms {
+            subject: TypeTerm::SelfType(SelfTypeTerm {
+                owner: surface.declaration.clone(),
+                side: crate::identity::DispatchSide::Instance,
+                role: SelfRole::InstanceType,
+            }),
+            trait_ref,
+        };
+        Self::try_from_constraints(
+            &[constraint],
+            TypeParameterOwner::Declaration(surface.declaration.clone()),
+            trait_surfaces,
+        )
+    }
+
     /// Composes two evidence environments, returning an error if combined layout capacity is exceeded.
     pub fn try_compose(&self, other: &Self, trait_surfaces: &TraitSurfaceTable) -> Result<Self, GenericEvidenceLayoutError> {
         let mut combined_constraints = self.constraints.to_vec();
@@ -451,6 +498,67 @@ impl GenericEvidenceEnvironment {
             }
         }
         GenericEquivalenceProof::NotProven
+    }
+
+    /// Proves conservative structural congruence under lexical generic equality.
+    ///
+    /// This does not choose a representative for parameter-only equivalence
+    /// classes. It only lifts already-proven equality through the same canonical
+    /// type constructor, which is sufficient for source facts such as
+    /// `A == B` to establish `F<A> == F<B>`.
+    pub fn are_types_equivalent(&self, store: &TypeStore, left: TypeId, right: TypeId) -> GenericEquivalenceProof {
+        if left == right || self.are_equivalent(&TypeTerm::Canonical(left), &TypeTerm::Canonical(right)).is_proven() {
+            return GenericEquivalenceProof::Proven;
+        }
+
+        match (store.get(left), store.get(right)) {
+            (
+                crate::types::store::TypeData::Applied {
+                    origin: left_origin,
+                    arguments: left_arguments,
+                },
+                crate::types::store::TypeData::Applied {
+                    origin: right_origin,
+                    arguments: right_arguments,
+                },
+            ) if left_arguments.len() == right_arguments.len()
+                && self.are_types_equivalent(store, *left_origin, *right_origin).is_proven() =>
+            {
+                let arguments_equivalent = left_arguments.iter().zip(right_arguments.iter()).all(|(left, right)| match (left, right) {
+                    (
+                        crate::types::store::StaticArgument::Term(left),
+                        crate::types::store::StaticArgument::Term(right),
+                    ) => self.are_types_equivalent(store, *left, *right).is_proven(),
+                    (
+                        crate::types::store::StaticArgument::RecordRow(left),
+                        crate::types::store::StaticArgument::RecordRow(right),
+                    ) => left == right,
+                    (
+                        crate::types::store::StaticArgument::DynamicType,
+                        crate::types::store::StaticArgument::DynamicType,
+                    ) => true,
+                    _ => false,
+                });
+                if arguments_equivalent {
+                    GenericEquivalenceProof::Proven
+                } else {
+                    GenericEquivalenceProof::NotProven
+                }
+            }
+            (
+                crate::types::store::TypeData::ExactCase {
+                    variant: left_variant,
+                    enum_type: left_enum,
+                },
+                crate::types::store::TypeData::ExactCase {
+                    variant: right_variant,
+                    enum_type: right_enum,
+                },
+            ) if left_variant == right_variant && self.are_types_equivalent(store, *left_enum, *right_enum).is_proven() => {
+                GenericEquivalenceProof::Proven
+            }
+            _ => GenericEquivalenceProof::NotProven,
+        }
     }
 
     /// Returns all terms provably equivalent to `start` in the lexical environment.
@@ -560,7 +668,7 @@ pub struct StructuralConformanceContext<'a> {
 pub struct ConformanceProofContext<'a> {
     pub lexical_evidence: Option<&'a GenericEvidenceEnvironment>,
     pub conformance_index: Option<&'a ConformanceIndex>,
-    pub witness_plans: Option<&'a BTreeMap<ImplId, Arc<ConformanceWitnessPlan>>>,
+    pub witness_plans: Option<&'a crate::impls::ConformanceWitnessPlans>,
     pub trait_surfaces: Option<&'a TraitSurfaceTable>,
     pub derived_rules: Option<&'a crate::derived_conformance::DerivedConformanceRuleIndex>,
     pub declarations: Option<&'a DeclarationTypeTable>,
@@ -577,7 +685,7 @@ impl<'a> ConformanceProofContext<'a> {
     pub fn new(
         lexical_evidence: Option<&'a GenericEvidenceEnvironment>,
         conformance_index: Option<&'a ConformanceIndex>,
-        witness_plans: Option<&'a BTreeMap<ImplId, Arc<ConformanceWitnessPlan>>>,
+        witness_plans: Option<&'a crate::impls::ConformanceWitnessPlans>,
         trait_surfaces: Option<&'a TraitSurfaceTable>,
         declarations: Option<&'a DeclarationTypeTable>,
         hierarchy: Option<&'a dyn TypeHierarchy>,
@@ -898,7 +1006,7 @@ fn complete_exact_conformance_evidence(evidence: Arc<ConformanceEvidence>, conte
         Err(proof) => return proof,
     };
     let mut completed = (*evidence).clone();
-    completed.trait_header_conformance_proofs = Some(trait_header_conformance_proofs);
+    completed.trait_header_conformance_proofs = Some(trait_header_conformance_proofs.into());
     GenericConformanceProof::Proven(GenericConformanceEvidence::Exact(Arc::new(completed)))
 }
 
@@ -1284,6 +1392,25 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
 
 /// Recursive conformance proof query evaluated under an explicit session context.
 pub fn prove_conformance_with_context(key: &GenericConformanceKey, context: &mut ConformanceProofContext) -> GenericConformanceProof {
+    // A canonical Self type is the store representation of the same
+    // owner-relative identity used by lexical assumptions. Normalize only
+    // this representation before memoization and assumption lookup so both
+    // routes share one key.
+    let normalized_key = match &key.subject {
+        TypeTerm::Canonical(ty) => context.store.as_deref().and_then(|store| match store.get(*ty) {
+            crate::types::store::TypeData::SelfType(term) => Some(GenericConformanceKey::new(TypeTerm::SelfType(term.clone()), key.trait_ref.clone())),
+            _ => None,
+        }),
+        TypeTerm::SelfType(_) | TypeTerm::Infer(_) => None,
+    };
+    let key = normalized_key.as_ref().unwrap_or(key);
+
+    #[cfg(feature = "perf-observability")]
+    {
+        let perf = telos_observability::PerfContext::current_thread();
+        perf.record_counter(telos_observability::PerfCounter::GenericConformanceProofAttempts, 1);
+        perf.record_distribution_sample("generic_conformance_nested_proof_depth", context.stack.len() as u64 + 1);
+    }
     if context.cancellation.is_cancelled() {
         return GenericConformanceProof::Cancelled;
     }
@@ -1305,6 +1432,10 @@ pub fn prove_conformance_with_context(key: &GenericConformanceKey, context: &mut
     let proof = evaluate_conformance_goal(key, context);
 
     context.stack.pop();
+    #[cfg(feature = "perf-observability")]
+    if matches!(&proof, GenericConformanceProof::Proven(GenericConformanceEvidence::Derived(_))) {
+        telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::GenericConformanceDerivedProofs, 1);
+    }
     context.memo.insert(key.clone(), ProofMemoState::Completed(proof.clone()));
     proof
 }
@@ -1317,7 +1448,7 @@ pub fn query_generic_conformance_proof(
     trait_ref: &TraitRef,
     environment: Option<&GenericEvidenceEnvironment>,
     conformance_index: Option<&ConformanceIndex>,
-    witness_plans: Option<&BTreeMap<ImplId, Arc<ConformanceWitnessPlan>>>,
+    witness_plans: Option<&crate::impls::ConformanceWitnessPlans>,
     trait_surfaces: Option<&TraitSurfaceTable>,
     derived_rules: Option<&crate::derived_conformance::DerivedConformanceRuleIndex>,
     declarations: Option<&DeclarationTypeTable>,
@@ -1344,7 +1475,7 @@ pub fn query_generic_conformance_proof_with_structural(
     trait_ref: &TraitRef,
     environment: Option<&GenericEvidenceEnvironment>,
     conformance_index: Option<&ConformanceIndex>,
-    witness_plans: Option<&BTreeMap<ImplId, Arc<ConformanceWitnessPlan>>>,
+    witness_plans: Option<&crate::impls::ConformanceWitnessPlans>,
     trait_surfaces: Option<&TraitSurfaceTable>,
     derived_rules: Option<&crate::derived_conformance::DerivedConformanceRuleIndex>,
     declarations: Option<&DeclarationTypeTable>,
@@ -1352,6 +1483,8 @@ pub fn query_generic_conformance_proof_with_structural(
     store: Option<&mut TypeStore>,
     structural: Option<StructuralConformanceContext<'_>>,
 ) -> GenericConformanceProof {
+    #[cfg(feature = "perf-observability")]
+    telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::GenericConformanceProofQueries, 1);
     let mut context = ConformanceProofContext::new(environment, conformance_index, witness_plans, trait_surfaces, declarations, hierarchy, store)
         .with_derived_rules(derived_rules)
         .with_structural(structural);
@@ -1403,6 +1536,23 @@ mod refinement_tests {
         let cancel = CancellationToken::new();
         let mut context = ProjectionNormalizationContext::new(ProjectionNormalizationMode::AbstractTrait { trait_ref: &trait_ref }, &mut budget, &cancel);
         environment.refine_type(store, ty, &mut context)
+    }
+
+    #[test]
+    fn lexical_equality_is_congruent_through_applied_type_arguments() {
+        let mut store = TypeStore::new();
+        let a = parameter(&mut store, "Owner", 0);
+        let b = parameter(&mut store, "Owner", 1);
+        let constructor_kind = store.arrow_kind(Box::new([KindId::TYPE]), KindId::TYPE);
+        let constructor = store.nominal_form(declaration("Container"), constructor_kind);
+        let left = store.apply_type_form(constructor, &[a]).expect("Container<A>");
+        let right = store.apply_type_form(constructor, &[b]).expect("Container<B>");
+        let environment = environment(&[(a, b)]);
+
+        assert_eq!(
+            environment.are_types_equivalent(&store, left, right),
+            GenericEquivalenceProof::Proven
+        );
     }
 
     #[test]
@@ -1529,5 +1679,81 @@ mod refinement_tests {
             environment.refine_type(&mut store, t, &mut context),
             GenericTypeRefinement::Unavailable(ProjectionNormalizationResult::BudgetExceeded(_))
         ));
+    }
+
+    #[test]
+    fn assumed_trait_default_self_matches_its_canonical_store_form_only() {
+        fn prove(
+            subject: &TypeTerm,
+            trait_ref: &TraitRef,
+            environment: &GenericEvidenceEnvironment,
+            surfaces: &TraitSurfaceTable,
+            store: &mut TypeStore,
+        ) -> GenericConformanceProof {
+            query_generic_conformance_proof(
+                subject,
+                trait_ref,
+                Some(environment),
+                None,
+                None,
+                Some(surfaces),
+                None,
+                None,
+                None,
+                Some(store),
+            )
+        }
+
+        let mut store = TypeStore::new();
+        let owner = declaration("Iterator");
+        let trait_ref = TraitRef::new(owner.clone(), Vec::<TypeId>::new());
+        let surface = crate::traits::TraitSurface::new(owner.clone(), None);
+        let mut surfaces = TraitSurfaceTable::new();
+        surfaces.insert(Arc::new(surface.clone()));
+        let environment = GenericEvidenceEnvironment::try_for_trait_default(&surface, &store, &surfaces).unwrap();
+        let self_term = SelfTypeTerm {
+            owner: owner.clone(),
+            side: crate::identity::DispatchSide::Instance,
+            role: SelfRole::InstanceType,
+        };
+        let symbolic_subject = TypeTerm::SelfType(self_term.clone());
+        let canonical_self = store.self_type(self_term.clone());
+        let canonical_subject = TypeTerm::Canonical(canonical_self);
+
+        let symbolic = prove(&symbolic_subject, &trait_ref, &environment, &surfaces, &mut store);
+        let canonical = prove(&canonical_subject, &trait_ref, &environment, &surfaces, &mut store);
+        assert_eq!(symbolic, canonical);
+        assert!(matches!(
+            canonical,
+            GenericConformanceProof::Proven(GenericConformanceEvidence::Assumed(ref evidence))
+                if evidence.key == GenericConformanceKey::new(symbolic_subject.clone(), trait_ref.clone())
+        ));
+
+        for changed_subject in [
+            TypeTerm::SelfType(SelfTypeTerm {
+                owner: declaration("OtherIterator"),
+                ..self_term.clone()
+            }),
+            TypeTerm::SelfType(SelfTypeTerm {
+                side: crate::identity::DispatchSide::Class,
+                ..self_term.clone()
+            }),
+            TypeTerm::SelfType(SelfTypeTerm {
+                role: SelfRole::ReceiverValue,
+                ..self_term.clone()
+            }),
+        ] {
+            assert_eq!(
+                prove(&changed_subject, &trait_ref, &environment, &surfaces, &mut store),
+                GenericConformanceProof::Missing,
+                "receiver assumption must not cross owner, side, or role: {changed_subject:?}"
+            );
+        }
+        let other_trait = TraitRef::new(declaration("OtherTrait"), Vec::<TypeId>::new());
+        assert_eq!(
+            prove(&symbolic_subject, &other_trait, &environment, &surfaces, &mut store),
+            GenericConformanceProof::Missing,
+            "receiver assumption must preserve exact trait identity"
+        );
     }
 }

@@ -1,6 +1,6 @@
 //! Deterministic advisory callable summary products.
 
-use std::collections::hash_map::DefaultHasher;
+use phalcom_type_meta::stable_hash::StableHasher;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
@@ -73,7 +73,7 @@ fn fingerprint(
     effects: &AdvisorySummaryEffects,
     status: &AdvisoryProductStatus,
 ) -> ProductFingerprint {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     callable.hash(&mut hasher);
     for (slot, fact) in parameters {
         slot.hash(&mut hasher);

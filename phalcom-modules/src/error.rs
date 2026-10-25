@@ -41,6 +41,14 @@ pub enum ProjectError {
 
     #[error("Invalid entry module '{0}': {1}")]
     InvalidEntry(String, String),
+
+    /// Two distinct packages derived the same package-identity project id.
+    #[error("Package project id collision: '{package}' derives {id}, already bound to another project")]
+    PackageProjectIdCollision { package: String, id: crate::identity::ResolvedProjectId },
+
+    /// An already-resolved project graph handed to the universe is malformed.
+    #[error("Invalid resolved project graph: {0}")]
+    InvalidResolvedGraph(String),
 }
 
 // ── Source / Resolution Errors ─────────────────────────────────────────────
@@ -104,6 +112,9 @@ pub enum ModuleResolutionError {
 
 #[derive(Debug, Error, Clone, PartialEq, Eq)]
 pub enum SourceError {
+    #[error("artifact-owned module {module} has no source capability")]
+    CapabilityUnavailable { module: ModuleId },
+
     #[error("Source reading IO error: {0}")]
     Io(String),
 

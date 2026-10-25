@@ -1,38 +1,140 @@
 //! Conversions from semantic/module identities to durable metadata stable identities.
 
 use crate::identity::{CallableId, CallableOwnerId, DeclarationId, DispatchSide, FieldId};
-use phalcom_modules::{ModuleId, ProjectIdentity, ProjectUniverse};
+use phalcom_common::selector::Selector;
+use phalcom_modules::{ModuleId, ProjectIdentity, ProjectUniverse, ResolvedProjectId};
 use phalcom_type_meta::fingerprint::{Fingerprint128, FingerprintBuilder};
 use phalcom_type_meta::identity::{
     StableCallableOwnerRef, StableCallableRef, StableDeclarationRef, StableDispatchSide, StableFieldRef, StableImplRef, StableModuleRef, StableProjectRef,
     StableVariantRef,
 };
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub struct StableIdentityContext<'a> {
     pub projects: &'a ProjectUniverse,
     query_fingerprint: bool,
+    publishing: Option<(ResolvedProjectId, &'a StableProjectRef)>,
 }
 
 impl<'a> StableIdentityContext<'a> {
+    /// Creates artifact identity authority from the project's resolved project universe.
     pub fn new(projects: &'a ProjectUniverse) -> Self {
         Self {
             projects,
             query_fingerprint: false,
+            publishing: None,
         }
     }
 
     /// Uses logical project identity for in-process query fingerprints. Unlike
     /// artifact identities, it does not change for an unrelated source edit.
     pub fn for_query(projects: &'a ProjectUniverse) -> Self {
+        Self::new(projects).for_query_fingerprints()
+    }
+
+    /// Exports `project` as `identity` while publishing that project's artifact.
+    ///
+    /// The override applies to artifact and query-fingerprint identities and
+    /// takes precedence over resolver receipts and source provenance.
+    pub fn publishing(projects: &'a ProjectUniverse, project: ResolvedProjectId, identity: &'a StableProjectRef) -> Self {
         Self {
             projects,
+            query_fingerprint: false,
+            publishing: Some((project, identity)),
+        }
+    }
+
+    /// Enables logical-source query fingerprints while preserving a publishing override.
+    pub fn for_query_fingerprints(&self) -> Self {
+        Self {
+            projects: self.projects,
             query_fingerprint: true,
+            publishing: self.publishing,
         }
     }
 }
 
+/// Thread-scoped artifact identity authority for the context-free
+/// `to_stable_*` / `from_stable_*` conversions.
+///
+/// The executable capture, validation and materialization layers were written
+/// for the self-contained Universe identity and convert owners without a
+/// [`StableIdentityContext`]. A package artifact generation installs its exact
+/// composed project catalog (and, while publishing, its own export identity)
+/// for the duration of that work; outside a scope the conversions keep their
+/// Universe-only contract.
+pub mod artifact_scope {
+    use super::*;
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    pub(super) struct AmbientIdentity {
+        pub(super) projects: ProjectUniverse,
+        pub(super) publishing: Option<(ResolvedProjectId, StableProjectRef)>,
+        /// Further native ids of the publishing project (e.g. from a separate
+        /// compilation of the same package) that export as its identity.
+        pub(super) aliases: Vec<ResolvedProjectId>,
+    }
+
+    thread_local! {
+        static ACTIVE: RefCell<Vec<Rc<AmbientIdentity>>> = const { RefCell::new(Vec::new()) };
+    }
+
+    /// Guard installing artifact identity authority until it drops.
+    pub struct ArtifactIdentityScope(());
+
+    impl ArtifactIdentityScope {
+        /// Resolves through `projects`; `publishing` exports that project as the given identity.
+        pub fn enter(projects: &ProjectUniverse, publishing: Option<(ResolvedProjectId, StableProjectRef)>) -> Self {
+            Self::enter_with_aliases(projects, publishing, Vec::new())
+        }
+
+        /// Like [`Self::enter`], also exporting every id in `aliases` as the
+        /// publishing identity.
+        pub fn enter_with_aliases(
+            projects: &ProjectUniverse,
+            publishing: Option<(ResolvedProjectId, StableProjectRef)>,
+            aliases: Vec<ResolvedProjectId>,
+        ) -> Self {
+            ACTIVE.with(|active| {
+                active.borrow_mut().push(Rc::new(AmbientIdentity {
+                    projects: projects.clone(),
+                    publishing,
+                    aliases,
+                }))
+            });
+            Self(())
+        }
+    }
+
+    impl Drop for ArtifactIdentityScope {
+        fn drop(&mut self) {
+            ACTIVE.with(|active| {
+                active.borrow_mut().pop();
+            });
+        }
+    }
+
+    pub(super) fn current() -> Option<Rc<AmbientIdentity>> {
+        ACTIVE.with(|active| active.borrow().last().cloned())
+    }
+}
+
 pub fn to_stable_project(proj: &ProjectIdentity) -> StableProjectRef {
+    if let ProjectIdentity::Resolved(_) = proj
+        && let Some(ambient) = artifact_scope::current()
+    {
+        if let (ProjectIdentity::Resolved(id), Some((_, identity))) = (proj, &ambient.publishing)
+            && ambient.aliases.contains(id)
+        {
+            return identity.clone();
+        }
+        let context = match &ambient.publishing {
+            Some((project, identity)) => StableIdentityContext::publishing(&ambient.projects, *project, identity),
+            None => StableIdentityContext::new(&ambient.projects),
+        };
+        return to_stable_project_with_context(proj, &context);
+    }
     match proj {
         ProjectIdentity::Universe => StableProjectRef::Builtin {
             namespace: "universe".into(),
@@ -47,19 +149,40 @@ pub fn to_stable_project(proj: &ProjectIdentity) -> StableProjectRef {
 
 pub fn to_stable_project_with_context(proj: &ProjectIdentity, context: &StableIdentityContext<'_>) -> StableProjectRef {
     match proj {
-        ProjectIdentity::Resolved(id) => context.projects.get_project(*id).map_or_else(
-            || to_stable_project(proj),
-            |project| StableProjectRef::SourceArtifact {
-                logical_uri: project.source_identity.0.to_string_lossy().into_owned().into_boxed_str(),
-                source_fingerprint: if context.query_fingerprint {
-                    let mut builder = FingerprintBuilder::new();
-                    builder.write_str(&project.source_identity.0.to_string_lossy());
-                    builder.finish()
-                } else {
-                    Fingerprint128(project.revision_fingerprint().0)
+        ProjectIdentity::Resolved(id) => {
+            if let Some((publishing_project, identity)) = context.publishing {
+                if *id == publishing_project {
+                    return identity.clone();
+                }
+            }
+            // An active publishing scope also governs explicit contexts built
+            // deep inside lowering and materialization.
+            if let Some(ambient) = artifact_scope::current()
+                && let Some((publishing_project, identity)) = &ambient.publishing
+                && (id == publishing_project || ambient.aliases.contains(id))
+            {
+                return identity.clone();
+            }
+            // The unique resolver-authorized package identity, including
+            // fingerprint, takes precedence over mutable source-manifest
+            // provenance for imported immutable project owners.
+            if let Some(package) = context.projects.stable_package_owner(*id) {
+                return package.clone();
+            }
+            context.projects.get_project(*id).map_or_else(
+                || to_stable_project(proj),
+                |project| StableProjectRef::SourceArtifact {
+                    logical_uri: project.source_identity.0.to_string_lossy().into_owned().into_boxed_str(),
+                    source_fingerprint: if context.query_fingerprint {
+                        let mut builder = FingerprintBuilder::new();
+                        builder.write_str(&project.source_identity.0.to_string_lossy());
+                        builder.finish()
+                    } else {
+                        Fingerprint128(project.revision_fingerprint().0)
+                    },
                 },
-            },
-        ),
+            )
+        }
         _ => to_stable_project(proj),
     }
 }
@@ -240,6 +363,86 @@ pub fn to_stable_data_component(comp: &crate::identity::DataComponentId) -> phal
     }
 }
 
+/// Converts only the canonical built-in Universe project reference.
+///
+/// Artifact imports for persistent or package projects must use
+/// `artifact::identity::StableOwnerCatalog`; this narrow helper exists for
+/// legacy Universe-only codecs and fails closed for every other project kind.
+pub fn from_stable_project(project: &StableProjectRef) -> Result<ProjectIdentity, String> {
+    match project {
+        StableProjectRef::Builtin { namespace, version } if namespace.as_ref() == "universe" && version.as_ref() == "0.1.0" => Ok(ProjectIdentity::Universe),
+        _ => {
+            let ambient = artifact_scope::current().ok_or_else(|| "stable project requires an exact StableOwnerCatalog binding".to_owned())?;
+            if let Some((id, identity)) = &ambient.publishing
+                && identity == project
+            {
+                return Ok(ProjectIdentity::Resolved(*id));
+            }
+            ambient
+                .projects
+                .resolve_stable_project(project)
+                .ok_or_else(|| format!("stable project {project:?} has no exact binding in the active artifact identity scope"))
+        }
+    }
+}
+
+/// Converts a module only when its project is the canonical built-in Universe.
+pub fn from_stable_module(module: &StableModuleRef) -> Result<ModuleId, String> {
+    let project = from_stable_project(&module.project)?;
+    let components = module
+        .path
+        .iter()
+        .map(|part| phalcom_modules::ModuleComponent::from_identifier(part).map_err(|_| "invalid stable module path component".to_owned()))
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(ModuleId {
+        project,
+        path: phalcom_modules::ModulePath::from_components(components),
+    })
+}
+
+/// Converts a declaration only when its module belongs to the built-in Universe.
+pub fn from_stable_declaration(declaration: &StableDeclarationRef) -> Result<DeclarationId, String> {
+    if declaration.path.len() != 1 {
+        return Err("stable declaration path must contain one component".into());
+    }
+    Ok(DeclarationId::new(from_stable_module(&declaration.module)?, declaration.path[0].clone()))
+}
+
+pub fn from_stable_dispatch_side(side: StableDispatchSide) -> DispatchSide {
+    match side {
+        StableDispatchSide::Instance => DispatchSide::Instance,
+        StableDispatchSide::Class => DispatchSide::Class,
+    }
+}
+
+pub fn from_stable_variant(variant: &StableVariantRef) -> Result<crate::identity::VariantId, String> {
+    let selector = Selector::decode(&variant.selector);
+    if selector.encode() != variant.selector.as_ref() {
+        return Err("stable variant selector is not canonical".into());
+    }
+    Ok(crate::identity::VariantId::new(from_stable_declaration(&variant.owner)?, selector))
+}
+
+pub fn from_stable_impl(implementation: &StableImplRef) -> Result<crate::identity::ImplId, String> {
+    Ok(crate::identity::ImplId::new(
+        from_stable_module(&implementation.module)?,
+        crate::identity::ImplLocalId(implementation.local_id),
+    ))
+}
+
+pub fn from_stable_callable(callable: &StableCallableRef) -> Result<CallableId, String> {
+    let owner = match &callable.owner {
+        StableCallableOwnerRef::Declaration(declaration) => CallableOwnerId::Declaration(from_stable_declaration(declaration)?),
+        StableCallableOwnerRef::Variant(variant) => CallableOwnerId::Variant(from_stable_variant(variant)?),
+        StableCallableOwnerRef::Conformance(implementation) => CallableOwnerId::Conformance(from_stable_impl(implementation)?),
+    };
+    let selector = Selector::decode(&callable.selector);
+    if selector.encode() != callable.selector.as_ref() {
+        return Err("stable callable selector is not canonical".into());
+    }
+    Ok(CallableId::new(owner, selector, from_stable_dispatch_side(callable.side)))
+}
+
 pub fn to_field_key_ref(key: &crate::field_key::FieldKey) -> phalcom_type_meta::field_key::FieldKeyRef {
     match key {
         crate::field_key::FieldKey::Symbol(s) => phalcom_type_meta::field_key::FieldKeyRef::Symbol(s.as_ref().into()),
@@ -380,5 +583,98 @@ mod tests {
         assert!(ref_sym < ref_str);
         assert!(ref_str < ref_int);
         assert!(ref_int < ref_bool);
+    }
+}
+
+#[cfg(test)]
+mod trusted_artifact_project_identity_tests {
+    use super::*;
+    use phalcom_compiler_artifact::digest::ArtifactDigest;
+    use phalcom_modules::ValidatedPackageAuthorityReceipt;
+
+    #[test]
+    fn registered_package_project_exports_its_exact_stable_identity() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("dependency");
+        std::fs::create_dir_all(root.join("src")).unwrap();
+        std::fs::write(
+            root.join("project.toml"),
+            "[project]\nname = \"dependency\"\nnamespace = \"dependency\"\nversion = \"1.0.0\"\n",
+        ).unwrap();
+        std::fs::write(root.join("src/package.ph"), "").unwrap();
+        let mut projects = ProjectUniverse::new();
+        let id = projects.load_root(root.join("project.toml")).unwrap();
+        let native = ProjectIdentity::Resolved(id);
+        let before = to_stable_project_with_context(&native, &StableIdentityContext::new(&projects));
+        assert!(matches!(before, StableProjectRef::SourceArtifact { .. }));
+
+        let stable = StableProjectRef::Package {
+            package: "dependency".into(),
+            version: "1.0.0".into(),
+            artifact_fingerprint: Fingerprint128([4; 16]),
+        };
+        let digest = ArtifactDigest([5; 32]);
+        let receipt = ValidatedPackageAuthorityReceipt::from_trusted_resolver(stable.clone(), digest, id).unwrap();
+        projects.register_package_authority_receipt(&stable, receipt, Some(digest)).unwrap();
+        for context in [StableIdentityContext::new(&projects), StableIdentityContext::for_query(&projects)] {
+            assert_eq!(to_stable_project_with_context(&native, &context), stable);
+        }
+    }
+
+    #[test]
+    fn publishing_identity_overrides_only_its_project_in_both_fingerprint_modes() {
+        fn add_project(projects: &mut ProjectUniverse, root: &std::path::Path, name: &str) -> ResolvedProjectId {
+            std::fs::create_dir_all(root.join("src")).unwrap();
+            std::fs::write(
+                root.join("project.toml"),
+                format!("[project]\nname = \"{name}\"\nnamespace = \"{name}\"\nversion = \"1.0.0\"\n"),
+            )
+            .unwrap();
+            std::fs::write(root.join("src/package.ph"), "").unwrap();
+            projects.load_root(root.join("project.toml")).unwrap()
+        }
+
+        let temp = tempfile::tempdir().unwrap();
+        let mut projects = ProjectUniverse::new();
+        let publishing_project = add_project(&mut projects, &temp.path().join("publishing"), "publishing");
+        let receipt_project = add_project(&mut projects, &temp.path().join("receipt"), "receipt");
+        let source_project = add_project(&mut projects, &temp.path().join("source"), "source");
+
+        let publishing_identity = StableProjectRef::Package {
+            package: "publishing".into(),
+            version: "1.0.0".into(),
+            artifact_fingerprint: Fingerprint128([7; 16]),
+        };
+        let receipt_identity = StableProjectRef::Package {
+            package: "receipt".into(),
+            version: "1.0.0".into(),
+            artifact_fingerprint: Fingerprint128([8; 16]),
+        };
+        let digest = ArtifactDigest([9; 32]);
+        let receipt = ValidatedPackageAuthorityReceipt::from_trusted_resolver(receipt_identity.clone(), digest, receipt_project).unwrap();
+        projects.register_package_authority_receipt(&receipt_identity, receipt, Some(digest)).unwrap();
+
+        let context = StableIdentityContext::publishing(&projects, publishing_project, &publishing_identity);
+        for context in [&context, &context.for_query_fingerprints()] {
+            assert_eq!(
+                to_stable_project_with_context(&ProjectIdentity::Resolved(publishing_project), context),
+                publishing_identity
+            );
+            assert_eq!(
+                to_stable_project_with_context(&ProjectIdentity::Resolved(receipt_project), context),
+                receipt_identity
+            );
+            assert!(matches!(
+                to_stable_project_with_context(&ProjectIdentity::Resolved(source_project), context),
+                StableProjectRef::SourceArtifact { .. }
+            ));
+            assert_eq!(
+                to_stable_project_with_context(&ProjectIdentity::Universe, context),
+                StableProjectRef::Builtin {
+                    namespace: "universe".into(),
+                    version: "0.1.0".into(),
+                }
+            );
+        }
     }
 }

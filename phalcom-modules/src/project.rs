@@ -2,9 +2,12 @@
 
 use crate::error::ProjectError;
 use crate::identity::{
-    ImportRootTarget, ModuleComponent, ModulePath, ProjectSourceIdentity, ResolvedProjectId, SyntheticProjectId, SyntheticProjectIdAllocator,
+    ImportRootTarget, ModuleComponent, ModulePath, ProjectIdNamespace, ProjectSourceIdentity, ResolvedProjectId, SyntheticProjectId, SyntheticProjectIdAllocator,
 };
 use crate::manifest::{DependencyProvider, DependencySpec, NullDependencyProvider, ProjectManifest};
+use phalcom_compiler_artifact::digest::ArtifactDigest;
+use phalcom_type_meta::fingerprint::Fingerprint128;
+use phalcom_type_meta::identity::StableProjectRef;
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 
@@ -32,6 +35,70 @@ pub struct ResolvedProject {
     pub persistent_project: bool,
     /// The validated project manifest, if loaded from a project.toml.
     pub manifest: Option<crate::manifest::ValidatedProjectManifest>,
+}
+
+/// A package resolver's validated authority statement for a persistent project.
+///
+/// The caller must obtain receipts from its configured trusted package resolver.
+/// The receipt binds the full stable package identity to the validated artifact
+/// digest and an existing project ID. The artifact importer still checks these
+/// fields against the artifact and current project universe before registration.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ValidatedPackageAuthorityReceipt {
+    stable_project: StableProjectRef,
+    artifact_digest: ArtifactDigest,
+    project_id: ResolvedProjectId,
+}
+
+impl ValidatedPackageAuthorityReceipt {
+    /// Creates a receipt at the trusted resolver boundary.
+    ///
+    /// Callers must not construct receipts from artifact contents alone. The
+    /// resolver is responsible for authenticating the package and verifying
+    /// the artifact digest before issuing this value.
+    pub fn from_trusted_resolver(stable_project: StableProjectRef, artifact_digest: ArtifactDigest, project_id: ResolvedProjectId) -> Option<Self> {
+        matches!(&stable_project, StableProjectRef::Package { .. }).then_some(Self {
+            stable_project,
+            artifact_digest,
+            project_id,
+        })
+    }
+
+    pub fn stable_project(&self) -> &StableProjectRef {
+        &self.stable_project
+    }
+
+    pub fn artifact_digest(&self) -> ArtifactDigest {
+        self.artifact_digest
+    }
+
+    pub fn project_id(&self) -> ResolvedProjectId {
+        self.project_id
+    }
+}
+
+/// Trusted capability for obtaining package authority receipts during import.
+///
+/// The capability implementation is supplied by the caller's configured
+/// package resolver. A missing receipt is a hard failure for package owners.
+pub trait TrustedPackageResolver {
+    fn package_authority_receipt(&self, stable_project: &StableProjectRef) -> Option<ValidatedPackageAuthorityReceipt>;
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
+pub enum PackageAuthorityRegistrationError {
+    #[error("trusted package resolver did not provide an authority receipt")]
+    MissingReceipt,
+    #[error("package authority receipt names a different stable project")]
+    ReceiptProjectMismatch,
+    #[error("package authority receipt digest does not match the validated artifact")]
+    ArtifactDigestMismatch,
+    #[error("package authority receipt targets an unknown project")]
+    UnknownProject,
+    #[error("package authority receipt targets a non-persistent project")]
+    NonPersistentProject,
+    #[error("package authority receipt conflicts with an existing binding")]
+    ConflictingBinding,
 }
 
 impl ResolvedProject {
@@ -81,11 +148,46 @@ fn collect_source_files(root: &Path, files: &mut Vec<PathBuf>) {
     }
 }
 
+/// How one node of an already-resolved project graph is realized.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum ResolvedProjectRealization {
+    /// Compiled from this source tree.
+    Source {
+        /// Directory identifying the project (its source identity).
+        root_dir: PathBuf,
+        /// Directory holding `package.ph` and the module tree.
+        source_root: PathBuf,
+        /// Project-relative entry module, when the node has one.
+        entry: Option<ModulePath>,
+    },
+    /// Imported from an artifact that was already admitted into the universe.
+    Artifact,
+}
+
+/// One node of an already-resolved project graph handed to
+/// [`ProjectUniverse::register_resolved_project_graph`].
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ResolvedProjectSpec {
+    /// Package name.
+    pub name: String,
+    /// Exact package version.
+    pub version: String,
+    /// Canonical module namespace.
+    pub namespace: ModuleComponent,
+    /// Source or artifact realization.
+    pub realization: ResolvedProjectRealization,
+    /// Exact dependency edges as `(import alias, node position in the same spec list)`.
+    pub dependencies: Vec<(ModuleComponent, usize)>,
+}
+
 /// The set of all resolved projects participating in a compilation or analysis session.
 #[derive(Debug, Clone)]
 pub struct ProjectUniverse {
     projects: Vec<ResolvedProject>,
     roots: BTreeMap<ProjectSourceIdentity, ResolvedProjectId>,
+    package_authorities: BTreeMap<StableProjectRef, ValidatedPackageAuthorityReceipt>,
+    // Exact local registration provenance, not resolver authority for export.
+    artifact_registrations: BTreeMap<ProjectSourceIdentity, (String, String)>,
     synthetic_ids: SyntheticProjectIdAllocator,
 }
 
@@ -100,8 +202,49 @@ impl ProjectUniverse {
         Self {
             projects: Vec::new(),
             roots: BTreeMap::new(),
+            package_authorities: BTreeMap::new(),
+            artifact_registrations: BTreeMap::new(),
             synthetic_ids: SyntheticProjectIdAllocator,
         }
+    }
+
+    /// Every project whose id is in the [`ProjectIdNamespace::Ephemeral`]
+    /// namespace, in registration order.
+    ///
+    /// Such an id is a load-order slot, so a hash of it is not reproducible
+    /// across sessions and the project can never be persisted. Synthetic and
+    /// standalone-package roots and unversioned manifests are always here.
+    pub fn ephemeral_projects(&self) -> impl Iterator<Item = &ResolvedProject> {
+        self.projects.iter().filter(|project| project.id.namespace() == ProjectIdNamespace::Ephemeral)
+    }
+
+    /// Whether every project in this universe has a
+    /// [`ProjectIdNamespace::Stable`] id, without proving durable identity authority.
+    ///
+    /// An empty universe is durable. Artifact export additionally checks that
+    /// the serialized identity derives each ID.
+    pub fn is_durable_numbered(&self) -> bool {
+        self.ephemeral_projects().next().is_none()
+    }
+
+    /// Allocates a stable package-derived ID when versioned manifest authority
+    /// is available, otherwise an ephemeral session slot.
+    fn allocate_project_id(&self, package: Option<(&str, &str)>) -> Result<ResolvedProjectId, ProjectError> {
+        match package {
+            Some((name, version)) => {
+                let id = package_project_id(name, version);
+                if self.get_project(id).is_some() {
+                    return Err(ProjectError::PackageProjectIdCollision { package: name.to_owned(), id });
+                }
+                Ok(id)
+            }
+            _ => Ok(self.next_ephemeral_id()),
+        }
+    }
+
+    /// The next free session-local id. Never stable: see [`ProjectIdNamespace`].
+    fn next_ephemeral_id(&self) -> ResolvedProjectId {
+        ResolvedProjectId::ephemeral((self.projects.len() + 1) as u32)
     }
 
     /// Returns a reference to all resolved projects.
@@ -111,7 +254,220 @@ impl ProjectUniverse {
 
     /// Gets a resolved project by its non-zero graph-node ID.
     pub fn get_project(&self, id: ResolvedProjectId) -> Option<&ResolvedProject> {
-        self.projects.get((id.raw() - 1) as usize)
+        self.projects.iter().find(|project| project.id == id)
+    }
+
+    /// Resolves a stable persistent project reference by exact identity.
+    ///
+    /// Source references compare both logical URI and current source fingerprint.
+    /// Package references require a previously registered resolver receipt.
+    /// Session identities never resolve through the persistent project graph.
+    pub fn resolve_stable_project(&self, stable_project: &StableProjectRef) -> Option<crate::identity::ProjectIdentity> {
+        match stable_project {
+            StableProjectRef::Builtin { namespace, version } if namespace.as_ref() == "universe" && version.as_ref() == "0.1.0" => {
+                Some(crate::identity::ProjectIdentity::Universe)
+            }
+            StableProjectRef::SourceArtifact {
+                logical_uri,
+                source_fingerprint,
+            } => {
+                let mut matches = self.projects.iter().filter(|project| {
+                    project.persistent_project
+                        && project.source_identity.0.to_string_lossy() == **logical_uri
+                        && Fingerprint128(project.revision_fingerprint().0) == *source_fingerprint
+                });
+                let project_id = matches.next()?.id;
+                matches.next().is_none().then_some(crate::identity::ProjectIdentity::Resolved(project_id))
+            }
+            StableProjectRef::Package { .. } => {
+                let receipt = self.package_authorities.get(stable_project)?;
+                self.get_project(receipt.project_id())
+                    .filter(|project| project.persistent_project)
+                    .map(|_| crate::identity::ProjectIdentity::Resolved(receipt.project_id()))
+            }
+            StableProjectRef::Builtin { .. } | StableProjectRef::Session { .. } => None,
+        }
+    }
+
+    /// The unique trusted package identity that owns this native persistent
+    /// project, if one has been registered. Receipts are indexed by full stable
+    /// identity (including artifact fingerprint), never by a display name.
+    ///
+    /// Registration enforces the reverse uniqueness invariant: two distinct
+    /// package identities cannot claim the same native project ID.
+    pub fn stable_package_owner(&self, project_id: ResolvedProjectId) -> Option<&StableProjectRef> {
+        self.package_authorities
+            .iter()
+            .find_map(|(identity, receipt)| (receipt.project_id() == project_id).then_some(identity))
+    }
+
+    /// Keeps graph slots and receipts while allowing mutable source manifests
+    /// to be loaded again. Artifact projects retain their validated bindings.
+    pub(crate) fn workspace_update_candidate(&self, immutable: impl Fn(ResolvedProjectId) -> bool) -> Self {
+        let mut candidate = self.clone();
+        candidate.roots.retain(|_, id| immutable(*id) || !self.get_project(*id).is_some_and(|project| project.persistent_project));
+        candidate
+    }
+
+    /// Checks that extending a project catalog did not rebind any existing owner
+    /// or discard a validated package receipt. No filesystem access is needed.
+    pub fn preserves_authority_of(&self, base: &Self) -> bool {
+        base.projects.iter().all(|prior| {
+            self.get_project(prior.id).is_some_and(|current| {
+                current.source_identity == prior.source_identity
+                    && current.persistent_project == prior.persistent_project
+                    && current.namespace == prior.namespace
+                    && current.dependencies == prior.dependencies
+                    && current.import_roots == prior.import_roots
+            })
+        }) && base.package_authorities.iter().all(|(owner, receipt)| self.package_authorities.get(owner) == Some(receipt))
+    }
+
+    /// Checks a package receipt without changing this project universe.
+    pub fn validate_package_authority_receipt(
+        &self,
+        stable_project: &StableProjectRef,
+        receipt: &ValidatedPackageAuthorityReceipt,
+        expected_artifact_digest: Option<ArtifactDigest>,
+    ) -> Result<ResolvedProjectId, PackageAuthorityRegistrationError> {
+        if !matches!(stable_project, StableProjectRef::Package { .. }) || receipt.stable_project() != stable_project {
+            return Err(PackageAuthorityRegistrationError::ReceiptProjectMismatch);
+        }
+        if expected_artifact_digest.is_some_and(|expected| receipt.artifact_digest() != expected) {
+            return Err(PackageAuthorityRegistrationError::ArtifactDigestMismatch);
+        }
+        let project = self
+            .get_project(receipt.project_id())
+            .ok_or(PackageAuthorityRegistrationError::UnknownProject)?;
+        if !project.persistent_project {
+            return Err(PackageAuthorityRegistrationError::NonPersistentProject);
+        }
+        if self.package_authorities.get(stable_project).is_some_and(|registered| registered != receipt) {
+            return Err(PackageAuthorityRegistrationError::ConflictingBinding);
+        }
+        // Enforce a bijective persistent package-owner mapping. This prevents
+        // distinct artifact identities (including different fingerprints for
+        // the same package/version) from aliasing one native receiving ID.
+        if self
+            .stable_package_owner(receipt.project_id())
+            .is_some_and(|existing| existing != stable_project)
+        {
+            return Err(PackageAuthorityRegistrationError::ConflictingBinding);
+        }
+        Ok(receipt.project_id())
+    }
+
+    /// Registers a receipt after the importer has validated its package artifact.
+    pub fn register_package_authority_receipt(
+        &mut self,
+        stable_project: &StableProjectRef,
+        receipt: ValidatedPackageAuthorityReceipt,
+        expected_artifact_digest: Option<ArtifactDigest>,
+    ) -> Result<ResolvedProjectId, PackageAuthorityRegistrationError> {
+        let project_id = self.validate_package_authority_receipt(stable_project, &receipt, expected_artifact_digest)?;
+        self.package_authorities.entry(stable_project.clone()).or_insert(receipt);
+        Ok(project_id)
+    }
+
+    /// Obtains and registers package authority through the caller's trusted resolver.
+    ///
+    /// `expected_artifact_digest` must be supplied for the package artifact currently
+    /// being imported. External package owners may use `None`: their receipt is still
+    /// checked against the exact stable identity and an existing persistent project.
+    pub fn register_trusted_package_authority(
+        &mut self,
+        stable_project: &StableProjectRef,
+        expected_artifact_digest: Option<ArtifactDigest>,
+        resolver: &dyn TrustedPackageResolver,
+    ) -> Result<ResolvedProjectId, PackageAuthorityRegistrationError> {
+        let receipt = resolver
+            .package_authority_receipt(stable_project)
+            .ok_or(PackageAuthorityRegistrationError::MissingReceipt)?;
+        self.register_package_authority_receipt(stable_project, receipt, expected_artifact_digest)
+    }
+
+    /// Registers a persistent package project that exists only as an artifact.
+    ///
+    /// No manifest or source tree is read: the project's source identity is
+    /// the local artifact locator, it has no source root, and its only import
+    /// roots are Universe and its own namespace. Package authority is still
+    /// granted only by a trusted-resolver receipt bound to this project id.
+    /// The artifact locator identifies a local realization, not a durable source URI.
+    /// Re-registering the same locator and package identity returns the existing id; a
+    /// new package takes its package-identity id, so it is numbered the same
+    /// in every session whatever else that session admits.
+    ///
+    /// # Errors
+    ///
+    /// Fails when another project already holds the derived id.
+    pub fn register_artifact_package(
+        &mut self,
+        name: &str,
+        version: &str,
+        namespace: ModuleComponent,
+        artifact_locator: &str,
+    ) -> Result<ResolvedProjectId, ProjectError> {
+        let source_identity = ProjectSourceIdentity::from_path(artifact_locator);
+        if let Some(&id) = self.roots.get(&source_identity) {
+            let project = self.get_project(id).expect("registered root has a project");
+            if self.artifact_registrations.get(&source_identity).is_none_or(|(registered_name, registered_version)| registered_name != name || registered_version != version)
+                || project.namespace != namespace
+            {
+                return Err(ProjectError::InvalidResolvedGraph(format!("artifact locator {artifact_locator:?} is already bound to another package identity")));
+            }
+            return Ok(id);
+        }
+        let id = self.allocate_project_id(Some((name, version)))?;
+        let mut import_roots = BTreeMap::new();
+        import_roots.insert(ModuleComponent::from_identifier("universe").expect("valid identifier"), (ImportRootTarget::Universe, false));
+        import_roots.insert(namespace.clone(), (ImportRootTarget::Resolved(id), true));
+        self.projects.push(ResolvedProject {
+            id,
+            name: name.to_owned(),
+            namespace,
+            root_dir: PathBuf::new(),
+            source_root: PathBuf::new(),
+            entry: None,
+            dependencies: BTreeMap::new(),
+            import_roots,
+            source_identity: source_identity.clone(),
+            persistent_project: true,
+            manifest: None,
+        });
+        self.artifact_registrations.insert(source_identity.clone(), (name.to_owned(), version.to_owned()));
+        self.roots.insert(source_identity, id);
+        Ok(id)
+    }
+
+    /// Finds a package project registered by [`Self::register_artifact_package`]
+    /// under the exact package `name`.
+    pub fn artifact_package_named(&self, name: &str) -> Option<ResolvedProjectId> {
+        self.projects
+            .iter()
+            .find(|project| project.manifest.is_none() && project.root_dir.as_os_str().is_empty() && project.name == name)
+            .map(|project| project.id)
+    }
+
+    /// Binds a manifest dependency to an already-registered artifact package.
+    ///
+    /// A precompiled dependency supersedes its source: a package dependency
+    /// matches by package name, and a path dependency by the name in the
+    /// dependency's manifest (or by `alias` when no manifest is present).
+    /// Only that manifest is read, never the dependency's source tree.
+    fn artifact_dependency(&self, alias: &ModuleComponent, spec: &DependencySpec, root_dir: &Path) -> Result<Option<ResolvedProjectId>, ProjectError> {
+        let name = match spec {
+            DependencySpec::Package { package, .. } => package.clone(),
+            DependencySpec::Path { path } => {
+                let dep_dir = if path.is_absolute() { path.clone() } else { root_dir.join(path) };
+                let dep_manifest = dep_dir.join("project.toml");
+                if dep_manifest.is_file() {
+                    ProjectManifest::load_file(&dep_manifest)?.validate()?.name
+                } else {
+                    alias.to_string()
+                }
+            }
+        };
+        Ok(self.artifact_package_named(&name))
     }
 
     /// Allocates a fresh synthetic execution identity for inline/standalone code.
@@ -227,6 +583,10 @@ impl ProjectUniverse {
         let mut resolved_dependencies = BTreeMap::new();
 
         for (alias, (_raw_alias, spec)) in &validated.dependencies {
+            if let Some(dep_id) = self.artifact_dependency(alias, spec, &root_dir)? {
+                resolved_dependencies.insert(alias.clone(), dep_id);
+                continue;
+            }
             let dep_manifest_path = match spec {
                 DependencySpec::Path { path } => {
                     let dep_dir = if path.is_absolute() { path.clone() } else { root_dir.join(path) };
@@ -250,7 +610,13 @@ impl ProjectUniverse {
         visiting.pop();
         visited_stack.remove(&canonical_manifest);
 
-        let next_id = ResolvedProjectId::from_raw((self.projects.len() + 1) as u32);
+        // A workspace update can reload a mutable manifest while retaining its
+        // graph slot. New projects still allocate monotonically after all slots.
+        let existing = self.projects.iter().find(|project| project.persistent_project && project.source_identity == source_identity).map(|project| project.id);
+        let next_id = match existing {
+            Some(id) => id,
+            None => self.allocate_project_id(validated.version.as_deref().map(|version| (validated.name.as_str(), version)))?,
+        };
 
         let mut import_roots = BTreeMap::new();
         let universe_comp = ModuleComponent::from_identifier("universe").expect("valid identifier");
@@ -274,10 +640,157 @@ impl ProjectUniverse {
             manifest: Some(validated),
         };
 
-        self.projects.push(resolved_project);
+        if let Some(existing) = existing {
+            let slot = self.projects.iter().position(|project| project.id == existing).expect("existing project has a graph slot");
+            self.projects[slot] = resolved_project;
+        } else {
+            self.projects.push(resolved_project);
+        }
         self.roots.insert(source_identity, next_id);
 
         Ok(next_id)
+    }
+
+    /// Registers an already-resolved package graph without reading any manifest.
+    ///
+    /// The caller (the toolchain's build-plan executor) has already decided
+    /// every package, version, and dependency alias; this method only builds
+    /// the matching native graph. It never loads `project.toml`, resolves a
+    /// dependency, or chooses between source and artifact: each spec says which.
+    ///
+    /// Returns the native project id of every spec, in `specs` order. Spec
+    /// indices (including those in [`ResolvedProjectSpec::dependencies`]) are
+    /// positions in this call only and are never stored.
+    ///
+    /// Every node takes its package-identity id (see [`package_project_id`]),
+    /// the id it has when the same package is loaded as an artifact, so
+    /// numbering does not depend on the order or size of the spec list.
+    /// [`ResolvedProjectRealization::Artifact`] nodes must already be admitted
+    /// (their artifact imported) and are only looked up, never created. An
+    /// artifact node's own dependencies are closed inside its artifact, so its
+    /// edges are validated but not mirrored into the native graph.
+    ///
+    /// # Errors
+    ///
+    /// Fails, leaving the universe unchanged, on a dangling or cyclic edge, a
+    /// duplicate or reserved alias, two specs deriving one id, an id owned by a
+    /// different project, a source root that is not a directory with a
+    /// `package.ph`, or an artifact node that has not been admitted.
+    pub fn register_resolved_project_graph(&mut self, specs: &[ResolvedProjectSpec]) -> Result<Vec<ResolvedProjectId>, ProjectError> {
+        let invalid = |message: String| ProjectError::InvalidResolvedGraph(message);
+        let universe_root = ModuleComponent::from_identifier("universe").expect("valid identifier");
+
+        let mut ids = Vec::with_capacity(specs.len());
+        let mut claimed = BTreeMap::new();
+        for spec in specs {
+            let id = package_project_id(&spec.name, &spec.version);
+            if claimed.insert(id, &spec.name).is_some() {
+                return Err(ProjectError::PackageProjectIdCollision {
+                    package: spec.name.clone(),
+                    id,
+                });
+            }
+            ids.push(id);
+        }
+
+        for (index, spec) in specs.iter().enumerate() {
+            let mut aliases = HashSet::new();
+            for (alias, target) in &spec.dependencies {
+                if *target >= specs.len() {
+                    return Err(invalid(format!("package '{}' depends on absent node {target}", spec.name)));
+                }
+                if *alias == universe_root || *alias == spec.namespace {
+                    return Err(ProjectError::ImportRootCollision {
+                        alias: alias.to_string(),
+                        reason: format!("a reserved or own root of package '{}'", spec.name),
+                    });
+                }
+                if !aliases.insert(alias) {
+                    return Err(invalid(format!("package '{}' declares alias '{alias}' twice", spec.name)));
+                }
+            }
+            if let ResolvedProjectRealization::Artifact = spec.realization
+                && !self.projects.iter().any(|project| project.id == ids[index] && project.persistent_project)
+            {
+                return Err(invalid(format!("artifact package '{}' {} has not been admitted", spec.name, spec.version)));
+            }
+        }
+
+        // Depth-first cycle check over every edge, artifact edges included.
+        let mut state = vec![0u8; specs.len()]; // 0 new, 1 active, 2 done
+        fn visit(specs: &[ResolvedProjectSpec], index: usize, state: &mut [u8]) -> Result<(), ProjectError> {
+            state[index] = 1;
+            for (_, target) in &specs[index].dependencies {
+                match state[*target] {
+                    1 => return Err(ProjectError::ProjectDependencyCycle { chain: format!("{} → {}", specs[index].name, specs[*target].name) }),
+                    0 => visit(specs, *target, state)?,
+                    _ => {}
+                }
+            }
+            state[index] = 2;
+            Ok(())
+        }
+        for index in 0..specs.len() {
+            if state[index] == 0 {
+                visit(specs, index, &mut state)?;
+            }
+        }
+
+        // Build every new project before mutating, so failure leaves `self` unchanged.
+        let mut additions = Vec::new();
+        for (index, spec) in specs.iter().enumerate() {
+            let id = ids[index];
+            let ResolvedProjectRealization::Source { root_dir, source_root, entry } = &spec.realization else {
+                continue;
+            };
+            let root_dir = root_dir.canonicalize().map_err(|_| ProjectError::InvalidSourceRoot(root_dir.clone()))?;
+            let source_root = source_root.canonicalize().map_err(|_| ProjectError::InvalidSourceRoot(source_root.clone()))?;
+            if !source_root.is_dir() {
+                return Err(ProjectError::InvalidSourceRoot(source_root));
+            }
+            if !source_root.join("package.ph").is_file() {
+                return Err(ProjectError::MissingRootPackage(source_root));
+            }
+            let source_identity = ProjectSourceIdentity::from_path(&root_dir);
+            if let Some(existing) = self.projects.iter().find(|project| project.id == id) {
+                if existing.source_identity == source_identity && existing.persistent_project {
+                    continue;
+                }
+                return Err(ProjectError::PackageProjectIdCollision {
+                    package: spec.name.clone(),
+                    id,
+                });
+            }
+            let dependencies = spec
+                .dependencies
+                .iter()
+                .map(|(alias, target)| (alias.clone(), ids[*target]))
+                .collect::<BTreeMap<_, _>>();
+            let mut import_roots = BTreeMap::new();
+            import_roots.insert(universe_root.clone(), (ImportRootTarget::Universe, false));
+            import_roots.insert(spec.namespace.clone(), (ImportRootTarget::Resolved(id), true));
+            for (alias, target) in &dependencies {
+                import_roots.insert(alias.clone(), (ImportRootTarget::Resolved(*target), false));
+            }
+            additions.push(ResolvedProject {
+                id,
+                name: spec.name.clone(),
+                namespace: spec.namespace.clone(),
+                root_dir,
+                source_root,
+                entry: entry.clone(),
+                dependencies,
+                import_roots,
+                source_identity,
+                persistent_project: true,
+                manifest: None,
+            });
+        }
+        for project in additions {
+            self.roots.insert(project.source_identity.clone(), project.id);
+            self.projects.push(project);
+        }
+        Ok(ids)
     }
 
     /// Loads a legacy synthetic compatibility context without a `project.toml`.
@@ -302,7 +815,7 @@ impl ProjectUniverse {
             .map_err(|e| ProjectError::InvalidProjectManifest(format!("Invalid entry identifier: {e}")))?;
         let entry = Some(ModulePath::from_components(vec![entry_comp]));
 
-        let next_id = ResolvedProjectId::from_raw((self.projects.len() + 1) as u32);
+        let next_id = self.next_ephemeral_id();
 
         let mut import_roots = BTreeMap::new();
         let universe_comp = ModuleComponent::from_identifier("universe").expect("valid identifier");
@@ -359,7 +872,7 @@ impl ProjectUniverse {
             None
         };
 
-        let next_id = ResolvedProjectId::from_raw((self.projects.len() + 1) as u32);
+        let next_id = self.next_ephemeral_id();
 
         let mut import_roots = BTreeMap::new();
         let universe_comp = ModuleComponent::from_identifier("universe").expect("valid identifier");
@@ -384,6 +897,92 @@ impl ProjectUniverse {
         self.roots.insert(source_identity, next_id);
         Ok(next_id)
     }
+}
+
+/// Derives the session-independent id of package `name` at `version`.
+///
+/// The id is a 32-bit FNV-1a hash of the name and version with the top bit
+/// set, so it never meets the small ephemeral ids of ordinary source
+/// projects. Every session admitting the same package numbers it the same.
+///
+/// This is the [`ProjectIdNamespace::Stable`] id of
+/// [`StableProjectRef::Package`], and equals
+/// [`stable_project_id`] of any package reference with this name and version.
+pub fn package_project_id(name: &str, version: &str) -> ResolvedProjectId {
+    ResolvedProjectId::stable(fnv1a(name.bytes().chain(std::iter::once(0)).chain(version.bytes())))
+}
+
+/// Why a [`StableProjectRef`] has no stable project id.
+#[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
+pub enum StableProjectIdError {
+    /// Builtin and session identities are not allocated from the project
+    /// universe (the Universe is its own variant of
+    /// [`crate::identity::ProjectIdentity`]; a session identity is by
+    /// definition not stable).
+    #[error("this kind of project identity has no stable project id")]
+    NotAllocated,
+    /// The logical URI names a physical location (a filesystem path, absolute
+    /// or `file:`), which differs between machines and breaks relocation.
+    #[error("source project uri '{0}' is not a logical uri: it names a physical filesystem location or has no scheme")]
+    PhysicalLocation(String),
+}
+
+/// Derives the [`ProjectIdNamespace::Stable`] id of a stable project identity.
+///
+/// A pure function of the identity, so every session numbers the same project
+/// the same:
+///
+/// - [`StableProjectRef::Package`] hashes `(package, version)`; the artifact
+///   fingerprint is deliberately not part of the id, matching
+///   [`package_project_id`].
+/// - [`StableProjectRef::SourceArtifact`] hashes the *logical* URI only, never
+///   the source fingerprint (an edit must not renumber the project) and never
+///   a filesystem path. A URI that has no scheme or uses `file:` is rejected
+///   with [`StableProjectIdError::PhysicalLocation`].
+///
+/// Ids are 31 bits of digest, so unrelated identities can collide; callers
+/// that admit identities must check the universe for an existing owner, as
+/// [`ProjectUniverse::register_resolved_project_graph`] does.
+///
+/// # Errors
+///
+/// Fails for builtin and session identities, and for physical source URIs.
+pub fn stable_project_id(project: &StableProjectRef) -> Result<ResolvedProjectId, StableProjectIdError> {
+    match project {
+        StableProjectRef::Package { package, version, .. } => Ok(package_project_id(package, version)),
+        StableProjectRef::SourceArtifact { logical_uri, .. } => {
+            if !is_logical_uri(logical_uri) {
+                return Err(StableProjectIdError::PhysicalLocation(logical_uri.to_string()));
+            }
+            // 0xFF never starts valid UTF-8, so no package `name\0version`
+            // input can equal a source input: the two domains are disjoint.
+            Ok(ResolvedProjectId::stable(fnv1a(std::iter::once(0xFF).chain(logical_uri.bytes()))))
+        }
+        StableProjectRef::Builtin { .. } | StableProjectRef::Session { .. } => Err(StableProjectIdError::NotAllocated),
+    }
+}
+
+/// Whether `uri` is a scheme-qualified logical identifier rather than a
+/// filesystem location. Two-letter minimum for the scheme so a Windows drive
+/// (`C:\...`) is not mistaken for one; `file:` is physical by definition.
+fn is_logical_uri(uri: &str) -> bool {
+    let Some((scheme, rest)) = uri.split_once(':') else {
+        return false;
+    };
+    let well_formed = scheme.len() >= 2
+        && scheme.starts_with(|c: char| c.is_ascii_alphabetic())
+        && scheme.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'));
+    well_formed && !scheme.eq_ignore_ascii_case("file") && !rest.is_empty()
+}
+
+/// 32-bit FNV-1a over `bytes`.
+fn fnv1a(bytes: impl IntoIterator<Item = u8>) -> u32 {
+    let mut hash = 0x811c_9dc5u32;
+    for byte in bytes {
+        hash ^= u32::from(byte);
+        hash = hash.wrapping_mul(0x0100_0193);
+    }
+    hash
 }
 
 /// Discovers the nearest enclosing project root directory containing `project.toml`.

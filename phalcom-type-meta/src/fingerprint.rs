@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use std::fmt;
 
 /// Deterministic 128-bit hash used for structural type/signature equivalence and cache validation.
-#[derive(Clone, Copy, Eq, Hash, Ord, PartialEq, PartialOrd, Deserialize, Serialize)]
+#[derive(Clone, Copy, Eq, Hash, Ord, PartialEq, PartialOrd, Deserialize, Serialize, phalcom_type_meta_derive::BudgetDecode)]
 pub struct Fingerprint128(pub [u8; 16]);
 
 impl Fingerprint128 {
@@ -16,6 +16,21 @@ impl Fingerprint128 {
 
     pub fn as_bytes(&self) -> &[u8; 16] {
         &self.0
+    }
+}
+
+/// A digest is comparable only within its producing metadata schema. Legacy
+/// Record graphs keep their original digest after decode-time normalization;
+/// semantic re-export is the sole authority for a new-schema fingerprint.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct VersionedFingerprint {
+    pub schema_version: u32,
+    pub digest: Fingerprint128,
+}
+
+impl VersionedFingerprint {
+    pub const fn new(schema_version: u32, digest: Fingerprint128) -> Self {
+        Self { schema_version, digest }
     }
 }
 

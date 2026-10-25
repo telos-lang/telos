@@ -49,7 +49,7 @@ impl ModuleExecutionContext {
 
         let mut synthetic_allocator = SyntheticProjectIdAllocator;
         let session_id = if let Some(ref _u) = project_universe {
-            let root_id = ResolvedProjectId::from_raw(1);
+            let root_id = ResolvedProjectId::ephemeral(1);
             let path = ModulePath::from_components(vec![
                 ModuleComponent::from_identifier(session_module_name).unwrap_or_else(|_| ModuleComponent::from_identifier("main").unwrap()),
             ]);

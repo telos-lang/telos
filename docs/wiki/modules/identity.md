@@ -120,14 +120,18 @@ pub struct SourceLocation {
 
 This pairs a module identity with a source range from `phalcom-common`.
 
-## Stable keys for persistence
+## Local realization keys and durable identity
 
-For serialization and caching:
+`ProjectSourceIdentity` is a physical, filesystem-backed key for source graph
+deduplication. `StableProjectKey` and `StableModuleKey` are legacy wrappers of
+that local key; they have no production consumers beyond their definitions and
+re-exports. Their names do not confer cross-machine portability.
 
-- `StableProjectKey` — persistent identity string for a resolved project
-- `StableModuleKey` — persistent identity string for a module
-
-These are used by incremental analysis to map identities across sessions.
+Artifact code must use `StableProjectRef` and the semantic stable-identity
+context. Export verifies both the stable namespace and agreement between the
+serialized identity and its derived numeric ID. A publishing package override
+or trusted resolver receipt supplies package authority. A physical source path
+cannot supply durable authority. Source logical-URI authority remains deferred.
 
 ## Cross-reference
 

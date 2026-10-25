@@ -69,6 +69,42 @@ class Probe {
     f.assert_no_error_diagnostics();
 }
 
+/// REGRESSION: an expected generic constructor result must contextualize an
+/// unannotated block argument before that block binds its parameter. The
+/// parser-rule constructor pattern relies on this to retain the source
+/// receiver's statically resolved members.
+#[test]
+fn expected_generic_constructor_result_contextualizes_unannotated_block_argument() {
+    let f = Fixture::new(
+        r#"
+class Source {
+  atEnd() -> Bool { true }
+}
+
+class Rule<S, T> {
+  @constructor
+  new(_ run: (S) -> T) {}
+}
+
+class Probe {
+  @class
+  make() -> Rule<Source, Bool> {
+    Rule.new |cursor| { cursor.atEnd }
+  }
+}
+"#,
+    );
+    let make = f.callable("Probe", "make", DispatchSide::Class);
+    let source = f.ty("Source");
+
+    f.assert_binding_expectation(
+        make,
+        "cursor",
+        binding().current(known(source).assumed().origin(phalcom_semantic::EvidenceOrigin::ContextualDerivation)),
+    );
+    f.assert_no_error_diagnostics();
+}
+
 /// A genuinely blocked argument still blocks the containing generic call,
 /// even when another argument fully determines its result parameter.
 #[test]
@@ -490,7 +526,7 @@ class Probe {
 fn universe_future_preserves_payload_types_through_async_map_then_and_await() {
     let source = format!(
         "{}\n{}",
-        include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../phalcom-core/core/universe/src/concurrency/fiber.ph")),
+        include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../packages/universe/src/concurrency/fiber.ph")),
         r#"
 class GenericFutureProbe {
   @class
@@ -555,7 +591,7 @@ class GenericFutureProbe {
 fn universe_future_rejects_incompatible_settlement_chaining_and_recovery() {
     let source = format!(
         "{}\n{}",
-        include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../phalcom-core/core/universe/src/concurrency/fiber.ph")),
+        include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../packages/universe/src/concurrency/fiber.ph")),
         r#"
 class InvalidFutureProbe {
   @class
@@ -595,7 +631,7 @@ class InvalidFutureProbe {
 fn unsaturated_generic_constructors_are_cleanly_rejected_in_proper_type_positions() {
     let source = format!(
         "{}\n{}",
-        include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../phalcom-core/core/universe/src/concurrency/fiber.ph")),
+        include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../packages/universe/src/concurrency/fiber.ph")),
         r#"
 class ProperTypeProbe {
   @class

@@ -1,9 +1,60 @@
-use super::{SemanticPublicationFailpoint, SemanticUpdateFailure, SemanticWorkspaceSession};
+use super::{
+    SemanticPublicationFailpoint, SemanticUpdateFailure, SemanticWorkspaceSession, extend_immutable_trait_resolver_authority,
+    retire_blocked_declaration_shell_queries,
+};
+use crate::db::{
+    InputFingerprint, ProductFingerprint, QueryKey, QueryOutcome, QueryState, QueryValue, SemanticDb, SemanticProductOrigin, query_declaration_shell,
+};
+use crate::diagnostic::SemanticSourceSpan;
+use crate::identity::{DeclarationId, WorkspaceId};
 use crate::snapshot::SemanticSnapshot;
-use phalcom_modules::identity::{SourceId, SourceLocation};
+use crate::type_alias::{TypeAliasInfo, TypeAliasTable};
+use crate::types::id::{KindId, TypeId};
+use phalcom_modules::identity::{ModuleId, SourceId, SourceLocation};
 use phalcom_modules::session::{SourceRevision, WorkspaceSourceBatchMutation};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
+
+#[test]
+fn blocked_nominal_shell_is_retired_while_alias_shell_remains_authoritative() {
+    let module = ModuleId::universe_root();
+    let nominal_owner = DeclarationId::new(module.clone(), "Nominal".into());
+    let alias_owner = DeclarationId::new(module.clone(), "Alias".into());
+    let nominal_key = QueryKey::DeclarationShell(nominal_owner.clone());
+    let alias_key = QueryKey::DeclarationShell(alias_owner.clone());
+    let mut db = SemanticDb::with_workspace(WorkspaceId::from_raw(153));
+    let revision = db.revision();
+    let mut type_aliases = TypeAliasTable::new();
+    type_aliases.insert(TypeAliasInfo {
+        declaration: alias_owner.clone(),
+        kind: KindId::TYPE,
+        kind_shape: "Type".into(),
+        generic_signature: None,
+        form: TypeId::DUMMY,
+        structural_form: "Type".into(),
+        dependencies: Box::new([]),
+        source: SemanticSourceSpan::new(module, phalcom_common::range::SourceRange::default()),
+    });
+
+    for (key, fingerprint) in [(&nominal_key, 1), (&alias_key, 2)] {
+        db.set_state(
+            key.clone(),
+            QueryState::Ready {
+                revision,
+                validated_revision: revision,
+                input_fingerprint: InputFingerprint(fingerprint),
+                product_fingerprint: ProductFingerprint(fingerprint),
+                value: QueryValue::from_bytes([]),
+            },
+        );
+    }
+
+    retire_blocked_declaration_shell_queries(&mut db, &BTreeSet::from([nominal_owner, alias_owner]), &type_aliases);
+
+    assert!(db.query_state(&nominal_key).is_none());
+    assert!(db.query_state(&alias_key).is_some());
+}
 
 fn set_overlay(path: &str, revision: u64, text: &str) -> WorkspaceSourceBatchMutation {
     let display_path = PathBuf::from(path);
@@ -140,6 +191,230 @@ fn failed_fresh_publication_is_not_returned_as_authoritative_success() {
         session.last_snapshot().is_none(),
         "a failed first semantic attempt must not create an authoritative snapshot"
     );
+}
+
+#[test]
+fn generated_delegation_definition_retains_body_authority_without_analysis() {
+    let mut session = SemanticWorkspaceSession::new();
+    let update = session
+        .apply_module_mutations([set_overlay(
+            "/typeaud001/delegation-provenance.ph",
+            1,
+            "class Counter { mut _count: Int }\nimpl Counter { mut count via _count }\n",
+        )])
+        .expect("delegation source should publish");
+    assert!(!update.snapshot.has_errors(), "diagnostics: {:?}", update.snapshot.diagnostics);
+
+    let generated = update
+        .snapshot
+        .callable_definitions
+        .iter()
+        .filter(|(_, definition)| {
+            matches!(
+                definition.body_provenance,
+                crate::impls::CallableDefinitionBodyProvenance::GeneratedDelegation { .. }
+            )
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(generated.len(), 2, "delegated property publishes its getter and setter definitions");
+    for (callable, definition) in generated {
+        assert!(matches!(
+            &definition.body_provenance,
+            crate::impls::CallableDefinitionBodyProvenance::GeneratedDelegation { target_field }
+                if target_field.as_ref() == "_count"
+        ));
+        assert!(
+            !update.snapshot.callable_analyses.contains_key(callable),
+            "body provenance authorizes generated accessors without a CallableAnalysis"
+        );
+    }
+}
+
+#[test]
+fn generated_trait_property_accessors_share_source_member_index() {
+    let mut session = SemanticWorkspaceSession::new();
+    let update = session
+        .apply_module_mutations([set_overlay(
+            "/typeaud001/trait-property-source-ordinal.ph",
+            1,
+            "trait PropertySourceOrdinal { mut count: Int }\ntrait DiagnosticSurface {\n  item: Int\n  item: Int\n}\n",
+        )])
+        .expect("trait property source should publish");
+
+    let (declaration, surface) = update
+        .snapshot
+        .trait_surfaces
+        .iter_local()
+        .find(|(declaration, _)| declaration.name.as_ref() == "PropertySourceOrdinal")
+        .expect("trait surface should be published");
+    assert_eq!(surface.declaration, *declaration);
+    assert_eq!(surface.members.len(), 2, "mutable property publishes getter and setter requirements");
+    assert!(
+        surface.members.values().all(|member| member.source_member_index == 0),
+        "both generated accessors belong to the property's single source member"
+    );
+    assert!(surface.diagnostics.is_empty());
+
+    let diagnostic_surface = update
+        .snapshot
+        .trait_surfaces
+        .iter_local()
+        .find(|(declaration, _)| declaration.name.as_ref() == "DiagnosticSurface")
+        .map(|(_, surface)| surface)
+        .expect("diagnostic trait surface should be published");
+    assert!(diagnostic_surface.diagnostics.iter().any(|diagnostic| {
+        diagnostic.code == crate::diagnostic::DiagnosticCode::TraitMemberConflict && diagnostic.message.contains("duplicate trait member selector")
+    }));
+}
+
+#[test]
+fn image_backed_canonical_trait_resolution_authority_is_seeded_without_source_syntax() {
+    use crate::canonical_image::canonical_universe_formal_image;
+
+    let image = canonical_universe_formal_image().expect("canonical image");
+    let session = SemanticWorkspaceSession::from_image(WorkspaceId::from_raw(733), image.clone());
+    let mut known_declarations = HashSet::new();
+    let mut associated_types = BTreeMap::new();
+    extend_immutable_trait_resolver_authority(session.db(), &mut known_declarations, &mut associated_types);
+
+    let iterator = image
+        .snapshot()
+        .trait_headers
+        .iter()
+        .map(|(declaration, _)| declaration)
+        .find(|declaration| declaration.name.as_ref() == "Iterator")
+        .expect("canonical Iterator trait header");
+    let iterable = image
+        .snapshot()
+        .trait_headers
+        .iter()
+        .map(|(declaration, _)| declaration)
+        .find(|declaration| declaration.name.as_ref() == "Iterable")
+        .expect("canonical Iterable trait header");
+
+    assert!(known_declarations.contains(iterator));
+    assert!(known_declarations.contains(iterable));
+    let iterator_item = associated_types
+        .get(iterator)
+        .and_then(|members| members.get("Item"))
+        .expect("Iterator associated Item requirement");
+    assert_eq!(&iterator_item.owner, iterator);
+    let iterable_item = associated_types
+        .get(iterable)
+        .and_then(|members| members.get("Item"))
+        .expect("Iterable associated Item requirement");
+    assert_eq!(&iterable_item.owner, iterable);
+}
+
+#[test]
+fn image_backed_canonical_query_mismatch_fails_without_local_shadow() {
+    use crate::canonical_image::canonical_universe_formal_image;
+    use crate::declarations::TypeDeclarationShell;
+
+    let image = canonical_universe_formal_image().expect("canonical image");
+    let mut session = SemanticWorkspaceSession::from_image(WorkspaceId::from_raw(734), image.clone());
+    let key = image
+        .query_image()
+        .entries()
+        .map(|(key, _)| key)
+        .find(|key| {
+            session
+                .db()
+                .product(key)
+                .and_then(|product| product.as_declaration_shell())
+                .is_some_and(|shell| matches!(shell.as_ref(), TypeDeclarationShell::Nominal(_)))
+        })
+        .expect("canonical image must contain a nominal declaration shell")
+        .clone();
+    let original = session
+        .db()
+        .product(&key)
+        .and_then(|product| product.as_declaration_shell())
+        .expect("canonical declaration-shell product")
+        .clone();
+    let mut mismatched = original.as_ref().clone();
+    let TypeDeclarationShell::Nominal(info) = &mut mismatched else {
+        unreachable!("selected nominal declaration shell")
+    };
+    info.kind = if info.kind == KindId::TYPE { KindId::RECORD_ROW } else { KindId::TYPE };
+
+    let outcome = query_declaration_shell(session.db_mut(), Arc::new(mismatched));
+    let QueryOutcome::Failed(failure) = outcome else {
+        panic!("incompatible canonical query must fail closed, got {outcome:?}");
+    };
+    assert!(failure.contains("immutable canonical query"), "{failure}");
+    assert!(failure.contains("cannot be recomputed locally"), "{failure}");
+    assert!(session.db().local_query_state(&key).is_none());
+    assert_eq!(session.db().product_origin(&key), Some(SemanticProductOrigin::Canonical(image.world().clone())));
+    let retained = session
+        .db()
+        .product(&key)
+        .and_then(|product| product.as_declaration_shell())
+        .expect("canonical product remains readable");
+    assert!(Arc::ptr_eq(retained, &original), "mismatch must not replace the canonical product");
+}
+
+#[test]
+fn image_backed_failure_rolls_back_and_empty_retry_preserves_canonical_authority() {
+    use crate::canonical_image::canonical_universe_formal_image;
+
+    let image = canonical_universe_formal_image().expect("canonical image");
+    let mut session = SemanticWorkspaceSession::from_image(WorkspaceId::from_raw(735), image.clone());
+    let initial = session.last_snapshot().expect("image-backed initial snapshot").clone();
+    assert!(Arc::ptr_eq(&initial, image.snapshot()));
+
+    *session.test_publication_failpoint.lock().unwrap() = Some(SemanticPublicationFailpoint::BeforeCommit);
+    let failed = session.apply_module_mutations([set_overlay(
+        "/artf001/image-retry.ph",
+        1,
+        "from universe.random import Xoshiro256PlusPlus\nlet value = Xoshiro256PlusPlus.seed(42).nextU64\n",
+    )]);
+
+    assert!(failed.is_err(), "injected image-backed publication failure must surface");
+    assert!(session.last_snapshot().is_some_and(|snapshot| Arc::ptr_eq(snapshot, &initial)));
+    assert!(session.last_known_good_snapshot().is_some_and(|snapshot| Arc::ptr_eq(snapshot, &initial)));
+    assert!(session.pending_semantic_delta.as_ref().is_some_and(|delta| !delta.changed_modules.is_empty()));
+    for (key, _) in image.query_image().entries() {
+        assert!(
+            session.db().local_query_state(key).is_none(),
+            "rollback must not shadow canonical query {key:?}"
+        );
+        assert_eq!(
+            session.db().product_origin(key),
+            Some(SemanticProductOrigin::Canonical(image.world().clone())),
+            "rollback must preserve canonical origin for {key:?}"
+        );
+    }
+
+    let retried = session
+        .apply_module_mutations([])
+        .expect("empty batch retries the accepted local source against the same image");
+    assert!(session.pending_semantic_delta.is_none());
+    assert_eq!(retried.snapshot.sources.len(), 1);
+    assert!(retried.snapshot.sources.values().any(|source| source.text.contains("Xoshiro256PlusPlus")));
+    assert!(
+        retried
+            .snapshot
+            .diagnostics
+            .iter()
+            .filter(|(module, _)| !module.project.is_universe())
+            .all(|(_, diagnostics)| diagnostics.is_empty()),
+        "local retry diagnostics: {:?}",
+        retried
+            .snapshot
+            .diagnostics
+            .iter()
+            .filter(|(module, _)| !module.project.is_universe())
+            .collect::<Vec<_>>()
+    );
+    for (key, _) in image.query_image().entries() {
+        assert!(session.db().local_query_state(key).is_none(), "retry must not shadow canonical query {key:?}");
+        assert_eq!(
+            session.db().product_origin(key),
+            Some(SemanticProductOrigin::Canonical(image.world().clone())),
+            "retry must preserve canonical origin for {key:?}"
+        );
+    }
 }
 
 #[test]

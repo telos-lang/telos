@@ -11,7 +11,7 @@ use std::sync::{Arc, RwLock};
 #[derive(Clone, Debug, Default)]
 struct AssociatedTypeMemberProducts {
     surfaces: BTreeMap<DeclarationId, Arc<crate::associated::AssociatedSurface>>,
-    declarations: BTreeMap<crate::types::type_member::TypeMemberDeclarationId, Arc<crate::db::product::TypeMemberDeclarationProduct>>,
+    declarations: crate::parent_map::ParentMap<crate::types::type_member::TypeMemberDeclarationId, Arc<crate::db::product::TypeMemberDeclarationProduct>>,
 }
 
 /// A project-aware type resolver that resolves type names through the linker layout
@@ -21,6 +21,7 @@ pub struct LinkedTypeResolver {
     linked: Option<Arc<LinkedProgram>>,
     semantic_linked: Option<Arc<SemanticLinkedProgram>>,
     canonical_linked: Option<Arc<LinkedProgram>>,
+    external_modules: Option<Arc<dyn phalcom_modules::ExternalModuleAuthority>>,
     known_declarations: HashSet<DeclarationId>,
     prelude_types: Arc<PreludeTypeMap>,
     retained_alias_forms: Arc<BTreeMap<DeclarationId, crate::types::id::TypeId>>,
@@ -28,7 +29,7 @@ pub struct LinkedTypeResolver {
     trait_associated_types: Arc<BTreeMap<DeclarationId, BTreeMap<String, crate::traits::AssociatedTypeRequirementId>>>,
     associated_type_members: Arc<RwLock<AssociatedTypeMemberProducts>>,
     static_case_catalogs: Arc<RwLock<BTreeMap<crate::identity::StaticDomainDeclarationId, Arc<crate::static_case::StaticDomainCaseCatalogProduct>>>>,
-    static_case_signatures: Arc<RwLock<BTreeMap<crate::identity::StaticCaseId, Arc<crate::static_case::StaticCaseSignatureProduct>>>>,
+    static_case_signatures: Arc<RwLock<crate::ordered_map::OrderedMap<crate::identity::StaticCaseId, Arc<crate::static_case::StaticCaseSignatureProduct>>>>,
     static_definitions: Arc<RwLock<BTreeMap<DeclarationId, Arc<crate::static_definition::StaticDefinitionProduct>>>>,
 }
 
@@ -50,6 +51,7 @@ impl LinkedTypeResolver {
             linked: Some(linked),
             semantic_linked: None,
             canonical_linked: None,
+            external_modules: None,
             known_declarations,
             prelude_types,
             retained_alias_forms: Arc::new(BTreeMap::new()),
@@ -57,7 +59,7 @@ impl LinkedTypeResolver {
             trait_associated_types: Arc::new(BTreeMap::new()),
             associated_type_members: Arc::new(RwLock::new(AssociatedTypeMemberProducts::default())),
             static_case_catalogs: Arc::new(RwLock::new(BTreeMap::new())),
-            static_case_signatures: Arc::new(RwLock::new(BTreeMap::new())),
+            static_case_signatures: Arc::new(RwLock::new(crate::ordered_map::OrderedMap::default())),
             static_definitions: Arc::new(RwLock::new(BTreeMap::new())),
         }
     }
@@ -76,6 +78,7 @@ impl LinkedTypeResolver {
             linked: Some(linked),
             semantic_linked: None,
             canonical_linked: None,
+            external_modules: None,
             known_declarations,
             prelude_types: PreludeTypeMap::shared_canonical_universe(),
             retained_alias_forms,
@@ -83,7 +86,7 @@ impl LinkedTypeResolver {
             trait_associated_types: Arc::new(BTreeMap::new()),
             associated_type_members: Arc::new(RwLock::new(AssociatedTypeMemberProducts::default())),
             static_case_catalogs: Arc::new(RwLock::new(BTreeMap::new())),
-            static_case_signatures: Arc::new(RwLock::new(BTreeMap::new())),
+            static_case_signatures: Arc::new(RwLock::new(crate::ordered_map::OrderedMap::default())),
             static_definitions: Arc::new(RwLock::new(BTreeMap::new())),
         }
     }
@@ -105,6 +108,7 @@ impl LinkedTypeResolver {
             linked: None,
             semantic_linked: Some(semantic_linked),
             canonical_linked: None,
+            external_modules: None,
             known_declarations,
             prelude_types,
             retained_alias_forms: Arc::new(BTreeMap::new()),
@@ -112,7 +116,7 @@ impl LinkedTypeResolver {
             trait_associated_types: Arc::new(BTreeMap::new()),
             associated_type_members: Arc::new(RwLock::new(AssociatedTypeMemberProducts::default())),
             static_case_catalogs: Arc::new(RwLock::new(BTreeMap::new())),
-            static_case_signatures: Arc::new(RwLock::new(BTreeMap::new())),
+            static_case_signatures: Arc::new(RwLock::new(crate::ordered_map::OrderedMap::default())),
             static_definitions: Arc::new(RwLock::new(BTreeMap::new())),
         }
     }
@@ -127,10 +131,19 @@ impl LinkedTypeResolver {
         self
     }
 
+    /// Adds exact immutable linked-module authority from one or more compiler
+    /// artifacts. Local workspace linking remains first; external authority is
+    /// consulted only when the module is not locally owned.
+    pub fn with_external_modules(mut self, external: Arc<dyn phalcom_modules::ExternalModuleAuthority>) -> Self {
+        self.external_modules = Some(external);
+        self
+    }
+
     fn linked_module(&self, module: &ModuleId) -> Option<&phalcom_modules::linker::LinkedModule> {
         self.linked
             .as_ref()
             .and_then(|linked| linked.modules.get(module))
+            .or_else(|| self.external_modules.as_ref().and_then(|external| external.linked_module(module)))
             .or_else(|| self.canonical_linked.as_ref().and_then(|canonical| canonical.modules.get(module)))
     }
 
@@ -159,7 +172,7 @@ impl LinkedTypeResolver {
     pub fn update_associated_type_members(
         &self,
         surfaces: &crate::associated::AssociatedFamilyTable,
-        declarations: &BTreeMap<crate::types::type_member::TypeMemberDeclarationId, Arc<crate::db::product::TypeMemberDeclarationProduct>>,
+        declarations: &crate::parent_map::ParentMap<crate::types::type_member::TypeMemberDeclarationId, Arc<crate::db::product::TypeMemberDeclarationProduct>>,
     ) {
         if let Ok(mut products) = self.associated_type_members.write() {
             products.surfaces = surfaces.surfaces.iter().map(|(owner, surface)| (owner.clone(), surface.clone())).collect();
@@ -176,7 +189,10 @@ impl LinkedTypeResolver {
         }
     }
 
-    pub fn update_static_case_signatures(&self, signatures: &BTreeMap<crate::identity::StaticCaseId, Arc<crate::static_case::StaticCaseSignatureProduct>>) {
+    pub fn update_static_case_signatures(
+        &self,
+        signatures: &crate::ordered_map::OrderedMap<crate::identity::StaticCaseId, Arc<crate::static_case::StaticCaseSignatureProduct>>,
+    ) {
         if let Ok(mut current) = self.static_case_signatures.write() {
             *current = signatures.clone();
         }

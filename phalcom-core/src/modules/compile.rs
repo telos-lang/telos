@@ -1,11 +1,12 @@
 //! Program-level compiler seam for closed linked module plans.
 
 use super::artifact::ModuleMaterializationPlan;
+use super::telosc_compiler_wire::ComposedArtifactSemanticBase;
 use crate::compiler::attributes::CompileMode;
 use crate::typing::{MetadataPoolId, RuntimeCallEnvironmentRecipe, RuntimeTypeRecipe, RuntimeTypeRef};
 use phalcom_common::range::SourceRange;
 use phalcom_modules::{
-    EntryOwnership, ExecutableLinkedProgram, FilesystemSourceProvider, ImportSurface, InterfaceBuilder, InterfaceError, LinkError, LinkedModule,
+    EntryOwnership, ExecutableLinkedProgram, ExternalModuleAuthority, FilesystemSourceProvider, ImportSurface, InterfaceBuilder, InterfaceError, LinkError, LinkedModule,
     LinkedReadSpec, ModuleComponent, ModuleId, ModuleKind, ModuleLinker, ModulePath, ModuleResolutionError, ModuleResolver, ProjectError, ProjectUniverse,
     RuntimeDependencyReason, RuntimeDependencyRequirement, RuntimeRequirementProducer, RuntimeRequirementProduct, RuntimeRequirementProvenance,
     RuntimeRequirementTarget, RuntimeRequirementTiming, SourceError, SourceId, SourceLocation, SourceProvider, SymbolId, UniverseSourceProvider,
@@ -68,6 +69,72 @@ fn close_covering_body_bindings(
         }
     }
     Ok(closed)
+}
+
+fn static_argument_kind(
+    store: &phalcom_semantic::types::store::TypeStore,
+    argument: phalcom_semantic::types::store::StaticArgument,
+) -> phalcom_semantic::types::id::KindId {
+    use phalcom_semantic::types::{id::KindId, store::StaticArgument};
+
+    match argument {
+        StaticArgument::Term(ty) => store.kind_of(ty),
+        StaticArgument::RecordRow(_) => KindId::RECORD_ROW,
+        StaticArgument::DynamicType => KindId::TYPE,
+    }
+}
+
+fn validate_static_argument_kind(
+    store: &phalcom_semantic::types::store::TypeStore,
+    parameter: phalcom_semantic::types::id::TypeParameterId,
+    argument: phalcom_semantic::types::store::StaticArgument,
+    callable: &phalcom_semantic::identity::CallableId,
+) -> Result<phalcom_semantic::types::id::KindId, ProgramCompileError> {
+    let expected = store.type_parameter(parameter).kind;
+    let actual = static_argument_kind(store, argument);
+    if actual != expected {
+        return Err(ProgramCompileError::GenericEvidenceLayout(format!(
+            "runtime callable {callable:?} has static argument kind {actual:?} for parameter {parameter:?}, expected {expected:?}"
+        )));
+    }
+    Ok(expected)
+}
+
+fn runtime_type_root_for_static_argument(
+    store: &phalcom_semantic::types::store::TypeStore,
+    parameter: phalcom_semantic::types::id::TypeParameterId,
+    argument: phalcom_semantic::types::store::StaticArgument,
+    callable: &phalcom_semantic::identity::CallableId,
+) -> Result<Option<phalcom_semantic::types::id::TypeId>, ProgramCompileError> {
+    use phalcom_semantic::types::{id::KindId, store::StaticArgument};
+
+    let kind = validate_static_argument_kind(store, parameter, argument, callable)?;
+    if kind != KindId::TYPE {
+        return Ok(None);
+    }
+    match argument {
+        StaticArgument::Term(ty) => Ok(Some(ty)),
+        StaticArgument::DynamicType => Ok(None),
+        StaticArgument::RecordRow(_) => unreachable!("record-row kind was validated against a type parameter"),
+    }
+}
+
+fn bind_static_argument(
+    store: &phalcom_semantic::types::store::TypeStore,
+    instantiation: &mut phalcom_semantic::types::instantiation::GenericInstantiation,
+    parameter: phalcom_semantic::types::id::TypeParameterId,
+    argument: phalcom_semantic::types::store::StaticArgument,
+    callable: &phalcom_semantic::identity::CallableId,
+) -> Result<(), ProgramCompileError> {
+    use phalcom_semantic::types::store::StaticArgument;
+
+    validate_static_argument_kind(store, parameter, argument, callable)?;
+    match argument {
+        StaticArgument::Term(ty) => instantiation.bind_type(parameter, ty),
+        StaticArgument::RecordRow(row) => instantiation.bind_row(parameter, row),
+        StaticArgument::DynamicType => instantiation.bind_dynamic(parameter),
+    }
+    Ok(())
 }
 
 /// Collects canonical owners referenced by a runtime metadata type root.
@@ -548,6 +615,7 @@ pub(super) fn runtime_metadata_type_requirements(
     snapshot: &phalcom_semantic::SemanticSnapshot,
     sources: &BTreeMap<ModuleId, Arc<phalcom_modules::source::ParsedModuleUnit>>,
     runtime_modules: &BTreeSet<ModuleId>,
+    existing_requirements: &[RuntimeDependencyRequirement],
 ) -> Vec<RuntimeDependencyRequirement> {
     use phalcom_semantic::checker::analysis::{ContextualRealizationOperation, RealizationCapabilitySelection, RealizationCoefficientSource};
     use phalcom_semantic::generic_evidence::GenericConformanceEvidence;
@@ -567,7 +635,13 @@ pub(super) fn runtime_metadata_type_requirements(
             for expression in analysis.expressions.values() {
                 let range = expression.range;
                 if let Some(specialization) = expression.call_specialization.as_ref() {
-                    roots.extend(specialization.bindings.iter().map(|(_, ty)| (module.clone(), range, *ty)));
+                    roots.extend(
+                        specialization
+                            .bindings
+                            .iter()
+                            .filter_map(|(_, argument)| argument.as_type_id())
+                            .map(|ty| (module.clone(), range, ty)),
+                    );
                     for conformance in specialization.conformances.iter() {
                         if let phalcom_semantic::checker::analysis::GenericCallConformanceSource::Derived { evidence } = &conformance.source {
                             roots.extend(evidence.impl_bindings.bindings().values().copied().map(|ty| (module.clone(), range, ty)));
@@ -657,7 +731,7 @@ pub(super) fn runtime_metadata_type_requirements(
         .collect::<BTreeMap<_, _>>();
 
     let mut seen = BTreeSet::new();
-    let mut requirements = contextual_receiver_requirements;
+    let mut metadata_type_requirements = Vec::new();
     for (importer, range, ty) in roots {
         let mut owners = RuntimeMetadataTypeOwnerCollector::new(snapshot.store(), &static_domain_constructors, &associated_domain_constructors);
         owners.add_type(ty);
@@ -665,7 +739,7 @@ pub(super) fn runtime_metadata_type_requirements(
             if dependency == importer || !seen.insert((importer.clone(), dependency.clone(), range)) {
                 continue;
             }
-            requirements.push(RuntimeDependencyRequirement {
+            metadata_type_requirements.push(RuntimeDependencyRequirement {
                 importer: importer.clone(),
                 dependency: dependency.clone(),
                 range,
@@ -681,7 +755,25 @@ pub(super) fn runtime_metadata_type_requirements(
             });
         }
     }
+    let metadata_type_requirements = retain_unowned_metadata_requirements(existing_requirements, metadata_type_requirements);
+    let mut requirements = contextual_receiver_requirements;
+    requirements.extend(metadata_type_requirements);
     requirements
+}
+
+fn retain_unowned_metadata_requirements(
+    existing_requirements: &[RuntimeDependencyRequirement],
+    metadata_requirements: Vec<RuntimeDependencyRequirement>,
+) -> Vec<RuntimeDependencyRequirement> {
+    let mut existing_obligations = existing_requirements
+        .iter()
+        .map(RuntimeDependencyRequirement::obligation_key)
+        .collect::<Vec<_>>();
+    existing_obligations.sort_unstable();
+    metadata_requirements
+        .into_iter()
+        .filter(|requirement| existing_obligations.binary_search(&requirement.obligation_key()).is_err())
+        .collect()
 }
 
 fn add_runtime_trait_environment_roots(
@@ -786,6 +878,91 @@ fn inherent_impl_domain_for_callable<'a>(
         .flat_map(|members| members.members.iter())
         .find(|member| &member.impl_id == source_impl)
         .map(|member| member.domain.as_ref())
+}
+
+/// Reuses the compiler's canonical caller evidence layout for artifact checks.
+pub(crate) fn caller_generic_evidence(
+    snapshot: &phalcom_semantic::SemanticSnapshot,
+    callable: &phalcom_semantic::identity::CallableId,
+) -> Result<phalcom_semantic::generic_evidence::GenericEvidenceEnvironment, ProgramCompileError> {
+    let caller_owner_sig = match &callable.owner {
+        phalcom_semantic::identity::CallableOwnerId::Declaration(decl) => {
+            if callable.side == phalcom_semantic::identity::DispatchSide::Instance {
+                snapshot
+                    .declarations
+                    .generic_signature(decl)
+                    .or_else(|| snapshot.trait_headers.get(decl).and_then(|h| h.generic_signature.as_ref()))
+            } else {
+                None
+            }
+        }
+        phalcom_semantic::identity::CallableOwnerId::Variant(var) => {
+            if callable.side == phalcom_semantic::identity::DispatchSide::Instance {
+                snapshot.declarations.generic_signature(&var.owner)
+            } else {
+                None
+            }
+        }
+        phalcom_semantic::identity::CallableOwnerId::Conformance(impl_id) => snapshot
+            .conformance_witness_plans
+            .get(impl_id)
+            .and_then(|plan| plan.generic_signature.as_ref())
+            .or_else(|| {
+                snapshot
+                    .derived_conformance_rules
+                    .iter()
+                    .find(|r| &r.impl_id == impl_id)
+                    .map(|r| &r.generic_signature)
+            }),
+    };
+    let mut caller_evidence = phalcom_semantic::generic_evidence::GenericEvidenceEnvironment::empty();
+    if let Some(owner_sig) = caller_owner_sig {
+        let owner_env = phalcom_semantic::generic_evidence::GenericEvidenceEnvironment::try_from_constraints(
+            &owner_sig.constraints,
+            owner_sig.owner.clone(),
+            &snapshot.trait_surfaces,
+        )
+        .map_err(|error| ProgramCompileError::GenericEvidenceLayout(format!("{error:?}")))?;
+        caller_evidence = caller_evidence
+            .try_compose(&owner_env, &snapshot.trait_surfaces)
+            .map_err(|error| ProgramCompileError::GenericEvidenceLayout(format!("{error:?}")))?;
+    }
+    if callable.side == phalcom_semantic::identity::DispatchSide::Instance
+        && let phalcom_semantic::identity::CallableOwnerId::Declaration(declaration) = &callable.owner
+        && let Some(surface) = snapshot.trait_surfaces.get(declaration)
+    {
+        let receiver_env =
+            phalcom_semantic::generic_evidence::GenericEvidenceEnvironment::try_for_trait_default(surface, snapshot.store.as_ref(), &snapshot.trait_surfaces)
+                .map_err(|error| ProgramCompileError::GenericEvidenceLayout(format!("{error:?}")))?;
+        caller_evidence = caller_evidence
+            .try_compose(&receiver_env, &snapshot.trait_surfaces)
+            .map_err(|error| ProgramCompileError::GenericEvidenceLayout(format!("{error:?}")))?;
+    }
+    if let Some(impl_signature) = inherent_impl_generic_signature(snapshot, callable, None) {
+        let impl_env = phalcom_semantic::generic_evidence::GenericEvidenceEnvironment::try_from_constraints(
+            &impl_signature.constraints,
+            impl_signature.owner.clone(),
+            &snapshot.trait_surfaces,
+        )
+        .map_err(|error| ProgramCompileError::GenericEvidenceLayout(format!("{error:?}")))?;
+        caller_evidence = caller_evidence
+            .try_compose(&impl_env, &snapshot.trait_surfaces)
+            .map_err(|error| ProgramCompileError::GenericEvidenceLayout(format!("{error:?}")))?;
+    }
+    if let Some(sig) = snapshot.callable_signatures.get(callable) {
+        if let Some(generics) = &sig.generics {
+            let callable_env = phalcom_semantic::generic_evidence::GenericEvidenceEnvironment::try_from_constraints(
+                &generics.constraints,
+                generics.owner.clone(),
+                &snapshot.trait_surfaces,
+            )
+            .map_err(|error| ProgramCompileError::GenericEvidenceLayout(format!("{error:?}")))?;
+            caller_evidence = caller_evidence
+                .try_compose(&callable_env, &snapshot.trait_surfaces)
+                .map_err(|error| ProgramCompileError::GenericEvidenceLayout(format!("{error:?}")))?;
+        }
+    }
+    Ok(caller_evidence)
 }
 
 fn inherent_impl_generic_signature<'a>(
@@ -974,6 +1151,10 @@ pub enum ProgramCompileError {
     /// Semantic update failed without publishing a current executable snapshot.
     #[error(transparent)]
     SemanticUpdate(#[from] phalcom_semantic::SemanticUpdateFailure),
+    /// Immutable artifact generations could not be composed into one semantic
+    /// authority for this source compilation.
+    #[error("external artifact semantic authority error: {0}")]
+    ExternalSemanticAuthority(String),
     /// Generic I/O error.
     #[error("io error: {0}")]
     Io(String),
@@ -1024,6 +1205,10 @@ pub(crate) fn discover_reachable_dependencies<P: SourceProvider>(
     for module in &pending {
         visited.insert(module.clone());
     }
+    // The program's own package is discovered whole: every child its
+    // packages `expose` belongs to its public surface even when no module of
+    // the program imports it, so a published artifact carries all of them.
+    let root_project = pending.first().map(|module| module.project.clone());
 
     while let Some(current_id) = pending.pop() {
         let interface = if let Some(interface) = interfaces.get(&current_id) {
@@ -1049,6 +1234,18 @@ pub(crate) fn discover_reachable_dependencies<P: SourceProvider>(
             }
         }
 
+        if root_project.as_ref() == Some(&current_id.project) && !resolver.has_external_authority(&current_id) {
+            for component in interface.exposed_children.iter() {
+                let child = ModuleId {
+                    project: current_id.project.clone(),
+                    path: current_id.path.join(component.clone()),
+                };
+                if visited.insert(child.clone()) {
+                    pending.push(child);
+                }
+            }
+        }
+
         for import_surface in &interface.imports {
             let import_path = match import_surface {
                 phalcom_modules::ImportSurface::Module(m) => &m.path,
@@ -1069,7 +1266,8 @@ pub(crate) fn discover_reachable_dependencies<P: SourceProvider>(
 
             let target_unit = resolver.resolve_import(&current_id, import_path)?;
             resolved.insert((current_id.clone(), import_path.to_string()), target_unit.id.clone());
-            if visited.insert(target_unit.id.clone()) {
+            let is_external = resolver.has_external_authority(&target_unit.id);
+            if visited.insert(target_unit.id.clone()) && !is_external {
                 pending.push(target_unit.id);
             }
         }
@@ -1094,6 +1292,43 @@ fn link_analyze_finalize(
     sources: &BTreeMap<ModuleId, Arc<phalcom_modules::source::ParsedModuleUnit>>,
     runtime_modules: &BTreeSet<ModuleId>,
     settings: SemanticAnalysisSettings<'_>,
+    availability: Option<&phalcom_modules::AvailabilityContract>,
+) -> Result<(Arc<ExecutableLinkedProgram>, Arc<phalcom_semantic::SemanticSnapshot>), ProgramCompileError> {
+    link_analyze_finalize_in_session(linker, entry, resolved, sources, runtime_modules, settings, availability)
+}
+
+pub(super) fn link_analyze_finalize_for_package_image(
+    linker: &ModuleLinker,
+    entry: ModuleId,
+    resolved: &BTreeMap<(ModuleId, String), ModuleId>,
+    sources: &BTreeMap<ModuleId, Arc<phalcom_modules::source::ParsedModuleUnit>>,
+    runtime_modules: &BTreeSet<ModuleId>,
+    semantic_session: &mut phalcom_semantic::SemanticWorkspaceSession,
+    availability: &phalcom_modules::AvailabilityContract,
+) -> Result<(Arc<ExecutableLinkedProgram>, Arc<phalcom_semantic::SemanticSnapshot>), ProgramCompileError> {
+    link_analyze_finalize_in_session(
+        linker,
+        entry,
+        resolved,
+        sources,
+        runtime_modules,
+        SemanticAnalysisSettings {
+            generation: 0,
+            compile_mode: CompileMode::Debug,
+            session: Some(semantic_session),
+        },
+        Some(availability),
+    )
+}
+
+fn link_analyze_finalize_in_session(
+    linker: &ModuleLinker,
+    entry: ModuleId,
+    resolved: &BTreeMap<(ModuleId, String), ModuleId>,
+    sources: &BTreeMap<ModuleId, Arc<phalcom_modules::source::ParsedModuleUnit>>,
+    runtime_modules: &BTreeSet<ModuleId>,
+    settings: SemanticAnalysisSettings<'_>,
+    availability: Option<&phalcom_modules::AvailabilityContract>,
 ) -> Result<(Arc<ExecutableLinkedProgram>, Arc<phalcom_semantic::SemanticSnapshot>), ProgramCompileError> {
     let SemanticAnalysisSettings {
         generation,
@@ -1123,7 +1358,7 @@ fn link_analyze_finalize(
         .map_err(phalcom_semantic::SemanticUpdateFailure::from)?
         .snapshot;
 
-    let executable = finalize_analyzed_link(linker, semantic.as_ref(), &snapshot, sources, runtime_modules)?;
+    let executable = finalize_analyzed_link_with_availability(linker, semantic.as_ref(), &snapshot, sources, runtime_modules, availability)?;
     Ok((executable, snapshot))
 }
 
@@ -1135,6 +1370,76 @@ pub(super) fn finalize_analyzed_link(
     snapshot: &phalcom_semantic::SemanticSnapshot,
     sources: &BTreeMap<ModuleId, Arc<phalcom_modules::source::ParsedModuleUnit>>,
     runtime_modules: &BTreeSet<ModuleId>,
+) -> Result<Arc<ExecutableLinkedProgram>, ProgramCompileError> {
+    finalize_analyzed_link_with_availability(linker, semantic, snapshot, sources, runtime_modules, None)
+}
+
+fn semantic_node_owner(node: &phalcom_modules::graph::SemanticNodeId) -> &ModuleId {
+    match node {
+        phalcom_modules::graph::SemanticNodeId::Module(module)
+        | phalcom_modules::graph::SemanticNodeId::Declaration { module, .. } => module,
+    }
+}
+
+/// Projects the source-backed semantic support closure to the exact local
+/// executable closure. Canonical Universe modules remain valid external
+/// reference/read targets, but they are already initialized by the VM and must
+/// not become local linked modules, semantic ownership rows, or runtime nodes.
+fn executable_semantic_projection(
+    semantic: &phalcom_modules::SemanticLinkedProgram,
+    runtime_modules: &BTreeSet<ModuleId>,
+) -> phalcom_modules::SemanticLinkedProgram {
+    let modules = semantic
+        .modules
+        .iter()
+        .filter(|(module, _)| runtime_modules.contains(*module))
+        .map(|(module, linked)| (module.clone(), linked.clone()))
+        .collect::<BTreeMap<_, _>>();
+
+    // Reference edges describe authored source references. Preserve external
+    // targets while dropping rows owned by source-seeded Universe support.
+    let mut references = phalcom_modules::graph::ReferenceGraph::default();
+    for module in runtime_modules {
+        if semantic.modules.contains_key(module) {
+            references.replace(module.clone(), semantic.references.edges_from(module).to_vec());
+        }
+    }
+
+    // Semantic ownership belongs to the local executable closure. Imported
+    // canonical Universe semantics are supplied by the external image, so
+    // source-backed support rows and edges to those external nodes do not
+    // participate in the executable program's semantic topology.
+    let mut semantics = phalcom_modules::graph::SemanticGraph::default();
+    for node in semantic.semantics.nodes() {
+        if !runtime_modules.contains(semantic_node_owner(&node)) {
+            continue;
+        }
+        let edges = semantic
+            .semantics
+            .edges_from(&node)
+            .iter()
+            .filter(|edge| runtime_modules.contains(semantic_node_owner(&edge.to)))
+            .cloned()
+            .collect::<Vec<_>>();
+        semantics.replace(node, edges);
+    }
+
+    phalcom_modules::SemanticLinkedProgram {
+        universe: semantic.universe.clone(),
+        modules,
+        references,
+        semantics,
+        entry: semantic.entry.clone(),
+    }
+}
+
+fn finalize_analyzed_link_with_availability(
+    linker: &ModuleLinker,
+    semantic: &phalcom_modules::SemanticLinkedProgram,
+    snapshot: &phalcom_semantic::SemanticSnapshot,
+    sources: &BTreeMap<ModuleId, Arc<phalcom_modules::source::ParsedModuleUnit>>,
+    runtime_modules: &BTreeSet<ModuleId>,
+    availability: Option<&phalcom_modules::AvailabilityContract>,
 ) -> Result<Arc<ExecutableLinkedProgram>, ProgramCompileError> {
     // Semantic snapshots also cover source-backed Universe support modules.
     // Those modules are already initialized by the VM and are not part of this
@@ -1148,14 +1453,22 @@ pub(super) fn finalize_analyzed_link(
         .filter(|requirement| runtime_modules.contains(&requirement.importer))
         .cloned()
         .collect::<Vec<_>>();
-    generated_requirements.extend(runtime_metadata_type_requirements(snapshot, sources, runtime_modules));
+    let metadata_requirements = runtime_metadata_type_requirements(snapshot, sources, runtime_modules, &generated_requirements);
+    generated_requirements.extend(metadata_requirements);
 
-    let canonical = crate::modules::canonical_universe_program().map_err(|error| ProgramCompileError::AvailabilityContract(error.to_string()))?;
+    let canonical_availability = if let Some(availability) = availability {
+        availability
+    } else {
+        &crate::modules::canonical_universe_program()
+            .map_err(|error| ProgramCompileError::AvailabilityContract(error.to_string()))?
+            .availability_after_bootstrap()
+    };
+    let executable_semantic = executable_semantic_projection(semantic, runtime_modules);
     let executable = linker.finalize_executable_with_availability(
-        semantic.clone(),
+        executable_semantic,
         &snapshot.import_phase_products,
         &generated_requirements,
-        canonical.availability_after_bootstrap(),
+        canonical_availability,
     )?;
     Ok(Arc::new(executable))
 }
@@ -1343,7 +1656,7 @@ impl ProgramAnalyzer {
                 for node in provider
                     .nodes()
                     .iter()
-                    .filter(|node| matches!(node.path, ["collections", ..] | ["scalar", ..] | ["text", ..] | ["option", "unit"]))
+                    .filter(|node| matches!(node.path, ["collections", ..] | ["scalar", ..] | ["text", ..]))
                 {
                     let path = ModulePath::from_components(
                         node.path
@@ -1383,6 +1696,7 @@ impl ProgramAnalyzer {
                         compile_mode,
                         session: semantic_session,
                     },
+                    None,
                 )?;
 
                 Ok(AnalyzedProgram {
@@ -1443,7 +1757,7 @@ impl ProgramAnalyzer {
         for node in universe_provider
             .nodes()
             .iter()
-            .filter(|node| matches!(node.path, ["collections", ..] | ["scalar", ..] | ["text", ..] | ["option", "unit"]))
+            .filter(|node| matches!(node.path, ["collections", ..] | ["scalar", ..] | ["text", ..]))
         {
             let path = ModulePath::from_components(
                 node.path
@@ -1507,6 +1821,7 @@ impl ProgramAnalyzer {
                 compile_mode,
                 session: semantic_session,
             },
+            None,
         )?;
 
         Ok(AnalyzedProgram {
@@ -1545,7 +1860,7 @@ impl ProgramAnalyzer {
         for node in universe_provider
             .nodes()
             .iter()
-            .filter(|node| matches!(node.path, ["collections", ..] | ["scalar", ..] | ["text", ..] | ["option", "unit"]))
+            .filter(|node| matches!(node.path, ["collections", ..] | ["scalar", ..] | ["text", ..]))
         {
             let path = ModulePath::from_components(
                 node.path
@@ -1595,6 +1910,7 @@ impl ProgramAnalyzer {
                 compile_mode,
                 session: semantic_session,
             },
+            None,
         )?;
 
         Ok(AnalyzedProgram {
@@ -1611,18 +1927,573 @@ impl ProgramAnalyzer {
             entry,
         })
     }
+
+    /// Analyzes an entry using an already loaded canonical compiler image.
+    /// This path never asks the source-backed canonical Universe provider for
+    /// interfaces or semantic products.
+    pub fn analyze_entry_selection_with_image(
+        entry: EntrySelection,
+        image: Arc<phalcom_semantic::canonical_image::CanonicalUniverseFormalImage>,
+    ) -> Result<AnalyzedProgram, ProgramCompileError> {
+        Self::analyze_entry_selection_with_image_and_availability(entry, image, Arc::new(phalcom_modules::AvailabilityContract::default()))
+    }
+
+    pub(crate) fn analyze_entry_selection_with_image_and_availability(
+        entry: EntrySelection,
+        image: Arc<phalcom_semantic::canonical_image::CanonicalUniverseFormalImage>,
+        availability: Arc<phalcom_modules::AvailabilityContract>,
+    ) -> Result<AnalyzedProgram, ProgramCompileError> {
+        match entry {
+            EntrySelection::ModuleId(entry_id) => Err(ProgramCompileError::Io(format!(
+                "EntrySelection::ModuleId({entry_id}) cannot be analyzed without an existing linked project universe"
+            ))),
+            EntrySelection::Project(root_dir) => {
+                let manifest_path = if root_dir.ends_with("project.toml") {
+                    root_dir
+                } else {
+                    root_dir.join("project.toml")
+                };
+                if !manifest_path.exists() {
+                    return Err(ProgramCompileError::Io(format!("project manifest not found at {}", manifest_path.display())));
+                }
+                let mut universe = ProjectUniverse::new();
+                let root_id = universe.load_root(&manifest_path)?;
+                let project = universe
+                    .get_project(root_id)
+                    .ok_or_else(|| ProgramCompileError::Io(format!("project {root_id:?} not found")))?;
+                let entry_path = project
+                    .entry
+                    .clone()
+                    .ok_or_else(|| ProgramCompileError::ProjectNotExecutable(manifest_path.display().to_string()))?;
+                let entry_id = ModuleId {
+                    project: root_id.into(),
+                    path: entry_path,
+                };
+                Self::discover_and_analyze_with_image(Arc::new(universe), entry_id, image, availability)
+            }
+            EntrySelection::Package(pkg_dir) => {
+                let canonical_pkg = pkg_dir
+                    .canonicalize()
+                    .map_err(|error| ProgramCompileError::Io(format!("{}: {error}", pkg_dir.display())))?;
+                if !canonical_pkg.join("package.ph").is_file() {
+                    return Err(ProgramCompileError::Project(ProjectError::MissingRootPackage(canonical_pkg)));
+                }
+                if !canonical_pkg.join("main.ph").is_file() {
+                    return Err(ProgramCompileError::PackageNotExecutable(canonical_pkg.display().to_string()));
+                }
+                let mut universe = ProjectUniverse::new();
+                let root_id = universe.load_standalone_package(&canonical_pkg, Some("main"))?;
+                let entry_id = ModuleId {
+                    project: root_id.into(),
+                    path: ModulePath::from_components(vec![
+                        ModuleComponent::from_identifier("main").map_err(|error| ProgramCompileError::Io(error.to_string()))?,
+                    ]),
+                };
+                Self::discover_and_analyze_with_image(Arc::new(universe), entry_id, image, availability)
+            }
+            EntrySelection::Module(file_path) => {
+                let canonical = file_path
+                    .canonicalize()
+                    .map_err(|error| ProgramCompileError::Io(format!("{}: {error}", file_path.display())))?;
+                let mut universe = ProjectUniverse::new();
+                match classify_entry_ownership(&canonical, &mut universe)? {
+                    EntryOwnership::ProjectOwned { project: root_id } => {
+                        let project = universe.get_project(root_id).expect("classified project remains registered");
+                        let rel_path = canonical.strip_prefix(&project.source_root).map_err(|_| {
+                            ProgramCompileError::Io(format!("file {} not under source root {}", file_path.display(), project.source_root.display()))
+                        })?;
+                        let entry_id = ModuleId {
+                            project: root_id.into(),
+                            path: relative_path_to_module_path(rel_path)?,
+                        };
+                        Self::discover_and_analyze_with_image(Arc::new(universe), entry_id, image, availability)
+                    }
+                    EntryOwnership::StandalonePackageOwned { package_root } => {
+                        let root_id = universe.load_standalone_package(&package_root, None)?;
+                        let project = universe.get_project(root_id).expect("loaded package remains registered");
+                        let rel_path = canonical.strip_prefix(&project.source_root).map_err(|_| {
+                            ProgramCompileError::Io(format!("file {} not under package root {}", file_path.display(), project.source_root.display()))
+                        })?;
+                        let entry_id = ModuleId {
+                            project: root_id.into(),
+                            path: relative_path_to_module_path(rel_path)?,
+                        };
+                        Self::discover_and_analyze_with_image(Arc::new(universe), entry_id, image, availability)
+                    }
+                    EntryOwnership::StandaloneModule { file } => Self::analyze_standalone_module_with_image(file, image, availability),
+                    EntryOwnership::Inline { .. } => Self::analyze_standalone_module_with_image(file_path, image, availability),
+                }
+            }
+            EntrySelection::Inline(source_text) => Self::analyze_inline_with_image(source_text, image, availability),
+        }
+    }
+
+    pub(crate) fn analyze_entry_selection_with_artifact_base_and_availability(
+        entry: EntrySelection,
+        base: Arc<ComposedArtifactSemanticBase>,
+        availability: Arc<phalcom_modules::AvailabilityContract>,
+    ) -> Result<AnalyzedProgram, ProgramCompileError> {
+        match entry {
+            EntrySelection::ModuleId(entry_id) => Err(ProgramCompileError::Io(format!(
+                "EntrySelection::ModuleId({entry_id}) cannot be analyzed without an existing linked project universe"
+            ))),
+            EntrySelection::Project(root_dir) => {
+                let manifest_path = if root_dir.ends_with("project.toml") {
+                    root_dir
+                } else {
+                    root_dir.join("project.toml")
+                };
+                if !manifest_path.exists() {
+                    return Err(ProgramCompileError::Io(format!("project manifest not found at {}", manifest_path.display())));
+                }
+                let mut universe = base.projects().as_ref().clone();
+                let root_id = universe.load_root(&manifest_path)?;
+                let project = universe
+                    .get_project(root_id)
+                    .ok_or_else(|| ProgramCompileError::Io(format!("project {root_id:?} not found")))?;
+                let entry_path = project
+                    .entry
+                    .clone()
+                    .ok_or_else(|| ProgramCompileError::ProjectNotExecutable(manifest_path.display().to_string()))?;
+                let entry_id = ModuleId {
+                    project: root_id.into(),
+                    path: entry_path,
+                };
+                Self::discover_and_analyze_with_artifact_base(
+                    Arc::new(universe),
+                    entry_id,
+                    base,
+                    availability,
+                )
+            }
+            EntrySelection::Package(pkg_dir) => {
+                let canonical_pkg = pkg_dir
+                    .canonicalize()
+                    .map_err(|error| ProgramCompileError::Io(format!("{}: {error}", pkg_dir.display())))?;
+                if !canonical_pkg.join("package.ph").is_file() {
+                    return Err(ProgramCompileError::Project(ProjectError::MissingRootPackage(canonical_pkg)));
+                }
+                if !canonical_pkg.join("main.ph").is_file() {
+                    return Err(ProgramCompileError::PackageNotExecutable(canonical_pkg.display().to_string()));
+                }
+                let mut universe = base.projects().as_ref().clone();
+                let root_id = universe.load_standalone_package(&canonical_pkg, Some("main"))?;
+                let entry_id = ModuleId {
+                    project: root_id.into(),
+                    path: ModulePath::from_components(vec![
+                        ModuleComponent::from_identifier("main").map_err(|error| ProgramCompileError::Io(error.to_string()))?,
+                    ]),
+                };
+                Self::discover_and_analyze_with_artifact_base(
+                    Arc::new(universe),
+                    entry_id,
+                    base,
+                    availability,
+                )
+            }
+            EntrySelection::Module(file_path) => {
+                let canonical = file_path
+                    .canonicalize()
+                    .map_err(|error| ProgramCompileError::Io(format!("{}: {error}", file_path.display())))?;
+                let mut universe = base.projects().as_ref().clone();
+                match classify_entry_ownership(&canonical, &mut universe)? {
+                    EntryOwnership::ProjectOwned { project: root_id } => {
+                        let project = universe.get_project(root_id).expect("classified project remains registered");
+                        let rel_path = canonical.strip_prefix(&project.source_root).map_err(|_| {
+                            ProgramCompileError::Io(format!("file {} not under source root {}", file_path.display(), project.source_root.display()))
+                        })?;
+                        let entry_id = ModuleId {
+                            project: root_id.into(),
+                            path: relative_path_to_module_path(rel_path)?,
+                        };
+                        Self::discover_and_analyze_with_artifact_base(
+                            Arc::new(universe),
+                            entry_id,
+                            base,
+                            availability,
+                        )
+                    }
+                    EntryOwnership::StandalonePackageOwned { package_root } => {
+                        let root_id = universe.load_standalone_package(&package_root, None)?;
+                        let project = universe.get_project(root_id).expect("loaded package remains registered");
+                        let rel_path = canonical.strip_prefix(&project.source_root).map_err(|_| {
+                            ProgramCompileError::Io(format!("file {} not under package root {}", file_path.display(), project.source_root.display()))
+                        })?;
+                        let entry_id = ModuleId {
+                            project: root_id.into(),
+                            path: relative_path_to_module_path(rel_path)?,
+                        };
+                        Self::discover_and_analyze_with_artifact_base(
+                            Arc::new(universe),
+                            entry_id,
+                            base,
+                            availability,
+                        )
+                    }
+                    EntryOwnership::StandaloneModule { file } => {
+                        Self::analyze_standalone_module_with_artifact_base(file, base, availability)
+                    }
+                    EntryOwnership::Inline { .. } => {
+                        Self::analyze_standalone_module_with_artifact_base(file_path, base, availability)
+                    }
+                }
+            }
+            EntrySelection::Inline(source_text) => {
+                Self::analyze_inline_with_artifact_base(source_text, base, availability)
+            }
+        }
+    }
+
+    fn discover_and_analyze_with_artifact_base(
+        universe: Arc<ProjectUniverse>,
+        entry: ModuleId,
+        base: Arc<ComposedArtifactSemanticBase>,
+        availability: Arc<phalcom_modules::AvailabilityContract>,
+    ) -> Result<AnalyzedProgram, ProgramCompileError> {
+        let mut pending = vec![entry.clone()];
+        if let Some(project_id) = entry.project.as_resolved() {
+            pending.push(ModuleId::resolved(project_id, ModulePath::root()));
+        }
+        Self::discover_artifact_closure(
+            universe,
+            entry,
+            base,
+            availability,
+            BTreeMap::new(),
+            BTreeMap::new(),
+            BTreeMap::new(),
+            pending,
+            None,
+        )
+    }
+
+    fn analyze_standalone_module_with_artifact_base(
+        file_path: PathBuf,
+        base: Arc<ComposedArtifactSemanticBase>,
+        availability: Arc<phalcom_modules::AvailabilityContract>,
+    ) -> Result<AnalyzedProgram, ProgramCompileError> {
+        let canonical = file_path
+            .canonicalize()
+            .map_err(|error| ProgramCompileError::Io(format!("{}: {error}", file_path.display())))?;
+        if !canonical.is_file() {
+            return Err(ProgramCompileError::Io(format!("{} is not a module file", canonical.display())));
+        }
+        let source_text: Arc<str> =
+            Arc::from(std::fs::read_to_string(&canonical).map_err(|error| ProgramCompileError::Io(format!("{}: {error}", canonical.display())))?);
+        let parsed = phalcom_ast::parse(&source_text, 0);
+        if let Some(error) = parsed.errors.first() {
+            return Err(ProgramCompileError::Parse(error.clone()));
+        }
+        validate_standalone_image_imports(&parsed.program)?;
+
+        let mut ids = phalcom_modules::SyntheticProjectIdAllocator;
+        let entry = ModuleId::synthetic(ids.allocate(), ModulePath::root());
+        let universe = Arc::new(base.projects().as_ref().clone());
+        let interface = InterfaceBuilder::build(entry.clone(), ModuleKind::Module, &parsed.program)?;
+        let parsed_unit = Arc::new(phalcom_modules::source::ParsedModuleUnit::new(
+            entry.clone(),
+            ModuleKind::Module,
+            Some(SourceLocation {
+                source_id: SourceId(canonical.to_string_lossy().into()),
+                display_path: canonical,
+            }),
+            source_text,
+            Arc::new(parsed.program),
+        ));
+        Self::discover_artifact_closure(
+            universe,
+            entry.clone(),
+            base,
+            availability,
+            BTreeMap::from([(entry.clone(), interface)]),
+            BTreeMap::from([(entry.clone(), parsed_unit)]),
+            BTreeMap::new(),
+            [entry.clone()],
+            Some(entry),
+        )
+    }
+
+    fn analyze_inline_with_artifact_base(
+        source_text: Arc<str>,
+        base: Arc<ComposedArtifactSemanticBase>,
+        availability: Arc<phalcom_modules::AvailabilityContract>,
+    ) -> Result<AnalyzedProgram, ProgramCompileError> {
+        let parsed = phalcom_ast::parse(&source_text, 0);
+        if let Some(error) = parsed.errors.first() {
+            return Err(ProgramCompileError::Parse(error.clone()));
+        }
+        if let Some(dependency) = parsed.program.preamble.dependencies.first() {
+            let import_name = match dependency {
+                phalcom_ast::ast::DependencyDecl::Import(phalcom_ast::ast::ImportDecl::Module(module)) => module.path.to_string(),
+                phalcom_ast::ast::DependencyDecl::Import(phalcom_ast::ast::ImportDecl::Selective(selective)) => selective.path.to_string(),
+                phalcom_ast::ast::DependencyDecl::ReExport(reexport) => reexport.path.to_string(),
+                phalcom_ast::ast::DependencyDecl::Expose(expose) => expose.child.name.clone(),
+            };
+            return Err(ProgramCompileError::ReplImportRequiresProjectContext {
+                import_name: import_name.into(),
+            });
+        }
+
+        let mut ids = phalcom_modules::SyntheticProjectIdAllocator;
+        let entry = ModuleId::synthetic(ids.allocate(), ModulePath::root());
+        let universe = Arc::new(base.projects().as_ref().clone());
+        let interface = InterfaceBuilder::build(entry.clone(), ModuleKind::Module, &parsed.program)?;
+        let parsed_unit = Arc::new(phalcom_modules::source::ParsedModuleUnit::new(
+            entry.clone(),
+            ModuleKind::Module,
+            None,
+            source_text,
+            Arc::new(parsed.program),
+        ));
+        Self::discover_artifact_closure(
+            universe,
+            entry.clone(),
+            base,
+            availability,
+            BTreeMap::from([(entry.clone(), interface)]),
+            BTreeMap::from([(entry.clone(), parsed_unit)]),
+            BTreeMap::new(),
+            [entry],
+            None,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn discover_artifact_closure(
+        universe: Arc<ProjectUniverse>,
+        entry: ModuleId,
+        base: Arc<ComposedArtifactSemanticBase>,
+        availability: Arc<phalcom_modules::AvailabilityContract>,
+        interfaces: BTreeMap<ModuleId, phalcom_modules::UnlinkedModuleInterface>,
+        sources: BTreeMap<ModuleId, Arc<phalcom_modules::source::ParsedModuleUnit>>,
+        resolved: BTreeMap<(ModuleId, String), ModuleId>,
+        pending: impl IntoIterator<Item = ModuleId>,
+        standalone_entry: Option<ModuleId>,
+    ) -> Result<AnalyzedProgram, ProgramCompileError> {
+        let provider = FilesystemSourceProvider::new();
+        let external_modules: Arc<dyn ExternalModuleAuthority> = base.modules().clone();
+        let mut resolver = ModuleResolver::with_external_modules(&universe, &provider, Arc::clone(&external_modules));
+        let discovered = discover_reachable_dependencies(
+            &mut resolver,
+            &universe,
+            interfaces,
+            sources,
+            resolved,
+            pending,
+            standalone_entry.as_ref(),
+        )?;
+        let runtime_modules = discovered.interfaces.keys().cloned().collect::<BTreeSet<_>>();
+        let linker = ModuleLinker::new(universe.clone(), discovered.interfaces.clone())
+            .with_external_modules(external_modules);
+        let mut semantic_session = base
+            .semantic_session(phalcom_semantic::identity::WorkspaceId(1))
+            .map_err(|error| ProgramCompileError::ExternalSemanticAuthority(error.to_string()))?;
+        let (linked, semantic) = link_analyze_finalize(
+            &linker,
+            entry.clone(),
+            &discovered.resolved,
+            &discovered.sources,
+            &runtime_modules,
+            SemanticAnalysisSettings {
+                generation: 0,
+                compile_mode: CompileMode::Debug,
+                session: Some(&mut semantic_session),
+            },
+            Some(&availability),
+        )?;
+        Ok(AnalyzedProgram {
+            compile_mode: CompileMode::Debug,
+            project_universe: universe,
+            linked,
+            semantic,
+            sources: discovered.sources,
+            runtime_modules,
+            entry,
+        })
+    }
+
+    fn discover_and_analyze_with_image(
+        universe: Arc<ProjectUniverse>,
+        entry: ModuleId,
+        image: Arc<phalcom_semantic::canonical_image::CanonicalUniverseFormalImage>,
+        availability: Arc<phalcom_modules::AvailabilityContract>,
+    ) -> Result<AnalyzedProgram, ProgramCompileError> {
+        let mut pending = vec![entry.clone()];
+        if let Some(project_id) = entry.project.as_resolved() {
+            pending.push(ModuleId::resolved(project_id, ModulePath::root()));
+        }
+        Self::discover_image_closure(universe, entry, image, availability, BTreeMap::new(), BTreeMap::new(), BTreeMap::new(), pending, None)
+    }
+
+    fn analyze_standalone_module_with_image(
+        file_path: PathBuf,
+        image: Arc<phalcom_semantic::canonical_image::CanonicalUniverseFormalImage>,
+        availability: Arc<phalcom_modules::AvailabilityContract>,
+    ) -> Result<AnalyzedProgram, ProgramCompileError> {
+        let canonical = file_path
+            .canonicalize()
+            .map_err(|error| ProgramCompileError::Io(format!("{}: {error}", file_path.display())))?;
+        if !canonical.is_file() {
+            return Err(ProgramCompileError::Io(format!("{} is not a module file", canonical.display())));
+        }
+        let source_text: Arc<str> =
+            Arc::from(std::fs::read_to_string(&canonical).map_err(|error| ProgramCompileError::Io(format!("{}: {error}", canonical.display())))?);
+        let parsed = phalcom_ast::parse(&source_text, 0);
+        if let Some(error) = parsed.errors.first() {
+            return Err(ProgramCompileError::Parse(error.clone()));
+        }
+        validate_standalone_image_imports(&parsed.program)?;
+
+        let mut ids = phalcom_modules::SyntheticProjectIdAllocator;
+        let entry = ModuleId::synthetic(ids.allocate(), ModulePath::root());
+        let universe = Arc::new(ProjectUniverse::new());
+        let interface = InterfaceBuilder::build(entry.clone(), ModuleKind::Module, &parsed.program)?;
+        let parsed_unit = Arc::new(phalcom_modules::source::ParsedModuleUnit::new(
+            entry.clone(),
+            ModuleKind::Module,
+            Some(SourceLocation {
+                source_id: SourceId(canonical.to_string_lossy().into()),
+                display_path: canonical,
+            }),
+            source_text,
+            Arc::new(parsed.program),
+        ));
+        Self::discover_image_closure(
+            universe,
+            entry.clone(),
+            image,
+            availability,
+            BTreeMap::from([(entry.clone(), interface)]),
+            BTreeMap::from([(entry.clone(), parsed_unit)]),
+            BTreeMap::new(),
+            [entry.clone()],
+            Some(entry),
+        )
+    }
+
+    fn analyze_inline_with_image(
+        source_text: Arc<str>,
+        image: Arc<phalcom_semantic::canonical_image::CanonicalUniverseFormalImage>,
+        availability: Arc<phalcom_modules::AvailabilityContract>,
+    ) -> Result<AnalyzedProgram, ProgramCompileError> {
+        let parsed = phalcom_ast::parse(&source_text, 0);
+        if let Some(error) = parsed.errors.first() {
+            return Err(ProgramCompileError::Parse(error.clone()));
+        }
+        if let Some(dependency) = parsed.program.preamble.dependencies.first() {
+            let import_name = match dependency {
+                phalcom_ast::ast::DependencyDecl::Import(phalcom_ast::ast::ImportDecl::Module(module)) => module.path.to_string(),
+                phalcom_ast::ast::DependencyDecl::Import(phalcom_ast::ast::ImportDecl::Selective(selective)) => selective.path.to_string(),
+                phalcom_ast::ast::DependencyDecl::ReExport(reexport) => reexport.path.to_string(),
+                phalcom_ast::ast::DependencyDecl::Expose(expose) => expose.child.name.clone(),
+            };
+            return Err(ProgramCompileError::ReplImportRequiresProjectContext {
+                import_name: import_name.into(),
+            });
+        }
+        let mut ids = phalcom_modules::SyntheticProjectIdAllocator;
+        let entry = ModuleId::synthetic(ids.allocate(), ModulePath::root());
+        let universe = Arc::new(ProjectUniverse::new());
+        let interface = InterfaceBuilder::build(entry.clone(), ModuleKind::Module, &parsed.program)?;
+        let parsed_unit = Arc::new(phalcom_modules::source::ParsedModuleUnit::new(
+            entry.clone(),
+            ModuleKind::Module,
+            None,
+            source_text,
+            Arc::new(parsed.program),
+        ));
+        Self::discover_image_closure(
+            universe,
+            entry.clone(),
+            image,
+            availability,
+            BTreeMap::from([(entry.clone(), interface)]),
+            BTreeMap::from([(entry.clone(), parsed_unit)]),
+            BTreeMap::new(),
+            [entry],
+            None,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn discover_image_closure(
+        universe: Arc<ProjectUniverse>,
+        entry: ModuleId,
+        image: Arc<phalcom_semantic::canonical_image::CanonicalUniverseFormalImage>,
+        availability: Arc<phalcom_modules::AvailabilityContract>,
+        interfaces: BTreeMap<ModuleId, phalcom_modules::UnlinkedModuleInterface>,
+        sources: BTreeMap<ModuleId, Arc<phalcom_modules::source::ParsedModuleUnit>>,
+        resolved: BTreeMap<(ModuleId, String), ModuleId>,
+        pending: impl IntoIterator<Item = ModuleId>,
+        standalone_entry: Option<ModuleId>,
+    ) -> Result<AnalyzedProgram, ProgramCompileError> {
+        let provider = FilesystemSourceProvider::new();
+        let mut resolver = ModuleResolver::with_external_modules(&universe, &provider, image.modules().clone());
+        let discovered = discover_reachable_dependencies(&mut resolver, &universe, interfaces, sources, resolved, pending, standalone_entry.as_ref())?;
+        let runtime_modules = discovered
+            .interfaces
+            .keys()
+            .filter(|module| !module.project.is_universe())
+            .cloned()
+            .collect::<BTreeSet<_>>();
+        let linker = ModuleLinker::new(universe.clone(), discovered.interfaces.clone()).with_external_modules(image.modules().clone());
+        let mut semantic_session = phalcom_semantic::SemanticWorkspaceSession::from_image(phalcom_semantic::identity::WorkspaceId(1), image);
+        let (linked, semantic) = link_analyze_finalize(
+            &linker,
+            entry.clone(),
+            &discovered.resolved,
+            &discovered.sources,
+            &runtime_modules,
+            SemanticAnalysisSettings {
+                generation: 0,
+                compile_mode: CompileMode::Debug,
+                session: Some(&mut semantic_session),
+            },
+            Some(&availability),
+        )?;
+        Ok(AnalyzedProgram {
+            compile_mode: CompileMode::Debug,
+            project_universe: universe,
+            linked,
+            semantic,
+            sources: discovered.sources,
+            runtime_modules,
+            entry,
+        })
+    }
 }
 
 /// Compiler facade over an analyzed semantic program.
 pub struct ProgramCompiler;
 
+/// Runtime metadata retention, independent of semantic publication products.
+#[derive(Clone, Debug)]
+pub struct ProgramCompilationOptions {
+    /// Requested retention profile for the emitted metadata bundle.
+    pub metadata_profile: phalcom_type_meta::header::MetadataProfile,
+}
+
+impl Default for ProgramCompilationOptions {
+    fn default() -> Self {
+        Self {
+            metadata_profile: phalcom_type_meta::header::MetadataProfile::RuntimePublic,
+        }
+    }
+}
+
 impl ProgramCompiler {
     /// Compiles an analyzed program into a fully linked `CompiledProgram`.
     pub fn compile_analyzed(analyzed: &AnalyzedProgram) -> Result<CompiledProgram, ProgramCompileError> {
+        Self::compile_analyzed_with_options(analyzed, &ProgramCompilationOptions::default())
+    }
+
+    /// Compiles with an explicit metadata profile while retaining the analysis's
+    /// independently selected semantic products.
+    pub fn compile_analyzed_with_options(analyzed: &AnalyzedProgram, options: &ProgramCompilationOptions) -> Result<CompiledProgram, ProgramCompileError> {
         if analyzed.semantic.has_errors() {
             return Err(ProgramCompileError::Semantic(ProgramSemanticDiagnostics::from_snapshot(&analyzed.semantic)));
         }
-        Self::project_analyzed(analyzed)
+        Self::project_analyzed(analyzed, options)
     }
 
     /// Compiles the canonical source-complete Universe projection.
@@ -1631,11 +2502,34 @@ impl ProgramCompiler {
     /// even when semantic diagnostics change. Ordinary user/project compilation
     /// continues to reject semantic errors through [`Self::compile_analyzed`].
     pub(crate) fn compile_analyzed_for_canonical_bootstrap(analyzed: &AnalyzedProgram) -> Result<CompiledProgram, ProgramCompileError> {
-        Self::project_analyzed(analyzed)
+        Self::project_analyzed(analyzed, &ProgramCompilationOptions::default())
     }
 
-    fn project_analyzed(analyzed: &AnalyzedProgram) -> Result<CompiledProgram, ProgramCompileError> {
+    fn project_analyzed(analyzed: &AnalyzedProgram, options: &ProgramCompilationOptions) -> Result<CompiledProgram, ProgramCompileError> {
+        Self::project_analyzed_with_projection(analyzed, options, None)
+    }
+
+    pub(super) fn project_analyzed_for_package_image(
+        analyzed: &AnalyzedProgram,
+        options: &ProgramCompilationOptions,
+        scope: &phalcom_semantic::artifact::projection::ArtifactProjectionScope,
+        identity_context: phalcom_semantic::metadata::stable_identity::StableIdentityContext<'_>,
+        source_fingerprint: phalcom_type_meta::fingerprint::Fingerprint128,
+    ) -> Result<CompiledProgram, ProgramCompileError> {
+        Self::project_analyzed_with_projection(analyzed, options, Some((scope, identity_context, source_fingerprint)))
+    }
+
+    fn project_analyzed_with_projection(
+        analyzed: &AnalyzedProgram,
+        options: &ProgramCompilationOptions,
+        package_projection: Option<(
+            &phalcom_semantic::artifact::projection::ArtifactProjectionScope,
+            phalcom_semantic::metadata::stable_identity::StableIdentityContext<'_>,
+            phalcom_type_meta::fingerprint::Fingerprint128,
+        )>,
+    ) -> Result<CompiledProgram, ProgramCompileError> {
         let mut runtime_root_specs = Vec::<(ModuleId, SourceRange, phalcom_semantic::types::id::TypeId, String)>::new();
+        let mut runtime_data_root_specs = Vec::<(ModuleId, phalcom_semantic::types::id::TypeId, String)>::new();
         let mut runtime_call_root_specs = Vec::<(
             ModuleId,
             SourceRange,
@@ -1655,7 +2549,14 @@ impl ProgramCompiler {
                     runtime_root_specs.push((id.clone(), range, ty, format!("anonymous-product-{}-{}", range.start, range.end)));
                 }
             }
-            for (callable, analysis) in analyzed.semantic.callable_analyses.iter().filter(|(callable, _)| callable.owner.module() == id) {
+            for (ordinal, ty) in super::semantic_lowering::data_construction_type_roots(id, &analyzed.semantic)
+                .map_err(|error| ProgramCompileError::Io(format!("data-construction root projection error in {id}: {error}")))?
+                .into_iter()
+                .enumerate()
+            {
+                runtime_data_root_specs.push((id.clone(), ty, format!("data-construction-{ordinal}")));
+            }
+            for (callable, analysis) in analyzed.semantic.callable_analyses.iter_module(id) {
                 for expression in analysis.expressions.values() {
                     if let Some(realization) = expression.contextual_realization.as_ref() {
                         add_contextual_realization_trait_roots(&mut runtime_trait_root_specs, &mut runtime_trait_root_seen, id, realization);
@@ -1670,9 +2571,13 @@ impl ProgramCompiler {
                         .or_else(|| capability.map(|capability| &capability.selection.callable))
                         .expect("a specialization or conditional capability was checked above");
                     if let Some(specialization) = specialization {
-                        for (parameter, ty) in
-                            close_covering_body_bindings(&analyzed.semantic, &specialization.callable, specialization.bindings.iter().copied())?
-                        {
+                        let mut type_bindings = Vec::new();
+                        for &(parameter, argument) in specialization.bindings.iter() {
+                            if let Some(ty) = runtime_type_root_for_static_argument(&analyzed.semantic.store, parameter, argument, &specialization.callable)? {
+                                type_bindings.push((parameter, ty));
+                            }
+                        }
+                        for (parameter, ty) in close_covering_body_bindings(&analyzed.semantic, &specialization.callable, type_bindings.into_iter())? {
                             runtime_call_root_specs.push((
                                 id.clone(),
                                 expression.range,
@@ -1865,9 +2770,59 @@ impl ProgramCompiler {
                 }
             }
         }
+        let identity_context = package_projection.map_or_else(
+            || phalcom_semantic::metadata::stable_identity::StableIdentityContext::new(&analyzed.project_universe),
+            |(_, context, _)| context,
+        );
+        // Canonicalize producers before any metadata pool allocation. Positional
+        // root references and their runtime recipes must share this exact order.
+        use phalcom_semantic::metadata::stable_identity::{
+            to_stable_callable_with_context, to_stable_declaration_with_context, to_stable_dispatch_side, to_stable_impl_with_context,
+            to_stable_module_with_context,
+        };
+        let stable_module = |module: &ModuleId| to_stable_module_with_context(module, &identity_context);
+        let stable_parameter = |parameter| {
+            use phalcom_semantic::types::parameter::TypeParameterOwner;
+            use phalcom_type_meta::{StableTypeParameterOwnerRef, StableTypeParameterRef};
+            let data = analyzed.semantic.store().type_parameter(parameter);
+            let owner = match &data.owner {
+                TypeParameterOwner::Declaration(owner) => {
+                    StableTypeParameterOwnerRef::Declaration(to_stable_declaration_with_context(owner, &identity_context))
+                }
+                TypeParameterOwner::Callable(owner) => StableTypeParameterOwnerRef::Callable(to_stable_callable_with_context(owner, &identity_context)),
+                TypeParameterOwner::Impl(owner) => StableTypeParameterOwnerRef::Impl(to_stable_impl_with_context(owner, &identity_context)),
+            };
+            StableTypeParameterRef { owner, index: data.index }
+        };
+        runtime_root_specs.sort_by_cached_key(|(module, range, _, key)| (stable_module(module), range.start, range.end, key.clone()));
+        runtime_data_root_specs.sort_by_cached_key(|(module, _, key)| (stable_module(module), key.clone()));
+        runtime_call_root_specs.sort_by_cached_key(|(module, range, callable, parameter, _, key)| {
+            (
+                stable_module(module),
+                range.start,
+                range.end,
+                to_stable_callable_with_context(callable, &identity_context),
+                stable_parameter(*parameter),
+                key.clone(),
+            )
+        });
+        runtime_trait_root_specs.sort_by_cached_key(|(module, range, source_impl, requirement, parameter, _, key)| {
+            (
+                stable_module(module),
+                range.start,
+                range.end,
+                to_stable_impl_with_context(source_impl, &identity_context),
+                to_stable_declaration_with_context(&requirement.owner, &identity_context),
+                to_stable_dispatch_side(requirement.side),
+                requirement.selector.clone(),
+                stable_parameter(*parameter),
+                key.clone(),
+            )
+        });
         let runtime_root_refs = runtime_root_specs
             .iter()
             .map(|(module, _, ty, key)| (module, key.as_str(), *ty))
+            .chain(runtime_data_root_specs.iter().map(|(module, ty, key)| (module, key.as_str(), *ty)))
             .chain(runtime_call_root_specs.iter().map(|(module, _, _, _, ty, key)| (module, key.as_str(), *ty)))
             .chain(runtime_trait_root_specs.iter().map(|(module, _, _, _, _, ty, key)| (module, key.as_str(), *ty)))
             .collect::<Vec<_>>();
@@ -1876,14 +2831,19 @@ impl ProgramCompiler {
             Some(analyzed.semantic.declarations()),
             Some(analyzed.semantic.callable_signatures().as_ref()),
             None,
-            phalcom_type_meta::header::MetadataProfile::RuntimePublic,
+            options.metadata_profile,
         )
-        .with_project_universe(&analyzed.project_universe)
         .with_algebraic_semantics(&analyzed.semantic.data_semantics, &analyzed.semantic.enum_semantics)
         .with_associated_static_domains(analyzed.semantic.associated_static_domains.as_ref())
         .with_aliases(analyzed.semantic.type_aliases.as_ref());
+        let mut exporter = if let Some((scope, _, source_fingerprint)) = package_projection {
+            exporter
+                .with_identity_context(identity_context)
+                .with_package_projection(scope.clone(), source_fingerprint)
+        } else {
+            exporter.with_project_universe(&analyzed.project_universe)
+        };
         let mut stable_call_root_specs = Vec::with_capacity(runtime_call_root_specs.len());
-        let mut exporter = exporter;
         for (module, range, callable, parameter, ty, key) in &runtime_call_root_specs {
             stable_call_root_specs.push((
                 module.clone(),
@@ -1891,7 +2851,7 @@ impl ProgramCompiler {
                 callable.clone(),
                 phalcom_semantic::metadata::stable_identity::to_stable_callable_with_context(
                     callable,
-                    &phalcom_semantic::metadata::stable_identity::StableIdentityContext::new(&analyzed.project_universe),
+                    &identity_context,
                 ),
                 *parameter,
                 exporter
@@ -1930,6 +2890,19 @@ impl ProgramCompiler {
                 },
             );
         }
+        let mut runtime_data_type_roots = BTreeMap::<ModuleId, BTreeMap<phalcom_semantic::types::id::TypeId, RuntimeTypeRef>>::new();
+        for ((module, ty, _), root) in runtime_data_root_specs
+            .iter()
+            .zip(metadata_bundle.runtime_roots.iter().skip(runtime_root_specs.len()))
+        {
+            runtime_data_type_roots.entry(module.clone()).or_default().insert(
+                *ty,
+                RuntimeTypeRef::Base {
+                    pool: MetadataPoolId(0),
+                    node: root.form,
+                },
+            );
+        }
         let mut runtime_call_environment_recipes = BTreeMap::<ModuleId, BTreeMap<SourceRange, Arc<RuntimeCallEnvironmentRecipe>>>::new();
         let mut conditional_call_environment_recipes =
             BTreeMap::<ModuleId, BTreeMap<(SourceRange, phalcom_semantic::identity::CallableId), Arc<RuntimeCallEnvironmentRecipe>>>::new();
@@ -1949,7 +2922,12 @@ impl ProgramCompiler {
         >::new();
         for ((module, range, callable, stable_callable, parameter, stable_parameter, ty, key), root) in stable_call_root_specs
             .iter()
-            .zip(metadata_bundle.runtime_roots.iter().skip(runtime_root_specs.len()))
+            .zip(
+                metadata_bundle
+                    .runtime_roots
+                    .iter()
+                    .skip(runtime_root_specs.len() + runtime_data_root_specs.len()),
+            )
         {
             let recipe = if phalcom_semantic::checker::associated::contains_any_type_parameter(&analyzed.semantic.store, *ty) {
                 RuntimeTypeRecipe::Template(RuntimeTypeRef::Base {
@@ -1976,7 +2954,7 @@ impl ProgramCompiler {
             metadata_bundle
                 .runtime_roots
                 .iter()
-                .skip(runtime_root_specs.len() + runtime_call_root_specs.len()),
+                .skip(runtime_root_specs.len() + runtime_data_root_specs.len() + runtime_call_root_specs.len()),
         ) {
             let recipe = if phalcom_semantic::checker::associated::contains_any_type_parameter(&analyzed.semantic.store, *ty) {
                 RuntimeTypeRecipe::Template(RuntimeTypeRef::Base {
@@ -2008,75 +2986,7 @@ impl ProgramCompiler {
             if !analyzed.runtime_modules.contains(callable.owner.module()) {
                 continue;
             }
-            let caller_owner_sig = match &callable.owner {
-                phalcom_semantic::identity::CallableOwnerId::Declaration(decl) => {
-                    if callable.side == phalcom_semantic::identity::DispatchSide::Instance {
-                        analyzed
-                            .semantic
-                            .declarations
-                            .generic_signature(decl)
-                            .or_else(|| analyzed.semantic.trait_headers.get(decl).and_then(|h| h.generic_signature.as_ref()))
-                    } else {
-                        None
-                    }
-                }
-                phalcom_semantic::identity::CallableOwnerId::Variant(var) => {
-                    if callable.side == phalcom_semantic::identity::DispatchSide::Instance {
-                        analyzed.semantic.declarations.generic_signature(&var.owner)
-                    } else {
-                        None
-                    }
-                }
-                phalcom_semantic::identity::CallableOwnerId::Conformance(impl_id) => analyzed
-                    .semantic
-                    .conformance_witness_plans
-                    .get(impl_id)
-                    .and_then(|plan| plan.generic_signature.as_ref())
-                    .or_else(|| {
-                        analyzed
-                            .semantic
-                            .derived_conformance_rules
-                            .iter()
-                            .find(|r| &r.impl_id == impl_id)
-                            .map(|r| &r.generic_signature)
-                    }),
-            };
-            let mut caller_evidence = phalcom_semantic::generic_evidence::GenericEvidenceEnvironment::empty();
-            if let Some(owner_sig) = caller_owner_sig {
-                let owner_env = phalcom_semantic::generic_evidence::GenericEvidenceEnvironment::try_from_constraints(
-                    &owner_sig.constraints,
-                    owner_sig.owner.clone(),
-                    &analyzed.semantic.trait_surfaces,
-                )
-                .map_err(|error| ProgramCompileError::GenericEvidenceLayout(format!("{error:?}")))?;
-                caller_evidence = caller_evidence
-                    .try_compose(&owner_env, &analyzed.semantic.trait_surfaces)
-                    .map_err(|error| ProgramCompileError::GenericEvidenceLayout(format!("{error:?}")))?;
-            }
-            if let Some(impl_signature) = inherent_impl_generic_signature(&analyzed.semantic, callable, None) {
-                let impl_env = phalcom_semantic::generic_evidence::GenericEvidenceEnvironment::try_from_constraints(
-                    &impl_signature.constraints,
-                    impl_signature.owner.clone(),
-                    &analyzed.semantic.trait_surfaces,
-                )
-                .map_err(|error| ProgramCompileError::GenericEvidenceLayout(format!("{error:?}")))?;
-                caller_evidence = caller_evidence
-                    .try_compose(&impl_env, &analyzed.semantic.trait_surfaces)
-                    .map_err(|error| ProgramCompileError::GenericEvidenceLayout(format!("{error:?}")))?;
-            }
-            if let Some(sig) = analyzed.semantic.callable_signatures.get(callable) {
-                if let Some(generics) = &sig.generics {
-                    let callable_env = phalcom_semantic::generic_evidence::GenericEvidenceEnvironment::try_from_constraints(
-                        &generics.constraints,
-                        generics.owner.clone(),
-                        &analyzed.semantic.trait_surfaces,
-                    )
-                    .map_err(|error| ProgramCompileError::GenericEvidenceLayout(format!("{error:?}")))?;
-                    caller_evidence = caller_evidence
-                        .try_compose(&callable_env, &analyzed.semantic.trait_surfaces)
-                        .map_err(|error| ProgramCompileError::GenericEvidenceLayout(format!("{error:?}")))?;
-                }
-            }
+            let caller_evidence = caller_generic_evidence(&analyzed.semantic, callable)?;
 
             let mut conditional_applications = Vec::new();
             for expression in analysis.expressions.values() {
@@ -2165,6 +3075,20 @@ impl ProgramCompiler {
                         .try_compose(&owner_env, &analyzed.semantic.trait_surfaces)
                         .map_err(|error| ProgramCompileError::GenericEvidenceLayout(format!("{error:?}")))?;
                 }
+                if callee.side == phalcom_semantic::identity::DispatchSide::Instance
+                    && let phalcom_semantic::identity::CallableOwnerId::Declaration(declaration) = &callee.owner
+                    && let Some(surface) = analyzed.semantic.trait_surfaces.get(declaration)
+                {
+                    let receiver_env = phalcom_semantic::generic_evidence::GenericEvidenceEnvironment::try_for_trait_default(
+                        surface,
+                        analyzed.semantic.store.as_ref(),
+                        &analyzed.semantic.trait_surfaces,
+                    )
+                    .map_err(|error| ProgramCompileError::GenericEvidenceLayout(format!("{error:?}")))?;
+                    callee_evidence = callee_evidence
+                        .try_compose(&receiver_env, &analyzed.semantic.trait_surfaces)
+                        .map_err(|error| ProgramCompileError::GenericEvidenceLayout(format!("{error:?}")))?;
+                }
                 if let Some(capability) = capability {
                     let provenance = capability.applicability.conformance_provenance.as_deref().ok_or_else(|| {
                         ProgramCompileError::GenericEvidenceLayout(format!(
@@ -2224,10 +3148,24 @@ impl ProgramCompiler {
 
                 let layout_len = callee_evidence.layout().len();
                 let mut slots: Vec<Option<crate::typing::RuntimeConformanceSlotRecipe>> = vec![None; layout_len];
+                let selection_kind = |selection: Option<&phalcom_semantic::impls::RequirementSelectionTemplate>| match selection {
+                    Some(phalcom_semantic::impls::RequirementSelectionTemplate::ConformanceCallable { .. }) => "conformance-callable",
+                    Some(phalcom_semantic::impls::RequirementSelectionTemplate::TraitDefault { .. }) => "trait-default",
+                    Some(phalcom_semantic::impls::RequirementSelectionTemplate::InherentCallable { .. }) => "inherent-callable",
+                    Some(phalcom_semantic::impls::RequirementSelectionTemplate::ConditionalInherent { .. }) => "conditional-inherent",
+                    Some(phalcom_semantic::impls::RequirementSelectionTemplate::DataComponent { .. }) => "data-component",
+                    None => "missing",
+                };
                 let mut callee_instantiation = phalcom_semantic::types::instantiation::GenericInstantiation::default();
                 if let Some(specialization) = specialization {
-                    for &(parameter, ty) in specialization.bindings.iter() {
-                        callee_instantiation.bind_type(parameter, ty);
+                    for &(parameter, argument) in specialization.bindings.iter() {
+                        bind_static_argument(
+                            &analyzed.semantic.store,
+                            &mut callee_instantiation,
+                            parameter,
+                            argument,
+                            &specialization.callable,
+                        )?;
                     }
                 }
                 if let Some(capability) = capability {
@@ -2283,7 +3221,8 @@ impl ProgramCompiler {
                     if let Some(binding) = binding {
                         match &binding.source {
                             phalcom_semantic::checker::analysis::GenericCallConformanceSource::Exact { evidence } => {
-                                if let Some(selection) = evidence.requirements.get(&slot_key.requirement) {
+                                let selection = evidence.requirements.get(&slot_key.requirement);
+                                if let Some(selection) = selection {
                                     let selector = analyzed
                                         .semantic
                                         .trait_surfaces
@@ -2302,35 +3241,50 @@ impl ProgramCompiler {
                                     };
                                     if let Some(callable) = callable {
                                         if idx < slots.len() {
-                                            let nested_slots =
-                                                if matches!(selection, phalcom_semantic::impls::RequirementSelectionTemplate::TraitDefault { .. }) {
-                                                    evidence
-                                                        .requirements
-                                                        .iter()
-                                                        .filter_map(|(requirement, selected)| {
-                                                            let callable = phalcom_semantic::trait_dispatch::selected_callable(selected)?;
-                                                            let selector = analyzed
-                                                                .semantic
-                                                                .trait_surfaces
-                                                                .get(&slot_key.conformance.trait_ref.declaration)
-                                                                .and_then(|surface| surface.get(requirement))
-                                                                .map(|member| member.requirement.selector.clone())
-                                                                .unwrap_or_else(|| callable.selector.clone());
-                                                            default_requirement_slots.get(requirement).copied().map(|slot| {
-                                                                (
-                                                                    slot,
-                                                                    crate::typing::RuntimeConformanceSlotRecipe::Selection {
-                                                                        callable,
-                                                                        selector,
-                                                                        nested_slots: Box::new([]),
-                                                                    },
-                                                                )
-                                                            })
-                                                        })
-                                                        .collect::<Box<[(u16, crate::typing::RuntimeConformanceSlotRecipe)]>>()
-                                                } else {
-                                                    Box::new([])
-                                                };
+                                            let nested_slots = if matches!(
+                                                selection,
+                                                phalcom_semantic::impls::RequirementSelectionTemplate::TraitDefault { .. }
+                                            ) {
+                                                let evidence_prefix = u16::try_from(layout_len).map_err(|_| {
+                                                    ProgramCompileError::GenericEvidenceLayout(format!(
+                                                        "trait-default evidence layout exceeds executable slot capacity: {layout_len}"
+                                                    ))
+                                                })?;
+                                                let mut nested_slots = Vec::new();
+                                                for (requirement, selected) in evidence.requirements.iter() {
+                                                    let Some(callable) = phalcom_semantic::trait_dispatch::selected_callable(selected) else {
+                                                        continue;
+                                                    };
+                                                    let raw_slot = default_requirement_slots.get(requirement).copied().ok_or_else(|| {
+                                                        ProgramCompileError::GenericEvidenceLayout(format!(
+                                                            "missing default requirement slot for {requirement:?}"
+                                                        ))
+                                                    })?;
+                                                    let slot = evidence_prefix.checked_add(raw_slot).ok_or_else(|| {
+                                                            ProgramCompileError::GenericEvidenceLayout(format!(
+                                                                "trait-default requirement slot overflows executable capacity: prefix={evidence_prefix}, raw={raw_slot}"
+                                                            ))
+                                                        })?;
+                                                    let selector = analyzed
+                                                        .semantic
+                                                        .trait_surfaces
+                                                        .get(&slot_key.conformance.trait_ref.declaration)
+                                                        .and_then(|surface| surface.get(requirement))
+                                                        .map(|member| member.requirement.selector.clone())
+                                                        .unwrap_or_else(|| callable.selector.clone());
+                                                    nested_slots.push((
+                                                        slot,
+                                                        crate::typing::RuntimeConformanceSlotRecipe::Selection {
+                                                            callable,
+                                                            selector,
+                                                            nested_slots: Box::new([]),
+                                                        },
+                                                    ));
+                                                }
+                                                nested_slots.into_boxed_slice()
+                                            } else {
+                                                Box::new([])
+                                            };
                                             slots[idx] = Some(crate::typing::RuntimeConformanceSlotRecipe::Selection {
                                                 callable,
                                                 selector,
@@ -2350,7 +3304,8 @@ impl ProgramCompiler {
                                 }
                             }
                             phalcom_semantic::checker::analysis::GenericCallConformanceSource::Derived { evidence } => {
-                                if let Some(selection) = evidence.requirements().get(&slot_key.requirement) {
+                                let selection = evidence.requirements().get(&slot_key.requirement);
+                                if let Some(selection) = selection {
                                     let selector = analyzed
                                         .semantic
                                         .trait_surfaces
@@ -2384,20 +3339,11 @@ impl ProgramCompiler {
 
                                         let mut nested_slots = Vec::new();
                                         if is_trait_default {
-                                            let callee_generic_evidence_len = analyzed
-                                                .semantic
-                                                .trait_headers
-                                                .get(&slot_key.conformance.trait_ref.declaration)
-                                                .and_then(|h| h.generic_signature.as_ref())
-                                                .and_then(|sig| {
-                                                    phalcom_semantic::generic_evidence::GenericEvidenceEnvironment::try_from_constraints(
-                                                        &sig.constraints,
-                                                        sig.owner.clone(),
-                                                        &analyzed.semantic.trait_surfaces,
-                                                    )
-                                                    .ok()
-                                                })
-                                                .map_or(0, |env| env.len() as u16);
+                                            let evidence_prefix = u16::try_from(layout_len).map_err(|_| {
+                                                ProgramCompileError::GenericEvidenceLayout(format!(
+                                                    "trait-default evidence layout exceeds executable slot capacity: {layout_len}"
+                                                ))
+                                            })?;
                                             // A selected default executes its own compiled
                                             // requirement slots. Populate that callee layout
                                             // from the already-proven sibling selections of
@@ -2406,6 +3352,11 @@ impl ProgramCompiler {
                                             for (requirement, default_selection) in evidence.requirements().iter() {
                                                 let default_slot = default_requirement_slots.get(requirement).copied().ok_or_else(|| {
                                                     ProgramCompileError::GenericEvidenceLayout(format!("missing default requirement slot for {requirement:?}"))
+                                                })?;
+                                                let slot = evidence_prefix.checked_add(default_slot).ok_or_else(|| {
+                                                    ProgramCompileError::GenericEvidenceLayout(format!(
+                                                        "trait-default requirement slot overflows executable capacity: prefix={evidence_prefix}, raw={default_slot}"
+                                                    ))
                                                 })?;
                                                 let default_callable = match default_selection {
                                                     phalcom_semantic::impls::RequirementSelectionTemplate::ConformanceCallable { callable }
@@ -2427,7 +3378,7 @@ impl ProgramCompiler {
                                                         .map(|member| member.requirement.selector.clone())
                                                         .unwrap_or_else(|| default_callable.selector.clone());
                                                     nested_slots.push((
-                                                        callee_generic_evidence_len + default_slot,
+                                                        slot,
                                                         crate::typing::RuntimeConformanceSlotRecipe::Selection {
                                                             callable: default_callable,
                                                             selector: default_selector,
@@ -2615,6 +3566,54 @@ impl ProgramCompiler {
                             phalcom_semantic::checker::analysis::GenericCallConformanceSource::CompilerDerived { .. } => {}
                         }
                     }
+                    if slots[idx].is_none() {
+                        let source_detail = match binding.map(|binding| &binding.source) {
+                            None => {
+                                let binding_source_kind = |binding: &phalcom_semantic::checker::analysis::GenericCallConformanceBinding| match &binding.source {
+                                    phalcom_semantic::checker::analysis::GenericCallConformanceSource::Exact { .. } => "Exact",
+                                    phalcom_semantic::checker::analysis::GenericCallConformanceSource::Forwarded { .. } => "Forwarded",
+                                    phalcom_semantic::checker::analysis::GenericCallConformanceSource::Derived { .. } => "Derived",
+                                    phalcom_semantic::checker::analysis::GenericCallConformanceSource::CompilerDerived { .. } => "CompilerDerived",
+                                };
+                                let specialization_bindings = specialization
+                                    .into_iter()
+                                    .flat_map(|specialization| specialization.conformances.iter())
+                                    .map(|binding| format!("{:?} ({})", binding.callee_conformance, binding_source_kind(binding)))
+                                    .collect::<Vec<_>>();
+                                let capability_bindings = capability
+                                    .into_iter()
+                                    .flat_map(|capability| capability.applicability.conformance_provenance.iter().flatten())
+                                    .map(|binding| format!("{:?} ({})", binding.callee_conformance, binding_source_kind(binding)))
+                                    .collect::<Vec<_>>();
+                                format!(
+                                    "no matching semantic conformance binding; specialization_present={}; specialization_bindings={specialization_bindings:?}; capability_bindings={capability_bindings:?}",
+                                    specialization.is_some()
+                                )
+                            }
+                            Some(phalcom_semantic::checker::analysis::GenericCallConformanceSource::Exact { evidence }) => format!(
+                                "source=Exact; requirement_selection={}",
+                                selection_kind(evidence.requirements.get(&slot_key.requirement))
+                            ),
+                            Some(phalcom_semantic::checker::analysis::GenericCallConformanceSource::Forwarded { caller_conformance }) => {
+                                let caller_slot_key =
+                                    phalcom_semantic::generic_evidence::GenericEvidenceSlotKey::new(caller_conformance.clone(), slot_key.requirement.clone());
+                                format!(
+                                    "source=Forwarded; caller_slot_key={caller_slot_key:?}; caller_slot={:?}",
+                                    caller_evidence.slot_for(&caller_slot_key)
+                                )
+                            }
+                            Some(phalcom_semantic::checker::analysis::GenericCallConformanceSource::Derived { evidence }) => format!(
+                                "source=Derived; requirement_selection={}",
+                                selection_kind(evidence.requirements().get(&slot_key.requirement))
+                            ),
+                            Some(phalcom_semantic::checker::analysis::GenericCallConformanceSource::CompilerDerived { evidence }) => {
+                                format!("source=CompilerDerived; kind={:?}", evidence.kind)
+                            }
+                        };
+                        return Err(ProgramCompileError::GenericEvidenceLayout(format!(
+                            "missing runtime conformance recipe for semantic slot {idx} (key={slot_key:?}; {source_detail}) at call to {callee:?}"
+                        )));
+                    }
                 }
                 let resolved_slots = slots
                     .into_iter()
@@ -2678,6 +3677,7 @@ impl ProgramCompiler {
                 &analyzed.semantic,
                 &analyzed.project_universe,
                 runtime_type_roots.get(id).unwrap_or(&BTreeMap::new()),
+                runtime_data_type_roots.get(id).unwrap_or(&BTreeMap::new()),
                 runtime_call_environment_recipes.get(id).unwrap_or(&BTreeMap::new()),
                 conditional_call_environment_recipes.get(id).unwrap_or(&BTreeMap::new()),
             )
@@ -2713,8 +3713,89 @@ impl ProgramCompiler {
     /// Compiles an entry selection while projecting runtime requirements for
     /// the selected contract guard mode.
     pub fn compile_entry_selection_with_mode(entry: EntrySelection, compile_mode: CompileMode) -> Result<CompiledProgram, ProgramCompileError> {
+        // Debug-mode compiles against a configured disk Universe artifact need
+        // no canonical source; other modes keep the source-built authority.
+        if compile_mode == CompileMode::Debug
+            && let Some(artifact) = crate::modules::universe_artifact_store::configured_universe_artifact()
+        {
+            return artifact.compile_user_entry(entry);
+        }
         let analyzed = ProgramAnalyzer::analyze_entry_selection_with_mode(entry, compile_mode)?;
         Self::compile_analyzed(&analyzed)
+    }
+
+    /// Compiles an entry against an explicit loaded canonical image without
+    /// acquiring canonical Universe source (`P7.T12`).
+    pub fn compile_entry_selection_with_image(
+        entry: EntrySelection,
+        image: Arc<phalcom_semantic::canonical_image::CanonicalUniverseFormalImage>,
+    ) -> Result<CompiledProgram, ProgramCompileError> {
+        Self::compile_entry_selection_with_options_and_image(entry, image, &ProgramCompilationOptions::default())
+    }
+
+    /// Compiles an entry against a loaded canonical image with explicit
+    /// runtime metadata retention options.
+    pub fn compile_entry_selection_with_options_and_image(
+        entry: EntrySelection,
+        image: Arc<phalcom_semantic::canonical_image::CanonicalUniverseFormalImage>,
+        options: &ProgramCompilationOptions,
+    ) -> Result<CompiledProgram, ProgramCompileError> {
+        phalcom_semantic::prelude::PreludeTypeMap::initialize_from_snapshot(image.snapshot());
+        let analyzed = ProgramAnalyzer::analyze_entry_selection_with_image(entry, image)?;
+        Self::compile_analyzed_with_options(&analyzed, options)
+    }
+
+    pub(crate) fn compile_entry_selection_with_options_image_and_availability(
+        entry: EntrySelection,
+        image: Arc<phalcom_semantic::canonical_image::CanonicalUniverseFormalImage>,
+        availability: Arc<phalcom_modules::AvailabilityContract>,
+        options: &ProgramCompilationOptions,
+    ) -> Result<CompiledProgram, ProgramCompileError> {
+        phalcom_semantic::prelude::PreludeTypeMap::initialize_from_snapshot(image.snapshot());
+        let analyzed = ProgramAnalyzer::analyze_entry_selection_with_image_and_availability(entry, image, availability)?;
+        Self::compile_analyzed_with_options(&analyzed, options)
+    }
+
+    /// Compiles local source against one unified immutable artifact base.
+    /// Universe and package artifacts are resolved through the same external
+    /// module/query authority; no canonical Universe source provider is used.
+    /// Compiles a package whose native project graph the caller already built.
+    ///
+    /// The counterpart of [`Self::compile_entry_selection_with_options_artifact_base_and_availability`]
+    /// for [`EntrySelection::Project`]: it performs the same analysis and
+    /// compilation but takes `universe` and `entry` as given instead of loading
+    /// a manifest to discover them.
+    pub(crate) fn compile_resolved_project_with_artifact_base_and_availability(
+        universe: Arc<ProjectUniverse>,
+        entry: ModuleId,
+        base: Arc<ComposedArtifactSemanticBase>,
+        availability: Arc<phalcom_modules::AvailabilityContract>,
+        options: &ProgramCompilationOptions,
+    ) -> Result<CompiledProgram, ProgramCompileError> {
+        let universe_snapshot = base
+            .universe_snapshot()
+            .ok_or_else(|| ProgramCompileError::Io("composed artifact base has no Universe semantic generation".into()))?;
+        phalcom_semantic::prelude::PreludeTypeMap::initialize_from_snapshot(universe_snapshot);
+        let analyzed = ProgramAnalyzer::discover_and_analyze_with_artifact_base(universe, entry, base, availability)?;
+        Self::compile_analyzed_with_options(&analyzed, options)
+    }
+
+    pub(crate) fn compile_entry_selection_with_options_artifact_base_and_availability(
+        entry: EntrySelection,
+        base: Arc<ComposedArtifactSemanticBase>,
+        availability: Arc<phalcom_modules::AvailabilityContract>,
+        options: &ProgramCompilationOptions,
+    ) -> Result<CompiledProgram, ProgramCompileError> {
+        let universe_snapshot = base
+            .universe_snapshot()
+            .ok_or_else(|| ProgramCompileError::Io("composed artifact base has no Universe semantic generation".into()))?;
+        phalcom_semantic::prelude::PreludeTypeMap::initialize_from_snapshot(universe_snapshot);
+        let analyzed = ProgramAnalyzer::analyze_entry_selection_with_artifact_base_and_availability(
+            entry,
+            base,
+            availability,
+        )?;
+        Self::compile_analyzed_with_options(&analyzed, options)
     }
 }
 
@@ -2737,7 +3818,28 @@ fn relative_path_to_module_path(rel_path: &Path) -> Result<ModulePath, ProgramCo
     Ok(ModulePath::from_components(components))
 }
 
-fn compile_module(
+fn validate_standalone_image_imports(program: &phalcom_ast::ast::Program) -> Result<(), ProgramCompileError> {
+    for dependency in &program.preamble.dependencies {
+        let path = match dependency {
+            phalcom_ast::ast::DependencyDecl::Import(phalcom_ast::ast::ImportDecl::Module(module)) => &module.path,
+            phalcom_ast::ast::DependencyDecl::Import(phalcom_ast::ast::ImportDecl::Selective(selective)) => &selective.path,
+            phalcom_ast::ast::DependencyDecl::ReExport(reexport) => &reexport.path,
+            phalcom_ast::ast::DependencyDecl::Expose(expose) => {
+                return Err(ProgramCompileError::StandaloneImportRequiresPackageContext {
+                    import_name: expose.child.name.clone().into(),
+                });
+            }
+        };
+        if !matches!(&path.root, phalcom_ast::ast::ImportRoot::Absolute(root) if root.name == "universe") {
+            return Err(ProgramCompileError::StandaloneImportRequiresPackageContext {
+                import_name: path.to_string().into(),
+            });
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn compile_module(
     id: ModuleId,
     module: &LinkedModule,
     source: Option<SourceLocation>,
@@ -2759,7 +3861,10 @@ fn compile_module(
 
 #[cfg(test)]
 mod tests {
-    use super::{ProgramCompileError, RuntimeMetadataTypeOwnerCollector, SourceRange, contextual_receiver_read_requirement, semantic_attribute_execution_mode};
+    use super::{
+        ProgramCompileError, RuntimeMetadataTypeOwnerCollector, SourceRange, contextual_receiver_read_requirement,
+        retain_unowned_metadata_requirements, semantic_attribute_execution_mode,
+    };
     use crate::compiler::attributes::CompileMode;
     use crate::typing::RuntimeTypeRecipe;
     use phalcom_modules::{
@@ -2795,6 +3900,60 @@ mod tests {
         assert!(
             matches!(error, ProgramCompileError::SemanticUpdate(phalcom_semantic::SemanticUpdateFailure::Failed(message)) if message == "injected update failure")
         );
+    }
+
+    #[test]
+    fn metadata_projection_defers_only_to_an_exact_existing_runtime_obligation() {
+        let importer = ModuleId::universe(ModulePath::from_components(vec![
+            ModuleComponent::from_identifier("collections").expect("valid module component"),
+            ModuleComponent::from_identifier("range").expect("valid module component"),
+        ]));
+        let dependency = ModuleId::universe(ModulePath::from_components(vec![
+            ModuleComponent::from_identifier("scalar").expect("valid module component"),
+            ModuleComponent::from_identifier("number").expect("valid module component"),
+        ]));
+        let range = SourceRange { start: 5348, end: 5361 };
+        let make_requirement = |producer, product, timing| RuntimeDependencyRequirement {
+            importer: importer.clone(),
+            dependency: dependency.clone(),
+            range,
+            reason: RuntimeDependencyReason::RuntimeDeclarationReference,
+            read_target: None,
+            provenance: RuntimeRequirementProvenance {
+                consumer: importer.clone(),
+                producer,
+                target: RuntimeRequirementTarget::Module(dependency.clone()),
+                product,
+                timing,
+            },
+        };
+        let callable_owner = make_requirement(
+            RuntimeRequirementProducer::CallableOwner,
+            RuntimeRequirementProduct::CanonicalIdentity,
+            RuntimeRequirementTiming::BeforeSourceExecution,
+        );
+        let exact_metadata_observation = make_requirement(
+            RuntimeRequirementProducer::MetadataTypeOwner,
+            RuntimeRequirementProduct::CanonicalIdentity,
+            RuntimeRequirementTiming::BeforeSourceExecution,
+        );
+        let distinct_product = make_requirement(
+            RuntimeRequirementProducer::MetadataTypeOwner,
+            RuntimeRequirementProduct::MetadataDescriptor,
+            RuntimeRequirementTiming::BeforeSourceExecution,
+        );
+        let distinct_timing = make_requirement(
+            RuntimeRequirementProducer::MetadataTypeOwner,
+            RuntimeRequirementProduct::CanonicalIdentity,
+            RuntimeRequirementTiming::AfterBootstrap,
+        );
+
+        let retained = retain_unowned_metadata_requirements(
+            std::slice::from_ref(&callable_owner),
+            vec![exact_metadata_observation, distinct_product.clone(), distinct_timing.clone()],
+        );
+
+        assert_eq!(retained, vec![distinct_product, distinct_timing]);
     }
 
     #[test]

@@ -137,7 +137,7 @@ class Caller {
         })
         .map(|(id, _)| id.clone())
         .expect("Callee.run callable");
-    let initial_fp = callable_signature_product_fingerprint(update_a.snapshot.callable_signatures.get(&callee_id).unwrap());
+    let initial_fp = callable_signature_product_fingerprint(update_a.snapshot.callable_signatures.get(&callee_id).unwrap(), &update_a.snapshot.store);
 
     // Edit Callee to *xs: *P
     let source_b = r#"
@@ -164,7 +164,7 @@ class Caller {
         })
         .map(|(id, _)| id.clone())
         .expect("Callee.run callable B");
-    let edited_fp = callable_signature_product_fingerprint(update_b.snapshot.callable_signatures.get(&callee_id_b).unwrap());
+    let edited_fp = callable_signature_product_fingerprint(update_b.snapshot.callable_signatures.get(&callee_id_b).unwrap(), &update_b.snapshot.store);
 
     assert_ne!(initial_fp, edited_fp, "changing rest contract must alter callable product fingerprint");
 }

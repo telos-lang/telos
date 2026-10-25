@@ -3,11 +3,13 @@
 
 use super::stable_identity::*;
 use crate::data_semantics::DataSemanticTable;
+use crate::artifact::projection::ArtifactProjectionScope;
 use crate::declaration_type::{DeclaredTypeBasis, DeclaredTypeFact, DeclaredTypeState};
 use crate::declarations::DeclarationTypeTable;
 use crate::enum_semantics::EnumSemanticTable;
 use crate::field_key::{FieldKey, FieldKeyKind};
 use crate::identity::{AssociatedStaticDomainDeclarationId, CallableOwnerId, DispatchSide};
+use crate::ordered_map::OrderedMap;
 use crate::signature::{CallableSignatureTable, FieldSignatureTable};
 use crate::type_alias::TypeAliasTable;
 use crate::types::id::{AlgebraicStaticConstructorId, KindId, RecordRowId, ScopedTypeId, StaticDomainId, TypeId, TypeParameterId};
@@ -85,6 +87,8 @@ pub enum MetadataExportError {
     InvalidKindApplication(&'static str),
     #[error("query-only generalized Record projection is not a versioned metadata bundle")]
     QueryOnlyTypeProjection,
+    #[error("package metadata projection requires native static-constant products")]
+    PackageProjectionRequiresNativeStaticConstants,
     #[error("static value export error: {0}")]
     StaticValue(String),
 }
@@ -173,13 +177,14 @@ pub struct MetadataExporter<'a> {
     algebraic_data: Option<&'a DataSemanticTable>,
     algebraic_enums: Option<&'a EnumSemanticTable>,
     associated_static_domains:
-        Option<&'a BTreeMap<AssociatedStaticDomainDeclarationId, std::sync::Arc<crate::db::product::AssociatedStaticDomainDeclarationProduct>>>,
+        Option<&'a OrderedMap<AssociatedStaticDomainDeclarationId, std::sync::Arc<crate::db::product::AssociatedStaticDomainDeclarationProduct>>>,
     aliases: Option<&'a TypeAliasTable>,
     callables: Option<&'a CallableSignatureTable>,
     fields: Option<&'a FieldSignatureTable>,
     profile: MetadataProfile,
     identity_context: Option<StableIdentityContext<'a>>,
     query_fingerprints: bool,
+    package_projection: Option<(ArtifactProjectionScope, Fingerprint128)>,
 
     // Deduplication index maps
     kind_map: HashMap<KindData, KindNodeId>,
@@ -235,6 +240,12 @@ impl<'a> MetadataExporter<'a> {
             .map_or_else(|| to_stable_impl(r#impl), |context| to_stable_impl_with_context(r#impl, context))
     }
 
+    fn owns_module(&self, module: &phalcom_modules::ModuleId) -> bool {
+        self.package_projection
+            .as_ref()
+            .is_none_or(|(scope, _)| scope.owns_module(module))
+    }
+
     fn write_stable_parameter_fingerprint(&self, builder: &mut FingerprintBuilder, parameter: &StableTypeParameterRef) {
         match &parameter.owner {
             StableTypeParameterOwnerRef::Declaration(declaration) => {
@@ -272,6 +283,7 @@ impl<'a> MetadataExporter<'a> {
             profile,
             identity_context: None,
             query_fingerprints: false,
+            package_projection: None,
             kind_map: HashMap::new(),
             kind_node_map: HashMap::new(),
             kinds: Vec::new(),
@@ -318,6 +330,24 @@ impl<'a> MetadataExporter<'a> {
         self
     }
 
+    /// Supplies the exact stable identity authority used by artifact publication.
+    pub fn with_identity_context(mut self, context: StableIdentityContext<'a>) -> Self {
+        self.identity_context = Some(if self.query_fingerprints {
+            context.for_query_fingerprints()
+        } else {
+            context
+        });
+        self
+    }
+
+    /// Restricts primary metadata rows to a package scope and supplies its
+    /// path-free source fingerprint. Referenced dependency types remain
+    /// available to forms exported by package-owned rows.
+    pub fn with_package_projection(mut self, scope: ArtifactProjectionScope, source_fingerprint: Fingerprint128) -> Self {
+        self.package_projection = Some((scope, source_fingerprint));
+        self
+    }
+
     /// Supplies revision-independent project coordinates to the in-process
     /// query fingerprint projection. Serialized bundles use `with_project_universe`.
     pub fn with_project_universe_query(mut self, projects: &'a phalcom_modules::ProjectUniverse) -> Self {
@@ -331,7 +361,7 @@ impl<'a> MetadataExporter<'a> {
     pub fn for_query_fingerprints(mut self) -> Self {
         self.query_fingerprints = true;
         if let Some(context) = self.identity_context.as_ref() {
-            self.identity_context = Some(StableIdentityContext::for_query(context.projects));
+            self.identity_context = Some(context.for_query_fingerprints());
         }
         self
     }
@@ -356,7 +386,7 @@ impl<'a> MetadataExporter<'a> {
     /// membership authority.
     pub fn with_associated_static_domains(
         mut self,
-        domains: &'a BTreeMap<AssociatedStaticDomainDeclarationId, std::sync::Arc<crate::db::product::AssociatedStaticDomainDeclarationProduct>>,
+        domains: &'a OrderedMap<AssociatedStaticDomainDeclarationId, std::sync::Arc<crate::db::product::AssociatedStaticDomainDeclarationProduct>>,
     ) -> Self {
         self.associated_static_domains = Some(domains);
         self
@@ -414,6 +444,9 @@ impl<'a> MetadataExporter<'a> {
         let mut sources = Vec::new();
         if let Some(data) = self.algebraic_data {
             for info in data.data_decls.values() {
+                if !self.owns_module(&info.owner.module) {
+                    continue;
+                }
                 if let Some(static_data) = &info.static_data {
                     sources.push((
                         static_data.domain,
@@ -427,6 +460,9 @@ impl<'a> MetadataExporter<'a> {
         }
         if let Some(enums) = self.algebraic_enums {
             for info in enums.enums.values() {
+                if !self.owns_module(&info.owner.module) {
+                    continue;
+                }
                 if let Some(static_data) = &info.static_data {
                     sources.push((
                         static_data.domain,
@@ -440,6 +476,9 @@ impl<'a> MetadataExporter<'a> {
         }
         if let Some(associated) = self.associated_static_domains {
             for product in associated.values() {
+                if !self.owns_module(&product.id.owner.module) {
+                    continue;
+                }
                 sources.push((
                     product.domain,
                     product.id.owner.clone(),
@@ -452,7 +491,11 @@ impl<'a> MetadataExporter<'a> {
                 ));
             }
         }
-        if self.algebraic_data.is_none() && self.algebraic_enums.is_none() && self.associated_static_domains.is_none() {
+        if self.package_projection.is_none()
+            && self.algebraic_data.is_none()
+            && self.algebraic_enums.is_none()
+            && self.associated_static_domains.is_none()
+        {
             // A detached TypeStore-only exporter has no workspace snapshot or
             // declaration products to consult. In that standalone mode the
             // store is the complete semantic universe. Snapshot-backed export
@@ -1979,9 +2022,14 @@ impl<'a> MetadataExporter<'a> {
             }
             TypeNode::Union(members) => {
                 fp_b.write_u8(5);
-                fp_b.write_u32(members.len() as u32);
-                for m in members.iter() {
-                    fp_b.write_fingerprint(self.types[m.0 as usize].structural_fingerprint);
+                let mut member_fingerprints = members
+                    .iter()
+                    .map(|member| self.types[member.0 as usize].structural_fingerprint)
+                    .collect::<Vec<_>>();
+                member_fingerprints.sort_unstable();
+                fp_b.write_u32(member_fingerprints.len() as u32);
+                for fingerprint in member_fingerprints {
+                    fp_b.write_fingerprint(fingerprint);
                 }
             }
             TypeNode::Tuple(elements) => {
@@ -2496,31 +2544,36 @@ impl<'a> MetadataExporter<'a> {
             Ok(())
         };
         if let Some(declarations) = self.declarations {
-            for declaration in declarations.iter().map(|(id, _)| id) {
+            for declaration in declarations.iter().map(|(id, _)| id).filter(|id| self.owns_module(&id.module)) {
                 require_project(&declaration.module.project)?;
             }
         }
         if let Some(aliases) = self.aliases {
-            for declaration in aliases.iter().map(|(id, _)| id) {
+            for declaration in aliases.iter().map(|(id, _)| id).filter(|id| self.owns_module(&id.module)) {
                 require_project(&declaration.module.project)?;
             }
         }
         if let Some(callables) = self.callables {
-            for callable in callables.iter().map(|(id, _)| id) {
+            for callable in callables.iter().map(|(id, _)| id).filter(|id| self.owns_module(id.module())) {
                 require_project(&callable.owner.module().project)?;
             }
         }
         if let Some(fields) = self.fields {
-            for field in fields.iter().map(|(id, _)| id) {
+            for field in fields.iter().map(|(id, _)| id).filter(|id| self.owns_module(&id.owner.module)) {
                 require_project(&field.owner.module.project)?;
             }
         }
         for (module, _, _) in runtime_roots {
+            if !self.owns_module(module) {
+                continue;
+            }
             require_project(&module.project)?;
         }
 
         if let Some(decls) = self.declarations {
-            for (decl_id, info) in decls.iter() {
+            let mut rows = decls.iter().filter(|(id, _)| self.owns_module(&id.module)).collect::<Vec<_>>();
+            rows.sort_by_cached_key(|(id, _)| self.stable_declaration(id));
+            for (decl_id, info) in rows {
                 let form_id = self.export_type_form(info.form)?;
                 let kind_id = self.export_kind(info.kind)?;
                 let sig_id = if let Some(ref sig) = info.generic_signature {
@@ -2540,6 +2593,9 @@ impl<'a> MetadataExporter<'a> {
                         if !matches!(&callable.owner, CallableOwnerId::Declaration(owner) if owner == decl_id) {
                             continue;
                         }
+                        if !self.owns_module(callable.module()) {
+                            continue;
+                        }
                         match callable.side {
                             DispatchSide::Instance => instance_callables.push(self.stable_callable(callable)),
                             DispatchSide::Class => class_callables.push(self.stable_callable(callable)),
@@ -2547,6 +2603,8 @@ impl<'a> MetadataExporter<'a> {
                     }
                 }
 
+                instance_callables.sort();
+                class_callables.sort();
                 out_declarations.push(DeclarationTypeRecord {
                     declaration: self.stable_declaration(decl_id),
                     form: form_id,
@@ -2568,7 +2626,9 @@ impl<'a> MetadataExporter<'a> {
         }
 
         if let Some(aliases) = self.aliases {
-            for (decl_id, info) in aliases.iter() {
+            let mut rows = aliases.iter().filter(|(id, _)| self.owns_module(&id.module)).collect::<Vec<_>>();
+            rows.sort_by_cached_key(|(id, _)| self.stable_declaration(id));
+            for (decl_id, info) in rows {
                 let target = self.export_type_form(info.form)?;
                 let generic_signature = if let Some(ref sig) = info.generic_signature {
                     Some(self.export_generic_signature(sig)?)
@@ -2588,7 +2648,9 @@ impl<'a> MetadataExporter<'a> {
         }
 
         if let Some(call_table) = self.callables {
-            for (call_id, sig) in call_table.iter() {
+            let mut rows = call_table.iter().filter(|(id, _)| self.owns_module(id.module())).collect::<Vec<_>>();
+            rows.sort_by_cached_key(|(id, _)| self.stable_callable(id));
+            for (call_id, sig) in rows {
                 let sig_id = if let Some(ref g) = sig.generics {
                     Some(self.export_generic_signature(g)?)
                 } else {
@@ -2632,7 +2694,9 @@ impl<'a> MetadataExporter<'a> {
         }
 
         if let Some(field_table) = self.fields {
-            for (field_id, sig) in field_table.iter() {
+            let mut rows = field_table.iter().filter(|(id, _)| self.owns_module(&id.owner.module)).collect::<Vec<_>>();
+            rows.sort_by_cached_key(|(id, _)| self.stable_field(id));
+            for (field_id, sig) in rows {
                 let ty_slot = self.export_declared_type_fact(&sig.declared_type);
                 out_fields.push(FieldSemanticRecord {
                     field: self.stable_field(field_id),
@@ -2647,6 +2711,9 @@ impl<'a> MetadataExporter<'a> {
         }
 
         for &(mod_id, key, ty) in runtime_roots {
+            if !self.owns_module(mod_id) {
+                continue;
+            }
             let form_id = self.export_type_form(ty)?;
             out_roots.push(RuntimeTypeFormRoot {
                 module: self.stable_module(mod_id),
@@ -2661,31 +2728,29 @@ impl<'a> MetadataExporter<'a> {
         let mut algebraic_declarations = out_declarations.iter().filter(|record| record.algebraic.is_some()).collect::<Vec<_>>();
         algebraic_declarations.sort_by(|left, right| left.declaration.cmp(&right.declaration));
 
-        let revision_fingerprint = self.identity_context.as_ref().map_or_else(
-            || {
-                let mut builder = FingerprintBuilder::new();
-                builder.write_u64(out_declarations.len() as u64);
-                builder.write_u64(out_aliases.len() as u64);
-                builder.write_u64(out_callables.len() as u64);
-                builder.write_u64(out_fields.len() as u64);
-                builder.finish()
-            },
-            |context| {
-                let mut builder = FingerprintBuilder::new();
-                let mut projects = context
-                    .projects
-                    .projects()
-                    .iter()
-                    .map(|project| (project.source_identity.0.to_string_lossy().into_owned(), project.revision_fingerprint()))
-                    .collect::<Vec<_>>();
-                projects.sort_by(|left, right| left.0.cmp(&right.0));
-                for (source, revision) in projects {
-                    builder.write_str(&source);
-                    builder.write_fingerprint(Fingerprint128(revision.0));
-                }
-                builder.finish()
-            },
-        );
+        let revision_fingerprint = if let Some((_, source_fingerprint)) = &self.package_projection {
+            *source_fingerprint
+        } else if let Some(context) = self.identity_context.as_ref() {
+            let mut builder = FingerprintBuilder::new();
+            let mut projects = context
+                .projects
+                .projects()
+                .iter()
+                .map(|project| to_stable_project_with_context(&phalcom_modules::ProjectIdentity::Resolved(project.id), context))
+                .collect::<Vec<_>>();
+            projects.sort();
+            for project in projects {
+                write_stable_project_fingerprint(&mut builder, &project);
+            }
+            builder.finish()
+        } else {
+            let mut builder = FingerprintBuilder::new();
+            builder.write_u64(out_declarations.len() as u64);
+            builder.write_u64(out_aliases.len() as u64);
+            builder.write_u64(out_callables.len() as u64);
+            builder.write_u64(out_fields.len() as u64);
+            builder.finish()
+        };
         let mut interface_builder = FingerprintBuilder::new();
         interface_builder.write_fingerprint(revision_fingerprint);
         interface_builder.write_u32(self.parameters.len() as u32);
@@ -2756,10 +2821,14 @@ impl<'a> MetadataExporter<'a> {
             let context = self.identity_context.expect("metadata export requires identity context");
             let mut value_exporter = crate::metadata::static_value::StaticValueTableExporter::new(value_store, context);
             let mut constant_records = Vec::new();
-            for (_, product) in constants.iter() {
-                if !product.is_successful() {
-                    continue;
-                }
+            let package_scope = self.package_projection.as_ref().map(|(scope, _)| scope.clone());
+            let mut products = constants
+                .iter()
+                .map(|(_, product)| product)
+                .filter(|product| product.is_successful() && !package_scope.as_ref().is_some_and(|scope| !scope.owns_module(&product.id.0.module)))
+                .collect::<Vec<_>>();
+            products.sort_by_cached_key(|product| to_stable_static_constant_with_context(&product.id, &context));
+            for product in products {
                 let val_ref = product.value.expect("successful constant has a static value");
                 let val_node_id = {
                     let mut export_type = |ty: TypeId| {
@@ -2794,6 +2863,8 @@ impl<'a> MetadataExporter<'a> {
             constant_records.sort_by(|a, b| a.id.cmp(&b.id));
             self.static_constants = constant_records;
             self.static_values = value_exporter.finish();
+        } else if self.package_projection.is_some() && (!self.static_constants.is_empty() || !self.static_values.is_empty()) {
+            return Err(MetadataExportError::PackageProjectionRequiresNativeStaticConstants);
         }
 
         let header = SemanticMetadataHeader {
@@ -2895,5 +2966,329 @@ mod callable_owner_fingerprint_tests {
             })
             .collect();
         assert_eq!(fingerprints.iter().collect::<std::collections::HashSet<_>>().len(), fingerprints.len());
+    }
+}
+
+#[cfg(test)]
+mod package_projection_tests {
+    use super::*;
+    use crate::artifact::projection::ArtifactProjectionScope;
+    use crate::identity::{CallableId, DeclarationId, DispatchSide};
+    use crate::metadata::stable_identity::StableIdentityContext;
+    use crate::signature::CallableSemanticSignature;
+    use crate::types::evidence::UnknownReason;
+    use phalcom_common::modifier::ImplementationKind;
+    use phalcom_common::selector::Selector;
+    use phalcom_modules::{ModuleId, ModulePath, ProjectUniverse};
+    use phalcom_native_meta::{EffectSpec, NativeLifecycleSpec, RaisesSpec, ReturnFlowSpec};
+
+    fn write_package(root: &std::path::Path) {
+        std::fs::create_dir_all(root).expect("create package projection fixture");
+        std::fs::write(root.join("package.ph"), "").expect("write package root source");
+    }
+
+    fn callable_signature(module: &ModuleId, name: &str) -> CallableSemanticSignature {
+        let declaration = DeclarationId::new(module.clone(), format!("{name}Owner").into_boxed_str());
+        let selector = Selector::getter(name).expect("fixture selector");
+        let callable = CallableId::new(declaration.clone(), selector.clone(), DispatchSide::Instance);
+        CallableSemanticSignature {
+            callable,
+            owner: declaration,
+            side: DispatchSide::Instance,
+            selector,
+            generics: None,
+            parameters: Box::default(),
+            declared_return: DeclaredTypeFact::unknown(UnknownReason::NoTypeEvidence),
+            return_validation: crate::signature::ReturnContractValidation::NotApplicable,
+            inferred_return: None,
+            source: None,
+            implementation: ImplementationKind::Phalcom,
+            native_id: None,
+            effects: EffectSpec::Pure,
+            raises: RaisesSpec::Unknown,
+            flow: ReturnFlowSpec::Value,
+            lifecycle: NativeLifecycleSpec::UNKNOWN,
+        }
+    }
+
+    fn signature_table(owned_module: &ModuleId, dependency_module: &ModuleId) -> CallableSignatureTable {
+        let mut callables = CallableSignatureTable::new();
+        callables.insert(callable_signature(owned_module, "owned"));
+        callables.insert(callable_signature(dependency_module, "dependency"));
+        callables
+    }
+
+    #[test]
+    fn construction_metadata_provenance_uses_effective_published_identity() {
+        use crate::metadata::stable_identity::artifact_scope::ArtifactIdentityScope;
+        use phalcom_compiler_artifact::digest::{ArtifactDigest, DOMAIN_METADATA};
+
+        let first_directory = tempfile::tempdir().unwrap();
+        let second_directory = tempfile::tempdir().unwrap();
+        let bundle = |root: &std::path::Path, published: Option<&StableProjectRef>| {
+            write_package(root);
+            let mut projects = ProjectUniverse::new();
+            let project = projects.load_standalone_package(root, None).unwrap();
+            let module = ModuleId::resolved(project, ModulePath::root());
+            let _scope = published.map(|identity| ArtifactIdentityScope::enter(&projects, Some((project, identity.clone()))));
+            let store = TypeStore::new();
+            MetadataExporter::new(&store, None, None, None, MetadataProfile::RuntimePublic)
+                .with_project_universe(&projects)
+                .build_bundle(&[(&module, "data", store.unit())])
+                .unwrap()
+        };
+        let published = StableProjectRef::Package {
+            package: "slotmap".into(),
+            version: "0.1.1".into(),
+            artifact_fingerprint: Fingerprint128([9; 16]),
+        };
+        let first = bundle(first_directory.path(), Some(&published));
+        let second = bundle(second_directory.path(), Some(&published));
+        assert_eq!(first.runtime_roots[0].module.project, published);
+        assert_eq!(first.header.source_fingerprint, second.header.source_fingerprint);
+        let bytes = |bundle: &SemanticMetadataBundle| serde_json::to_vec(bundle).unwrap();
+        assert!(
+            bytes(&first) == bytes(&second),
+            "complete construction metadata must ignore the publishing checkout path"
+        );
+
+        let changed = StableProjectRef::Package {
+            package: "slotmap".into(),
+            version: "0.1.1".into(),
+            artifact_fingerprint: Fingerprint128([8; 16]),
+        };
+        let changed = bundle(first_directory.path(), Some(&changed));
+        assert_ne!(first.header.source_fingerprint, changed.header.source_fingerprint);
+        assert_ne!(first.header.interface_fingerprint, changed.header.interface_fingerprint);
+        assert_ne!(
+            ArtifactDigest::digest_domain(DOMAIN_METADATA, &bytes(&first)),
+            ArtifactDigest::digest_domain(DOMAIN_METADATA, &bytes(&changed))
+        );
+
+        let first_source = bundle(first_directory.path(), None);
+        let second_source = bundle(second_directory.path(), None);
+        assert_ne!(first_source.header.source_fingerprint, second_source.header.source_fingerprint);
+        assert!(matches!(first_source.runtime_roots[0].module.project, StableProjectRef::SourceArtifact { .. }));
+    }
+
+    #[test]
+    fn metadata_owner_traversal_is_independent_of_hash_and_insertion_order() {
+        use crate::declarations::{DeclarationTypeBinding, DeclarationTypeInfo};
+        let module = ModuleId::universe_root();
+        let mut store = TypeStore::new();
+        let mut declarations = Vec::new();
+        let mut callables = Vec::new();
+        for index in 0..24 {
+            let name = format!("item{index:02}");
+            let signature = callable_signature(&module, &name);
+            let declaration = signature.owner.clone();
+            declarations.push(DeclarationTypeInfo {
+                form: store.nominal_type(declaration.clone()),
+                class_object_type: store.class_object_type(declaration.clone()),
+                declaration,
+                kind: KindId::TYPE,
+                binding: DeclarationTypeBinding::ordinary(),
+                generic_binder_header: None,
+                generic_signature: None,
+                supertype_template: None,
+            });
+            callables.push(signature.clone());
+            let mut second = signature;
+            second.selector = Selector::getter("other").unwrap();
+            second.callable = CallableId::new(second.owner.clone(), second.selector.clone(), second.side);
+            callables.push(second);
+        }
+        let bundle = |reverse: bool| {
+            let mut declarations = declarations.clone();
+            let mut callables = callables.clone();
+            if reverse {
+                declarations.reverse();
+                callables.reverse();
+            }
+            let mut declaration_table = DeclarationTypeTable::new();
+            let mut callable_table = CallableSignatureTable::new();
+            for declaration in declarations {
+                declaration_table.insert(declaration);
+            }
+            for callable in callables {
+                callable_table.insert(callable);
+            }
+            let exported = MetadataExporter::new(&store, Some(&declaration_table), Some(&callable_table), None, MetadataProfile::RuntimePublic)
+                .build_bundle(&[])
+                .unwrap();
+            assert_eq!(exported.declarations.len(), 24);
+            assert_eq!(exported.callables.len(), 48);
+            serde_json::to_vec(&exported).unwrap()
+        };
+        assert_eq!(bundle(false), bundle(true));
+    }
+
+    #[test]
+    fn package_projection_filters_primary_rows_and_ignores_source_paths() {
+        let first_directory = tempfile::tempdir().expect("create first source directory");
+        let second_directory = tempfile::tempdir().expect("create second source directory");
+        let first_package_root = first_directory.path().join("slotmap");
+        let first_dependency_root = first_directory.path().join("dependency");
+        let second_package_root = second_directory.path().join("slotmap");
+        let second_dependency_root = second_directory.path().join("dependency");
+        write_package(&first_package_root);
+        write_package(&first_dependency_root);
+        write_package(&second_package_root);
+        write_package(&second_dependency_root);
+
+        let mut first_projects = ProjectUniverse::new();
+        let first_owner = first_projects
+            .load_standalone_package(&first_package_root, None)
+            .expect("load first package projection fixture");
+        let first_dependency = first_projects
+            .load_standalone_package(&first_dependency_root, None)
+            .expect("load first dependency projection fixture");
+        let first_owned_module = ModuleId::resolved(first_owner, ModulePath::root());
+        let first_dependency_module = ModuleId::resolved(first_dependency, ModulePath::root());
+
+        let mut second_projects = ProjectUniverse::new();
+        let second_owner = second_projects
+            .load_standalone_package(&second_package_root, None)
+            .expect("load second package projection fixture");
+        let second_dependency = second_projects
+            .load_standalone_package(&second_dependency_root, None)
+            .expect("load second dependency projection fixture");
+        let second_owned_module = ModuleId::resolved(second_owner, ModulePath::root());
+        let second_dependency_module = ModuleId::resolved(second_dependency, ModulePath::root());
+
+        let package_identity = StableProjectRef::Package {
+            package: "slotmap".into(),
+            version: "2.1.0".into(),
+            artifact_fingerprint: Fingerprint128([9; 16]),
+        };
+        let source_fingerprint = Fingerprint128([7; 16]);
+        let store = TypeStore::new();
+        let root_type = store.unit();
+        let first_callables = signature_table(&first_owned_module, &first_dependency_module);
+        let first_bundle = MetadataExporter::new(&store, None, Some(&first_callables), None, MetadataProfile::RuntimePublic)
+            .with_identity_context(StableIdentityContext::publishing(&first_projects, first_owner, &package_identity))
+            .with_package_projection(ArtifactProjectionScope::new([first_owned_module.clone()]), source_fingerprint)
+            .build_bundle(&[(&first_owned_module, "owned", root_type), (&first_dependency_module, "dependency", root_type)])
+            .expect("first package metadata projection");
+
+        let second_callables = signature_table(&second_owned_module, &second_dependency_module);
+        let second_bundle = MetadataExporter::new(&store, None, Some(&second_callables), None, MetadataProfile::RuntimePublic)
+            .with_identity_context(StableIdentityContext::publishing(&second_projects, second_owner, &package_identity))
+            .with_package_projection(ArtifactProjectionScope::new([second_owned_module.clone()]), source_fingerprint)
+            .build_bundle(&[(&second_owned_module, "owned", root_type), (&second_dependency_module, "dependency", root_type)])
+            .expect("second package metadata projection");
+
+        assert_eq!(first_bundle.header.source_fingerprint, source_fingerprint);
+        assert_eq!(first_bundle.header.interface_fingerprint, second_bundle.header.interface_fingerprint);
+        assert_eq!(first_bundle.header.source_fingerprint, second_bundle.header.source_fingerprint);
+        assert_eq!(first_bundle.callables.len(), 1, "dependency-owned callable rows are excluded");
+        assert_eq!(second_bundle.callables.len(), 1, "dependency-owned callable rows are excluded");
+        assert_eq!(first_bundle.runtime_roots.len(), 1);
+        assert_eq!(first_bundle.runtime_roots[0].module.project, package_identity);
+        assert_eq!(second_bundle.runtime_roots[0].module.project, package_identity);
+    }
+}
+
+#[cfg(test)]
+mod union_fingerprint_tests {
+    use super::*;
+    use crate::metadata::import::SemanticMetadataImporter;
+    use crate::types::store::TupleTypeElement;
+    use crate::types::type_lambda::ScopedTypeData;
+    use phalcom_type_meta::scoped_type::ScopedTypeNode;
+    use phalcom_type_meta::type_node::TypeNode;
+
+    fn fingerprint(store: &TypeStore, ty: TypeId) -> Fingerprint128 {
+        MetadataExporter::new(store, None, None, None, MetadataProfile::RuntimePublic)
+            .type_fingerprint(ty)
+            .expect("export type fingerprint")
+    }
+
+    #[test]
+    fn global_union_fingerprint_ignores_store_local_type_id_order() {
+        let mut left = TypeStore::new();
+        let unit = left.unit();
+        let left_a = left.tuple(vec![TupleTypeElement::unlabeled(unit)].into_boxed_slice());
+        let left_b = left.tuple(vec![TupleTypeElement::unlabeled(unit), TupleTypeElement::unlabeled(unit)].into_boxed_slice());
+        let left_union = left.union(&[left_a, left_b]);
+        let left_tuple = left.tuple(vec![TupleTypeElement::unlabeled(left_a), TupleTypeElement::unlabeled(left_b)].into_boxed_slice());
+        let left_reversed_tuple = left.tuple(vec![TupleTypeElement::unlabeled(left_b), TupleTypeElement::unlabeled(left_a)].into_boxed_slice());
+
+        let mut right = TypeStore::new();
+        let unit = right.unit();
+        let right_b = right.tuple(vec![TupleTypeElement::unlabeled(unit), TupleTypeElement::unlabeled(unit)].into_boxed_slice());
+        let right_a = right.tuple(vec![TupleTypeElement::unlabeled(unit)].into_boxed_slice());
+        let right_union = right.union(&[right_a, right_b]);
+
+        assert!(left_a < left_b);
+        assert!(right_a > right_b);
+        assert_eq!(fingerprint(&left, left_union), fingerprint(&right, right_union));
+        assert_ne!(fingerprint(&left, left_tuple), fingerprint(&left, left_reversed_tuple));
+    }
+
+    #[test]
+    fn scoped_union_fingerprint_keeps_order_and_repeated_contributions() {
+        let mut store = TypeStore::new();
+        let a = store.const_int(1);
+        let b = store.const_int(2);
+        let scoped_a = store.arena_mut().intern_scoped(ScopedTypeData::Free(a));
+        let scoped_b = store.arena_mut().intern_scoped(ScopedTypeData::Free(b));
+        let first = store
+            .arena_mut()
+            .intern_scoped(ScopedTypeData::Union(vec![scoped_a, scoped_b, scoped_a].into_boxed_slice()));
+        let reordered = store
+            .arena_mut()
+            .intern_scoped(ScopedTypeData::Union(vec![scoped_b, scoped_a, scoped_a].into_boxed_slice()));
+
+        let mut exporter = MetadataExporter::new(&store, None, None, None, MetadataProfile::RuntimePublic);
+        let first_id = exporter.export_scoped_type(first).expect("export scoped union");
+        let reordered_id = exporter.export_scoped_type(reordered).expect("export reordered scoped union");
+        let ScopedTypeNode::Union(first_members) = &exporter.scoped_types[first_id.0 as usize].form else {
+            panic!("expected scoped union node");
+        };
+        assert_eq!(first_members.len(), 3);
+        assert_eq!(first_members[0], first_members[2]);
+        assert_ne!(
+            exporter.scoped_types[first_id.0 as usize].structural_fingerprint,
+            exporter.scoped_types[reordered_id.0 as usize].structural_fingerprint
+        );
+    }
+
+    #[test]
+    fn reordered_global_union_metadata_imports_to_the_same_type_store_union() {
+        let mut source = TypeStore::new();
+        let unit = source.unit();
+        let a = source.tuple(vec![TupleTypeElement::unlabeled(unit)].into_boxed_slice());
+        let b = source.tuple(vec![TupleTypeElement::unlabeled(unit), TupleTypeElement::unlabeled(unit)].into_boxed_slice());
+        let union = source.union(&[a, b]);
+        let mut exporter = MetadataExporter::new(&source, None, None, None, MetadataProfile::RuntimePublic);
+        let union_node = exporter.export_type_form(union).expect("export global union");
+        let original_bundle = exporter.build_bundle(&[]).expect("build metadata bundle");
+        assert_eq!(original_bundle.header.schema_version, phalcom_type_meta::TYPE_METADATA_SCHEMA_VERSION);
+        let TypeNode::Union(members) = &original_bundle.types[union_node.0 as usize].form else {
+            panic!("expected global union node");
+        };
+        let mut reordered_members = members.to_vec();
+        reordered_members.reverse();
+        let mut types = original_bundle.types.to_vec();
+        types[union_node.0 as usize].form = TypeNode::Union(reordered_members.into_boxed_slice());
+        let mut reordered_bundle = original_bundle.clone();
+        reordered_bundle.types = types.into_boxed_slice();
+
+        phalcom_type_meta::validate::validate_metadata_bundle(&reordered_bundle, &phalcom_type_meta::validate::ValidationLimits::default())
+            .expect("reordered global union remains a valid metadata graph");
+
+        let projects = phalcom_modules::ProjectUniverse::new();
+        let mut values = crate::static_value::StaticValueStore::new();
+        let mut imported_types = TypeStore::new();
+        let original = SemanticMetadataImporter::new(&original_bundle, &mut values, &mut imported_types, &projects)
+            .resolve_type(union_node)
+            .expect("import original global union");
+        // The same store must intern the reordered artifact node to the
+        // existing canonical global union.
+        let imported_reordered = SemanticMetadataImporter::new(&reordered_bundle, &mut values, &mut imported_types, &projects)
+            .resolve_type(union_node)
+            .expect("import reordered global union");
+        assert_eq!(original, imported_reordered);
     }
 }

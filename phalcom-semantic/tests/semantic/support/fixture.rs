@@ -15,7 +15,7 @@ use phalcom_semantic::identity::{CallableId, DeclarationId, DispatchSide, Source
 use phalcom_semantic::types::evidence::{DynamicReason, EvidenceOrigin, EvidenceStatus, TypeKnowledge, UnknownReason};
 use phalcom_semantic::types::row::RecordRowTail;
 use phalcom_semantic::types::store::TypeData;
-use phalcom_semantic::{TypeId, analyze_single_module, is_subtype};
+use phalcom_semantic::{TypeId, is_subtype};
 use std::collections::HashSet;
 use std::sync::Arc;
 
@@ -199,7 +199,15 @@ impl Fixture {
         let source: Arc<str> = Arc::from(source_text);
         let parsed = parse(&source, 0);
         assert!(parsed.errors.is_empty(), "parse errors: {:#?}\nsource:\n{source_text}", parsed.errors);
-        let analysis = analyze_single_module(module.clone(), source.clone(), Arc::new(parsed.program)).expect("semantic test analysis should succeed");
+        // Fixtures inspect the workspace module only; skipping the canonical
+        // Universe source index keeps each fresh session cheap.
+        let analysis = phalcom_semantic::workspace::try_analyze_single_module_with_request(
+            module.clone(),
+            source.clone(),
+            Arc::new(parsed.program),
+            phalcom_semantic::request::SemanticProductRequest::workspace_full(),
+        )
+        .expect("semantic test analysis should succeed");
         Self { module, source, analysis }
     }
 
@@ -356,9 +364,9 @@ impl Fixture {
     }
 
     pub fn assert_continue_edges_target_loop_headers(&self, callable: &CallableAnalysis) {
-        for edge in callable.flow_graph.edges.values() {
+        for edge in callable.flow_graph.edges() {
             if matches!(edge.kind, phalcom_semantic::checker::flow::graph::FlowEdgeKind::Continue) {
-                let target = callable.flow_graph.nodes.get(&edge.target).expect("target node exists");
+                let target = callable.flow_graph.node(&edge.target).expect("target node exists");
                 assert!(
                     matches!(target.kind, phalcom_semantic::checker::flow::graph::FlowNodeKind::LoopHeader),
                     "continue edge must target a LoopHeader, got: {:?}",

@@ -107,7 +107,9 @@ let result = Worker.new().apply(Input.new())
             assert_eq!(specialization.bindings[0].0, selected.parameters[0]);
             assert!(matches!(selected.owner, TypeParameterOwner::Callable(ref callable) if callable == &specialization.callable));
             assert_eq!(specialization.conformances.len(), 1);
-            let bound_type = specialization.bindings[0].1;
+            let phalcom_semantic::types::store::StaticArgument::Term(bound_type) = specialization.bindings[0].1 else {
+                panic!("exact conformance subject must remain a proper type term")
+            };
             assert_eq!(
                 specialization.conformances[0].callee_conformance.subject,
                 phalcom_semantic::types::parameter::TypeTerm::Canonical(bound_type)
@@ -575,6 +577,36 @@ impl Box {
             .snapshot
             .all_diagnostics()
             .any(|diagnostic| diagnostic.code == phalcom_semantic::DiagnosticCode::AssociatedTypeInherentUnsupported)
+    );
+}
+
+#[test]
+fn enum_conformance_keeps_class_side_trait_requirement_error() {
+    let fixture = WorkspaceFixture::new()
+        .module(
+            "main",
+            r#"trait ProbeIdentity {
+  @class empty -> Self
+}
+
+data ProbeEnum {
+  Empty
+}
+
+impl ProbeIdentity for ProbeEnum {
+  @class empty -> ProbeEnum { ProbeEnum::Empty }
+}
+"#,
+        )
+        .analyze();
+
+    assert!(
+        fixture
+            .analysis
+            .snapshot
+            .all_diagnostics()
+            .any(|diagnostic| diagnostic.code == phalcom_semantic::DiagnosticCode::EnumCaseStaticBehaviorUnsupported),
+        "enum targets must continue to reject class-side trait requirements"
     );
 }
 
@@ -2198,7 +2230,7 @@ class Caller {
         let analysis = fixture.analysis.snapshot.callable_analyses.get(&callable).unwrap_or_else(|| {
             panic!(
                 "missing caller analysis {callable:?}; available={:?}",
-                fixture.analysis.snapshot.callable_analyses.keys()
+                fixture.analysis.snapshot.callable_analyses.keys().collect::<Vec<_>>()
             )
         });
         let call = analysis

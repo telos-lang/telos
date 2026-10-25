@@ -33,7 +33,7 @@ next_plan: TYPEAUD001.C1.P1
 |---|---|---|---|
 | G0 — Baseline and toolchain | INC-001; verification prerequisites | P1 baseline and T1 complete; checkpoint-wide G0 remains open | C1 checkpoint gate |
 | **P1 — Publication and transactional retry** | INC-007, INC-011 | `IN_PROGRESS / IMPLEMENTED / BASELINE_BLOCKED`; G1–G5 focused, G6/G7 partial, G8 baseline-blocked | [P1 plan](C1/TYPEAUD001.C1.P1-semantic-publication-luna-patch-grade-implementation-plan.md) |
-| P2 — Relation algebra | INC-002, 003, 008, 010 | `PROPOSED / NOT_STARTED / UNVERIFIED` | Not yet authored |
+| P2 — Relation algebra | INC-002, 003, 008, 010 | `IN_PROGRESS / IMPLEMENTED / FOCUSED_TESTS_ONLY` (2026-10-25, `feat/artifact-universe-consolidation`) — one ALL/ANY `RelationReducer` replaces every ad hoc loop in `check_subtype_impl`; deterministic `BlockReason::join`; shared ordered-lane checker for Tuple/Pack; proof-first knowledge relation. 7 negative-controlled tests in `types::relation`. Full workspace gate not run | [P2 plan](C1/TYPEAUD001.C1.P2-relation-algebra-ordered-products-luna-patch-grade-implementation-plan.md) |
 | P3 — Dynamic generics | INC-009 | `PROPOSED / NOT_STARTED / UNVERIFIED` | Not yet authored |
 | P4 — Structural materialization | INC-004, 005 | `PROPOSED / NOT_STARTED / UNVERIFIED` | Not yet authored |
 | P5 — Structural intrinsics | INC-012, 013 | `PROPOSED / NOT_STARTED / UNVERIFIED` | Not yet authored |

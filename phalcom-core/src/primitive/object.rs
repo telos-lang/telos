@@ -82,7 +82,7 @@ pub fn object_hash(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<V
     }
     if let Some(data) = receiver.as_obj().and_then(|id| vm.heap.as_data(id)) {
         use std::hash::{Hash, Hasher};
-        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        let mut hasher = phalcom_type_meta::stable_hash::StableHasher::new();
         data.descriptor.hash(&mut hasher);
         let layout = vm
             .heap

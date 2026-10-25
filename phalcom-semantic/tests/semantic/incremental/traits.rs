@@ -26,7 +26,7 @@ fn input(module: ModuleId, source: &str, generation: u64) -> SemanticWorkspaceIn
         interface: LinkedModuleInterface {
             module: module.clone(),
             kind: ModuleKind::Module,
-            exports: BTreeMap::new(),
+            exports: phalcom_modules::authority::ModuleAuthorityMap::Source(BTreeMap::new()),
             metadata: ModuleMetadata::default(),
         },
         bindings: ModuleBindingLayout::default(),
@@ -37,7 +37,7 @@ fn input(module: ModuleId, source: &str, generation: u64) -> SemanticWorkspaceIn
     modules.insert(module.clone(), linked_module);
     let linked = Arc::new(LinkedProgram {
         universe: Arc::new(phalcom_modules::project::ProjectUniverse::new()),
-        modules,
+        modules: modules.into(),
         graphs: phalcom_modules::graph::ModuleGraphs::default(),
         entry: module.clone(),
         initialization_order: vec![module.clone()],
@@ -111,8 +111,8 @@ trait Display {
     assert!(!second.snapshot.has_errors(), "updated diagnostics: {:?}", second.snapshot.diagnostics);
     let second_surface = second.snapshot.trait_surfaces.get(&declaration).expect("updated trait surface").clone();
     assert_eq!(
-        phalcom_semantic::db::fingerprint::trait_surface_product_fingerprint(&first_surface),
-        phalcom_semantic::db::fingerprint::trait_surface_product_fingerprint(&second_surface),
+        phalcom_semantic::db::fingerprint::trait_surface_product_fingerprint(&first_surface, &first.snapshot.store),
+        phalcom_semantic::db::fingerprint::trait_surface_product_fingerprint(&second_surface, &second.snapshot.store),
         "body-only edit must preserve the complete trait contract fingerprint",
     );
     let second_fallback = second.snapshot.callable_analyses.get(&fallback).expect("updated fallback analysis").clone();
@@ -144,7 +144,7 @@ impl Contract for Subject { foo() -> Int { self.value } }
     assert!(!first.snapshot.has_errors(), "initial diagnostics: {:?}", first.snapshot.diagnostics);
     let first_surface = first.snapshot.trait_surfaces.get(&declaration).expect("initial trait surface");
     assert!(first_surface.iter().any(|(requirement, _)| requirement.side == DispatchSide::Instance));
-    let first_surface_fingerprint = phalcom_semantic::db::fingerprint::trait_surface_product_fingerprint(first_surface);
+    let first_surface_fingerprint = phalcom_semantic::db::fingerprint::trait_surface_product_fingerprint(first_surface, &first.snapshot.store);
     let (impl_id, first_plan) = first.snapshot.conformance_witness_plans.iter().next().expect("initial conformance plan");
     assert!(matches!(first_plan.completeness, ConformanceCompleteness::Complete));
     let dispatch_key = QueryKey::ConformanceDispatch(impl_id.clone());
@@ -181,7 +181,7 @@ impl Contract for Subject { foo() -> Int { self.value } }
         "updated source: {source_class}; surface requirements: {:?}",
         second_surface.members.keys().collect::<Vec<_>>()
     );
-    let second_surface_fingerprint = phalcom_semantic::db::fingerprint::trait_surface_product_fingerprint(second_surface);
+    let second_surface_fingerprint = phalcom_semantic::db::fingerprint::trait_surface_product_fingerprint(second_surface, &second.snapshot.store);
     assert_ne!(
         first_surface_fingerprint, second_surface_fingerprint,
         "changing requirement side changes the trait contract fingerprint"
@@ -448,7 +448,7 @@ class Caller { invoke(_ value: Good) { value.value() } }
                 interface: LinkedModuleInterface {
                     module: stable_module.clone(),
                     kind: ModuleKind::Module,
-                    exports: BTreeMap::new(),
+                    exports: phalcom_modules::authority::ModuleAuthorityMap::Source(BTreeMap::new()),
                     metadata: ModuleMetadata::default(),
                 },
                 bindings: ModuleBindingLayout::default(),
@@ -602,7 +602,7 @@ class Caller { invoke(_ value: Good) { value.value() } }
     let first_plan = first.snapshot.conformance_witness_plans.get(&good_impl).expect("initial Good plan");
     let first_plan_state = session.db().query_state(&dispatch_key).expect("published plan query");
     assert_eq!(first_plan_state.product_fingerprint(), Some(first_plan.fingerprint));
-    let signature_fingerprint = phalcom_semantic::db::fingerprint::callable_signature_product_fingerprint(canonical_default);
+    let signature_fingerprint = phalcom_semantic::db::fingerprint::callable_signature_product_fingerprint(canonical_default, &first.snapshot.store);
     assert!(session.db().index().dependencies_of(&dispatch_key).is_some_and(|edges| {
         edges
             .iter()

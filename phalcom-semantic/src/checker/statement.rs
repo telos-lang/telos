@@ -411,7 +411,9 @@ pub fn check_statement(ctx: &mut CheckingContext<'_>, statement: &Statement) -> 
                             let premise = CallPremise::from_typed(ctx, &iter_typed);
                             let (resolution, result) = resolve_for_iteration_lane(ctx, &premise, iter_typed.expression_id, evidence.ty(), lane.iter.range());
                             if let Some(resolution) = resolution {
-                                ctx.for_iteration_lanes.insert(resolution.source_expression, resolution);
+                                ctx.for_iteration_lanes
+                                    .insert_source(resolution.source_expression, resolution)
+                                    .expect("checking context iteration lanes are source mutable");
                             }
                             if !result.status.is_ready() {
                                 ctx.record_call_status(result.status.clone());
@@ -501,12 +503,16 @@ pub fn check_statement(ctx: &mut CheckingContext<'_>, statement: &Statement) -> 
                                                 crate::checker::causal::CausalInvalidity::Clean,
                                             );
                                         }
-                                        let elem_ty = item_k.ty().unwrap_or_else(|| fact.knowledge.ty().unwrap_or_else(|| ctx.store.unit()));
+                                        let lane_knowledge = if item_k.ty().is_some() { item_k } else { &fact.knowledge };
+                                        let elem_ty = lane_knowledge.ty().unwrap_or_else(|| ctx.store.unit());
                                         let subject =
                                             crate::checker::coverage::CoverageSubject::from_parts(elem_ty, crate::types::LocalType::Canonical(elem_ty));
                                         let mut engine = crate::checker::coverage::CoverageEngine::new(subject.clone(), ctx.control.clone());
+                                        if let Some(reason) = crate::checker::pattern::subject_knowledge_block(lane_knowledge) {
+                                            engine.retain_blocked(reason);
+                                        }
                                         let mut arm_bindings = Vec::new();
-                                        let pattern_res = crate::checker::pattern::resolve_pattern(ctx, pat, &subject, &mut arm_bindings);
+                                        let pattern_res = crate::checker::pattern::resolve_pattern_for_knowledge(ctx, pat, &subject, lane_knowledge, &mut arm_bindings);
                                         if let Some(reason) = crate::checker::pattern::blocked_reason_for_resolution(&pattern_res) {
                                             engine.retain_blocked(reason.clone());
                                         }
@@ -564,12 +570,16 @@ pub fn check_statement(ctx: &mut CheckingContext<'_>, statement: &Statement) -> 
                                                     crate::checker::causal::CausalInvalidity::Clean,
                                                 );
                                             }
-                                            let elem_ty = item_k.ty().unwrap_or_else(|| fact.knowledge.ty().unwrap_or_else(|| ctx.store.unit()));
+                                            let lane_knowledge = if item_k.ty().is_some() { item_k } else { &fact.knowledge };
+                                            let elem_ty = lane_knowledge.ty().unwrap_or_else(|| ctx.store.unit());
                                             let subject =
                                                 crate::checker::coverage::CoverageSubject::from_parts(elem_ty, crate::types::LocalType::Canonical(elem_ty));
                                             let mut engine = crate::checker::coverage::CoverageEngine::new(subject.clone(), ctx.control.clone());
+                                            if let Some(reason) = crate::checker::pattern::subject_knowledge_block(lane_knowledge) {
+                                                engine.retain_blocked(reason);
+                                            }
                                             let mut arm_bindings = Vec::new();
-                                            let pattern_res = crate::checker::pattern::resolve_pattern(ctx, pat, &subject, &mut arm_bindings);
+                                            let pattern_res = crate::checker::pattern::resolve_pattern_for_knowledge(ctx, pat, &subject, lane_knowledge, &mut arm_bindings);
                                             if let Some(reason) = crate::checker::pattern::blocked_reason_for_resolution(&pattern_res) {
                                                 engine.retain_blocked(reason.clone());
                                             }
@@ -628,11 +638,15 @@ pub fn check_statement(ctx: &mut CheckingContext<'_>, statement: &Statement) -> 
                                 crate::checker::causal::CausalInvalidity::Clean,
                             );
                         }
-                        let elem_ty = fact.knowledge.ty().unwrap_or_else(|| ctx.store.unit());
+                        let lane_knowledge = &fact.knowledge;
+                        let elem_ty = lane_knowledge.ty().unwrap_or_else(|| ctx.store.unit());
                         let subject = crate::checker::coverage::CoverageSubject::from_parts(elem_ty, crate::types::LocalType::Canonical(elem_ty));
                         let mut engine = crate::checker::coverage::CoverageEngine::new(subject.clone(), ctx.control.clone());
+                        if let Some(reason) = crate::checker::pattern::subject_knowledge_block(lane_knowledge) {
+                            engine.retain_blocked(reason);
+                        }
                         let mut arm_bindings = Vec::new();
-                        let pattern_res = crate::checker::pattern::resolve_pattern(ctx, pat, &subject, &mut arm_bindings);
+                        let pattern_res = crate::checker::pattern::resolve_pattern_for_knowledge(ctx, pat, &subject, lane_knowledge, &mut arm_bindings);
                         if let Some(reason) = crate::checker::pattern::blocked_reason_for_resolution(&pattern_res) {
                             engine.retain_blocked(reason.clone());
                         }

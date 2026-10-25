@@ -2,6 +2,7 @@
 
 use super::id::TypeId;
 use phalcom_common::range::SourceRange;
+use phalcom_type_meta::allocation::{AllocationBudget, AllocationError};
 
 /// Epistemic degree of knowledge established for a value or expression.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
@@ -15,6 +16,41 @@ pub enum TypeKnowledge {
 }
 
 impl TypeKnowledge {
+    pub(crate) fn clone_with_allocation_budget(&self, allocations: &mut AllocationBudget) -> Result<Self, AllocationError> {
+        Ok(match self {
+            Self::Known(evidence) => {
+                let mut ranges = allocations.vector(evidence.provenance.ranges.len())?;
+                ranges.extend_from_slice(&evidence.provenance.ranges);
+                let mut descriptions = allocations.vector(evidence.provenance.descriptions.len())?;
+                for description in &evidence.provenance.descriptions {
+                    descriptions.push(allocations.string(description)?);
+                }
+                Self::Known(TypeEvidence {
+                    ty: evidence.ty,
+                    status: evidence.status,
+                    origin: evidence.origin,
+                    provenance: EvidenceSet { ranges, descriptions },
+                })
+            }
+            Self::Unknown(reason) => Self::Unknown(reason.clone_with_allocation_budget(allocations)?),
+            Self::Dynamic(reason) => Self::Dynamic(reason.clone()),
+        })
+    }
+
+    /// Reconstructs portable type evidence without changing its epistemic
+    /// status, origin, or provenance.
+    ///
+    /// Transplanted from certified PERF003 P7 so artifact import does not
+    /// silently discard evidence descriptions or source ranges.
+    pub(crate) fn known_with_evidence(ty: TypeId, status: EvidenceStatus, origin: EvidenceOrigin, provenance: EvidenceSet) -> Self {
+        Self::Known(TypeEvidence {
+            ty,
+            status,
+            origin,
+            provenance,
+        })
+    }
+
     #[inline]
     pub fn is_known(&self) -> bool {
         matches!(self, Self::Known(_))
@@ -181,9 +217,20 @@ pub fn join_type_knowledge(store: &mut super::store::TypeStore, inputs: impl Int
         EvidenceStatus::Assumed => TypeKnowledge::assumed(joined_type, EvidenceOrigin::Flow),
     };
     if let TypeKnowledge::Known(evidence) = &mut joined {
+        // Flow joins are fixed-point operations, so provenance accumulation must
+        // be idempotent. Re-appending the same source facts on every loop probe
+        // makes otherwise bounded loop analysis grow provenance geometrically.
         for input in known {
-            evidence.provenance.ranges.extend(input.provenance.ranges);
-            evidence.provenance.descriptions.extend(input.provenance.descriptions);
+            for range in input.provenance.ranges {
+                if !evidence.provenance.ranges.contains(&range) {
+                    evidence.provenance.ranges.push(range);
+                }
+            }
+            for description in input.provenance.descriptions {
+                if !evidence.provenance.descriptions.contains(&description) {
+                    evidence.provenance.descriptions.push(description);
+                }
+            }
         }
     }
     joined
@@ -422,6 +469,13 @@ pub enum ContractAssumptionEligibility {
 }
 
 impl UnknownReason {
+    pub(crate) fn clone_with_allocation_budget(&self, allocations: &mut AllocationBudget) -> Result<Self, AllocationError> {
+        Ok(match self {
+            Self::UnresolvedName(name) => Self::UnresolvedName(allocations.boxed_str(name)?),
+            other => other.clone(),
+        })
+    }
+
     pub fn contract_assumption_eligibility(&self) -> ContractAssumptionEligibility {
         match self {
             Self::NoTypeEvidence => ContractAssumptionEligibility::MaySupplyAssumption,
@@ -526,6 +580,29 @@ mod required_composition_tests {
             panic!("expected known required composition");
         };
         assert_eq!(evidence.provenance().ranges.len(), 2);
+    }
+
+    #[test]
+    fn flow_join_provenance_is_idempotent_across_repeated_fixpoint_joins() {
+        let mut store = TypeStore::new();
+        let int_ty = nominal(&mut store, "Int");
+        let range = SourceRange::default();
+        let mut seed = TypeKnowledge::established(int_ty, EvidenceOrigin::Syntax).with_range(range);
+        let TypeKnowledge::Known(seed_evidence) = &mut seed else {
+            unreachable!("established evidence is known");
+        };
+        seed_evidence.provenance.descriptions.push("loop seed".to_owned());
+
+        let mut joined = seed.clone();
+        for _ in 0..64 {
+            joined = join_type_knowledge(&mut store, [joined, seed.clone()]);
+        }
+
+        let TypeKnowledge::Known(evidence) = joined else {
+            panic!("repeated known joins must remain known");
+        };
+        assert_eq!(evidence.provenance().ranges, &[range]);
+        assert_eq!(evidence.provenance().descriptions, ["loop seed"]);
     }
 
     #[test]

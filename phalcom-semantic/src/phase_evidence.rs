@@ -28,6 +28,23 @@ use phalcom_modules::{
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
+/// Read-only callable-analysis input accepted by phase-product projection.
+pub trait CallableAnalysisCollection {
+    fn for_each_analysis(&self, visitor: &mut dyn FnMut(&CallableAnalysis));
+}
+
+impl CallableAnalysisCollection for HashMap<CallableId, Arc<CallableAnalysis>> {
+    fn for_each_analysis(&self, visitor: &mut dyn FnMut(&CallableAnalysis)) {
+        self.values().for_each(|analysis| visitor(analysis));
+    }
+}
+
+impl CallableAnalysisCollection for crate::checker::CallableAnalysisTable {
+    fn for_each_analysis(&self, visitor: &mut dyn FnMut(&CallableAnalysis)) {
+        self.values().for_each(|analysis| visitor(analysis));
+    }
+}
+
 /// Collects root symbol names referenced by a [`TypeAnnotation`].
 pub fn collect_type_annotation_roots(annotation: &TypeAnnotation, roots: &mut Vec<String>) {
     match &annotation.expr {
@@ -187,7 +204,7 @@ fn push_runtime_requirement(
         None => phalcom_modules::RuntimeRequirementTarget::Module(dependency.clone()),
     };
     let product = target.conservative_product();
-    requirements.push(RuntimeDependencyRequirement {
+    let requirement = RuntimeDependencyRequirement {
         importer: importer.clone(),
         dependency: dependency.clone(),
         range,
@@ -200,7 +217,13 @@ fn push_runtime_requirement(
             product,
             timing: phalcom_modules::RuntimeRequirementTiming::DuringModuleInitializer,
         },
-    });
+    };
+    // Several checked expression views can project the same declaration read.
+    // Only this producer owns that overlap; other mechanisms keep their own
+    // publication rules and distinct authority must remain visible.
+    if producer != RuntimeRequirementProducer::DeclarationRead || !requirements.contains(&requirement) {
+        requirements.push(requirement);
+    }
 }
 
 fn push_declaration_read_requirement(
@@ -304,7 +327,7 @@ fn add_native_prelude_read_requirements(importer: &ModuleId, source_index: &Sour
         if !seen.insert((target.clone(), occurrence.range)) {
             continue;
         }
-        requirements.push(RuntimeDependencyRequirement {
+        let requirement = RuntimeDependencyRequirement {
             importer: importer.clone(),
             dependency: dependency.clone(),
             range: occurrence.range,
@@ -320,7 +343,26 @@ fn add_native_prelude_read_requirements(importer: &ModuleId, source_index: &Sour
                 product: RuntimeRequirementProduct::RuntimeObject,
                 timing: RuntimeRequirementTiming::DuringModuleInitializer,
             },
-        });
+        };
+        // A checked type-form read owns publication when it already describes
+        // this exact native binding and availability requirement. The catalog
+        // projection is only a fallback; a shared source span alone is not proof
+        // that two reads have the same authority.
+        if requirements.iter().any(|existing| {
+            existing.provenance.producer == RuntimeRequirementProducer::DeclarationRead
+                && existing.importer == requirement.importer
+                && existing.dependency == requirement.dependency
+                && existing.range == requirement.range
+                && existing.reason == requirement.reason
+                && existing.read_target == requirement.read_target
+                && existing.provenance.consumer == requirement.provenance.consumer
+                && existing.provenance.target == requirement.provenance.target
+                && existing.provenance.product == requirement.provenance.product
+                && existing.provenance.timing == requirement.provenance.timing
+        }) {
+            continue;
+        }
+        requirements.push(requirement);
     }
 }
 
@@ -361,7 +403,7 @@ fn push_callable_owner_requirement(
     if importer == dependency {
         return;
     }
-    requirements.push(RuntimeDependencyRequirement {
+    let requirement = RuntimeDependencyRequirement {
         importer: importer.clone(),
         dependency: dependency.clone(),
         range,
@@ -374,7 +416,12 @@ fn push_callable_owner_requirement(
             product: phalcom_modules::RuntimeRequirementProduct::CanonicalIdentity,
             timing: phalcom_modules::RuntimeRequirementTiming::BeforeSourceExecution,
         },
-    });
+    };
+    // A selected callable, its specialization, and its impl can share an owner.
+    // They require one identical module identity capability at this source site.
+    if !requirements.contains(&requirement) {
+        requirements.push(requirement);
+    }
 }
 
 fn push_invocation_target_owner_requirement(
@@ -485,7 +532,7 @@ fn push_binding_owner_requirement(
         module: declaration.module.clone(),
         name: declaration.name.clone(),
     };
-    requirements.push(RuntimeDependencyRequirement {
+    let requirement = RuntimeDependencyRequirement {
         importer: importer.clone(),
         dependency: declaration.module.clone(),
         range,
@@ -498,7 +545,15 @@ fn push_binding_owner_requirement(
             target,
             timing: phalcom_modules::RuntimeRequirementTiming::DuringModuleInitializer,
         },
-    });
+    };
+    // Pattern sites/resolved patterns and expression/iteration conformance
+    // views can observe the same owner binding. Coalesce exact repetitions
+    // within those producer families only; other producers remain independent.
+    if !matches!(producer, RuntimeRequirementProducer::PatternOwner | RuntimeRequirementProducer::ConformanceTypeOwner)
+        || !requirements.contains(&requirement)
+    {
+        requirements.push(requirement);
+    }
 }
 
 fn add_conformance_type_owner_requirements(
@@ -526,10 +581,10 @@ fn add_conformance_type_owner_requirements(
     }
 }
 
-fn add_pattern_requirements(
+fn add_pattern_requirements<R, S, K>(
     importer: &ModuleId,
     range: phalcom_common::range::SourceRange,
-    pattern: &crate::match_semantics::PatternResolution,
+    pattern: &crate::match_semantics::PatternResolution<R, S, K>,
     prelude: &PreludeTypeMap,
     requirements: &mut Vec<RuntimeDependencyRequirement>,
     complete: &mut bool,
@@ -1432,7 +1487,7 @@ pub fn compute_module_import_phase_products_with_attribute_analyses_and_mode(
     semantic_linked: &SemanticLinkedProgram,
     sources: &BTreeMap<ModuleId, Arc<ParsedModuleUnit>>,
     source_index: &SourceSemanticIndex,
-    callable_analyses: &HashMap<CallableId, Arc<CallableAnalysis>>,
+    callable_analyses: &dyn CallableAnalysisCollection,
     attribute_analyses: &BTreeMap<crate::attribute_analysis::AttributeArgumentId, Arc<crate::attribute_analysis::AttributeArgumentAnalysis>>,
     type_store: Option<&TypeStore>,
     static_constants: Option<&StaticConstantTable>,
@@ -1446,8 +1501,6 @@ pub fn compute_module_import_phase_products_with_attribute_analyses_and_mode(
     for (module_id, sem_mod) in &semantic_linked.modules {
         let mut observed_uses: BTreeMap<SourceImportBindingId, DependencyPhase> = BTreeMap::new();
         let mut module_complete = is_complete;
-
-        add_native_prelude_read_requirements(module_id, source_index, &mut generated_requirements);
 
         // 1. Whole-module imports and direct re-exports are always Runtime (§9.2).
         for binding in sem_mod.imports.bindings.values() {
@@ -1479,16 +1532,7 @@ pub fn compute_module_import_phase_products_with_attribute_analyses_and_mode(
         }
 
         // 2. Body-level uses: expressions, calls, and local type annotations.
-        let analyses = callable_analyses
-            .values()
-            .map(|analysis| (analysis.callable.module(), analysis.as_ref()))
-            .chain(
-                attribute_analyses
-                    .values()
-                    .filter(|product| product.id.context.is_emitted_in(execution_mode))
-                    .map(|product| (product.id.module(), product.analysis.as_ref())),
-            );
-        for (analysis_module, analysis) in analyses {
+        let mut process_analysis = |analysis_module: &ModuleId, analysis: &CallableAnalysis| {
             if analysis_module == module_id {
                 for (import_id, phase) in analysis.observed_import_phases.as_ref() {
                     observed_uses.entry(import_id.clone()).and_modify(|p| *p = p.join(*phase)).or_insert(*phase);
@@ -1506,8 +1550,10 @@ pub fn compute_module_import_phase_products_with_attribute_analyses_and_mode(
                     if let Some(specialization) = expression.call_specialization.as_ref() {
                         push_callable_owner_requirement(module_id, specialization.callable.module(), expression.range, &mut generated_requirements);
                         if let Some(store) = type_store {
-                            for (_, ty) in specialization.bindings.iter() {
-                                if let Some(declaration) = store.nominal_origin_declaration(*ty) {
+                            for (_, argument) in specialization.bindings.iter() {
+                                if let crate::types::store::StaticArgument::Term(ty) = argument
+                                    && let Some(declaration) = store.nominal_origin_declaration(*ty)
+                                {
                                     push_callable_owner_requirement(module_id, &declaration.module, expression.range, &mut generated_requirements);
                                 }
                             }
@@ -1712,6 +1758,10 @@ pub fn compute_module_import_phase_products_with_attribute_analyses_and_mode(
                     }
                 }
             }
+        };
+        callable_analyses.for_each_analysis(&mut |analysis| process_analysis(analysis.callable.module(), analysis));
+        for product in attribute_analyses.values().filter(|product| product.id.context.is_emitted_in(execution_mode)) {
+            process_analysis(product.id.module(), product.analysis.as_ref());
         }
 
         // 3. Module-level declarations: superclasses (Runtime + generated req),
@@ -2052,11 +2102,13 @@ pub fn compute_module_import_phase_products_with_attribute_analyses_and_mode(
             PhaseEvidenceCoverage::Incomplete
         };
 
+        add_native_prelude_read_requirements(module_id, source_index, &mut generated_requirements);
+
         products.insert(
             module_id.clone(),
             ModuleImportPhaseProduct {
                 module: module_id.clone(),
-                bindings: binding_summaries,
+                bindings: binding_summaries.into(),
                 coverage,
             },
         );
@@ -2104,4 +2156,104 @@ pub fn compute_module_import_phase_products_with_attribute_analyses_and_mode(
     }
 
     (products, generated_requirements)
+}
+
+#[cfg(test)]
+mod native_prelude_tests {
+    use super::*;
+    use crate::source_index::{SourceIndexContext, build_source_scope_index};
+    use phalcom_modules::{ModuleComponent, ModulePath};
+
+    fn fixture() -> (ModuleId, SourceSemanticIndex, DeclarationId, phalcom_common::range::SourceRange) {
+        let module = ModuleId::universe(ModulePath::from_components(vec![ModuleComponent::from_identifier("consumer").unwrap()]));
+        let parsed = phalcom_ast::parse("Error\n", 0);
+        assert!(parsed.errors.is_empty());
+        let program = Arc::new(parsed.program);
+        let scope = build_source_scope_index(module.clone(), &program, &SourceIndexContext::default());
+        let source = Arc::new(ParsedModuleUnit::new(
+            module.clone(),
+            phalcom_modules::source::ModuleKind::Module,
+            None,
+            Arc::from("Error\n"),
+            program,
+        ));
+        let index =
+            SourceSemanticIndex::from_scope_indices_with_programs(BTreeMap::from([(module.clone(), scope)]), &BTreeMap::from([(module.clone(), source)]));
+        let dependency = ModuleId::universe(ModulePath::from_components(
+            ["errors", "error"].map(|name| ModuleComponent::from_identifier(name).unwrap()),
+        ));
+        (module, index, DeclarationId::new(dependency, "Error".into()), (0..5).into())
+    }
+
+    #[test]
+    fn overlapping_owner_views_publish_each_exact_obligation_once() {
+        let (module, _, declaration, range) = fixture();
+        let mut requirements = Vec::new();
+        for _ in 0..3 {
+            push_declaration_read_requirement(&module, &declaration, range, &mut requirements);
+            push_callable_owner_requirement(&module, &declaration.module, range, &mut requirements);
+            push_binding_owner_requirement(&module, &declaration, range, RuntimeRequirementProducer::PatternOwner, &mut requirements);
+        }
+        assert_eq!(
+            requirements.len(),
+            3,
+            "distinct read, module capability, and pattern capability must survive repeated views"
+        );
+        let distinct = DeclarationId::new(declaration.module.clone(), "OtherError".into());
+        push_declaration_read_requirement(&module, &distinct, range, &mut requirements);
+        push_binding_owner_requirement(&module, &distinct, range, RuntimeRequirementProducer::PatternOwner, &mut requirements);
+        assert_eq!(requirements.len(), 5, "different exact bindings at one span are distinct obligations");
+    }
+
+    #[test]
+    fn overlapping_conformance_type_owner_views_publish_one_exact_obligation() {
+        let (module, _, declaration, range) = fixture();
+        let mut requirements = Vec::new();
+        for _ in 0..4 {
+            push_binding_owner_requirement(&module, &declaration, range, RuntimeRequirementProducer::ConformanceTypeOwner, &mut requirements);
+        }
+        assert_eq!(requirements.len(), 1, "repeated exact conformance type-owner views are one obligation");
+        assert_eq!(requirements[0].provenance.producer, RuntimeRequirementProducer::ConformanceTypeOwner);
+
+        let distinct = DeclarationId::new(declaration.module.clone(), "OtherError".into());
+        push_binding_owner_requirement(&module, &distinct, range, RuntimeRequirementProducer::ConformanceTypeOwner, &mut requirements);
+        assert_eq!(requirements.len(), 2, "a distinct binding at the same span remains a separate obligation");
+    }
+
+    #[test]
+    fn native_prelude_fallback_defers_to_same_semantic_read() {
+        let (module, index, declaration, range) = fixture();
+        let mut requirements = Vec::new();
+        push_declaration_read_requirement(&module, &declaration, range, &mut requirements);
+        let semantic = requirements.clone();
+        add_native_prelude_read_requirements(&module, &index, &mut requirements);
+        assert_eq!(requirements, semantic, "one canonical declaration read must own the overlapping observation");
+    }
+
+    #[test]
+    fn native_prelude_fallback_preserves_distinct_same_span_targets() {
+        let (module, index, declaration, range) = fixture();
+        let distinct = DeclarationId::new(declaration.module.clone(), "OtherError".into());
+        let mut requirements = Vec::new();
+        push_declaration_read_requirement(&module, &distinct, range, &mut requirements);
+        add_native_prelude_read_requirements(&module, &index, &mut requirements);
+        assert_eq!(requirements.len(), 2);
+        assert_ne!(requirements[0].read_target, requirements[1].read_target);
+        assert_eq!(requirements[0].range, requirements[1].range);
+        assert_eq!(requirements[0].dependency, requirements[1].dependency);
+    }
+
+    #[test]
+    fn native_prelude_fallback_preserves_distinct_same_target_authority() {
+        let (module, index, declaration, range) = fixture();
+        let mut requirements = Vec::new();
+        push_declaration_read_requirement(&module, &declaration, range, &mut requirements);
+        requirements[0].provenance.product = RuntimeRequirementProduct::CanonicalIdentity;
+        requirements[0].provenance.timing = RuntimeRequirementTiming::BeforeSourceExecution;
+        add_native_prelude_read_requirements(&module, &index, &mut requirements);
+        assert_eq!(requirements.len(), 2);
+        assert_eq!(requirements[0].read_target, requirements[1].read_target);
+        assert_ne!(requirements[0].provenance.product, requirements[1].provenance.product);
+        assert_ne!(requirements[0].provenance.timing, requirements[1].provenance.timing);
+    }
 }

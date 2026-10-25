@@ -1,5 +1,6 @@
 //! Static symbol/import linking for a resolved module universe.
 
+use crate::authority::ModuleAuthorityMap;
 use crate::error::ModuleGraphError;
 use crate::graph::{
     DependencyPhase, ModuleGraphs, ReferenceEdge, ReferenceKind, RuntimeDependencyEdge, RuntimeDependencyReason, RuntimeRequirementProduct,
@@ -49,6 +50,53 @@ pub struct RuntimeDependencyRequirement {
 }
 
 impl RuntimeDependencyRequirement {
+    /// Returns the semantic obligation identity, excluding observation producer.
+    ///
+    /// The consumer is intentionally absent because valid requirements separately
+    /// require `provenance.consumer == importer`. Distinct reads, targets, products,
+    /// timings, reasons, and source spans remain distinct obligations.
+    pub fn obligation_key(&self) -> RuntimeDependencyObligationKey<'_> {
+        RuntimeDependencyObligationKey {
+            importer: &self.importer,
+            dependency: &self.dependency,
+            range: self.range,
+            reason: self.reason,
+            read_target: self.read_target.as_ref(),
+            target: &self.provenance.target,
+            product: self.provenance.product,
+            timing: self.provenance.timing,
+        }
+    }
+
+    /// Orders the complete record, including read effect and observation
+    /// provenance, independently of producer traversal order.
+    pub fn canonical_cmp(&self, other: &Self) -> std::cmp::Ordering {
+        (
+            &self.importer,
+            &self.dependency,
+            self.range,
+            self.reason,
+            &self.read_target,
+            &self.provenance.target,
+            self.provenance.product,
+            self.provenance.timing,
+            &self.provenance.consumer,
+            self.provenance.producer,
+        )
+            .cmp(&(
+                &other.importer,
+                &other.dependency,
+                other.range,
+                other.reason,
+                &other.read_target,
+                &other.provenance.target,
+                other.provenance.product,
+                other.provenance.timing,
+                &other.provenance.consumer,
+                other.provenance.producer,
+            ))
+    }
+
     pub fn edge(&self) -> RuntimeDependencyEdge {
         RuntimeDependencyEdge {
             importer: self.importer.clone(),
@@ -58,6 +106,22 @@ impl RuntimeDependencyRequirement {
             provenance: Some(self.provenance.clone()),
         }
     }
+}
+
+/// Borrowed semantic identity for a generated runtime requirement.
+///
+/// Producer provenance is not part of this key: it records how an obligation
+/// was observed, not a separate runtime obligation.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub struct RuntimeDependencyObligationKey<'a> {
+    importer: &'a ModuleId,
+    dependency: &'a ModuleId,
+    range: SourceRange,
+    reason: RuntimeDependencyReason,
+    read_target: Option<&'a LinkedReadSpec>,
+    target: &'a RuntimeRequirementTarget,
+    product: RuntimeRequirementProduct,
+    timing: RuntimeRequirementTiming,
 }
 
 /// Authority that guarantees an exact product is installed by a given stage.
@@ -91,17 +155,33 @@ pub struct AvailabilityProof {
 }
 
 /// Immutable exact availability facts accepted during executable finalization.
+///
+/// Proofs are retained as one sorted, deduplicated vector. Source-backed
+/// construction may canonicalize an arbitrary iterator; artifact import can
+/// instead consume an already budgeted, validated canonical vector without
+/// allocating a second tree-shaped collection.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct AvailabilityContract {
-    proofs: BTreeSet<AvailabilityProof>,
+    proofs: Vec<AvailabilityProof>,
 }
 
 impl AvailabilityContract {
     /// Builds a contract from immutable exact proofs.
     pub fn from_proofs(proofs: impl IntoIterator<Item = AvailabilityProof>) -> Self {
-        Self {
-            proofs: proofs.into_iter().collect(),
+        let mut proofs = proofs.into_iter().collect::<Vec<_>>();
+        proofs.sort();
+        proofs.dedup();
+        Self { proofs }
+    }
+
+    /// Adopts an already canonical proof vector without another collection
+    /// allocation. Artifact import must validate and budget the vector before
+    /// calling this constructor.
+    pub fn from_canonical_proofs(proofs: Vec<AvailabilityProof>) -> Result<Self, &'static str> {
+        if proofs.windows(2).any(|pair| pair[0] >= pair[1]) {
+            return Err("availability proofs must be strictly sorted and unique");
         }
+        Ok(Self { proofs })
     }
 
     /// Returns the exact proofs carried by this contract.
@@ -110,13 +190,26 @@ impl AvailabilityContract {
     }
 
     fn satisfies(&self, provenance: &RuntimeRequirementProvenance) -> bool {
-        self.proofs.iter().any(|proof| {
+        self.witness_for(provenance).is_some()
+    }
+
+    fn witness_for(&self, provenance: &RuntimeRequirementProvenance) -> Option<&AvailabilityProof> {
+        self.proofs.iter().find(|proof| {
             let available_for_consumer = proof.available_at <= provenance.timing
                 || (proof.authority == AvailabilityAuthority::FullyInitializedUniverse
                     && provenance.timing == RuntimeRequirementTiming::DuringModuleInitializer);
             proof.target == provenance.target && proof.product == provenance.product && available_for_consumer
         })
     }
+}
+
+/// Exact availability evidence that caused an executable runtime edge to be omitted.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct RuntimeAvailabilityWitness {
+    /// The dependency obligation discharged by the proof.
+    pub requirement: RuntimeDependencyRequirement,
+    /// The exact proof selected by executable finalization.
+    pub proof: AvailabilityProof,
 }
 
 /// Canonical semantic target, independent of runtime read allocation.
@@ -185,8 +278,8 @@ impl SemanticLinkedProgram {
         for (module, symbolic) in &self.modules {
             graphs.runtime.add_node(module.clone());
             let mut bindings = ModuleBindingLayout {
-                local_globals: symbolic.local_globals.clone(),
-                imports: BTreeMap::new(),
+                local_globals: symbolic.local_globals.clone().into(),
+                imports: BTreeMap::new().into(),
             };
             let mut linked_reads = Vec::new();
 
@@ -221,7 +314,7 @@ impl SemanticLinkedProgram {
 
         Arc::new(LinkedProgram {
             universe: self.universe.clone(),
-            modules,
+            modules: modules.into(),
             graphs,
             entry: self.entry.clone(),
             initialization_order: Vec::new(),
@@ -294,8 +387,31 @@ pub struct ImportPhaseSummary {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ModuleImportPhaseProduct {
     pub module: ModuleId,
-    pub bindings: BTreeMap<SourceImportBindingId, ImportPhaseSummary>,
+    pub bindings: crate::authority::ModuleAuthorityMap<SourceImportBindingId, ImportPhaseSummary>,
     pub coverage: PhaseEvidenceCoverage,
+}
+
+/// Read-only lookup accepted by executable finalization for source and frozen phase products.
+pub trait ModuleImportPhaseProductLookup {
+    fn get(&self, module: &ModuleId) -> Option<&ModuleImportPhaseProduct>;
+}
+
+impl ModuleImportPhaseProductLookup for BTreeMap<ModuleId, ModuleImportPhaseProduct> {
+    fn get(&self, module: &ModuleId) -> Option<&ModuleImportPhaseProduct> {
+        BTreeMap::get(self, module)
+    }
+}
+
+impl ModuleImportPhaseProductLookup for crate::authority::ModuleAuthorityMap<ModuleId, ModuleImportPhaseProduct> {
+    fn get(&self, module: &ModuleId) -> Option<&ModuleImportPhaseProduct> {
+        crate::authority::ModuleAuthorityMap::get(self, module)
+    }
+}
+
+impl<T: ModuleImportPhaseProductLookup> ModuleImportPhaseProductLookup for std::sync::Arc<T> {
+    fn get(&self, module: &ModuleId) -> Option<&ModuleImportPhaseProduct> {
+        (**self).get(module)
+    }
 }
 
 /// The only linked product accepted by executable compilation/materialization.
@@ -304,6 +420,7 @@ pub struct ExecutableLinkedProgram {
     program: LinkedProgram,
     canonical_runtime_reads: BTreeMap<(ModuleId, LinkedReadSpec), ImportBindingId>,
     runtime_requirements: Vec<RuntimeDependencyRequirement>,
+    runtime_availability_witnesses: Vec<RuntimeAvailabilityWitness>,
 }
 
 impl ExecutableLinkedProgram {
@@ -323,9 +440,36 @@ impl ExecutableLinkedProgram {
             .filter_map(move |((module, target), slot)| (module == importer).then_some((target, *slot)))
     }
 
+    /// Returns exact availability proofs used to omit eager runtime edges.
+    pub fn runtime_availability_witnesses(&self) -> &[RuntimeAvailabilityWitness] {
+        &self.runtime_availability_witnesses
+    }
+
     /// Validates a legacy conservative link product before wrapping it in the
     /// executable stage. Unlike phase-aware finalization, this path retains all
     /// existing reads and runtime edges.
+    /// Wraps one loaded artifact generation's already-validated linkage.
+    ///
+    /// Unlike [`Self::from_conservative_link`], runtime edges may target
+    /// modules of earlier artifact generations, and the module map stays the
+    /// immutable loaded authority. Read slots keep their validated layout.
+    pub fn from_artifact_generation(program: LinkedProgram) -> Self {
+        let mut canonical_runtime_reads = BTreeMap::new();
+        for (module_id, module) in &program.modules {
+            for (slot, read) in module.linked_reads.iter().enumerate() {
+                canonical_runtime_reads
+                    .entry((module_id.clone(), read.clone()))
+                    .or_insert(ImportBindingId(slot as u32));
+            }
+        }
+        Self {
+            program,
+            canonical_runtime_reads,
+            runtime_requirements: Vec::new(),
+            runtime_availability_witnesses: Vec::new(),
+        }
+    }
+
     pub fn from_conservative_link(mut program: LinkedProgram) -> Result<Self, LinkError> {
         let known_modules = program.modules.keys().cloned().collect::<BTreeSet<_>>();
         for module in program.graphs.runtime.nodes() {
@@ -359,7 +503,12 @@ impl ExecutableLinkedProgram {
         }
 
         let initialization_order = program.graphs.runtime.initialization_order().map_err(LinkError::RuntimeCycle)?;
-        for (module_id, module) in &mut program.modules {
+        for (module_id, module) in program
+            .modules
+            .as_source_mut()
+            .expect("source linker output must remain mutable until finalization")
+            .iter_mut()
+        {
             module.runtime_dependencies = program.graphs.runtime.dependencies(module_id);
         }
         program.initialization_order = initialization_order;
@@ -367,6 +516,7 @@ impl ExecutableLinkedProgram {
             program,
             canonical_runtime_reads,
             runtime_requirements: Vec::new(),
+            runtime_availability_witnesses: Vec::new(),
         })
     }
 
@@ -388,9 +538,9 @@ impl std::ops::Deref for ExecutableLinkedProgram {
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct ModuleBindingLayout {
     /// Module-owned globals.
-    pub local_globals: BTreeMap<Box<str>, GlobalBindingId>,
+    pub local_globals: ModuleAuthorityMap<Box<str>, GlobalBindingId>,
     /// Immutable imported bindings.
-    pub imports: BTreeMap<Box<str>, ImportBindingId>,
+    pub imports: ModuleAuthorityMap<Box<str>, ImportBindingId>,
 }
 
 /// Index of a local global in a linked module layout.
@@ -420,7 +570,7 @@ pub struct LinkedProgram {
     /// Resolved project/package universe.
     pub universe: Arc<ProjectUniverse>,
     /// Every linked reachable module.
-    pub modules: BTreeMap<ModuleId, LinkedModule>,
+    pub modules: ModuleAuthorityMap<ModuleId, LinkedModule>,
     /// Reference, semantic, and runtime graphs.
     pub graphs: ModuleGraphs,
     /// Selected entry module.
@@ -472,6 +622,13 @@ pub enum LinkError {
     /// Generated requirement provenance does not describe its actual canonical target.
     #[error("runtime requirement from {importer} has provenance inconsistent with dependency {dependency}")]
     RuntimeRequirementProvenanceMismatch { importer: ModuleId, dependency: ModuleId },
+    /// More than one producer claims the same semantic runtime obligation.
+    #[error("duplicate runtime dependency obligation from {importer} to {dependency} at {range:?}")]
+    DuplicateRuntimeDependencyRequirement {
+        importer: ModuleId,
+        dependency: ModuleId,
+        range: SourceRange,
+    },
     /// A re-export loop cannot produce a canonical symbol.
     #[error("cyclic re-export involving module {module} and '{name}'")]
     CyclicReExport { module: ModuleId, name: String },
@@ -493,6 +650,7 @@ impl LinkError {
             Self::UncoveredRuntimeRead { importer, .. }
             | Self::RuntimeReadTargetMismatch { importer, .. }
             | Self::RuntimeRequirementProvenanceMismatch { importer, .. } => Some(importer),
+            Self::DuplicateRuntimeDependencyRequirement { importer, .. } => Some(importer),
             Self::RuntimeCycle(ModuleGraphError::RuntimeCycle { cycle, .. }) => cycle.first(),
         }
     }
@@ -503,6 +661,7 @@ impl LinkError {
             | Self::MissingExport { range, .. }
             | Self::MissingBinding { range, .. }
             | Self::BindingCollision { range, .. } => *range,
+            Self::DuplicateRuntimeDependencyRequirement { range, .. } => *range,
             _ => SourceRange::default(),
         }
     }
@@ -523,13 +682,29 @@ pub struct TolerantLinkResult {
 pub struct ModuleLinker {
     universe: Arc<ProjectUniverse>,
     interfaces: BTreeMap<ModuleId, UnlinkedModuleInterface>,
+    external: Option<Arc<dyn crate::external_authority::ExternalModuleAuthority>>,
 }
 
 impl ModuleLinker {
     /// Creates a linker. The interface map is the complete source universe for
     /// this linking generation; no source is parsed during linking.
     pub fn new(universe: Arc<ProjectUniverse>, interfaces: BTreeMap<ModuleId, UnlinkedModuleInterface>) -> Self {
-        Self { universe, interfaces }
+        Self {
+            universe,
+            interfaces,
+            external: None,
+        }
+    }
+
+    /// Resolves remote exports against completed immutable module products.
+    /// External modules never become local linking or initialization work.
+    pub fn with_external_modules(mut self, external: Arc<dyn crate::external_authority::ExternalModuleAuthority>) -> Self {
+        self.external = Some(external);
+        self
+    }
+
+    fn is_external(&self, module: &ModuleId) -> bool {
+        self.external.as_ref().is_some_and(|image| image.contains(module))
     }
 
     /// Links all interfaces using `(importer, logical path)` resolutions.
@@ -561,7 +736,7 @@ impl ModuleLinker {
                 return TolerantLinkResult {
                     program: LinkedProgram {
                         universe: self.universe.clone(),
-                        modules: BTreeMap::new(),
+                        modules: ModuleAuthorityMap::new(),
                         graphs: ModuleGraphs::default(),
                         entry,
                         initialization_order: Vec::new(),
@@ -577,13 +752,14 @@ impl ModuleLinker {
             .filter(|(module, _)| reachable.contains(*module))
             .map(|(module, interface)| (module.clone(), interface.clone()))
             .collect();
-        let reachable_linker = ModuleLinker::new(self.universe.clone(), reachable_interfaces);
+        let mut reachable_linker = ModuleLinker::new(self.universe.clone(), reachable_interfaces);
+        reachable_linker.external = self.external.clone();
         let mut context = LinkContext::new(&reachable_linker, resolved, true, true);
         match context.build() {
             Ok((modules, graphs, initialization_order)) => TolerantLinkResult {
                 program: LinkedProgram {
                     universe: self.universe.clone(),
-                    modules,
+                    modules: modules.into(),
                     graphs,
                     entry,
                     initialization_order,
@@ -599,7 +775,7 @@ impl ModuleLinker {
                 TolerantLinkResult {
                     program: LinkedProgram {
                         universe: self.universe.clone(),
-                        modules: BTreeMap::new(),
+                        modules: ModuleAuthorityMap::new(),
                         graphs: ModuleGraphs::default(),
                         entry,
                         initialization_order: Vec::new(),
@@ -618,7 +794,7 @@ impl ModuleLinker {
             Ok((modules, graphs, initialization_order)) => TolerantLinkResult {
                 program: LinkedProgram {
                     universe: self.universe.clone(),
-                    modules,
+                    modules: modules.into(),
                     graphs,
                     entry,
                     initialization_order,
@@ -634,7 +810,7 @@ impl ModuleLinker {
                 TolerantLinkResult {
                     program: LinkedProgram {
                         universe: self.universe.clone(),
-                        modules: BTreeMap::new(),
+                        modules: ModuleAuthorityMap::new(),
                         graphs: ModuleGraphs::default(),
                         entry,
                         initialization_order: Vec::new(),
@@ -652,7 +828,7 @@ impl ModuleLinker {
         let mut context = LinkContext::new(self, resolved, false, false);
         context.build().map(|(modules, graphs, initialization_order)| LinkedProgram {
             universe: self.universe.clone(),
-            modules,
+            modules: modules.into(),
             graphs,
             entry,
             initialization_order,
@@ -752,7 +928,7 @@ impl ModuleLinker {
     pub fn finalize_executable(
         &self,
         semantic: SemanticLinkedProgram,
-        phase_products: &BTreeMap<ModuleId, ModuleImportPhaseProduct>,
+        phase_products: &impl ModuleImportPhaseProductLookup,
     ) -> Result<ExecutableLinkedProgram, LinkError> {
         self.finalize_executable_with_requirements(semantic, phase_products, &[])
     }
@@ -764,7 +940,7 @@ impl ModuleLinker {
     pub fn finalize_executable_with_requirements(
         &self,
         semantic: SemanticLinkedProgram,
-        phase_products: &BTreeMap<ModuleId, ModuleImportPhaseProduct>,
+        phase_products: &impl ModuleImportPhaseProductLookup,
         requirements: &[RuntimeDependencyRequirement],
     ) -> Result<ExecutableLinkedProgram, LinkError> {
         self.finalize_executable_with_availability(semantic, phase_products, requirements, &AvailabilityContract::default())
@@ -776,7 +952,7 @@ impl ModuleLinker {
     pub fn finalize_executable_with_availability(
         &self,
         semantic: SemanticLinkedProgram,
-        phase_products: &BTreeMap<ModuleId, ModuleImportPhaseProduct>,
+        phase_products: &impl ModuleImportPhaseProductLookup,
         requirements: &[RuntimeDependencyRequirement],
         availability: &AvailabilityContract,
     ) -> Result<ExecutableLinkedProgram, LinkError> {
@@ -794,12 +970,13 @@ impl ModuleLinker {
             runtime: crate::graph::RuntimeDependencyGraph::default(),
         };
         let mut canonical_runtime_reads = BTreeMap::new();
+        let mut runtime_availability_witnesses = Vec::new();
         for (module, symbolic) in semantic_modules {
             graphs.runtime.add_node(module.clone());
             let evidence = phase_products.get(&module);
             let mut bindings = ModuleBindingLayout {
-                local_globals: symbolic.local_globals.clone(),
-                imports: BTreeMap::new(),
+                local_globals: symbolic.local_globals.clone().into(),
+                imports: BTreeMap::new().into(),
             };
             let mut linked_reads = Vec::new();
             for (id, import) in symbolic.imports.bindings {
@@ -850,15 +1027,29 @@ impl ModuleLinker {
                 let unsatisfied_provenance = import_provenances.iter().find(|provenance| !availability.satisfies(provenance)).cloned();
                 let unsatisfied_default = import_provenances
                     .is_empty()
-                    .then(|| (!availability.satisfies(&default_provenance)).then_some(default_provenance));
+                    .then(|| (!availability.satisfies(&default_provenance)).then_some(default_provenance.clone()));
                 if let Some(provenance) = unsatisfied_provenance.or_else(|| unsatisfied_default.flatten()) {
                     graphs.runtime.add(RuntimeDependencyEdge {
                         importer: module.clone(),
-                        dependency: target_module,
+                        dependency: target_module.clone(),
                         range: import.range,
                         reason: runtime_reason(import.kind),
                         provenance: Some(provenance),
                     });
+                } else if import_provenances.is_empty() {
+                    if let Some(proof) = availability.witness_for(&default_provenance) {
+                        runtime_availability_witnesses.push(RuntimeAvailabilityWitness {
+                            requirement: RuntimeDependencyRequirement {
+                                importer: module.clone(),
+                                dependency: target_module,
+                                range: import.range,
+                                reason: runtime_reason(import.kind),
+                                read_target: Some(read.clone()),
+                                provenance: default_provenance,
+                            },
+                            proof: proof.clone(),
+                        });
+                    }
                 }
             }
             modules.insert(
@@ -874,9 +1065,17 @@ impl ModuleLinker {
 
         let known_modules = modules.keys().cloned().collect::<BTreeSet<_>>();
         let mut ordered_requirements = requirements.to_vec();
-        ordered_requirements.sort_by(|left, right| {
-            (&left.importer, &left.dependency, left.range, &left.provenance).cmp(&(&right.importer, &right.dependency, right.range, &right.provenance))
-        });
+        ordered_requirements.sort_by(RuntimeDependencyRequirement::canonical_cmp);
+        let mut seen_obligations = BTreeSet::new();
+        for requirement in &ordered_requirements {
+            if !seen_obligations.insert(requirement.obligation_key()) {
+                return Err(LinkError::DuplicateRuntimeDependencyRequirement {
+                    importer: requirement.importer.clone(),
+                    dependency: requirement.dependency.clone(),
+                    range: requirement.range,
+                });
+            }
+        }
         for requirement in &ordered_requirements {
             if !known_modules.contains(&requirement.importer) {
                 return Err(LinkError::MissingModule {
@@ -887,8 +1086,9 @@ impl ModuleLinker {
             // may own source-backed bindings that the user program did not
             // import explicitly. They still participate in strict DAG checks
             // and receive finalized read slots, but are not compiled as part
-            // of this linked source closure.
-            if !known_modules.contains(&requirement.dependency) && !requirement.dependency.project.is_universe() {
+            // of this linked source closure. Modules of precompiled package
+            // artifacts are likewise initialized before this program.
+            if !known_modules.contains(&requirement.dependency) && !requirement.dependency.project.is_universe() && !self.is_external(&requirement.dependency) {
                 return Err(LinkError::MissingModule {
                     module: requirement.dependency.clone(),
                 });
@@ -923,10 +1123,22 @@ impl ModuleLinker {
                     dependency: requirement.dependency.clone(),
                 });
             }
-            if !availability.satisfies(&requirement.provenance) {
+            if let Some(proof) = availability.witness_for(&requirement.provenance) {
+                runtime_availability_witnesses.push(RuntimeAvailabilityWitness {
+                    requirement: requirement.clone(),
+                    proof: proof.clone(),
+                });
+            } else {
                 graphs.runtime.add(requirement.edge());
             }
         }
+
+        runtime_availability_witnesses.sort_by(|left, right| {
+            left.requirement
+                .canonical_cmp(&right.requirement)
+                .then_with(|| left.proof.cmp(&right.proof))
+        });
+        runtime_availability_witnesses.dedup();
 
         for (module, linked) in &mut modules {
             linked.runtime_dependencies = graphs.runtime.dependencies(module);
@@ -935,13 +1147,14 @@ impl ModuleLinker {
         Ok(ExecutableLinkedProgram {
             program: LinkedProgram {
                 universe,
-                modules,
+                modules: modules.into(),
                 graphs,
                 entry,
                 initialization_order,
             },
             canonical_runtime_reads,
             runtime_requirements: ordered_requirements,
+            runtime_availability_witnesses,
         })
     }
 
@@ -958,11 +1171,12 @@ impl ModuleLinker {
             .filter(|(module, _)| reachable.contains(*module))
             .map(|(module, interface)| (module.clone(), interface.clone()))
             .collect();
-        let reachable_linker = ModuleLinker::new(self.universe.clone(), reachable_interfaces);
+        let mut reachable_linker = ModuleLinker::new(self.universe.clone(), reachable_interfaces);
+        reachable_linker.external = self.external.clone();
         let mut context = LinkContext::new(&reachable_linker, resolved, allow_unresolved_imports, false);
         context.build().map(|(modules, graphs, initialization_order)| LinkedProgram {
             universe: self.universe.clone(),
-            modules,
+            modules: modules.into(),
             graphs,
             entry,
             initialization_order,
@@ -1004,7 +1218,7 @@ impl ModuleLinker {
                 let Some(target) = resolved
                     .get(&(module.clone(), path.0.to_string()))
                     .cloned()
-                    .filter(|target| self.interfaces.contains_key(target))
+                    .filter(|target| self.interfaces.contains_key(target) || self.is_external(target))
                 else {
                     if allow_unresolved_imports {
                         continue;
@@ -1015,6 +1229,9 @@ impl ModuleLinker {
                         range: path.1,
                     });
                 };
+                if self.is_external(&target) {
+                    continue;
+                }
                 if reachable.insert(target.clone()) {
                     pending.push(target.clone());
                 }
@@ -1037,6 +1254,9 @@ impl ModuleLinker {
                 let UnlinkedExportTarget::CanonicalDeclaration { module: target, .. } = &export.target else {
                     continue;
                 };
+                if self.is_external(target) {
+                    continue;
+                }
                 if !self.interfaces.contains_key(target) {
                     return Err(LinkError::MissingModule { module: target.clone() });
                 }
@@ -1569,7 +1789,7 @@ impl<'a> LinkContext<'a> {
         self.resolved
             .get(&(module.clone(), path.to_string()))
             .cloned()
-            .filter(|target| self.linker.interfaces.contains_key(target))
+            .filter(|target| self.linker.interfaces.contains_key(target) || self.linker.is_external(target))
             .ok_or_else(|| LinkError::UnresolvedImport {
                 module: module.clone(),
                 path: path.to_string(),
@@ -1586,6 +1806,14 @@ impl<'a> LinkContext<'a> {
     }
 
     fn resolve_export(&mut self, module: &ModuleId, name: &str, range: SourceRange, importer: &ModuleId) -> Result<LinkedExport, LinkError> {
+        if let Some(remote) = self.linker.external.as_ref().and_then(|image| image.linked_module(module)) {
+            return remote.interface.exports.get(name).cloned().ok_or_else(|| LinkError::MissingExport {
+                module: module.clone(),
+                importer: importer.clone(),
+                name: name.to_owned(),
+                range,
+            });
+        }
         let key = (module.clone(), name.to_string());
         if let Some(export) = self.linked_exports.get(&key) {
             return Ok(export.clone());
@@ -1680,7 +1908,7 @@ impl<'a> LinkContext<'a> {
         Ok(LinkedModuleInterface {
             module: module.clone(),
             kind: unlinked.kind,
-            exports,
+            exports: exports.into(),
             metadata: unlinked.metadata.clone(),
         })
     }

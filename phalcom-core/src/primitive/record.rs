@@ -5,7 +5,8 @@ use crate::primitive::expect_record;
 use crate::primitive::tuple::expect_index;
 use crate::value::Value;
 use crate::vm::VM;
-use std::hash::{DefaultHasher, Hash, Hasher};
+use phalcom_type_meta::stable_hash::StableHasher;
+use std::hash::{Hash, Hasher};
 
 #[phalcom_native_macros::primitive(Record, "rawSize", visibility = internal)]
 pub fn record_raw_size(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
@@ -70,7 +71,7 @@ pub fn record_raw_key_hash_at(vm: &mut VM, receiver: &Value, args: &[Value]) -> 
         .logical_keys()
         .get(index)
         .ok_or_else(|| crate::error::RuntimeError::Internal("Record rawKeyHashAt index is out of range".to_string()))?;
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     key.hash(&mut hasher);
     Ok(Value::int((hasher.finish() % 999_999_937) as i64))
 }

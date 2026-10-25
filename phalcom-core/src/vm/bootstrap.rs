@@ -52,89 +52,92 @@ impl VM {
         Self::new_kernel_with_output(Box::new(StdoutOutput))
     }
 
-    fn new_kernel_with_output(output: Box<dyn RuntimeOutput>) -> Self {
-        let interner = crate::interner::Interner::with_capacity(100);
-        let mut heap = crate::heap::Heap::new();
-        let universe = Universe::new(&mut heap);
-        // The root fiber (ADR-0030 §1): already `Running`, no entry — its
-        // live state is `VM::frames`/`stack`/`open_upvalues` from the start,
-        // so this alloc is bookkeeping only, not a behavior change (D-FIB-4,
-        // Phase 1 is a pure refactor).
-        let current = heap.alloc(Object::Fiber(Box::new(crate::heap::FiberObject::root())));
+    pub(crate) fn new_kernel_with_output(output: Box<dyn RuntimeOutput>) -> Self {
+        crate::perf_span!(telos_observability::PerfPhase::VmKernel, || {
+            let interner = crate::interner::Interner::with_capacity(100);
+            let mut heap = crate::heap::Heap::new();
+            let universe = Universe::new(&mut heap);
+            // The root fiber (ADR-0030 §1): already `Running`, no entry — its
+            // live state is `VM::frames`/`stack`/`open_upvalues` from the start,
+            // so this alloc is bookkeeping only, not a behavior change (D-FIB-4,
+            // Phase 1 is a pure refactor).
+            let current = heap.alloc(Object::Fiber(Box::new(crate::heap::FiberObject::root())));
 
-        Self {
-            heap,
-            frames: Vec::with_capacity(256),
-            stack: Vec::with_capacity(1024),
-            control_stack: crate::vm::control::ControlStack::new(),
-            current,
-            root_fiber: current,
-            switch_pending: false,
-            native_reentry_depth: 0,
-            native_activation_depth: 0,
-            compiler_internal_dispatch_depth: 0,
-            native_method_contexts: Vec::new(),
-            native_reentry_owners: Vec::new(),
-            next_native_activation_id: 0,
-            interner,
-            reflection_cache: crate::modules::ReflectionCache::new(),
-            start_time: Instant::now(),
-            timezone_adapter: crate::timezone::TimeZoneAdapter::new(),
-            output,
-            module_registry: crate::modules::ModuleRegistry::new(),
-            typing_registry: crate::typing::RuntimeTypingRegistry::new(),
-            pending_metadata_pool: None,
-            pending_metadata_project_universe: None,
-            runtime_type_environments: crate::typing::RuntimeTypeEnvironmentRegistry::new(),
-            runtime_conformance_environments: crate::typing::RuntimeConformanceEnvironmentRegistry::new(),
-            detached_method_objects: HashMap::new(),
-            runtime_typing_context: crate::typing::TypingContextData::new(Box::new([])),
-            runtime_roots: None,
-            universe_bootstrap_measurement: crate::vm::UniverseBootstrapMeasurement::default(),
-            #[cfg(any(test, feature = "test-timings"))]
-            bootstrap_timing: crate::instrumentation::VmBootstrapTiming::default(),
-            privileged_modules: std::collections::HashSet::new(),
-            semantic_roots: None,
-            classes: HashMap::new(),
-            kernel_class_names: std::collections::HashSet::new(),
-            prelude_bindings: HashMap::new(),
-            prelude_variant_bindings: HashMap::new(),
-            universe,
-            next_frame_generation: 0,
-            // The root fiber's `seq` is hardcoded to 1 (`FiberObject::root`); the
-            // first spawned fiber gets 2 (traceback implementation spec §6).
-            next_fiber_seq: 2,
-            world_version: 0,
-            open_upvalues: BTreeMap::new(),
-            ready_queue: std::collections::VecDeque::new(),
-            scheduler_drivers: Vec::new(),
-            unhandled_scheduler_failures: std::collections::VecDeque::new(),
-            next_scheduler_failure_seq: 0,
-            temp_roots: Vec::new(),
-            field_layouts: HashMap::new(),
-            class_parents: HashMap::new(),
-            sealed_classes: HashMap::new(),
-            checking: std::collections::HashSet::new(),
-            compile_mode: crate::compiler::attributes::CompileMode::Debug,
-            strip_contract_metadata: false,
-            unit_kind: crate::compiler::lib::UnitKind::File,
-            product_optimization_mode: crate::compiler::lib::product_opt::ProductOptimizationMode::Enabled,
-            trace_core: false,
-            trace_format_json: false,
-            trace_fibers: false,
-            resources: crate::resource::ResourceTable::new(),
-            strict_resources: false,
-            reactor: crate::reactor::Reactor::default(),
-            max_byte_buffer_len: 64 * 1024 * 1024,
-            numeric_policy: crate::value::NumericPolicy::standard(),
-            adt_registry: crate::adt::RuntimeAdtRegistry::new(),
-            data_registry: crate::data::RuntimeDataRegistry::new(),
-            product_shapes: crate::product::ProductShapeRegistry::new(),
-            anonymous_product_descriptors: crate::product::RuntimeAnonymousProductDescriptorRegistry::new(),
+            Self {
+                heap,
+                frames: Vec::with_capacity(256),
+                stack: Vec::with_capacity(1024),
+                control_stack: crate::vm::control::ControlStack::new(),
+                current,
+                root_fiber: current,
+                switch_pending: false,
+                native_reentry_depth: 0,
+                native_activation_depth: 0,
+                compiler_internal_dispatch_depth: 0,
+                native_method_contexts: Vec::new(),
+                native_reentry_owners: Vec::new(),
+                next_native_activation_id: 0,
+                interner,
+                reflection_cache: crate::modules::ReflectionCache::new(),
+                start_time: Instant::now(),
+                timezone_adapter: crate::timezone::TimeZoneAdapter::new(),
+                output,
+                module_registry: crate::modules::ModuleRegistry::new(),
+                typing_registry: crate::typing::RuntimeTypingRegistry::new(),
+                pending_metadata_pool: None,
+                pending_metadata_project_universe: None,
+                runtime_type_environments: crate::typing::RuntimeTypeEnvironmentRegistry::new(),
+                runtime_conformance_environments: crate::typing::RuntimeConformanceEnvironmentRegistry::new(),
+                detached_method_objects: HashMap::new(),
+                runtime_typing_context: crate::typing::TypingContextData::new(Box::new([])),
+                runtime_roots: None,
+                universe_bootstrap_measurement: crate::vm::UniverseBootstrapMeasurement::default(),
+                #[cfg(any(test, feature = "test-timings"))]
+                bootstrap_timing: crate::instrumentation::VmBootstrapTiming::default(),
+                privileged_modules: std::collections::HashSet::new(),
+                semantic_roots: None,
+                classes: HashMap::new(),
+                artifact_preallocated_classes: HashMap::new(),
+                kernel_class_names: std::collections::HashSet::new(),
+                prelude_bindings: HashMap::new(),
+                prelude_variant_bindings: HashMap::new(),
+                universe,
+                next_frame_generation: 0,
+                // The root fiber's `seq` is hardcoded to 1 (`FiberObject::root`); the
+                // first spawned fiber gets 2 (traceback implementation spec §6).
+                next_fiber_seq: 2,
+                world_version: 0,
+                open_upvalues: BTreeMap::new(),
+                ready_queue: std::collections::VecDeque::new(),
+                scheduler_drivers: Vec::new(),
+                unhandled_scheduler_failures: std::collections::VecDeque::new(),
+                next_scheduler_failure_seq: 0,
+                temp_roots: Vec::new(),
+                field_layouts: HashMap::new(),
+                class_parents: HashMap::new(),
+                sealed_classes: HashMap::new(),
+                checking: std::collections::HashSet::new(),
+                compile_mode: crate::compiler::attributes::CompileMode::Debug,
+                strip_contract_metadata: false,
+                unit_kind: crate::compiler::lib::UnitKind::File,
+                product_optimization_mode: crate::compiler::lib::product_opt::ProductOptimizationMode::Enabled,
+                trace_core: false,
+                trace_format_json: false,
+                trace_fibers: false,
+                resources: crate::resource::ResourceTable::new(),
+                strict_resources: false,
+                reactor: crate::reactor::Reactor::default(),
+                max_byte_buffer_len: 64 * 1024 * 1024,
+                numeric_policy: crate::value::NumericPolicy::standard(),
+                adt_registry: crate::adt::RuntimeAdtRegistry::new(),
+                data_registry: crate::data::RuntimeDataRegistry::new(),
+                product_shapes: crate::product::ProductShapeRegistry::new(),
+                anonymous_product_descriptors: crate::product::RuntimeAnonymousProductDescriptorRegistry::new(),
 
-            #[cfg(feature = "fiber-pool")]
-            fiber_pool: Vec::new(),
-        }
+                #[cfg(feature = "fiber-pool")]
+                fiber_pool: Vec::new(),
+            }
+        })
     }
 
     /// Creates a fresh VM with the native runtime floor, without executing
@@ -160,9 +163,15 @@ impl VM {
         native_install_mode: NativeInstallMode,
         output: Box<dyn RuntimeOutput>,
     ) -> Result<Self, crate::error::VmBootstrapError> {
-        let mut vm = Self::new_kernel_with_output(output);
-        Self::install_native_runtime(&mut vm, native_install_mode)?;
-        Ok(vm)
+        crate::perf_span_result!(
+            telos_observability::PerfPhase::VmNative,
+            || {
+                let mut vm = Self::new_kernel_with_output(output);
+                Self::install_native_runtime(&mut vm, native_install_mode)?;
+                Ok(vm)
+            },
+            |_| telos_observability::PerfOutcome::BootstrapError,
+        )
     }
 
     /// Creates a VM with an explicit native installation path.
@@ -174,112 +183,200 @@ impl VM {
         native_install_mode: NativeInstallMode,
         output: Box<dyn RuntimeOutput>,
     ) -> Result<Self, crate::error::VmBootstrapError> {
-        #[cfg(any(test, feature = "test-timings"))]
-        crate::instrumentation::record_full_vm_bootstrap();
-        #[cfg(any(test, feature = "test-timings"))]
-        let canonical_started = Instant::now();
-        // Canonical source/native verification, linking, semantic analysis, and
-        // lowering are process-shared. Runtime installation remains fresh.
-        trace_semantic_bootstrap!("canonical universe start");
-        let canonical = crate::modules::canonical_universe_program().map_err(|error| crate::error::VmBootstrapError::CanonicalUniverse(error.to_string()))?;
-        trace_semantic_bootstrap!("canonical universe complete");
-        #[cfg(any(test, feature = "test-timings"))]
-        let canonical_universe_product = canonical_started.elapsed();
-        #[cfg(any(test, feature = "test-timings"))]
-        let kernel_native_started = Instant::now();
-        let mut vm = Self::try_new_native_with_native_install_mode_and_output(native_install_mode, output)?;
-        trace_semantic_bootstrap!("native runtime complete");
-        #[cfg(any(test, feature = "test-timings"))]
+        Self::try_new_with_native_install_mode_and_output_capture(native_install_mode, output, None)
+    }
+
+    pub(crate) fn build_canonical_executable_payload(
+        canonical: &crate::modules::CanonicalUniverseProgram,
+    )
+    -> Result<phalcom_compiler_artifact::executable::staging::StagedExecutableSectionV1, crate::artifact::capture::ExecutableCaptureError> {
+        let mut capture = crate::artifact::capture::ExecutableImageCapture::new(canonical);
+        let mut vm = Self::try_new_with_native_install_mode_and_output_capture(
+            NativeInstallMode::DescriptorOnly,
+            Box::new(crate::artifact::capture::ArtifactBuildOutput),
+            Some(&mut capture),
+        )
+        .map_err(|error| crate::artifact::capture::ExecutableCaptureError::Bootstrap(error.to_string()))?;
+        let image = capture.finish(&mut vm, canonical)?;
+        phalcom_compiler_artifact::executable::staging::StagedExecutableSectionV1::from_image(&image)
+            .map_err(|error| crate::artifact::capture::ExecutableCaptureError::Codec(error.to_string()))
+    }
+
+    fn try_new_with_native_install_mode_and_output_capture(
+        native_install_mode: NativeInstallMode,
+        output: Box<dyn RuntimeOutput>,
+        capture: Option<&mut crate::artifact::capture::ExecutableImageCapture>,
+    ) -> Result<Self, crate::error::VmBootstrapError> {
+        // A configured disk artifact replaces source bootstrap for ordinary
+        // VMs. Executable capture is how that artifact is built, so it always
+        // takes the source path.
+        if capture.is_none()
+            && native_install_mode == NativeInstallMode::DescriptorOnly
+            && let Some(artifact) = crate::modules::universe_artifact_store::configured_universe_artifact()
         {
-            vm.bootstrap_timing.canonical_universe_product = canonical_universe_product;
-            vm.bootstrap_timing.kernel_native = kernel_native_started.elapsed();
+            return crate::artifact::materialize::bootstrap_vm_with_output(artifact, output);
         }
+        Self::try_new_from_source_with_output_capture(native_install_mode, output, capture)
+    }
 
-        // Source-authored Universe classes are referenced by other canonical
-        // modules while the source bootstrap is still being compiled. Reserve
-        // their real module slots before compiling any initializer so those
-        // references can use linked reads just like native Universe bindings.
-        trace_semantic_bootstrap!("source bindings start");
-        vm.prepare_universe_source_bindings(canonical)?;
-        trace_semantic_bootstrap!("source bindings complete");
-        vm.prepare_universe_static_constants(canonical)?;
-        trace_semantic_bootstrap!("static constants complete");
-        crate::native::install::refresh_registered_primitive_origins(&mut vm, canonical.source_index()).map_err(crate::error::VmBootstrapError::Runtime)?;
-        trace_semantic_bootstrap!("primitive origins complete");
-        if let Some(metadata_bundle) = canonical.program().semantic_metadata.clone() {
-            vm.install_semantic_metadata_bundle(metadata_bundle)
-                .map_err(crate::error::VmBootstrapError::Runtime)?;
+    /// Creates a fully bootstrapped VM from the embedded Universe source,
+    /// ignoring any configured disk Universe artifact.
+    ///
+    /// Tests that exercise source bootstrap itself use this; ordinary callers
+    /// use [`VM::new`], which prefers a configured artifact.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the canonical Universe fails to build or bootstrap.
+    pub fn new_from_source() -> Self {
+        Self::try_new_from_source_with_output_capture(NativeInstallMode::DescriptorOnly, Box::new(StdoutOutput), None)
+            .unwrap_or_else(|error| panic!("{error}"))
+    }
+
+    fn try_new_from_source_with_output_capture(
+        native_install_mode: NativeInstallMode,
+        output: Box<dyn RuntimeOutput>,
+        mut capture: Option<&mut crate::artifact::capture::ExecutableImageCapture>,
+    ) -> Result<Self, crate::error::VmBootstrapError> {
+        crate::perf_span_result!(
+            telos_observability::PerfPhase::VmBootstrap,
+            || {
+                #[cfg(any(test, feature = "test-timings"))]
+                crate::instrumentation::record_full_vm_bootstrap();
+                #[cfg(any(test, feature = "test-timings"))]
+                let canonical_started = Instant::now();
+                // Canonical source/native verification, linking, semantic analysis, and
+                // lowering are process-shared. Runtime installation remains fresh.
+                trace_semantic_bootstrap!("canonical universe start");
+                let canonical =
+                    crate::modules::canonical_universe_program().map_err(|error| crate::error::VmBootstrapError::CanonicalUniverse(error.to_string()))?;
+                trace_semantic_bootstrap!("canonical universe complete");
+                #[cfg(any(test, feature = "test-timings"))]
+                let canonical_universe_product = canonical_started.elapsed();
+                #[cfg(any(test, feature = "test-timings"))]
+                let kernel_native_started = Instant::now();
+                let mut vm = Self::try_new_native_with_native_install_mode_and_output(native_install_mode, output)?;
+                trace_semantic_bootstrap!("native runtime complete");
+                if let Some(capture) = capture.as_deref_mut() {
+                    capture.capture_native_anchors(&mut vm);
+                }
+                #[cfg(any(test, feature = "test-timings"))]
+                {
+                    vm.bootstrap_timing.canonical_universe_product = canonical_universe_product;
+                    vm.bootstrap_timing.kernel_native = kernel_native_started.elapsed();
+                }
+
+                // Source-authored Universe classes are referenced by other canonical
+                // modules while the source bootstrap is still being compiled. Reserve
+                // their real module slots before compiling any initializer so those
+                // references can use linked reads just like native Universe bindings.
+                trace_semantic_bootstrap!("source bindings start");
+                vm.prepare_universe_source_bindings(canonical)?;
+                trace_semantic_bootstrap!("source bindings complete");
+                vm.prepare_universe_static_constants(canonical)?;
+                trace_semantic_bootstrap!("static constants complete");
+                crate::native::install::refresh_registered_primitive_origins(&mut vm, canonical.source_index())
+                    .map_err(crate::error::VmBootstrapError::Runtime)?;
+                trace_semantic_bootstrap!("primitive origins complete");
+                if let Some(metadata_bundle) = canonical.program().semantic_metadata.clone() {
+                    vm.install_semantic_metadata_bundle(metadata_bundle)
+                        .map_err(crate::error::VmBootstrapError::Runtime)?;
+                }
+                trace_semantic_bootstrap!("metadata complete");
+
+                // Compile and run the registered universe modules now that every native
+                // primitive is installed: this is what actually attaches each
+                // universe submodule's class-reopen (`List`, `Option`, `Some`, `System`,
+                // …) to its bootstrapped kernel row. Must run after
+                // `install_primitives` so a reopen can call the primitives it wraps
+                // (e.g. `List.at(_:)` calling `at_(_:)`).
+                trace_semantic_bootstrap!("source module execution start");
+                vm.run_universe_modules(canonical, capture.as_deref_mut())
+                    .map_err(crate::error::VmBootstrapError::Runtime)?;
+                trace_semantic_bootstrap!("source module execution complete");
+                crate::native::install::install_source_owned_primitives(&mut vm, canonical.source_index()).map_err(crate::error::VmBootstrapError::Runtime)?;
+                trace_semantic_bootstrap!("source primitives complete");
+                vm.bind_native_error_constructors();
+                vm.bind_canonical_variant_aliases()?;
+                vm.sync_universe_class_aliases()?;
+                trace_semantic_bootstrap!("aliases complete");
+
+                // Semantic roots are late-bound to the exact values exported by the
+                // universe sources. No Rust replacement is valid for these identities.
+                vm.bind_semantic_roots_from_universe_exports()?;
+
+                // Snapshot the leaf `toString` override-epoch flags now that
+                // universe reopens (e.g. `String`'s `toString => self`) have
+                // already run and legitimately flipped some of them — see
+                // `Universe::mark_leaf_tostring_pristine`'s doc for why this must
+                // happen exactly here (after bootstrap, before any user code) and
+                // not in `Universe::new`.
+                vm.universe.mark_leaf_tostring_pristine();
+
+                vm.verify_canonical_none_global()?;
+
+                vm.universe.verify_invariants(&vm.heap).map_err(crate::error::VmBootstrapError::Invariant)?;
+
+                Ok(vm)
+            },
+            |_| telos_observability::PerfOutcome::BootstrapError,
+        )
+    }
+
+    /// Verifies the canonical Option singleton binding after Universe module
+    /// execution. This invariant is shared by source and artifact bootstrap:
+    /// the public `None` global is the immediate absence value, never the
+    /// hidden runtime behavior class.
+    pub(crate) fn verify_canonical_none_global(&mut self) -> Result<(), crate::error::VmBootstrapError> {
+        let option_id = Self::canonical_universe_module_id(phalcom_native_meta::UniverseKey::Option)?;
+        let option_module = self
+            .module_registry
+            .get(&option_id)
+            .ok_or_else(|| crate::error::VmBootstrapError::Invariant(format!("canonical Option owner module {option_id} is not registered")))?
+            .object;
+        let none_symbol = self
+            .interner
+            .find("None")
+            .ok_or_else(|| crate::error::VmBootstrapError::Invariant("canonical None symbol is not interned".into()))?;
+        let none_value = self
+            .heap
+            .module(option_module)
+            .get(none_symbol)
+            .ok_or_else(|| crate::error::VmBootstrapError::Invariant("None global must be bound by canonical Option module".into()))?;
+        if none_value != Value::none() {
+            return Err(crate::error::VmBootstrapError::Invariant(
+                "None global must resolve to immediate absence".into(),
+            ));
         }
-        trace_semantic_bootstrap!("metadata complete");
-
-        // Compile and run the registered universe modules now that every native
-        // primitive is installed: this is what actually attaches each
-        // universe submodule's class-reopen (`List`, `Option`, `Some`, `System`,
-        // …) to its bootstrapped kernel row. Must run after
-        // `install_primitives` so a reopen can call the primitives it wraps
-        // (e.g. `List.at(_:)` calling `at_(_:)`).
-        trace_semantic_bootstrap!("source module execution start");
-        vm.run_universe_modules(canonical).map_err(crate::error::VmBootstrapError::Runtime)?;
-        trace_semantic_bootstrap!("source module execution complete");
-        crate::native::install::install_source_owned_primitives(&mut vm, canonical.source_index()).map_err(crate::error::VmBootstrapError::Runtime)?;
-        trace_semantic_bootstrap!("source primitives complete");
-        vm.bind_native_error_constructors();
-        vm.bind_canonical_variant_aliases()?;
-        vm.sync_universe_class_aliases()?;
-        trace_semantic_bootstrap!("aliases complete");
-
-        // Semantic roots are late-bound to the exact values exported by the
-        // universe sources. No Rust replacement is valid for these identities.
-        {
-            let unsupported = vm
-                .universe_global(&["errors", "unsupported"], "unsupported")
-                .ok_or_else(|| crate::error::VmBootstrapError::Invariant("universe must export canonical unsupported".into()))?;
-            let ellipsis = vm
-                .universe_global(&["object", "ellipsis"], "ellipsis")
-                .ok_or_else(|| crate::error::VmBootstrapError::Invariant("universe must export canonical ellipsis".into()))?;
-            let ordering = vm
-                .universe_global(&["object", "ordering"], "Ordering")
-                .and_then(|value| value.as_obj())
-                .ok_or_else(|| crate::error::VmBootstrapError::Invariant("universe must export Ordering class".into()))?;
-            vm.semantic_roots = Some(crate::vm::SemanticRoots {
-                unsupported,
-                ellipsis,
-                ordering_class: ordering,
-            });
+        if none_value == Value::obj(self.universe.classes.none_class) {
+            return Err(crate::error::VmBootstrapError::Invariant(
+                "None global must not resolve to the None class object".into(),
+            ));
         }
+        Ok(())
+    }
 
-        // Snapshot the leaf `toString` override-epoch flags now that
-        // universe reopens (e.g. `String`'s `toString => self`) have
-        // already run and legitimately flipped some of them — see
-        // `Universe::mark_leaf_tostring_pristine`'s doc for why this must
-        // happen exactly here (after bootstrap, before any user code) and
-        // not in `Universe::new`.
-        vm.universe.mark_leaf_tostring_pristine();
-
-        // R-INV-0.3 (global half) — the `None` **global** resolves to the immediate
-        // value, not the `None` class object (ADR-0007/0010). This
-        // half needs the Universe module globals table, so it lives here rather
-        // than in `verify_invariants`, which is heap-structural (`&Heap` only) and
-        // cannot read module globals (U-CORE-1 spec SD-1).
-        {
-            let none_value = vm
-                .universe_global(&["option", "option"], "None")
-                .ok_or_else(|| crate::error::VmBootstrapError::Invariant("None global must be bound by canonical Option module".into()))?;
-            if none_value != Value::none() {
-                return Err(crate::error::VmBootstrapError::Invariant(
-                    "None global must resolve to immediate absence".into(),
-                ));
-            }
-            if none_value == Value::obj(vm.universe.classes.none_class) {
-                return Err(crate::error::VmBootstrapError::Invariant(
-                    "None global must not resolve to the None class object".into(),
-                ));
-            }
-        }
-
-        vm.universe.verify_invariants(&vm.heap).map_err(crate::error::VmBootstrapError::Invariant)?;
-
-        Ok(vm)
+    /// Publishes the exact source-authored semantic singleton/class values
+    /// after canonical Universe module execution. Artifact bootstrap calls the
+    /// same projection after executing validated initializers; no source
+    /// provider or Rust replacement participates in these identities.
+    pub(crate) fn bind_semantic_roots_from_universe_exports(&mut self) -> Result<(), crate::error::VmBootstrapError> {
+        let unsupported = self
+            .universe_global(&["errors", "unsupported"], "unsupported")
+            .ok_or_else(|| crate::error::VmBootstrapError::Invariant("universe must export canonical unsupported".into()))?;
+        let ellipsis = self
+            .universe_global(&["object", "ellipsis"], "ellipsis")
+            .ok_or_else(|| crate::error::VmBootstrapError::Invariant("universe must export canonical ellipsis".into()))?;
+        let ordering = self
+            .universe_global(&["object", "ordering"], "Ordering")
+            .and_then(|value| value.as_obj())
+            .ok_or_else(|| crate::error::VmBootstrapError::Invariant("universe must export Ordering class".into()))?;
+        self.semantic_roots = Some(crate::vm::SemanticRoots {
+            unsupported,
+            ellipsis,
+            ordering_class: ordering,
+        });
+        Ok(())
     }
 
     /// Prepares canonical slots for source-only classes before the Universe
@@ -334,10 +431,26 @@ impl VM {
     }
 
     fn install_native_runtime(vm: &mut Self, native_install_mode: NativeInstallMode) -> Result<(), crate::error::VmBootstrapError> {
-        let universe_sym = vm.interner.intern("universe");
-
         // Initialize canonical builtin 'universe' package with native bindings & exports.
         let universe_pkg = crate::modules::builtin_materialize::initialize_canonical_universe(vm).map_err(crate::error::VmBootstrapError::Runtime)?;
+        Self::finish_native_runtime(vm, native_install_mode, universe_pkg)
+    }
+
+    pub(crate) fn install_native_runtime_on_artifact_topology(
+        vm: &mut Self,
+        native_install_mode: NativeInstallMode,
+    ) -> Result<(), crate::error::VmBootstrapError> {
+        let universe_pkg = crate::modules::builtin_materialize::install_universe_native_bindings_from_registry(vm)
+            .map_err(crate::error::VmBootstrapError::Runtime)?;
+        Self::finish_native_runtime(vm, native_install_mode, universe_pkg)
+    }
+
+    fn finish_native_runtime(
+        vm: &mut Self,
+        native_install_mode: NativeInstallMode,
+        universe_pkg: crate::heap::ObjRef,
+    ) -> Result<(), crate::error::VmBootstrapError> {
+        let universe_sym = vm.interner.intern("universe");
         vm.define_global(universe_pkg, universe_sym, Value::obj(universe_pkg))
             .map_err(crate::error::VmBootstrapError::Runtime)?;
         // Bind primordial classes into their canonical modules and retain root
@@ -480,7 +593,12 @@ impl VM {
     /// # Errors
     ///
     /// Returns any [`crate::error::PhError`] raised while compiling or executing universe modules.
-    fn run_universe_modules(&mut self, canonical: &crate::modules::CanonicalUniverseProgram) -> PhResult<()> {
+    fn run_universe_modules(
+        &mut self,
+        canonical: &crate::modules::CanonicalUniverseProgram,
+        mut capture: Option<&mut crate::artifact::capture::ExecutableImageCapture>,
+    ) -> PhResult<()> {
+        crate::perf_counter!(telos_observability::PerfCounter::BootstrapModules, canonical.bootstrap_order().len());
         self.universe_bootstrap_measurement = crate::vm::UniverseBootstrapMeasurement {
             discovered_units: canonical.source_index().units.len(),
             root_reachable_units: canonical.root_reachable().len(),
@@ -490,7 +608,17 @@ impl VM {
             trace_semantic_bootstrap!("module compile start {id}");
             #[cfg(any(test, feature = "test-timings"))]
             let compile_started = Instant::now();
-            let closure = self.compile_universe_module(canonical, id)?;
+            let closure = crate::perf_span_result!(
+                telos_observability::PerfPhase::UniverseVmCompilation,
+                || self.compile_universe_module(canonical, id),
+                |_| telos_observability::PerfOutcome::BootstrapError,
+            )?;
+            if let Some(capture) = capture.as_deref_mut() {
+                capture.capture_module(self, canonical, id, closure);
+                capture.capture_class_layouts(self, id);
+                capture.capture_detached_methods(self);
+            }
+            crate::perf_counter!(telos_observability::PerfCounter::UniverseModuleCompilations, 1);
             trace_semantic_bootstrap!("module compile complete {id}");
             #[cfg(any(test, feature = "test-timings"))]
             {
@@ -510,7 +638,12 @@ impl VM {
             #[cfg(any(test, feature = "test-timings"))]
             let initializer_started = Instant::now();
             trace_semantic_bootstrap!("module initializer start {id}");
-            self.run_in_module(module, closure)?;
+            crate::perf_span_result!(
+                telos_observability::PerfPhase::UniverseInitializerExecution,
+                || self.run_in_module(module, closure),
+                |_| telos_observability::PerfOutcome::BootstrapError,
+            )?;
+            crate::perf_counter!(telos_observability::PerfCounter::UniverseInitializerExecutions, 1);
             trace_semantic_bootstrap!("module initializer complete {id}");
             #[cfg(any(test, feature = "test-timings"))]
             {
@@ -520,6 +653,20 @@ impl VM {
                 .get_mut(id)
                 .ok_or_else(|| crate::error::RuntimeError::Internal(format!("bootstrapped Universe module {id} is not registered")))?
                 .state = crate::modules::registry::ModuleState::Initialized;
+            // A source module may use the short spelling of a canonical ADT
+            // constructor as soon as its owner enum has been registered. Keep
+            // the existing exact-VariantId alias authority current before the
+            // next module is compiled.
+            self.bind_canonical_variant_aliases()
+                .map_err(|error| crate::error::RuntimeError::Internal(format!("failed to refresh canonical variant aliases: {error}")))?;
+        }
+        if let Some(capture) = capture.as_deref_mut() {
+            for id in canonical.program().modules.keys().filter(|id| !canonical.bootstrap_order().contains(id)) {
+                let closure = self.compile_universe_module(canonical, id)?;
+                capture.capture_module(self, canonical, id, closure);
+                capture.capture_class_layouts(self, id);
+                capture.capture_detached_methods(self);
+            }
         }
         Ok(())
     }
@@ -759,7 +906,7 @@ impl VM {
         Ok(())
     }
 
-    fn sync_universe_class_aliases(&mut self) -> Result<(), crate::error::VmBootstrapError> {
+    pub(crate) fn sync_universe_class_aliases(&mut self) -> Result<(), crate::error::VmBootstrapError> {
         let root = self.universe_root_module()?;
         self.prelude_bindings.clear();
         for binding in phalcom_native_meta::UNIVERSE_BINDINGS {
@@ -913,7 +1060,7 @@ impl VM {
     /// These are semantic targets, not a second runtime name registry: the
     /// compiler uses the retained `VariantId` to emit the existing exact ADT
     /// lowering. `Err` is the historical spelling for canonical `Result::Error`.
-    fn bind_canonical_variant_aliases(&mut self) -> Result<(), crate::error::VmBootstrapError> {
+    pub(crate) fn bind_canonical_variant_aliases(&mut self) -> Result<(), crate::error::VmBootstrapError> {
         let aliases = [
             (
                 "Some",
@@ -957,13 +1104,23 @@ impl VM {
             ),
         ];
 
-        self.prelude_variant_bindings.clear();
         for (alias, owner_key, selector) in aliases {
             let selector =
                 selector.map_err(|error| crate::error::VmBootstrapError::Invariant(format!("invalid canonical variant alias `{alias}`: {error}")))?;
             let variant = phalcom_semantic::identity::VariantId::new(phalcom_semantic::core_surface::universe_declaration(owner_key), selector);
             if self.adt_registry.variant_by_semantic(&variant).is_some() {
-                self.prelude_variant_bindings.insert(self.interner.intern(alias), variant);
+                let alias_symbol = self.interner.intern(alias);
+                match self.prelude_variant_bindings.get(&alias_symbol) {
+                    Some(existing) if existing != &variant => {
+                        return Err(crate::error::VmBootstrapError::Invariant(format!(
+                            "canonical variant alias `{alias}` changed identity from {existing:?} to {variant:?}"
+                        )));
+                    }
+                    Some(_) => {}
+                    None => {
+                        self.prelude_variant_bindings.insert(alias_symbol, variant);
+                    }
+                }
             }
         }
         Ok(())
@@ -974,7 +1131,7 @@ impl VM {
     /// native declarations, so their metaclass rows do not receive the
     /// source constructor methods during class-body compilation even though
     /// their instance-side superclass is `Error`.
-    fn bind_native_error_constructors(&mut self) {
+    pub(crate) fn bind_native_error_constructors(&mut self) {
         let error = self.universe.classes.error_class;
         let error_meta = self.heap.class(error).class;
         let constructors = ["new()", "new(_)"]
@@ -1227,20 +1384,27 @@ mod tests {
         let _counter_scope = UniverseBootstrapCounterScope::enter();
         let canonical = crate::modules::canonical_universe_program().expect("canonical Universe compiler product");
         let modules_per_vm = canonical.bootstrap_order().len();
+        let canonical_links_before = crate::modules::canonical_universe::CANONICAL_LINKS.load(Ordering::Relaxed);
+        let canonical_analyses_before = crate::modules::canonical_universe::CANONICAL_SEMANTIC_ANALYSES.load(Ordering::Relaxed);
         let compile_before = UNIVERSE_AST_COMPILATIONS.load(Ordering::Relaxed);
         let execute_before = UNIVERSE_INITIALIZER_EXECUTIONS.load(Ordering::Relaxed);
         let full_bootstraps_before = crate::instrumentation::full_vm_bootstrap_count();
         let module_compiles_before = crate::instrumentation::universe_module_compilation_count();
         let initializer_runs_before = crate::instrumentation::universe_initializer_execution_count();
 
-        let _a = VM::new();
-        let _b = VM::new();
-        let _c = VM::new();
+        let _a = VM::new_from_source();
+        let _b = VM::new_from_source();
+        let _c = VM::new_from_source();
 
         assert_eq!(crate::modules::canonical_universe::SOURCE_INDEX_BUILDS.load(Ordering::Relaxed), 1);
         assert_eq!(crate::modules::canonical_universe::NATIVE_CONTRACT_VERIFICATIONS.load(Ordering::Relaxed), 1);
-        assert_eq!(crate::modules::canonical_universe::CANONICAL_LINKS.load(Ordering::Relaxed), 1);
-        assert_eq!(crate::modules::canonical_universe::CANONICAL_SEMANTIC_ANALYSES.load(Ordering::Relaxed), 1);
+        assert_eq!(crate::modules::canonical_universe::CANONICAL_LINKS.load(Ordering::Relaxed), canonical_links_before);
+        assert_eq!(
+            crate::modules::canonical_universe::CANONICAL_SEMANTIC_ANALYSES.load(Ordering::Relaxed),
+            canonical_analyses_before
+        );
+        assert_eq!(phalcom_semantic::canonical_image::canonical_universe_formal_image_build_count(), 1);
+        assert_eq!(phalcom_semantic::canonical_image::canonical_universe_complete_update_count(), 1);
         assert_eq!(crate::modules::canonical_universe::CANONICAL_PROGRAM_PROJECTIONS.load(Ordering::Relaxed), 1);
         assert_eq!(UNIVERSE_AST_COMPILATIONS.load(Ordering::Relaxed) - compile_before, modules_per_vm * 3);
         assert_eq!(UNIVERSE_INITIALIZER_EXECUTIONS.load(Ordering::Relaxed) - execute_before, modules_per_vm * 3);

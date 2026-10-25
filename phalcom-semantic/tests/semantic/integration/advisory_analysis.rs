@@ -11,6 +11,7 @@ use phalcom_semantic::advisory::{AdvisoryAgreement, AdvisoryModuleProduct, Advis
 use phalcom_semantic::checker::BindingConsistency;
 use phalcom_semantic::checker::analysis::{AnalysisStatus, ExpressionAnalysis};
 use phalcom_semantic::identity::{CallableId, DeclarationId, DispatchSide, SourceOwner, SourceSiteId, SourceSiteLocalId};
+use phalcom_semantic::request::SemanticProductRequest;
 use phalcom_semantic::session::SemanticWorkspaceSession;
 use phalcom_semantic::source::ParsedModuleUnit;
 use phalcom_semantic::workspace::SemanticWorkspaceInput;
@@ -30,7 +31,7 @@ fn input(module: ModuleId, source: &str, generation: u64) -> SemanticWorkspaceIn
         interface: LinkedModuleInterface {
             module: module.clone(),
             kind: ModuleKind::Module,
-            exports: BTreeMap::new(),
+            exports: phalcom_modules::authority::ModuleAuthorityMap::Source(BTreeMap::new()),
             metadata: ModuleMetadata::default(),
         },
         bindings: ModuleBindingLayout::default(),
@@ -39,7 +40,7 @@ fn input(module: ModuleId, source: &str, generation: u64) -> SemanticWorkspaceIn
     };
     let linked = Arc::new(LinkedProgram {
         universe: Arc::new(phalcom_modules::project::ProjectUniverse::new()),
-        modules: BTreeMap::from([(module.clone(), linked_module)]),
+        modules: phalcom_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([(module.clone(), linked_module)])),
         graphs: phalcom_modules::graph::ModuleGraphs::default(),
         entry: module.clone(),
         initialization_order: vec![module.clone()],
@@ -71,6 +72,7 @@ fn snapshot_publishes_formal_source_and_advisory_products_together() {
         Some(FormalFactStatus::Ready)
     );
     assert!(update.snapshot.source_index().module(&module).is_some());
+    assert!(update.snapshot.source_index().modules().any(|(module, _)| module.project.is_universe()));
     assert!(update.snapshot.advisory().is_complete());
 
     let top_binding = update
@@ -105,6 +107,60 @@ fn snapshot_publishes_formal_source_and_advisory_products_together() {
         ValueShape::Instance(phalcom_semantic::core_surface::universe_declaration(phalcom_native_meta::UniverseKey::Int))
     );
     assert_eq!(update.snapshot.id().workspace(), session.workspace());
+}
+
+#[test]
+fn runtime_minimal_skips_advisory_publication() {
+    let module = module_id();
+    let source = "class Box { value() -> Int { return 1 } }\nlet top = 1\n";
+    let mut session = SemanticWorkspaceSession::new().with_product_request(SemanticProductRequest::runtime_minimal());
+    let update = session
+        .update(input(module.clone(), source, 1))
+        .expect("runtime-minimal semantic update should succeed");
+
+    assert!(!update.snapshot.has_errors(), "diagnostics: {:?}", update.snapshot.diagnostics);
+    assert!(!update.snapshot.formal_projection().is_empty());
+    assert!(update.snapshot.source_index().module(&module).is_some());
+    assert_eq!(update.snapshot.source_index().len(), 1);
+    assert!(update.snapshot.source_index().modules().all(|(module, _)| !module.project.is_universe()));
+    assert_eq!(update.snapshot.formal_projection().module_count(), 1);
+    assert_eq!(update.stats.source_indexes_recomputed, 1);
+    assert_eq!(update.effects.source_index_changed.len(), 1);
+    assert!(update.effects.source_index_changed.contains(&module));
+    assert_eq!(update.effects.formal_changed.len(), 1);
+    assert!(update.effects.formal_changed.contains(&module));
+    assert!(update.snapshot.advisory().modules.is_empty());
+    assert!(update.snapshot.advisory().callables.is_empty());
+    assert_eq!(update.stats.advisory_sources_recomputed, 0);
+    assert_eq!(update.stats.advisory_callables_recomputed, 0);
+    assert!(update.effects.advisory_changed.is_empty());
+}
+
+#[test]
+fn product_request_selects_presentation_and_source_semantic_coverage() {
+    let module = module_id();
+    let source = "class Box { value() -> Int { return 1 } }\n";
+    let mut full_session = SemanticWorkspaceSession::new();
+
+    let full = full_session
+        .update(input(module.clone(), source, 1))
+        .expect("full semantic update should succeed");
+    assert!(full.snapshot.source_index().modules().any(|(module, _)| module.project.is_universe()));
+    assert!(!full.snapshot.presentation_sources.is_empty());
+    assert!(!full.snapshot.advisory().modules.is_empty());
+
+    let mut compiler_image_session = SemanticWorkspaceSession::new().with_product_request(SemanticProductRequest::canonical_compiler_image());
+    let minimal = compiler_image_session
+        .update(input(module.clone(), source, 2))
+        .expect("compiler-image semantic update should succeed");
+    assert_eq!(minimal.snapshot.source_index().len(), 1);
+    assert_eq!(minimal.snapshot.formal_projection().module_count(), 1);
+    assert!(minimal.snapshot.presentation_sources.is_empty());
+    assert!(minimal.snapshot.advisory().modules.is_empty());
+    assert!(minimal.snapshot.advisory().callables.is_empty());
+    assert_eq!(minimal.stats.advisory_sources_recomputed, 0);
+    assert_eq!(minimal.stats.advisory_callables_recomputed, 0);
+    assert!(minimal.effects.advisory_changed.is_empty());
 }
 
 #[test]

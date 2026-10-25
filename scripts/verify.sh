@@ -59,13 +59,20 @@ if (( run_build )); then
   cargo build --workspace
 fi
 
-step "cargo nextest run --workspace --no-fail-fast --test-threads=2"
-# LSP integration cases each start a semantic worker that bootstraps the full
-# core surface. Unbounded binary concurrency starves those workers and turns
-# their 30-second readiness assertions into host-load flakes. Two test
-# processes retain parallel coverage without oversubscribing the gate.
+# shellcheck source=scripts/source-bootstrap-tests.sh
+source scripts/source-bootstrap-tests.sh
+
+step "cargo nextest run --workspace --no-fail-fast (artifact-backed)"
+# Universe bootstrap loads the committed artifacts/universe.telosc, so one
+# process per test is cheap and everything runs at full parallelism. LSP cases
+# are capped at two concurrent processes by the `lsp-workers` test group in
+# .config/nextest.toml. Source-bootstrap tests and semantic unit tests that
+# share a process-wide canonical image run through Cargo below.
 # Doctests are not supported by nextest, so retain Cargo's dedicated doc lane.
-cargo nextest run --workspace --no-fail-fast --test-threads=2
+cargo nextest run --workspace --no-fail-fast -E "$SOURCE_BOOTSTRAP_NEXTEST_EXCLUDE"
+
+step "source-bootstrap/shared-cache lane (cargo test, one process per binary)"
+run_source_bootstrap_tests
 
 step "cargo test --workspace --doc"
 cargo test --workspace --doc

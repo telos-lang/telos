@@ -433,6 +433,99 @@ class Rule<S, T> {
     }
   }
 
+  /// Zero or more `item` separated by `sep`, with one optional trailing
+  /// separator consumed (`a, b, c,`). A trailing separator that fails
+  /// after consuming input backtracks instead of committing.
+  sepEndBy<Sep>(_ sep: Rule<S, Sep>) -> Rule<S, List<T>> {
+    self.sepBy(sep).before(sep.attempt.optional)
+  }
+
+  /// Replaces the produced value with `value`, keeping consumption.
+  replaceWith<U>(_ value: U) -> Rule<S, U> {
+    self.map |ignored| { value }
+  }
+
+  /// Discards the produced value.
+  discard -> Rule<S, Unit> {
+    self.map |ignored| { () }
+  }
+
+  /// Zero or more repetitions whose values are discarded. Shares
+  /// `many`'s progress invariant.
+  skipMany -> Rule<S, Unit> {
+    self.many.map |ignored| { () }
+  }
+
+  /// Repeats `self` until `end` succeeds, consuming `end` and discarding
+  /// its value. `end` is tried first at every step, so an item that could
+  /// also start `end` never shadows the terminator.
+  manyTill<E>(_ end: Rule<S, E>) -> Rule<S, List<T>> {
+    let item = self
+    return Rule.new |cursor| {
+      let acc = List<T>.new()
+      let mut current = cursor
+      let mut failure: Option<ParseError> = None
+      let mut failureCommitted = false
+      let mut done = false
+      while not done {
+        let endStep = end.parse(current)
+        match endStep {
+          ParseResult::Success(_, afterEnd) => {
+            current = afterEnd
+            done = true
+          }
+          ParseResult::Failure(endError, endCommitted) => {
+            if endCommitted {
+              failure = Some(endError)
+              failureCommitted = true
+              done = true
+            } else {
+              let itemStep = item.parse(current)
+              match itemStep {
+                ParseResult::Success(value, next) => {
+                  if next.offset == current.offset {
+                    throw Error.new("parse: NonProgressingParser in manyTill()")
+                  }
+                  acc.append(value)
+                  current = next
+                }
+                ParseResult::Failure(itemError, itemCommitted) => {
+                  failure = Some(endError.merge(itemError))
+                  failureCommitted = itemCommitted
+                  done = true
+                }
+              }
+            }
+          }
+        }
+      }
+      match failure {
+        Some(error) => {
+          ParseResult<S, List<T>>::Failure(error, failureCommitted)
+        }
+        None => {
+          ParseResult<S, List<T>>::Success(acc, current)
+        }
+      }
+    }
+  }
+
+  /// Ordered choice over `alternatives`, folded with `orElse`. An empty
+  /// list fails without consuming input.
+  @class
+  choice(_ alternatives: List<Rule<S, T>>) -> Rule<S, T> {
+    if alternatives.size == 0 {
+      return Rule<S, T>.fail("parse: choice() over no alternatives")
+    }
+    let mut combined = alternatives.at(0)
+    let mut i = 1
+    while i < alternatives.size {
+      combined = combined.orElse(alternatives.at(i))
+      i = i + 1
+    }
+    return combined
+  }
+
   /// `open value close`, preserving `value`'s output.
   between<Open, Close>(_ open: Rule<S, Open>, _ close: Rule<S, Close>) -> Rule<S, T> {
     open.then(self).before(close)

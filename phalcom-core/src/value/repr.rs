@@ -416,10 +416,10 @@ impl Hash for Value {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::hash_map::DefaultHasher;
+    use phalcom_type_meta::stable_hash::StableHasher;
 
     fn calculate_hash<T: Hash>(t: &T) -> u64 {
-        let mut s = DefaultHasher::new();
+        let mut s = StableHasher::new();
         t.hash(&mut s);
         s.finish()
     }

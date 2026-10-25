@@ -614,7 +614,7 @@ let result = Box(7).wrap
         .find(|expression| source.get(expression.range.start..expression.range.end) == Some("Box(7).wrap"))
         .expect("exact covering impl call");
     let specialization = expression.call_specialization.as_ref().expect("canonical call specialization");
-    let [(parameter, ty)] = &specialization.bindings[..] else {
+    let [(parameter, phalcom_semantic::types::store::StaticArgument::Term(ty))] = &specialization.bindings[..] else {
         panic!("one declaration-owned binding expected: {:?}", specialization.bindings)
     };
     assert!(

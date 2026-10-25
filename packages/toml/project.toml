@@ -1,0 +1,9 @@
+[project]
+name = "toml"
+namespace = "toml"
+version = "0.1.0"
+source = "src"
+entry = "toml.main"
+
+[dependencies]
+parse = { path = "../parse" }

@@ -80,10 +80,131 @@ fn remap_for_requirement(requirement: &mut crate::modules::semantic_lowering::Fo
     }
 }
 
+
+fn remap_data_construction_type_recipe(
+    recipe: crate::typing::RuntimeTypeRecipe,
+    pool_id: crate::typing::MetadataPoolId,
+) -> crate::typing::RuntimeTypeRecipe {
+    use crate::typing::{MetadataPoolId, RuntimeTypeRecipe, RuntimeTypeRef};
+
+    match recipe {
+        RuntimeTypeRecipe::Closed(RuntimeTypeRef::Base {
+            pool: MetadataPoolId(0),
+            node,
+        }) => RuntimeTypeRecipe::Closed(RuntimeTypeRef::Base { pool: pool_id, node }),
+        RuntimeTypeRecipe::Template(RuntimeTypeRef::Base {
+            pool: MetadataPoolId(0),
+            node,
+        }) => RuntimeTypeRecipe::Template(RuntimeTypeRef::Base { pool: pool_id, node }),
+        // Source-only exact-metadata placeholders are intentionally not
+        // remapped. Source execution replaces them from exact_type; portable
+        // projection must reject them if the P7 root census missed a type.
+        recipe => recipe,
+    }
+}
+
+fn remap_data_construction(
+    construction: &mut Arc<crate::modules::semantic_lowering::DataConstructionLoweringSpec>,
+    pool_id: crate::typing::MetadataPoolId,
+) {
+    let construction = Arc::make_mut(construction);
+    construction.type_recipe = remap_data_construction_type_recipe(construction.type_recipe, pool_id);
+}
+
+fn remap_invocation_target(
+    target: &mut crate::modules::semantic_lowering::ExecutableInvocationTarget,
+    pool_id: crate::typing::MetadataPoolId,
+) {
+    if let crate::modules::semantic_lowering::ExecutableInvocationTarget::DataConstructor { construction, .. } = target {
+        remap_data_construction(construction, pool_id);
+    }
+}
+
+fn remap_family_descriptor(
+    descriptor: &mut Arc<crate::modules::semantic_lowering::ExecutableFamilyDescriptor>,
+    pool_id: crate::typing::MetadataPoolId,
+) {
+    let descriptor = Arc::make_mut(descriptor);
+    for entry in descriptor.entries.iter_mut() {
+        match &mut entry.target {
+            crate::modules::semantic_lowering::ExecutableFamilyTarget::Behavioral { target } => remap_invocation_target(target, pool_id),
+            crate::modules::semantic_lowering::ExecutableFamilyTarget::DataConstructor { construction, .. } => {
+                remap_data_construction(construction, pool_id);
+            }
+            crate::modules::semantic_lowering::ExecutableFamilyTarget::Singleton { .. }
+            | crate::modules::semantic_lowering::ExecutableFamilyTarget::VariantConstructor { .. } => {}
+        }
+    }
+}
+
+fn remap_family_candidates(
+    candidates: &mut [crate::modules::semantic_lowering::ExecutableFamilyCandidate],
+    pool_id: crate::typing::MetadataPoolId,
+) {
+    for candidate in candidates {
+        if let Some(target) = &mut candidate.target {
+            remap_invocation_target(target, pool_id);
+        }
+    }
+}
+
+fn remap_associated_data_recipes(
+    spec: &mut crate::modules::semantic_lowering::AssociatedLoweringSpec,
+    pool_id: crate::typing::MetadataPoolId,
+) {
+    use crate::modules::semantic_lowering::AssociatedLoweringSpec as A;
+    match spec {
+        A::ConstructData { construction, .. } | A::MakeDataConstructorThunk { construction, .. } => {
+            remap_data_construction(construction, pool_id);
+        }
+        A::InvokeResolvedAssociated { target, .. } | A::MakeResolvedBoundMethod { target } => {
+            remap_invocation_target(target, pool_id);
+        }
+        A::MakeAssociatedFamily { descriptor } => remap_family_descriptor(descriptor, pool_id),
+        A::DynamicInvoke { candidates } => remap_family_candidates(candidates, pool_id),
+        A::SingletonLoad { .. }
+        | A::ConstructVariant { .. }
+        | A::GetDataComponent { .. }
+        | A::GetDataProductSlot { .. }
+        | A::MakeVariantConstructorThunk { .. } => {}
+    }
+}
+
+fn remap_callable_reference_data_recipes(
+    spec: &mut crate::modules::semantic_lowering::CallableReferenceLoweringSpec,
+    pool_id: crate::typing::MetadataPoolId,
+) {
+    use crate::modules::semantic_lowering::CallableReferenceLoweringSpec as C;
+    match spec {
+        C::MakeResolvedBoundMethod { target } => remap_invocation_target(target, pool_id),
+        C::MakeDataConstructorThunk { construction, .. } => remap_data_construction(construction, pool_id),
+        C::MakeAssociatedFamily { descriptor } => remap_family_descriptor(descriptor, pool_id),
+        C::MakeBoundFamily { .. } | C::MakeTraitBoundMethod { .. } | C::MakeVariantConstructorThunk { .. } => {}
+    }
+}
+
+fn remap_family_application_data_recipes(
+    spec: &mut crate::modules::semantic_lowering::FamilyApplicationLoweringSpec,
+    pool_id: crate::typing::MetadataPoolId,
+) {
+    use crate::modules::semantic_lowering::FamilyApplicationLoweringSpec as F;
+    match spec {
+        F::Static { target: Some(target), .. } => remap_invocation_target(target, pool_id),
+        F::DynamicPack { candidates, .. } => remap_family_candidates(candidates, pool_id),
+        F::Static { target: None, .. } => {}
+    }
+}
+
 fn remap_lowering_metadata_pool(lowering: &mut crate::modules::semantic_lowering::ModuleLoweringSemantics, pool_id: crate::typing::MetadataPoolId) {
     for spec in lowering.anonymous_products.values_mut() {
         let spec = Arc::make_mut(spec);
         spec.type_recipe = remap_runtime_type_recipe(spec.type_recipe, pool_id);
+    }
+    for spec in lowering.associated.values_mut() {
+        remap_associated_data_recipes(spec, pool_id);
+    }
+    for spec in lowering.family_applications.values_mut() {
+        remap_family_application_data_recipes(spec, pool_id);
     }
     for recipe in lowering.call_environment_recipes.values_mut() {
         remap_call_environment_recipe(recipe, pool_id);
@@ -100,6 +221,7 @@ fn remap_lowering_metadata_pool(lowering: &mut crate::modules::semantic_lowering
         remap_trait_invocation(spec, pool_id);
     }
     for spec in lowering.callable_references.values_mut() {
+        remap_callable_reference_data_recipes(spec, pool_id);
         match spec {
             crate::modules::semantic_lowering::CallableReferenceLoweringSpec::MakeTraitBoundMethod { invocation } => {
                 remap_trait_invocation(invocation, pool_id);
@@ -126,11 +248,15 @@ fn remap_lowering_metadata_pool(lowering: &mut crate::modules::semantic_lowering
         let spec = Arc::make_mut(realization);
         remap_for_requirement(&mut spec.realization, pool_id);
         if let crate::modules::semantic_lowering::ContextualRealizationOperationLowering::Basis {
-            coefficient_one: Some(invocation),
+            basis_construction,
+            coefficient_one,
             ..
         } = &mut spec.operation
         {
-            remap_for_requirement(invocation, pool_id);
+            remap_data_construction(basis_construction, pool_id);
+            if let Some(invocation) = coefficient_one {
+                remap_for_requirement(invocation, pool_id);
+            }
         }
     }
 }
@@ -154,6 +280,24 @@ impl VM {
         metadata_bundle: Arc<phalcom_type_meta::SemanticMetadataBundle>,
     ) -> PhResult<crate::typing::handle::MetadataPoolId> {
         let pool_id = crate::typing::handle::MetadataPoolId(self.typing_registry.pool_count() as u32);
+        if pool_id.0 > 0 {
+            if let Some(canonical) = self.typing_registry.get_pool(crate::typing::handle::MetadataPoolId(0)) {
+                if metadata_bundle.header.semantic_model_version != canonical.bundle.header.semantic_model_version {
+                    return Err(RuntimeError::Internal(format!(
+                        "incompatible metadata bundle: semantic model version {} does not match canonical environment {}",
+                        metadata_bundle.header.semantic_model_version, canonical.bundle.header.semantic_model_version,
+                    ))
+                    .into());
+                }
+                if metadata_bundle.header.native_surface_schema_version != canonical.bundle.header.native_surface_schema_version {
+                    return Err(RuntimeError::Internal(format!(
+                        "incompatible metadata bundle: native surface schema version {} does not match canonical environment {}",
+                        metadata_bundle.header.native_surface_schema_version, canonical.bundle.header.native_surface_schema_version,
+                    ))
+                    .into());
+                }
+            }
+        }
         let pool = crate::typing::loader::load_metadata_bundle(pool_id, metadata_bundle, &phalcom_type_meta::validate::ValidationLimits::default())?;
         let registered = self.typing_registry.register_pool(pool);
         debug_assert_eq!(registered, pool_id);
@@ -237,14 +381,23 @@ impl VM {
         id: &phalcom_modules::ModuleId,
         compiled_mod: &crate::modules::CompiledModule,
     ) -> PhResult<()> {
+        self.materialize_linked_authority_for_module(id, &compiled_mod.linked_reads, &compiled_mod.interface)
+    }
+
+    fn materialize_linked_authority_for_module(
+        &mut self,
+        id: &phalcom_modules::ModuleId,
+        linked_reads: &[LinkedReadSpec],
+        interface: &phalcom_modules::LinkedModuleInterface,
+    ) -> PhResult<()> {
         let obj_ref = self
             .module_registry
             .get(id)
             .ok_or_else(|| RuntimeError::Internal(format!("module {id} not registered for linked reads")))?
             .object;
-        let mut materialized_reads = Vec::with_capacity(compiled_mod.linked_reads.len());
+        let mut materialized_reads = Vec::with_capacity(linked_reads.len());
 
-        for read_spec in &compiled_mod.linked_reads {
+        for read_spec in linked_reads {
             let runtime_read = match read_spec {
                 LinkedReadSpec::Module(target_id) => {
                     let target_obj = self
@@ -289,7 +442,102 @@ impl VM {
         }
 
         self.heap.module_mut(obj_ref).linked_reads = materialized_reads;
-        self.materialize_linked_exports_for_module(id, &compiled_mod.interface)?;
+        self.materialize_linked_exports_for_module(id, interface)?;
+        Ok(())
+    }
+
+    /// Materializes the immutable P2 Universe module topology without reading
+    /// source or consulting a source provider. Initializers are attached later
+    /// from validated executable recipes.
+    pub(crate) fn materialize_universe_artifact_topology(
+        &mut self,
+        image: &phalcom_semantic::canonical_image::CanonicalUniverseFormalImage,
+    ) -> PhResult<()> {
+        for (id, linked) in image.linked().modules.iter() {
+            let display_name = id.to_string();
+            let name_sym = self.interner.intern(&display_name);
+            let mut module = ModuleObject::new(
+                id.clone(),
+                linked.interface.kind,
+                display_name.clone(),
+                name_sym,
+                display_name,
+                None,
+                true,
+            );
+            module.metadata = Some(Arc::new(linked.interface.metadata.clone()));
+            let object = self.heap.alloc(Object::Module(Box::new(module)));
+            self.privileged_modules.insert(object);
+            self.module_registry
+                .register_new(
+                    id.clone(),
+                    ModuleRecord::prepared(
+                        object,
+                        crate::modules::registry::RuntimeProgramId(0),
+                        crate::modules::registry::ModulePlanFingerprint(0),
+                    ),
+                )
+                .map_err(|error| RuntimeError::Internal(error.to_string()))?;
+        }
+
+        let root_id = phalcom_modules::ModuleId::universe_root();
+        let root = self
+            .module_registry
+            .get(&root_id)
+            .ok_or_else(|| RuntimeError::Internal("artifact Universe root is absent".into()))?
+            .object;
+        for (id, linked) in image.linked().modules.iter() {
+            let object = self.module_registry.get(id).expect("artifact module allocated").object;
+            let mut globals = linked
+                .bindings
+                .local_globals
+                .iter()
+                .map(|(name, slot)| (slot.0, name.as_ref()))
+                .collect::<Vec<_>>();
+            globals.sort_by_key(|(slot, _)| *slot);
+            for (expected, name) in globals {
+                let symbol = self.interner.intern(name);
+                let actual = self.heap.module_mut(object).declare(symbol)?;
+                if actual != expected as usize {
+                    return Err(RuntimeError::Internal(format!(
+                        "artifact global layout mismatch for {id}::{name}: {actual} != {expected}"
+                    ))
+                    .into());
+                }
+            }
+
+            let parent = if id.path.is_root() {
+                object
+            } else {
+                let parent_id = phalcom_modules::ModuleId::universe(
+                    id.path.parent().ok_or_else(|| RuntimeError::Internal(format!("artifact module {id} has no parent")))?,
+                );
+                self.module_registry
+                    .get(&parent_id)
+                    .ok_or_else(|| RuntimeError::Internal(format!("artifact parent {parent_id} is absent")))?
+                    .object
+            };
+            self.heap.module_mut(object).package = Some(if linked.interface.kind == phalcom_modules::ModuleKind::Package {
+                object
+            } else {
+                parent
+            });
+            self.heap.module_mut(object).root_package = Some(root);
+        }
+
+        self.runtime_roots = Some(RuntimeRoots { universe: root, entry: None });
+        Ok(())
+    }
+
+    /// Relocates finalized artifact reads after canonical metadata is installed,
+    /// so static constants resolve through the same authority as source bootstrap.
+    pub(crate) fn materialize_universe_artifact_linkage(
+        &mut self,
+        image: &phalcom_semantic::canonical_image::CanonicalUniverseFormalImage,
+    ) -> PhResult<()> {
+        for (id, linked) in image.linked().modules.iter() {
+            self.materialize_linked_authority_for_module(id, &linked.linked_reads, &linked.interface)?;
+        }
         Ok(())
     }
 
@@ -651,6 +899,13 @@ impl VM {
                     &instance_methods
                 } else if declaration.class_callables.iter().any(|candidate| candidate == &callable.callable) {
                     &class_methods
+                } else if matches!(&callable.callable.owner, phalcom_type_meta::identity::StableCallableOwnerRef::Declaration(owner) if owner == &declaration.declaration) {
+                    // Inherent `impl` members are owned by the declaration but
+                    // are not listed among its primary callables.
+                    match callable.callable.side {
+                        phalcom_type_meta::identity::StableDispatchSide::Instance => &instance_methods,
+                        phalcom_type_meta::identity::StableDispatchSide::Class => &class_methods,
+                    }
                 } else {
                     continue;
                 };
@@ -727,5 +982,95 @@ impl VM {
             })?;
         self.heap.module_mut(obj_ref).closure = Some(closure);
         Ok(closure)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use phalcom_type_meta::bundle::SemanticMetadataBundle;
+    use phalcom_type_meta::fingerprint::Fingerprint128;
+    use phalcom_type_meta::header::*;
+
+    fn test_bundle(semantic_model_version: u32) -> Arc<SemanticMetadataBundle> {
+        Arc::new(SemanticMetadataBundle {
+            header: SemanticMetadataHeader {
+                schema_version: TYPE_METADATA_SCHEMA_VERSION,
+                semantic_model_version,
+                producer: ProducerIdentity("test".into()),
+                producer_version: "1".into(),
+                native_surface_schema_version: NATIVE_SURFACE_SCHEMA_VERSION,
+                profile: MetadataProfile::RuntimePublic,
+                features: MetadataFeatures::default(),
+                identity_scheme: ArtifactIdentityScheme::V1Standard,
+                source_fingerprint: Fingerprint128::ZERO,
+                interface_fingerprint: Fingerprint128::ZERO,
+            },
+            kinds: Box::new([]),
+            types: Box::new([]),
+            scoped_types: Box::new([]),
+            parameters: Box::new([]),
+            generic_signatures: Box::new([]),
+            declarations: Box::new([]),
+            static_domains: Box::new([]),
+            static_values: Box::new([]),
+            static_constants: Box::new([]),
+            static_definitions: Box::new([]),
+            aliases: Box::new([]),
+            callables: Box::new([]),
+            fields: Box::new([]),
+            module_roots: Box::new([]),
+            runtime_roots: Box::new([]),
+            occurrences: Box::new([]),
+            extensions: Box::new([]),
+        })
+    }
+
+    #[test]
+    fn data_construction_remap_distinguishes_p7_root_from_source_exact_placeholder() {
+        use crate::typing::{MetadataPoolId, RuntimeTypeRecipe, RuntimeTypeRef};
+        use phalcom_type_meta::type_node::TypeNodeId;
+
+        let target = MetadataPoolId(9);
+        let p7 = RuntimeTypeRecipe::Template(RuntimeTypeRef::Base {
+            pool: MetadataPoolId(0),
+            node: TypeNodeId(7),
+        });
+        assert_eq!(
+            remap_data_construction_type_recipe(p7, target),
+            RuntimeTypeRecipe::Template(RuntimeTypeRef::Base {
+                pool: target,
+                node: TypeNodeId(7),
+            })
+        );
+
+        let source_only = RuntimeTypeRecipe::Closed(RuntimeTypeRef::Base {
+            pool: MetadataPoolId(u32::MAX),
+            node: TypeNodeId(3),
+        });
+        assert_eq!(
+            remap_data_construction_type_recipe(source_only, target),
+            source_only,
+            "source-only exact metadata must never alias a P7 node by numeric index"
+        );
+    }
+
+    #[test]
+    fn metadata_bundle_installation_validates_canonical_compatibility() {
+        let mut vm = VM::new_kernel();
+        let pool0 = vm
+            .install_semantic_metadata_bundle(test_bundle(SEMANTIC_MODEL_VERSION))
+            .expect("pool 0 installs");
+        assert_eq!(pool0.0, 0);
+
+        let pool1 = vm
+            .install_semantic_metadata_bundle(test_bundle(SEMANTIC_MODEL_VERSION))
+            .expect("compatible pool installs");
+        assert_eq!(pool1.0, 1);
+
+        let err = vm
+            .install_semantic_metadata_bundle(test_bundle(SEMANTIC_MODEL_VERSION + 1))
+            .expect_err("incompatible pool must fail");
+        assert!(err.to_string().contains("semantic model version"));
     }
 }

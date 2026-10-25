@@ -158,6 +158,34 @@ pub fn analyze_single_module(module: ModuleId, source: Arc<str>, program: Arc<Pr
 
 /// Fallible single-module analysis that preserves interface and linking failures.
 pub fn try_analyze_single_module(module: ModuleId, source: Arc<str>, program: Arc<Program>) -> Result<SemanticAnalysis, SemanticUpdateFailure> {
+    try_analyze_workspace(single_module_input(module, source, program)?)
+}
+
+/// Workspace analysis that publishes exactly `request`'s product set.
+pub fn try_analyze_workspace_with_request(
+    input: SemanticWorkspaceInput,
+    request: crate::request::SemanticProductRequest,
+) -> Result<SemanticAnalysis, SemanticUpdateFailure> {
+    let mut session = crate::session::SemanticWorkspaceSession::new().with_product_request(request);
+    let update = session.update(input)?;
+    Ok(SemanticAnalysis { snapshot: update.snapshot })
+}
+
+/// Single-module analysis that publishes exactly `request`'s product set.
+///
+/// Test fixtures pass [`SemanticProductRequest::workspace_full`](crate::request::SemanticProductRequest::workspace_full)
+/// to skip re-indexing the canonical Universe source in every fresh session.
+pub fn try_analyze_single_module_with_request(
+    module: ModuleId,
+    source: Arc<str>,
+    program: Arc<Program>,
+    request: crate::request::SemanticProductRequest,
+) -> Result<SemanticAnalysis, SemanticUpdateFailure> {
+    try_analyze_workspace_with_request(single_module_input(module, source, program)?, request)
+}
+
+/// Links `module` as a standalone workspace and builds its analysis input.
+fn single_module_input(module: ModuleId, source: Arc<str>, program: Arc<Program>) -> Result<SemanticWorkspaceInput, SemanticUpdateFailure> {
     let unlinked = InterfaceBuilder::build(module.clone(), ModuleKind::Module, &program)
         .map_err(|error| SemanticUpdateFailure::Failed(format!("single-module interface construction failed: {error}")))?;
 
@@ -180,7 +208,7 @@ pub fn try_analyze_single_module(module: ModuleId, source: Arc<str>, program: Ar
     let mut input_interfaces = BTreeMap::new();
     input_interfaces.insert(module, Arc::new(unlinked));
 
-    try_analyze_workspace(SemanticWorkspaceInput {
+    Ok(SemanticWorkspaceInput {
         linked,
         semantic_linked: None,
         sources,

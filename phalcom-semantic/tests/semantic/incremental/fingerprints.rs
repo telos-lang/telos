@@ -1,37 +1,48 @@
 use phalcom_ast::parse;
 use phalcom_common::modifier::ImplementationKind;
 use phalcom_common::range::SourceRange;
-use phalcom_common::selector::Selector;
+use phalcom_common::selector::{Selector, SelectorBase};
 use phalcom_modules::{
     InterfaceBuilder, ModuleComponent, ModuleId, ModuleKind, ModuleLinker, ModulePath, ProjectUniverse, ResolvedProjectId, UnlinkedModuleInterface,
 };
 use phalcom_native_meta::{EffectSpec, NativeLifecycleSpec, RaisesSpec, ReturnFlowSpec};
+use phalcom_semantic::AssociatedMemberId;
 use phalcom_semantic::checker::BindingConsistency;
 use phalcom_semantic::checker::analysis::{
     AnalysisStatus, BindingState, BodyExitFacts, CallableAnalysis, CallableAnalysisStatus, ExpressionAnalysis, FlowBindingSummary, FlowStateSummary,
+};
+use phalcom_semantic::checker::associated::{
+    AssociatedResolution, AssociatedResolutionKind, BehavioralFamilySpec, BoundBehavioralMember, CallableReferenceResolution, CallableReferenceResolutionKind,
+    FamilyApplicationCandidate, FamilyApplicationKind, FamilyApplicationResolution, FamilyApplicationSelection,
 };
 use phalcom_semantic::checker::flow::graph::{FlowGraph, FlowNodeKind};
 use phalcom_semantic::checker::incident::{InternalSemanticIncident, InternalSemanticIncidentDetails, InternalSemanticIncidentKind};
 use phalcom_semantic::db::ProductFingerprint;
 use phalcom_semantic::db::fingerprint::{
+    checked_static_body_product_fingerprint,
     callable_body_product_fingerprint, callable_signature_input_fingerprint, callable_signature_product_fingerprint, declaration_shell_input_fingerprint,
     declaration_shell_product_fingerprint, declaration_surface_input_fingerprint, declaration_surface_product_fingerprint,
-    declaration_surface_source_input_fingerprint, linked_interface_input_fingerprint, linked_interface_product_fingerprint,
-    module_diagnostics_product_fingerprint, semantic_component_product_fingerprint, unlinked_interface_input_fingerprint,
-    unlinked_interface_product_fingerprint,
+    declaration_surface_source_input_fingerprint, field_signature_input_fingerprint, field_signature_product_fingerprint, linked_interface_input_fingerprint, linked_interface_product_fingerprint,
+    module_diagnostics_product_fingerprint, semantic_component_product_fingerprint, trait_surface_input_fingerprint, trait_surface_product_fingerprint,
+    unlinked_interface_input_fingerprint, unlinked_interface_product_fingerprint,
 };
 use phalcom_semantic::declarations::{DeclarationTypeInfo, GenericSupertypeTemplate};
 use phalcom_semantic::diagnostic::{DiagnosticCode, SemanticDiagnostic, SemanticSourceSpan};
 use phalcom_semantic::dispatch::{CallableSemanticKind, CallableSignature, DispatchSide};
 use phalcom_semantic::explain::{ExplanationArena, ExplanationStep};
-use phalcom_semantic::identity::{BodyId, CallableId, DeclarationId, DiagnosticCauseId, ExpressionId, InternalSemanticIncidentId, LocalExpressionId};
+use phalcom_semantic::identity::{
+    AssociatedFamilyId, BindingId, BodyId, CallableId, DeclarationId, DiagnosticCauseId, ExpressionId, InternalSemanticIncidentId, InvocationTargetId,
+    LocalExpressionId,
+};
 use phalcom_semantic::signature::CallableSemanticSignature;
 use phalcom_semantic::source::ParsedModuleUnit;
 use phalcom_semantic::surface::DeclarationSurface;
 use phalcom_semantic::types::denotation::SemanticDenotation;
 use phalcom_semantic::types::evidence::{EvidenceOrigin, EvidenceStatus, TypeKnowledge};
+use phalcom_semantic::types::family::{FamilyMemberTypeKind, FamilyOperationShape};
 use phalcom_semantic::types::id::{KindId, TypeId, TypeParameterId};
 use phalcom_semantic::types::parameter::{GenericConstraint, GenericSignature, TypeParameterOwner, TypeTerm};
+use phalcom_semantic::types::store::TypeStore;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -112,18 +123,21 @@ fn callable_analysis() -> CallableAnalysis {
     let callable = CallableId::new(declaration("Owner"), Selector::getter("value").expect("selector"), DispatchSide::Instance);
     CallableAnalysis {
         callable,
+        body_source_owner: None,
         body_range: SourceRange { start: 0, end: 20 },
-        expressions: BTreeMap::new(),
-        bindings: BTreeMap::new(),
-        for_iteration_lanes: Arc::new(BTreeMap::new()),
-        positional_expansions: Arc::new(BTreeMap::new()),
-        known_invalid_positional_expansions: Arc::new(BTreeMap::new()),
-        sequence_literals: Arc::new(BTreeMap::new()),
-        associated_resolutions: Arc::new(BTreeMap::new()),
-        callable_reference_resolutions: Arc::new(BTreeMap::new()),
-        family_applications: Arc::new(BTreeMap::new()),
-        match_resolutions: Arc::new(BTreeMap::new()),
-        pattern_site_resolutions: Arc::new(BTreeMap::new()),
+        expressions: BTreeMap::new().into(),
+        bindings: BTreeMap::new().into(),
+        binding_origins: BTreeMap::new().into(),
+        for_iteration_lanes: Arc::new(BTreeMap::new().into()),
+        positional_expansions: Arc::new(BTreeMap::new().into()),
+        known_invalid_positional_expansions: Arc::new(BTreeMap::new().into()),
+        sequence_literals: Arc::new(BTreeMap::new().into()),
+        associated_resolutions: Arc::new(BTreeMap::new().into()),
+        callable_reference_resolutions: Arc::new(BTreeMap::new().into()),
+        family_applications: Arc::new(BTreeMap::new().into()),
+        match_resolutions: Arc::new(BTreeMap::new().into()),
+        pattern_site_resolutions: Arc::new(Default::default()),
+        local_proof_graph: Arc::new(Default::default()),
         flow_graph: Arc::new(FlowGraph::default()),
         entry_flow: FlowStateSummary::default(),
         exits: BodyExitFacts::default(),
@@ -137,8 +151,93 @@ fn callable_analysis() -> CallableAnalysis {
         constructor_super_initializer: None,
         dependency_fingerprint: ProductFingerprint::new(0),
         status: CallableAnalysisStatus::Complete,
-        observed_import_phases: Arc::new(BTreeMap::new()),
+        observed_import_phases: Arc::new(Default::default()),
     }
+}
+
+fn fingerprint_test_expression() -> ExpressionId {
+    ExpressionId::new(BodyId(1), LocalExpressionId(1))
+}
+
+fn fingerprint_test_target(name: &str) -> InvocationTargetId {
+    let callable = CallableId::new(declaration(name), Selector::getter("call").expect("selector"), DispatchSide::Instance);
+    InvocationTargetId::Behavioral(callable)
+}
+
+fn fingerprint_test_member() -> AssociatedMemberId {
+    AssociatedMemberId::DataConstructor(phalcom_semantic::identity::DataConstructorId::new(declaration("Member")))
+}
+
+fn fingerprint_test_associated_resolution(kind: AssociatedResolutionKind) -> AssociatedResolution {
+    AssociatedResolution {
+        owner_form: TypeId(1),
+        lookup_owner: declaration("Owner"),
+        family: None,
+        kind,
+    }
+}
+
+fn fingerprint_test_exact_callable(target: InvocationTargetId) -> AssociatedResolution {
+    fingerprint_test_associated_resolution(AssociatedResolutionKind::ExactCallable {
+        member: fingerprint_test_member(),
+        target,
+        callable_type: TypeId(2),
+    })
+}
+
+fn fingerprint_test_static_family_application(target: InvocationTargetId) -> FamilyApplicationResolution {
+    FamilyApplicationResolution {
+        family_type: TypeId(1),
+        kind: FamilyApplicationKind::Associated,
+        selection: FamilyApplicationSelection::Static {
+            operation: FamilyOperationShape::getter(),
+            target: Some(target),
+            callable_type: TypeId(2),
+            result_type: TypeId(3),
+        },
+    }
+}
+
+fn fingerprint_test_dynamic_family_application(target: InvocationTargetId) -> FamilyApplicationResolution {
+    FamilyApplicationResolution {
+        family_type: TypeId(1),
+        kind: FamilyApplicationKind::Associated,
+        selection: FamilyApplicationSelection::Dynamic {
+            candidates: vec![FamilyApplicationCandidate {
+                operation: FamilyOperationShape::getter(),
+                target: Some(target),
+                callable_type: TypeId(2),
+            }]
+            .into_boxed_slice(),
+            result_type: Some(TypeId(3)),
+        },
+    }
+}
+
+fn fingerprint_test_bound_family(family_type: TypeId, spec: BehavioralFamilySpec, callable_type: TypeId) -> CallableAnalysis {
+    let mut analysis = callable_analysis();
+    let member = BoundBehavioralMember {
+        operation: FamilyOperationShape::getter(),
+        member_kind: FamilyMemberTypeKind::Callable,
+        target: fingerprint_test_target("BoundMember"),
+        callable_type,
+        conditional: None,
+        conditional_capability: None,
+        trait_dispatch: None,
+    };
+    Arc::make_mut(&mut analysis.callable_reference_resolutions)
+        .insert_source(
+            fingerprint_test_expression(),
+            CallableReferenceResolution {
+                kind: CallableReferenceResolutionKind::BoundFamily {
+                    family_type,
+                    spec,
+                    members: vec![member].into_boxed_slice(),
+                },
+            },
+        )
+        .expect("source analysis map");
+    analysis
 }
 
 #[test]
@@ -165,7 +264,10 @@ fn callable_internal_failure_fingerprint_ignores_local_incident_id() {
     left.internal_incidents = Arc::from(vec![left_incident].into_boxed_slice());
     right.internal_incidents = Arc::from(vec![right_incident].into_boxed_slice());
 
-    assert_eq!(callable_body_product_fingerprint(&left), callable_body_product_fingerprint(&right));
+    assert_eq!(
+        callable_body_product_fingerprint(&left, &phalcom_semantic::types::store::TypeStore::new()),
+        callable_body_product_fingerprint(&right, &phalcom_semantic::types::store::TypeStore::new())
+    );
 
     let mut changed = right.clone();
     let mut changed_incidents = changed.internal_incidents.to_vec();
@@ -175,7 +277,10 @@ fn callable_internal_failure_fingerprint_ignores_local_incident_id() {
         right: true,
     };
     changed.internal_incidents = Arc::from(changed_incidents.into_boxed_slice());
-    assert_ne!(callable_body_product_fingerprint(&left), callable_body_product_fingerprint(&changed));
+    assert_ne!(
+        callable_body_product_fingerprint(&left, &phalcom_semantic::types::store::TypeStore::new()),
+        callable_body_product_fingerprint(&changed, &phalcom_semantic::types::store::TypeStore::new())
+    );
 }
 
 #[test]
@@ -508,6 +613,7 @@ fn declaration_surface_product_includes_callable_semantic_kind() {
 
 #[test]
 fn callable_signature_product_includes_generics_effects_and_lifecycle() {
+    let store = TypeStore::new();
     let base = semantic_signature();
 
     let mut generic = base.clone();
@@ -519,11 +625,11 @@ fn callable_signature_product_includes_generics_effects_and_lifecycle() {
             upper: TypeTerm::Canonical(TypeId(3)),
         }]),
     ));
-    assert_ne!(callable_signature_product_fingerprint(&base), callable_signature_product_fingerprint(&generic));
+    assert_ne!(callable_signature_product_fingerprint(&base, &store), callable_signature_product_fingerprint(&generic, &store));
 
     let mut effects = base.clone();
     effects.effects = EffectSpec::Pure;
-    assert_ne!(callable_signature_product_fingerprint(&base), callable_signature_product_fingerprint(&effects));
+    assert_ne!(callable_signature_product_fingerprint(&base, &store), callable_signature_product_fingerprint(&effects, &store));
 
     let mut lifecycle = base.clone();
     lifecycle.lifecycle = NativeLifecycleSpec {
@@ -532,111 +638,444 @@ fn callable_signature_product_includes_generics_effects_and_lifecycle() {
         replacement: None,
     };
     assert_ne!(
-        callable_signature_product_fingerprint(&base),
-        callable_signature_product_fingerprint(&lifecycle)
+        callable_signature_product_fingerprint(&base, &store),
+        callable_signature_product_fingerprint(&lifecycle, &store)
     );
 }
 
 #[test]
 fn callable_signature_product_ignores_source_movement_but_input_tracks_it() {
+    let store = TypeStore::new();
     let left = semantic_signature();
     let mut right = left.clone();
     right.source = Some(SemanticSourceSpan::new(ModuleId::universe_root(), SourceRange { start: 110, end: 120 }));
 
-    assert_eq!(callable_signature_product_fingerprint(&left), callable_signature_product_fingerprint(&right));
-    assert_ne!(callable_signature_input_fingerprint(&left), callable_signature_input_fingerprint(&right));
+    assert_eq!(callable_signature_product_fingerprint(&left, &store), callable_signature_product_fingerprint(&right, &store));
+    assert_ne!(callable_signature_input_fingerprint(&left, &store), callable_signature_input_fingerprint(&right, &store));
 }
 
 #[test]
 fn callable_signature_input_tracks_source_end_when_start_is_unchanged() {
+    let store = TypeStore::new();
     let left = semantic_signature();
     let mut right = left.clone();
     right.source = Some(SemanticSourceSpan::new(ModuleId::universe_root(), SourceRange { start: 10, end: 21 }));
 
-    assert_eq!(callable_signature_product_fingerprint(&left), callable_signature_product_fingerprint(&right));
-    assert_ne!(callable_signature_input_fingerprint(&left), callable_signature_input_fingerprint(&right));
+    assert_eq!(callable_signature_product_fingerprint(&left, &store), callable_signature_product_fingerprint(&right, &store));
+    assert_ne!(callable_signature_input_fingerprint(&left, &store), callable_signature_input_fingerprint(&right, &store));
 }
 
 #[test]
 fn callable_body_product_includes_binding_state() {
     let mut left = callable_analysis();
     let binding = phalcom_semantic::BindingId(1);
-    left.bindings.insert(
-        binding,
-        BindingState::new(
+    left.bindings
+        .insert_source(
             binding,
-            "value",
-            SourceRange { start: 1, end: 6 },
-            None,
-            TypeKnowledge::established(TypeId(1), EvidenceOrigin::Flow),
-            false,
-        ),
-    );
+            BindingState::new(
+                binding,
+                "value",
+                SourceRange { start: 1, end: 6 },
+                None,
+                TypeKnowledge::established(TypeId(1), EvidenceOrigin::Flow),
+                false,
+            ),
+        )
+        .expect("source analysis map");
     let mut right = left.clone();
-    right.bindings.get_mut(&binding).expect("binding").current = TypeKnowledge::established(TypeId(2), EvidenceOrigin::Flow);
+    right.bindings.get_source_mut(&binding).expect("source analysis map").expect("binding").current =
+        TypeKnowledge::established(TypeId(2), EvidenceOrigin::Flow);
 
-    assert_ne!(callable_body_product_fingerprint(&left), callable_body_product_fingerprint(&right));
+    assert_ne!(
+        callable_body_product_fingerprint(&left, &phalcom_semantic::types::store::TypeStore::new()),
+        callable_body_product_fingerprint(&right, &phalcom_semantic::types::store::TypeStore::new())
+    );
 }
 
 #[test]
 fn callable_body_product_includes_expression_denotation_and_status() {
     let expression_id = ExpressionId::new(BodyId(1), LocalExpressionId(1));
     let mut left = callable_analysis();
-    left.expressions.insert(
-        expression_id,
-        ExpressionAnalysis::ready(
+    left.expressions
+        .insert_source(
             expression_id,
-            SourceRange { start: 1, end: 4 },
-            TypeKnowledge::established(TypeId(1), EvidenceOrigin::Flow),
-        ),
-    );
+            ExpressionAnalysis::ready(
+                expression_id,
+                SourceRange { start: 1, end: 4 },
+                TypeKnowledge::established(TypeId(1), EvidenceOrigin::Flow),
+            ),
+        )
+        .expect("source analysis map");
     let mut right = left.clone();
-    let expression = right.expressions.get_mut(&expression_id).expect("expression");
+    let expression = right
+        .expressions
+        .get_source_mut(&expression_id)
+        .expect("source analysis map")
+        .expect("expression");
     expression.denotation = Some(SemanticDenotation::TypeForm(TypeId(3)));
     expression.status = AnalysisStatus::DynamicBoundary(phalcom_semantic::DynamicReason::RuntimeReflection);
 
-    assert_ne!(callable_body_product_fingerprint(&left), callable_body_product_fingerprint(&right));
+    assert_ne!(
+        callable_body_product_fingerprint(&left, &phalcom_semantic::types::store::TypeStore::new()),
+        callable_body_product_fingerprint(&right, &phalcom_semantic::types::store::TypeStore::new())
+    );
 }
 
 #[test]
 fn callable_body_product_includes_resolved_callable_identity() {
     let expression_id = ExpressionId::new(BodyId(1), LocalExpressionId(1));
     let mut left = callable_analysis();
-    left.expressions.insert(
-        expression_id,
-        ExpressionAnalysis::ready(
+    left.expressions
+        .insert_source(
             expression_id,
-            SourceRange { start: 1, end: 4 },
-            TypeKnowledge::established(TypeId(1), EvidenceOrigin::CallableSignature),
-        ),
-    );
+            ExpressionAnalysis::ready(
+                expression_id,
+                SourceRange { start: 1, end: 4 },
+                TypeKnowledge::established(TypeId(1), EvidenceOrigin::CallableSignature),
+            ),
+        )
+        .expect("source analysis map");
     let mut right = left.clone();
-    right.expressions.get_mut(&expression_id).expect("expression").callable = Some(semantic_signature().callable);
-    assert_ne!(callable_body_product_fingerprint(&left), callable_body_product_fingerprint(&right));
+    right
+        .expressions
+        .get_source_mut(&expression_id)
+        .expect("source analysis map")
+        .expect("expression")
+        .callable = Some(semantic_signature().callable);
+    assert_ne!(
+        callable_body_product_fingerprint(&left, &phalcom_semantic::types::store::TypeStore::new()),
+        callable_body_product_fingerprint(&right, &phalcom_semantic::types::store::TypeStore::new())
+    );
+}
+
+#[test]
+fn callable_body_product_includes_binding_write_target() {
+    let expression_id = fingerprint_test_expression();
+    let mut left = callable_analysis();
+    left.expressions
+        .insert_source(
+            expression_id,
+            ExpressionAnalysis::ready(
+                expression_id,
+                SourceRange::default(),
+                TypeKnowledge::established(TypeId(1), EvidenceOrigin::Flow),
+            ),
+        )
+        .expect("source analysis map");
+    left.expressions
+        .get_source_mut(&expression_id)
+        .expect("source analysis map")
+        .expect("expression")
+        .binding_write = Some(BindingId(1));
+
+    let mut right = left.clone();
+    right
+        .expressions
+        .get_source_mut(&expression_id)
+        .expect("source analysis map")
+        .expect("expression")
+        .binding_write = Some(BindingId(2));
+
+    assert_ne!(
+        callable_body_product_fingerprint(&left, &phalcom_semantic::types::store::TypeStore::new()),
+        callable_body_product_fingerprint(&right, &phalcom_semantic::types::store::TypeStore::new())
+    );
+}
+
+#[test]
+fn callable_body_product_includes_family_application_target() {
+    let expression_id = fingerprint_test_expression();
+    let mut left = callable_analysis();
+    Arc::make_mut(&mut left.family_applications)
+        .insert_source(expression_id, fingerprint_test_static_family_application(fingerprint_test_target("TargetA")))
+        .expect("source analysis map");
+
+    let mut right = left.clone();
+    let application = Arc::make_mut(&mut right.family_applications)
+        .get_source_mut(&expression_id)
+        .expect("source analysis map")
+        .expect("family application");
+    let FamilyApplicationSelection::Static { target, .. } = &mut application.selection else {
+        panic!("fixture is static");
+    };
+    *target = Some(fingerprint_test_target("TargetB"));
+
+    assert_ne!(
+        callable_body_product_fingerprint(&left, &phalcom_semantic::types::store::TypeStore::new()),
+        callable_body_product_fingerprint(&right, &phalcom_semantic::types::store::TypeStore::new())
+    );
+}
+
+#[test]
+fn callable_body_product_includes_family_application_kind() {
+    let expression_id = fingerprint_test_expression();
+    let mut left = callable_analysis();
+    Arc::make_mut(&mut left.family_applications)
+        .insert_source(expression_id, fingerprint_test_static_family_application(fingerprint_test_target("Target")))
+        .expect("source analysis map");
+
+    let mut right = left.clone();
+    Arc::make_mut(&mut right.family_applications)
+        .get_source_mut(&expression_id)
+        .expect("source analysis map")
+        .expect("family application")
+        .kind = FamilyApplicationKind::Behavioral;
+
+    assert_ne!(
+        callable_body_product_fingerprint(&left, &phalcom_semantic::types::store::TypeStore::new()),
+        callable_body_product_fingerprint(&right, &phalcom_semantic::types::store::TypeStore::new())
+    );
+}
+
+#[test]
+fn callable_body_product_includes_dynamic_family_application_candidate() {
+    let expression_id = fingerprint_test_expression();
+    let mut left = callable_analysis();
+    Arc::make_mut(&mut left.family_applications)
+        .insert_source(expression_id, fingerprint_test_dynamic_family_application(fingerprint_test_target("TargetA")))
+        .expect("source analysis map");
+
+    let mut right = left.clone();
+    let application = Arc::make_mut(&mut right.family_applications)
+        .get_source_mut(&expression_id)
+        .expect("source analysis map")
+        .expect("family application");
+    let FamilyApplicationSelection::Dynamic { candidates, .. } = &mut application.selection else {
+        panic!("fixture is dynamic");
+    };
+    candidates[0].target = Some(fingerprint_test_target("TargetB"));
+
+    assert_ne!(
+        callable_body_product_fingerprint(&left, &phalcom_semantic::types::store::TypeStore::new()),
+        callable_body_product_fingerprint(&right, &phalcom_semantic::types::store::TypeStore::new())
+    );
+}
+
+#[test]
+fn callable_body_product_includes_associated_resolution_variant() {
+    let expression_id = fingerprint_test_expression();
+    let mut left = callable_analysis();
+    Arc::make_mut(&mut left.associated_resolutions)
+        .insert_source(
+            expression_id,
+            fingerprint_test_associated_resolution(AssociatedResolutionKind::ExactValue {
+                member: fingerprint_test_member(),
+                value_type: TypeId(2),
+            }),
+        )
+        .expect("source analysis map");
+
+    let mut right = left.clone();
+    Arc::make_mut(&mut right.associated_resolutions)
+        .insert_source(expression_id, fingerprint_test_exact_callable(fingerprint_test_target("Target")))
+        .expect("source analysis map");
+
+    assert_ne!(
+        callable_body_product_fingerprint(&left, &phalcom_semantic::types::store::TypeStore::new()),
+        callable_body_product_fingerprint(&right, &phalcom_semantic::types::store::TypeStore::new())
+    );
+}
+
+#[test]
+fn callable_body_product_includes_associated_resolution_payload() {
+    let expression_id = fingerprint_test_expression();
+    let mut left = callable_analysis();
+    Arc::make_mut(&mut left.associated_resolutions)
+        .insert_source(expression_id, fingerprint_test_exact_callable(fingerprint_test_target("TargetA")))
+        .expect("source analysis map");
+
+    let mut right = left.clone();
+    let resolution = Arc::make_mut(&mut right.associated_resolutions)
+        .get_source_mut(&expression_id)
+        .expect("source analysis map")
+        .expect("associated resolution");
+    let AssociatedResolutionKind::ExactCallable { target, .. } = &mut resolution.kind else {
+        panic!("fixture is an exact callable");
+    };
+    *target = fingerprint_test_target("TargetB");
+
+    assert_ne!(
+        callable_body_product_fingerprint(&left, &phalcom_semantic::types::store::TypeStore::new()),
+        callable_body_product_fingerprint(&right, &phalcom_semantic::types::store::TypeStore::new())
+    );
+}
+
+#[test]
+fn callable_body_product_includes_associated_resolution_family_owner() {
+    let expression_id = fingerprint_test_expression();
+    let mut left = callable_analysis();
+    Arc::make_mut(&mut left.associated_resolutions)
+        .insert_source(
+            expression_id,
+            fingerprint_test_associated_resolution(AssociatedResolutionKind::ExactValue {
+                member: fingerprint_test_member(),
+                value_type: TypeId(2),
+            }),
+        )
+        .expect("source analysis map");
+
+    let mut right = left.clone();
+    Arc::make_mut(&mut right.associated_resolutions)
+        .get_source_mut(&expression_id)
+        .expect("source analysis map")
+        .expect("associated resolution")
+        .family = Some(AssociatedFamilyId::new(declaration("Owner"), SelectorBase::Named("members".into())));
+
+    assert_ne!(
+        callable_body_product_fingerprint(&left, &phalcom_semantic::types::store::TypeStore::new()),
+        callable_body_product_fingerprint(&right, &phalcom_semantic::types::store::TypeStore::new())
+    );
+}
+
+#[test]
+fn callable_body_product_includes_bound_family_type() {
+    let spec = BehavioralFamilySpec::Exact(Selector::getter("value").expect("selector"));
+    let left = fingerprint_test_bound_family(TypeId(1), spec.clone(), TypeId(3));
+    let right = fingerprint_test_bound_family(TypeId(2), spec, TypeId(3));
+
+    assert_ne!(
+        callable_body_product_fingerprint(&left, &phalcom_semantic::types::store::TypeStore::new()),
+        callable_body_product_fingerprint(&right, &phalcom_semantic::types::store::TypeStore::new())
+    );
+}
+
+#[test]
+fn callable_body_product_includes_bound_family_selector() {
+    let left = fingerprint_test_bound_family(TypeId(1), BehavioralFamilySpec::Exact(Selector::getter("value").expect("selector")), TypeId(3));
+    let right = fingerprint_test_bound_family(TypeId(1), BehavioralFamilySpec::Exact(Selector::getter("other").expect("selector")), TypeId(3));
+
+    assert_ne!(
+        callable_body_product_fingerprint(&left, &phalcom_semantic::types::store::TypeStore::new()),
+        callable_body_product_fingerprint(&right, &phalcom_semantic::types::store::TypeStore::new())
+    );
+}
+
+#[test]
+fn callable_body_product_includes_bound_family_member_type() {
+    let spec = BehavioralFamilySpec::Exact(Selector::getter("value").expect("selector"));
+    let left = fingerprint_test_bound_family(TypeId(1), spec.clone(), TypeId(3));
+    let right = fingerprint_test_bound_family(TypeId(1), spec, TypeId(4));
+
+    assert_ne!(
+        callable_body_product_fingerprint(&left, &phalcom_semantic::types::store::TypeStore::new()),
+        callable_body_product_fingerprint(&right, &phalcom_semantic::types::store::TypeStore::new())
+    );
+}
+
+#[test]
+fn callable_body_product_includes_nested_associated_resolution() {
+    let expression_id = fingerprint_test_expression();
+    let mut left = callable_analysis();
+    Arc::make_mut(&mut left.callable_reference_resolutions)
+        .insert_source(
+            expression_id,
+            CallableReferenceResolution {
+                kind: CallableReferenceResolutionKind::Associated(Box::new(fingerprint_test_exact_callable(fingerprint_test_target("TargetA")))),
+            },
+        )
+        .expect("source analysis map");
+
+    let mut right = left.clone();
+    let resolution = Arc::make_mut(&mut right.callable_reference_resolutions)
+        .get_source_mut(&expression_id)
+        .expect("source analysis map")
+        .expect("callable reference");
+    let CallableReferenceResolutionKind::Associated(associated) = &mut resolution.kind else {
+        panic!("fixture is associated");
+    };
+    let AssociatedResolutionKind::ExactCallable { target, .. } = &mut associated.kind else {
+        panic!("nested fixture is an exact callable");
+    };
+    *target = fingerprint_test_target("TargetB");
+
+    assert_ne!(
+        callable_body_product_fingerprint(&left, &phalcom_semantic::types::store::TypeStore::new()),
+        callable_body_product_fingerprint(&right, &phalcom_semantic::types::store::TypeStore::new())
+    );
+}
+
+#[test]
+fn callable_body_product_uses_associated_resolution_hash_for_both_owners() {
+    let expression_id = fingerprint_test_expression();
+    let left_resolution = fingerprint_test_exact_callable(fingerprint_test_target("TargetA"));
+    let right_resolution = fingerprint_test_exact_callable(fingerprint_test_target("TargetB"));
+
+    let mut top_level_left = callable_analysis();
+    Arc::make_mut(&mut top_level_left.associated_resolutions)
+        .insert_source(expression_id, left_resolution.clone())
+        .expect("source analysis map");
+    let mut top_level_right = callable_analysis();
+    Arc::make_mut(&mut top_level_right.associated_resolutions)
+        .insert_source(expression_id, right_resolution.clone())
+        .expect("source analysis map");
+    assert_ne!(
+        callable_body_product_fingerprint(&top_level_left, &phalcom_semantic::types::store::TypeStore::new()),
+        callable_body_product_fingerprint(&top_level_right, &phalcom_semantic::types::store::TypeStore::new())
+    );
+
+    let mut nested_left = callable_analysis();
+    Arc::make_mut(&mut nested_left.callable_reference_resolutions)
+        .insert_source(
+            expression_id,
+            CallableReferenceResolution {
+                kind: CallableReferenceResolutionKind::Associated(Box::new(left_resolution)),
+            },
+        )
+        .expect("source analysis map");
+    let mut nested_right = callable_analysis();
+    Arc::make_mut(&mut nested_right.callable_reference_resolutions)
+        .insert_source(
+            expression_id,
+            CallableReferenceResolution {
+                kind: CallableReferenceResolutionKind::Associated(Box::new(right_resolution)),
+            },
+        )
+        .expect("source analysis map");
+    assert_ne!(
+        callable_body_product_fingerprint(&nested_left, &phalcom_semantic::types::store::TypeStore::new()),
+        callable_body_product_fingerprint(&nested_right, &phalcom_semantic::types::store::TypeStore::new())
+    );
 }
 
 #[test]
 fn callable_body_product_ignores_diagnostic_cause_renumbering() {
     let expression_id = ExpressionId::new(BodyId(1), LocalExpressionId(1));
     let mut left = callable_analysis();
-    left.expressions.insert(
-        expression_id,
-        ExpressionAnalysis::ready(
+    left.expressions
+        .insert_source(
             expression_id,
-            SourceRange { start: 1, end: 4 },
-            TypeKnowledge::established(TypeId(1), EvidenceOrigin::Flow),
+            ExpressionAnalysis::ready(
+                expression_id,
+                SourceRange { start: 1, end: 4 },
+                TypeKnowledge::established(TypeId(1), EvidenceOrigin::Flow),
+            )
+            .with_status(AnalysisStatus::Invalid(DiagnosticCauseId(1))),
         )
-        .with_status(AnalysisStatus::Invalid(DiagnosticCauseId(1))),
-    );
-    left.expressions.get_mut(&expression_id).expect("expression").causal_invalidity =
-        phalcom_semantic::checker::causal::CausalInvalidity::One(DiagnosticCauseId(1));
+        .expect("source analysis map");
+    left.expressions
+        .get_source_mut(&expression_id)
+        .expect("source analysis map")
+        .expect("expression")
+        .causal_invalidity = phalcom_semantic::checker::causal::CausalInvalidity::One(DiagnosticCauseId(1));
 
     let mut right = left.clone();
-    right.expressions.get_mut(&expression_id).expect("expression").status = AnalysisStatus::Invalid(DiagnosticCauseId(99));
-    right.expressions.get_mut(&expression_id).expect("expression").causal_invalidity =
-        phalcom_semantic::checker::causal::CausalInvalidity::One(DiagnosticCauseId(99));
+    right
+        .expressions
+        .get_source_mut(&expression_id)
+        .expect("source analysis map")
+        .expect("expression")
+        .status = AnalysisStatus::Invalid(DiagnosticCauseId(99));
+    right
+        .expressions
+        .get_source_mut(&expression_id)
+        .expect("source analysis map")
+        .expect("expression")
+        .causal_invalidity = phalcom_semantic::checker::causal::CausalInvalidity::One(DiagnosticCauseId(99));
 
-    assert_eq!(callable_body_product_fingerprint(&left), callable_body_product_fingerprint(&right));
+    assert_eq!(
+        callable_body_product_fingerprint(&left, &phalcom_semantic::types::store::TypeStore::new()),
+        callable_body_product_fingerprint(&right, &phalcom_semantic::types::store::TypeStore::new())
+    );
 }
 
 #[test]
@@ -647,47 +1086,76 @@ fn callable_body_product_includes_flow_exit_and_callable_status() {
     right.exits.unreachable = true;
     right.status = CallableAnalysisStatus::Partial;
 
-    assert_ne!(callable_body_product_fingerprint(&left), callable_body_product_fingerprint(&right));
+    assert_ne!(
+        callable_body_product_fingerprint(&left, &phalcom_semantic::types::store::TypeStore::new()),
+        callable_body_product_fingerprint(&right, &phalcom_semantic::types::store::TypeStore::new())
+    );
 }
 
 #[test]
 fn callable_body_product_distinguishes_flow_evidence_status() {
     let binding = phalcom_semantic::identity::BindingId(9);
     let mut established = callable_analysis();
-    established.entry_flow.bindings.insert(
-        binding,
-        FlowBindingSummary {
-            knowledge: TypeKnowledge::established(TypeId(1), EvidenceOrigin::Flow),
-            contract: None,
-            consistency: BindingConsistency::Unconstrained,
-            mutable: false,
-            initialization: phalcom_semantic::checker::flow::InitializationState::DefinitelyInitialized,
-        },
-    );
+    established
+        .entry_flow
+        .bindings
+        .insert_source(
+            binding,
+            FlowBindingSummary {
+                knowledge: TypeKnowledge::established(TypeId(1), EvidenceOrigin::Flow),
+                contract: None,
+                consistency: BindingConsistency::Unconstrained,
+                mutable: false,
+                initialization: phalcom_semantic::checker::flow::InitializationState::DefinitelyInitialized,
+            },
+        )
+        .expect("source analysis map");
     let mut assumed = established.clone();
-    assumed.entry_flow.bindings.get_mut(&binding).expect("flow binding").knowledge = TypeKnowledge::assumed(TypeId(1), EvidenceOrigin::Flow);
+    assumed
+        .entry_flow
+        .bindings
+        .get_source_mut(&binding)
+        .expect("source analysis map")
+        .expect("flow binding")
+        .knowledge = TypeKnowledge::assumed(TypeId(1), EvidenceOrigin::Flow);
 
-    assert_ne!(callable_body_product_fingerprint(&established), callable_body_product_fingerprint(&assumed));
+    assert_ne!(
+        callable_body_product_fingerprint(&established, &phalcom_semantic::types::store::TypeStore::new()),
+        callable_body_product_fingerprint(&assumed, &phalcom_semantic::types::store::TypeStore::new())
+    );
 }
 
 #[test]
 fn callable_body_product_distinguishes_unknown_and_dynamic_flow() {
     let binding = phalcom_semantic::identity::BindingId(10);
     let mut unknown = callable_analysis();
-    unknown.entry_flow.bindings.insert(
-        binding,
-        FlowBindingSummary {
-            knowledge: TypeKnowledge::Unknown(phalcom_semantic::UnknownReason::NoTypeEvidence),
-            contract: None,
-            consistency: BindingConsistency::Unconstrained,
-            mutable: false,
-            initialization: phalcom_semantic::checker::flow::InitializationState::DefinitelyInitialized,
-        },
-    );
+    unknown
+        .entry_flow
+        .bindings
+        .insert_source(
+            binding,
+            FlowBindingSummary {
+                knowledge: TypeKnowledge::Unknown(phalcom_semantic::UnknownReason::NoTypeEvidence),
+                contract: None,
+                consistency: BindingConsistency::Unconstrained,
+                mutable: false,
+                initialization: phalcom_semantic::checker::flow::InitializationState::DefinitelyInitialized,
+            },
+        )
+        .expect("source analysis map");
     let mut dynamic = unknown.clone();
-    dynamic.entry_flow.bindings.get_mut(&binding).expect("flow binding").knowledge = TypeKnowledge::Dynamic(phalcom_semantic::DynamicReason::RuntimeReflection);
+    dynamic
+        .entry_flow
+        .bindings
+        .get_source_mut(&binding)
+        .expect("source analysis map")
+        .expect("flow binding")
+        .knowledge = TypeKnowledge::Dynamic(phalcom_semantic::DynamicReason::RuntimeReflection);
 
-    assert_ne!(callable_body_product_fingerprint(&unknown), callable_body_product_fingerprint(&dynamic));
+    assert_ne!(
+        callable_body_product_fingerprint(&unknown, &phalcom_semantic::types::store::TypeStore::new()),
+        callable_body_product_fingerprint(&dynamic, &phalcom_semantic::types::store::TypeStore::new())
+    );
 }
 
 #[test]
@@ -695,36 +1163,56 @@ fn changing_only_initialization_safety_changes_callable_product_fingerprint() {
     let binding = phalcom_semantic::identity::BindingId(11);
     let expr_id = ExpressionId::new(BodyId(1), LocalExpressionId(1));
     let mut definite = callable_analysis();
-    definite.bindings.insert(
-        binding,
-        BindingState::new(
+    definite
+        .bindings
+        .insert_source(
             binding,
-            "x",
-            SourceRange::default(),
-            None,
-            TypeKnowledge::established(TypeId(1), EvidenceOrigin::Flow),
-            true,
-        ),
-    );
+            BindingState::new(
+                binding,
+                "x",
+                SourceRange::default(),
+                None,
+                TypeKnowledge::established(TypeId(1), EvidenceOrigin::Flow),
+                true,
+            ),
+        )
+        .expect("source analysis map");
     let mut expr = ExpressionAnalysis::ready(expr_id, SourceRange::default(), TypeKnowledge::established(TypeId(1), EvidenceOrigin::Flow));
     expr.binding_read_safety = Some(phalcom_semantic::checker::flow::BindingReadSafety::ProvenInitialized);
     expr.binding_read = Some(binding);
-    definite.expressions.insert(expr_id, expr);
+    definite.expressions.insert_source(expr_id, expr).expect("source analysis map");
 
     let mut another_binding = definite.clone();
-    another_binding.expressions.get_mut(&expr_id).expect("expr").binding_read = Some(phalcom_semantic::identity::BindingId(12));
+    another_binding
+        .expressions
+        .get_source_mut(&expr_id)
+        .expect("source analysis map")
+        .expect("expr")
+        .binding_read = Some(phalcom_semantic::identity::BindingId(12));
     assert_ne!(
-        callable_body_product_fingerprint(&definite),
-        callable_body_product_fingerprint(&another_binding),
+        callable_body_product_fingerprint(&definite, &phalcom_semantic::types::store::TypeStore::new()),
+        callable_body_product_fingerprint(&another_binding, &phalcom_semantic::types::store::TypeStore::new()),
         "changing the resolved local binding must invalidate the callable product"
     );
 
     let mut runtime_check = definite.clone();
-    runtime_check.bindings.get_mut(&binding).expect("binding").initialization = phalcom_semantic::checker::flow::InitializationState::MaybeInitialized;
-    runtime_check.expressions.get_mut(&expr_id).expect("expr").binding_read_safety =
-        Some(phalcom_semantic::checker::flow::BindingReadSafety::RuntimeCheckRequired);
+    runtime_check
+        .bindings
+        .get_source_mut(&binding)
+        .expect("source analysis map")
+        .expect("binding")
+        .initialization = phalcom_semantic::checker::flow::InitializationState::MaybeInitialized;
+    runtime_check
+        .expressions
+        .get_source_mut(&expr_id)
+        .expect("source analysis map")
+        .expect("expr")
+        .binding_read_safety = Some(phalcom_semantic::checker::flow::BindingReadSafety::RuntimeCheckRequired);
 
-    assert_ne!(callable_body_product_fingerprint(&definite), callable_body_product_fingerprint(&runtime_check));
+    assert_ne!(
+        callable_body_product_fingerprint(&definite, &phalcom_semantic::types::store::TypeStore::new()),
+        callable_body_product_fingerprint(&runtime_check, &phalcom_semantic::types::store::TypeStore::new())
+    );
 }
 
 #[test]
@@ -732,49 +1220,61 @@ fn callable_body_product_ignores_explanation_presentation() {
     let expression_id = ExpressionId::new(BodyId(1), LocalExpressionId(1));
     let mut left = callable_analysis();
     let mut left_arena = ExplanationArena::new();
-    let left_explanation = left_arena.alloc(
-        ExplanationStep::Literal {
-            expression: expression_id,
-            ty: TypeId(1),
-        },
-        EvidenceStatus::Established,
-        EvidenceOrigin::Syntax,
-        Vec::new(),
-    );
-    left.explanations = Arc::new(left_arena);
-    left.expressions.insert(
-        expression_id,
-        ExpressionAnalysis::ready(
-            expression_id,
-            SourceRange { start: 1, end: 4 },
-            TypeKnowledge::established(TypeId(1), EvidenceOrigin::Flow),
+    let left_explanation = left_arena
+        .alloc(
+            ExplanationStep::Literal {
+                expression: expression_id,
+                ty: TypeId(1),
+            },
+            EvidenceStatus::Established,
+            EvidenceOrigin::Syntax,
+            Vec::new(),
         )
-        .with_explanation(left_explanation),
-    );
+        .expect("source explanation arena");
+    left.explanations = Arc::new(left_arena);
+    left.expressions
+        .insert_source(
+            expression_id,
+            ExpressionAnalysis::ready(
+                expression_id,
+                SourceRange { start: 1, end: 4 },
+                TypeKnowledge::established(TypeId(1), EvidenceOrigin::Flow),
+            )
+            .with_explanation(left_explanation),
+        )
+        .expect("source analysis map");
 
     let mut right = callable_analysis();
     let mut right_arena = ExplanationArena::new();
-    let right_explanation = right_arena.alloc(
-        ExplanationStep::Literal {
-            expression: expression_id,
-            ty: TypeId(2),
-        },
-        EvidenceStatus::Established,
-        EvidenceOrigin::Syntax,
-        Vec::new(),
-    );
-    right.explanations = Arc::new(right_arena);
-    right.expressions.insert(
-        expression_id,
-        ExpressionAnalysis::ready(
-            expression_id,
-            SourceRange { start: 1, end: 4 },
-            TypeKnowledge::established(TypeId(1), EvidenceOrigin::Flow),
+    let right_explanation = right_arena
+        .alloc(
+            ExplanationStep::Literal {
+                expression: expression_id,
+                ty: TypeId(2),
+            },
+            EvidenceStatus::Established,
+            EvidenceOrigin::Syntax,
+            Vec::new(),
         )
-        .with_explanation(right_explanation),
-    );
+        .expect("source explanation arena");
+    right.explanations = Arc::new(right_arena);
+    right
+        .expressions
+        .insert_source(
+            expression_id,
+            ExpressionAnalysis::ready(
+                expression_id,
+                SourceRange { start: 1, end: 4 },
+                TypeKnowledge::established(TypeId(1), EvidenceOrigin::Flow),
+            )
+            .with_explanation(right_explanation),
+        )
+        .expect("source analysis map");
 
-    assert_eq!(callable_body_product_fingerprint(&left), callable_body_product_fingerprint(&right));
+    assert_eq!(
+        callable_body_product_fingerprint(&left, &phalcom_semantic::types::store::TypeStore::new()),
+        callable_body_product_fingerprint(&right, &phalcom_semantic::types::store::TypeStore::new())
+    );
 }
 
 #[test]
@@ -806,7 +1306,10 @@ fn callable_body_product_ignores_diagnostic_details() {
         .into_boxed_slice(),
     );
 
-    assert_eq!(callable_body_product_fingerprint(&left), callable_body_product_fingerprint(&right));
+    assert_eq!(
+        callable_body_product_fingerprint(&left, &phalcom_semantic::types::store::TypeStore::new()),
+        callable_body_product_fingerprint(&right, &phalcom_semantic::types::store::TypeStore::new())
+    );
 }
 
 #[test]
@@ -814,32 +1317,51 @@ fn callable_body_product_ignores_source_ranges_and_type_provenance() {
     let expression_id = ExpressionId::new(BodyId(1), LocalExpressionId(1));
     let mut left = callable_analysis();
     left.body_range = SourceRange { start: 1, end: 4 };
-    left.expressions.insert(
-        expression_id,
-        ExpressionAnalysis::ready(
+    left.expressions
+        .insert_source(
             expression_id,
-            SourceRange { start: 1, end: 4 },
-            TypeKnowledge::established(TypeId(1), EvidenceOrigin::Flow).with_range(SourceRange { start: 1, end: 4 }),
-        ),
-    );
+            ExpressionAnalysis::ready(
+                expression_id,
+                SourceRange { start: 1, end: 4 },
+                TypeKnowledge::established(TypeId(1), EvidenceOrigin::Flow).with_range(SourceRange { start: 1, end: 4 }),
+            ),
+        )
+        .expect("source analysis map");
     let mut right = left.clone();
     right.body_range = SourceRange { start: 101, end: 104 };
-    right.expressions.get_mut(&expression_id).expect("expression").range = SourceRange { start: 101, end: 104 };
-    right.expressions.get_mut(&expression_id).expect("expression").knowledge =
-        TypeKnowledge::established(TypeId(1), EvidenceOrigin::Flow).with_range(SourceRange { start: 101, end: 104 });
+    right
+        .expressions
+        .get_source_mut(&expression_id)
+        .expect("source analysis map")
+        .expect("expression")
+        .range = SourceRange { start: 101, end: 104 };
+    right
+        .expressions
+        .get_source_mut(&expression_id)
+        .expect("source analysis map")
+        .expect("expression")
+        .knowledge = TypeKnowledge::established(TypeId(1), EvidenceOrigin::Flow).with_range(SourceRange { start: 101, end: 104 });
 
-    assert_eq!(callable_body_product_fingerprint(&left), callable_body_product_fingerprint(&right));
+    assert_eq!(
+        callable_body_product_fingerprint(&left, &phalcom_semantic::types::store::TypeStore::new()),
+        callable_body_product_fingerprint(&right, &phalcom_semantic::types::store::TypeStore::new())
+    );
 }
 
 #[test]
 fn callable_body_product_ignores_flow_source_ranges() {
     let mut left = callable_analysis();
-    let node = Arc::make_mut(&mut left.flow_graph).add_node(FlowNodeKind::Entry, SourceRange { start: 1, end: 4 });
-    Arc::make_mut(&mut left.flow_graph).entry = Some(node);
+    let node = Arc::make_mut(&mut left.flow_graph)
+        .add_node(FlowNodeKind::Entry, SourceRange { start: 1, end: 4 })
+        .unwrap();
+    Arc::make_mut(&mut left.flow_graph).try_set_entry(Some(node)).unwrap();
     let mut right = left.clone();
-    Arc::make_mut(&mut right.flow_graph).nodes.get_mut(&node).expect("flow node").range = SourceRange { start: 101, end: 104 };
+    Arc::make_mut(&mut right.flow_graph).try_node_mut(&node).unwrap().expect("flow node").range = SourceRange { start: 101, end: 104 };
 
-    assert_eq!(callable_body_product_fingerprint(&left), callable_body_product_fingerprint(&right));
+    assert_eq!(
+        callable_body_product_fingerprint(&left, &phalcom_semantic::types::store::TypeStore::new()),
+        callable_body_product_fingerprint(&right, &phalcom_semantic::types::store::TypeStore::new())
+    );
 }
 
 #[test]
@@ -1035,4 +1557,531 @@ fn parent_constructor_product_change_revalidates_explicit_super_body() {
         "a changed direct-parent construction product must recompute the subclass constructor body"
     );
     assert!(second.snapshot.callable_analyses[&child].constructor_super_initializer.is_some());
+}
+
+/// Interned types for the L1 allocation-shift fixtures.
+struct ShiftedTypes {
+    store: TypeStore,
+    int: TypeId,
+    string: TypeId,
+}
+
+/// Interns `Int` and `String`, optionally after unrelated types so their
+/// `TypeId` slots differ from an unshifted store.
+fn shifted_types(shift: bool) -> ShiftedTypes {
+    let mut store = TypeStore::new();
+    if shift {
+        let unrelated = store.nominal_type(declaration("Unrelated"));
+        let other = store.nominal_type(declaration("Other"));
+        store.tuple(Box::new([
+            phalcom_semantic::types::store::TupleTypeElement::unlabeled(unrelated),
+            phalcom_semantic::types::store::TupleTypeElement::unlabeled(other),
+        ]));
+        store.const_int(7);
+    }
+    let int = store.nominal_type(declaration("Int"));
+    let string = store.nominal_type(declaration("String"));
+    ShiftedTypes { store, int, string }
+}
+
+fn known_fact(ty: TypeId) -> phalcom_semantic::DeclaredTypeFact {
+    phalcom_semantic::DeclaredTypeFact::known(TypeTerm::Canonical(ty), phalcom_semantic::DeclaredTypeBasis::SourceAnnotation)
+}
+
+/// `value(_ input: parameter) -> String` with a `parameter <: result`
+/// constraint list given in `constraints` order.
+fn portable_signature(parameter: TypeId, result: TypeId, constraints: &[(TypeId, TypeId)]) -> CallableSemanticSignature {
+    let mut signature = semantic_signature();
+    signature.parameters = Box::new([phalcom_semantic::signature::CallableParameterSemantic {
+        id: phalcom_semantic::identity::CallableParameterId::new(signature.callable.clone(), 0),
+        local_name: "input".into(),
+        external_label: None,
+        rest: phalcom_ast::ast::RestMode::None,
+        declared_type: known_fact(parameter),
+        contract: phalcom_semantic::signature::ParameterContract::Fixed(known_fact(parameter)),
+        source: Some(SemanticSourceSpan::new(ModuleId::universe_root(), SourceRange { start: 12, end: 17 })),
+    }]);
+    signature.declared_return = known_fact(result);
+    if !constraints.is_empty() {
+        signature.generics = Some(GenericSignature::with_constraints(
+            TypeParameterOwner::Callable(signature.callable.clone()),
+            Box::new([]),
+            constraints
+                .iter()
+                .map(|(lower, upper)| GenericConstraint::Subtype {
+                    lower: TypeTerm::Canonical(*lower),
+                    upper: TypeTerm::Canonical(*upper),
+                })
+                .collect(),
+        ));
+    }
+    signature
+}
+
+fn portable_field(declared: TypeId) -> phalcom_semantic::signature::FieldSemanticSignature {
+    let owner = declaration("Owner");
+    phalcom_semantic::signature::FieldSemanticSignature {
+        field: phalcom_semantic::identity::FieldId::new(owner.clone(), "value", DispatchSide::Instance),
+        owner,
+        side: DispatchSide::Instance,
+        name: "value".into(),
+        mutable: false,
+        declared_type: known_fact(declared),
+        source: Some(SemanticSourceSpan::new(ModuleId::universe_root(), SourceRange { start: 30, end: 40 })),
+    }
+}
+
+#[test]
+fn callable_signature_fingerprints_survive_type_allocation_shift() {
+    let plain = shifted_types(false);
+    let shifted = shifted_types(true);
+    assert_ne!(plain.int, shifted.int, "fixture must allocate Int in a different slot");
+    assert_ne!(plain.string, shifted.string, "fixture must allocate String in a different slot");
+
+    let left = portable_signature(plain.int, plain.string, &[]);
+    let right = portable_signature(shifted.int, shifted.string, &[]);
+    assert_eq!(
+        callable_signature_product_fingerprint(&left, &plain.store),
+        callable_signature_product_fingerprint(&right, &shifted.store),
+        "equal signatures must fingerprint equally regardless of TypeId allocation"
+    );
+    assert_eq!(
+        callable_signature_input_fingerprint(&left, &plain.store),
+        callable_signature_input_fingerprint(&right, &shifted.store)
+    );
+}
+
+#[test]
+fn callable_signature_fingerprints_track_parameter_type_across_stores() {
+    let plain = shifted_types(false);
+    let shifted = shifted_types(true);
+
+    let int_parameter = portable_signature(plain.int, plain.string, &[]);
+    let string_parameter = portable_signature(shifted.string, shifted.string, &[]);
+    assert_ne!(
+        callable_signature_product_fingerprint(&int_parameter, &plain.store),
+        callable_signature_product_fingerprint(&string_parameter, &shifted.store),
+        "a changed parameter type must change the product fingerprint"
+    );
+    assert_ne!(
+        callable_signature_input_fingerprint(&int_parameter, &plain.store),
+        callable_signature_input_fingerprint(&string_parameter, &shifted.store)
+    );
+}
+
+#[test]
+fn callable_signature_fingerprint_ignores_generic_constraint_order() {
+    let types = shifted_types(false);
+    let forward = portable_signature(types.int, types.string, &[(types.int, types.string), (types.string, types.int)]);
+    let reversed = portable_signature(types.int, types.string, &[(types.string, types.int), (types.int, types.string)]);
+    assert_eq!(
+        callable_signature_product_fingerprint(&forward, &types.store),
+        callable_signature_product_fingerprint(&reversed, &types.store)
+    );
+
+    let single = portable_signature(types.int, types.string, &[(types.int, types.string)]);
+    assert_ne!(
+        callable_signature_product_fingerprint(&forward, &types.store),
+        callable_signature_product_fingerprint(&single, &types.store),
+        "the constraint set itself must still be fingerprinted"
+    );
+}
+
+#[test]
+fn field_signature_fingerprints_survive_type_allocation_shift() {
+    let plain = shifted_types(false);
+    let shifted = shifted_types(true);
+
+    assert_eq!(
+        field_signature_product_fingerprint(&portable_field(plain.int), &plain.store),
+        field_signature_product_fingerprint(&portable_field(shifted.int), &shifted.store)
+    );
+    assert_eq!(
+        field_signature_input_fingerprint(&portable_field(plain.int), &plain.store),
+        field_signature_input_fingerprint(&portable_field(shifted.int), &shifted.store)
+    );
+    assert_ne!(
+        field_signature_product_fingerprint(&portable_field(plain.int), &plain.store),
+        field_signature_product_fingerprint(&portable_field(shifted.string), &shifted.store),
+        "a changed field type must change the product fingerprint"
+    );
+    assert_ne!(
+        field_signature_input_fingerprint(&portable_field(plain.int), &plain.store),
+        field_signature_input_fingerprint(&portable_field(shifted.string), &shifted.store)
+    );
+}
+
+/// One-member trait surface whose requirement carries `signature` and whose
+/// generic signature (if any) is `generics`.
+fn portable_trait_surface(signature: CallableSemanticSignature, generics: Option<GenericSignature>) -> phalcom_semantic::traits::TraitSurface {
+    let owner = declaration("Contract");
+    let requirement = phalcom_semantic::traits::TraitRequirementId {
+        owner: owner.clone(),
+        selector: signature.selector.clone(),
+        side: DispatchSide::Instance,
+    };
+    let mut surface = phalcom_semantic::traits::TraitSurface::new(owner, generics);
+    surface.members.insert(
+        requirement.clone(),
+        phalcom_semantic::traits::TraitSurfaceMember {
+            requirement,
+            callable: signature.callable.clone(),
+            signature,
+            visibility: phalcom_semantic::surface::MemberVisibility::Public,
+            source: SemanticSourceSpan::new(ModuleId::universe_root(), SourceRange { start: 1, end: 9 }),
+            source_member_index: 0,
+            default_present: false,
+            default_source: None,
+        },
+    );
+    surface
+}
+
+#[test]
+fn trait_surface_fingerprints_survive_type_allocation_shift() {
+    let plain = shifted_types(false);
+    let shifted = shifted_types(true);
+    assert_ne!(plain.int, shifted.int, "fixture must allocate Int in a different slot");
+
+    let left = portable_trait_surface(
+        portable_signature(plain.int, plain.string, &[]),
+        Some(GenericSignature::with_constraints(
+            TypeParameterOwner::Declaration(declaration("Contract")),
+            Box::new([]),
+            Box::new([GenericConstraint::Subtype {
+                lower: TypeTerm::Canonical(plain.int),
+                upper: TypeTerm::Canonical(plain.string),
+            }]),
+        )),
+    );
+    let right = portable_trait_surface(
+        portable_signature(shifted.int, shifted.string, &[]),
+        Some(GenericSignature::with_constraints(
+            TypeParameterOwner::Declaration(declaration("Contract")),
+            Box::new([]),
+            Box::new([GenericConstraint::Subtype {
+                lower: TypeTerm::Canonical(shifted.int),
+                upper: TypeTerm::Canonical(shifted.string),
+            }]),
+        )),
+    );
+    assert_eq!(
+        trait_surface_product_fingerprint(&left, &plain.store),
+        trait_surface_product_fingerprint(&right, &shifted.store),
+        "equal trait surfaces must fingerprint equally regardless of TypeId allocation"
+    );
+    assert_eq!(
+        trait_surface_input_fingerprint(&left, &plain.store),
+        trait_surface_input_fingerprint(&right, &shifted.store)
+    );
+}
+
+#[test]
+fn trait_surface_fingerprints_track_member_signature_across_stores() {
+    let plain = shifted_types(false);
+    let shifted = shifted_types(true);
+
+    let int_member = portable_trait_surface(portable_signature(plain.int, plain.string, &[]), None);
+    let string_member = portable_trait_surface(portable_signature(shifted.string, shifted.string, &[]), None);
+    assert_ne!(
+        trait_surface_product_fingerprint(&int_member, &plain.store),
+        trait_surface_product_fingerprint(&string_member, &shifted.store),
+        "a changed member parameter type must change the trait surface product"
+    );
+    assert_ne!(
+        trait_surface_input_fingerprint(&int_member, &plain.store),
+        trait_surface_input_fingerprint(&string_member, &shifted.store)
+    );
+}
+
+/// Number of independent `TypeId` sites populated by [`typed_body`].
+const TYPED_BODY_SITES: usize = 7;
+
+/// Callable analysis with one `TypeId`-bearing entry per walked index.
+///
+/// Site `flip` (if any) uses the other type, so each site can be mutated
+/// independently to prove the fingerprint covers it.
+fn typed_body(types: &ShiftedTypes, flip: Option<usize>) -> CallableAnalysis {
+    let pick = |site: usize, first: TypeId, second: TypeId| if flip == Some(site) { second } else { first };
+    let (int, string) = (types.int, types.string);
+    let expression_id = fingerprint_test_expression();
+    let binding = phalcom_semantic::BindingId(1);
+    let mut analysis = callable_analysis();
+
+    let mut expression = ExpressionAnalysis::ready(
+        expression_id,
+        SourceRange { start: 1, end: 4 },
+        TypeKnowledge::established(pick(0, int, string), EvidenceOrigin::Flow),
+    );
+    expression.denotation = Some(SemanticDenotation::TypeForm(pick(1, string, int)));
+    analysis.expressions.insert_source(expression_id, expression).expect("source analysis map");
+
+    let mut state = BindingState::new(
+        binding,
+        "value",
+        SourceRange { start: 1, end: 6 },
+        None,
+        TypeKnowledge::established(pick(2, string, int), EvidenceOrigin::Flow),
+        false,
+    );
+    state.contract = Some(phalcom_semantic::checker::binding::BindingContract {
+        ty: pick(3, int, string),
+        origin: phalcom_semantic::checker::binding::BindingContractOrigin::SourceAnnotation,
+        source: None,
+    });
+    analysis.bindings.insert_source(binding, state).expect("source analysis map");
+
+    Arc::make_mut(&mut analysis.associated_resolutions)
+        .insert_source(
+            expression_id,
+            AssociatedResolution {
+                owner_form: int,
+                lookup_owner: declaration("Owner"),
+                family: None,
+                kind: AssociatedResolutionKind::ExactValue {
+                    member: fingerprint_test_member(),
+                    value_type: pick(4, string, int),
+                },
+            },
+        )
+        .expect("source analysis map");
+
+    Arc::make_mut(&mut analysis.family_applications)
+        .insert_source(
+            expression_id,
+            FamilyApplicationResolution {
+                family_type: pick(5, int, string),
+                kind: FamilyApplicationKind::Associated,
+                selection: FamilyApplicationSelection::Static {
+                    operation: FamilyOperationShape::getter(),
+                    target: None,
+                    callable_type: string,
+                    result_type: int,
+                },
+            },
+        )
+        .expect("source analysis map");
+
+    Arc::make_mut(&mut analysis.sequence_literals)
+        .insert_source(
+            expression_id,
+            phalcom_semantic::checker::analysis::SequenceLiteralResolution {
+                source_expression: expression_id,
+                source_range: SourceRange { start: 1, end: 4 },
+                family: phalcom_semantic::checker::analysis::SequenceLiteralFamily::List,
+                result_type: int,
+                element_type: pick(6, string, int),
+                extent: None,
+                construction: phalcom_semantic::checker::analysis::SequenceConstructionPlan::Expanded,
+                exact_expansions: Default::default(),
+            },
+        )
+        .expect("source analysis map");
+    analysis
+}
+
+#[test]
+fn callable_body_product_survives_type_allocation_shift() {
+    let plain = shifted_types(false);
+    let shifted = shifted_types(true);
+    assert_ne!(plain.int, shifted.int, "fixture must allocate Int in a different slot");
+    assert_eq!(
+        callable_body_product_fingerprint(&typed_body(&plain, None), &plain.store),
+        callable_body_product_fingerprint(&typed_body(&shifted, None), &shifted.store),
+        "equal analyses must fingerprint equally regardless of TypeId allocation"
+    );
+}
+
+#[test]
+fn callable_body_product_covers_every_typed_site() {
+    let shifted = shifted_types(true);
+    let base = callable_body_product_fingerprint(&typed_body(&shifted, None), &shifted.store);
+    for site in 0..TYPED_BODY_SITES {
+        assert_ne!(
+            base,
+            callable_body_product_fingerprint(&typed_body(&shifted, Some(site)), &shifted.store),
+            "changing the type at site {site} must change the product fingerprint"
+        );
+    }
+}
+
+/// Number of independent `TypeId` sites populated by [`typed_static_body`].
+const TYPED_STATIC_BODY_SITES: usize = 10;
+
+/// Checked static body with one `TypeId`-bearing entry per walked index.
+///
+/// Site `flip` (if any) uses the other type, so each site can be mutated
+/// independently to prove the fingerprint covers it.
+fn typed_static_body(types: &ShiftedTypes, flip: Option<usize>) -> phalcom_semantic::CheckedStaticBody {
+    use phalcom_semantic::checker::proof_predicate::{ProofPredicateGoal, ProofPredicateResolution};
+    use phalcom_semantic::generic_evidence::GenericConformanceKey;
+    use phalcom_semantic::member_projection::{MemberDeclarationIdentity, MemberProjection, MemberProjectionSubject};
+    use phalcom_semantic::static_definition::{
+        CheckedStaticApplication, CheckedStaticApplicationArgument, CheckedStaticConstruction, StaticApplicationId, StaticBodyId, StaticParameter,
+    };
+    use phalcom_semantic::types::parameter::GenericParameterMode;
+    use phalcom_semantic::types::type_member::IntrinsicTypeOperation;
+    use phalcom_semantic::{StaticDefinitionBodyRepr, StaticDefinitionSignature, StaticValueDomain};
+
+    let pick = |site: usize, first: TypeId, second: TypeId| if flip == Some(site) { second } else { first };
+    let (int, string) = (types.int, types.string);
+    let expression_id = fingerprint_test_expression();
+    let owner = StaticBodyId(declaration("Definition"));
+    let range = SourceRange { start: 1, end: 4 };
+
+    let mut expressions = BTreeMap::new();
+    expressions.insert(
+        expression_id,
+        ExpressionAnalysis::ready(expression_id, range, TypeKnowledge::established(pick(0, int, string), EvidenceOrigin::Flow)),
+    );
+    let binding = phalcom_semantic::BindingId(1);
+    let bindings = BTreeMap::from([(
+        binding,
+        BindingState::new(
+            binding,
+            "value",
+            SourceRange { start: 1, end: 6 },
+            None,
+            TypeKnowledge::established(pick(1, string, int), EvidenceOrigin::Flow),
+            false,
+        ),
+    )]);
+    let constructions = BTreeMap::from([(
+        expression_id,
+        CheckedStaticConstruction {
+            expression: expression_id,
+            target: fingerprint_test_target("Pair"),
+            result_type: pick(2, int, string),
+            arguments: Box::new([]),
+        },
+    )]);
+    let projections = BTreeMap::from([(
+        expression_id,
+        MemberProjection {
+            subject: MemberProjectionSubject::Type(pick(3, string, int)),
+            member: MemberDeclarationIdentity::Intrinsic(IntrinsicTypeOperation::TuplePositionals),
+            arguments: Box::new([]),
+            evidence: None,
+            result_domain: StaticValueDomain::ValueType(int),
+        },
+    )]);
+    let lanes = BTreeMap::from([(
+        expression_id,
+        phalcom_semantic::StaticIterationLaneResolution {
+            source_expression: expression_id,
+            source_range: range,
+            source_type: pick(4, int, string),
+            mode: phalcom_semantic::StaticIterationMode::PackValues,
+            item_domain: phalcom_semantic::StaticIterationItemDomain::Unknown(TypeKnowledge::established(pick(5, string, int), EvidenceOrigin::Flow)),
+        },
+    )]);
+    let predicates = BTreeMap::from([(
+        expression_id,
+        ProofPredicateResolution {
+            expression: expression_id,
+            range,
+            goal: ProofPredicateGoal::Equivalent {
+                left: pick(6, int, string),
+                right: string,
+            },
+            result_type: int,
+        },
+    )]);
+    let application = CheckedStaticApplication {
+        id: StaticApplicationId {
+            body: owner.clone(),
+            ordinal: 0,
+        },
+        expression: expression_id,
+        source_range: range,
+        target: declaration("Target"),
+        signature: StaticDefinitionSignature {
+            parameters: Box::new([StaticParameter {
+                name: "x".into(),
+                domain: StaticValueDomain::ValueType(pick(7, int, string)),
+                mode: GenericParameterMode::Single,
+                index: 0,
+                type_parameter_id: None,
+                range,
+            }]),
+            result_domain: StaticValueDomain::ValueType(int),
+            generic_signature: None,
+            where_clause: None,
+        },
+        arguments: Box::new([CheckedStaticApplicationArgument::Kinded {
+            parameter_index: 0,
+            term: pick(8, string, int),
+        }]),
+    };
+    let dependency = phalcom_semantic::checker::analysis::SemanticDependency::GenericConformance(GenericConformanceKey::new(
+        TypeTerm::Canonical(pick(9, int, string)),
+        phalcom_semantic::traits::TraitRef::new(declaration("Show"), []),
+    ));
+
+    phalcom_semantic::CheckedStaticBody {
+        local_proof_graph: Arc::new(Default::default()),
+        owner,
+        root: StaticDefinitionBodyRepr::Block(phalcom_ast::ast::LexicalBlock { body: Vec::new(), range }),
+        expressions: Arc::new(expressions.into()),
+        bindings: Arc::new(bindings.into()),
+        static_operations: Arc::new(BTreeMap::new()),
+        static_applications: Arc::from([application]),
+        static_constructions: Arc::new(constructions),
+        member_projections: Arc::new(projections),
+        associated_resolutions: Arc::new(BTreeMap::new().into()),
+        sequence_literals: Arc::new(BTreeMap::new().into()),
+        match_resolutions: Arc::new(BTreeMap::new().into()),
+        pattern_site_resolutions: Arc::new(Default::default()),
+        static_iteration_lanes: Arc::new(lanes),
+        proof_predicates: Arc::new(predicates),
+        parameter_bindings: Arc::new(BTreeMap::new()),
+        kinded_parameters: Arc::new(BTreeMap::new()),
+        local_slots: Arc::new(BTreeMap::new()),
+        static_constant_bindings: Arc::new(BTreeMap::new()),
+        static_constant_reads: Arc::from([]),
+        module_binding_fingerprint: None,
+        input_fingerprint: phalcom_semantic::db::InputFingerprint::new(0),
+        dependencies: Arc::from([dependency]),
+        result: StaticValueDomain::ValueType(int),
+        diagnostics: Arc::from([]),
+    }
+}
+
+#[test]
+fn checked_static_body_product_survives_type_allocation_shift() {
+    let plain = shifted_types(false);
+    let shifted = shifted_types(true);
+    assert_ne!(plain.int, shifted.int, "fixture must allocate Int in a different slot");
+    assert_eq!(
+        checked_static_body_product_fingerprint(&typed_static_body(&plain, None), &plain.store, &Default::default(), &Default::default()).unwrap(),
+        checked_static_body_product_fingerprint(&typed_static_body(&shifted, None), &shifted.store, &Default::default(), &Default::default()).unwrap(),
+        "equal checked bodies must fingerprint equally regardless of TypeId allocation"
+    );
+}
+
+#[test]
+fn checked_static_body_product_covers_every_typed_site() {
+    let shifted = shifted_types(true);
+    let base = checked_static_body_product_fingerprint(&typed_static_body(&shifted, None), &shifted.store, &Default::default(), &Default::default()).unwrap();
+    for site in 0..TYPED_STATIC_BODY_SITES {
+        assert_ne!(
+            base,
+            checked_static_body_product_fingerprint(&typed_static_body(&shifted, Some(site)), &shifted.store, &Default::default(), &Default::default()).unwrap(),
+            "changing the type at site {site} must change the product fingerprint"
+        );
+    }
+}
+
+#[test]
+fn static_constant_expected_type_fingerprint_survives_allocation_shift() {
+    use phalcom_semantic::db::fingerprint::static_constant_input_fingerprint;
+    let plain = shifted_types(false);
+    let shifted = shifted_types(true);
+    assert_ne!(plain.int, shifted.int);
+    let parsed = parse("1", 0);
+    let phalcom_ast::ast::Statement::Expr { expr, .. } = &parsed.program.statements[0] else { panic!("expression") };
+    let id = phalcom_semantic::static_constant::StaticConstantId::new(ModuleId::universe_root(), "answer");
+    let fingerprint = |types: &ShiftedTypes, expected| static_constant_input_fingerprint(&id, expr, None, Some(expected), &types.store);
+    assert_eq!(fingerprint(&plain, plain.int), fingerprint(&shifted, shifted.int));
+    assert_ne!(fingerprint(&shifted, shifted.int), fingerprint(&shifted, shifted.string));
 }

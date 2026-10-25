@@ -1,0 +1,57 @@
+//! The `telos` compiler driver.
+//!
+//! Telos compiles an already-resolved package world. It owns no package
+//! management: it never reads `Archon.toml` or a lockfile, never contacts a
+//! registry, never scans a cache, never chooses a target, and never searches
+//! for a Universe. Every input arrives as an explicit argument and is turned
+//! into the same [`phalcom_core::toolchain::ResolvedBuildPlan`] that Archon
+//! builds in-process, so the compiler has exactly one entry contract.
+
+pub mod cli;
+pub mod error;
+pub mod inspect;
+pub mod input;
+
+use clap::Parser as _;
+use cli::{Cli, Command};
+use error::CliError;
+use std::ffi::OsString;
+use std::process::ExitCode;
+
+/// Parses `args` and runs the selected command, returning the process status.
+///
+/// Usage errors, help, and version are handled by the argument parser with
+/// its own status; every other failure maps to its [`error::ExitClass`].
+pub fn run(args: impl IntoIterator<Item = OsString>) -> ExitCode {
+    ExitCode::from(execute(args))
+}
+
+/// Like [`run`], but returns the numeric status so callers can inspect it.
+pub fn execute(args: impl IntoIterator<Item = OsString>) -> u8 {
+    let cli = match Cli::try_parse_from(args) {
+        Ok(cli) => cli,
+        Err(error) => {
+            let code = error.exit_code();
+            let _ = error.print();
+            return u8::try_from(code).unwrap_or(error::ExitClass::Usage as u8);
+        }
+    };
+    match dispatch(cli.command) {
+        Ok(()) => 0,
+        Err(error) => {
+            eprintln!("telos: {error}");
+            error.class() as u8
+        }
+    }
+}
+
+fn dispatch(command: Command) -> Result<(), CliError> {
+    match command {
+        Command::Compile(args) => input::compile(&args),
+        Command::Check(args) => input::check(&args),
+        Command::Run(args) => input::run_package(&args),
+        Command::Repl => phalcom_repl::interactive::run().map_err(|error| CliError::io(error.to_string())),
+        Command::Inspect(args) => inspect::inspect(&args),
+        Command::Verify(args) => input::verify(&args),
+    }
+}

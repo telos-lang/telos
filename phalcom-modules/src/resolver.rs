@@ -7,7 +7,7 @@ use crate::interface::{InterfaceBuilder, PackagePathSurface, UnlinkedModuleInter
 use crate::project::ProjectUniverse;
 use crate::source::{ModuleKind, ParsedModuleUnit, SourceProvider, SourceUnit};
 use phalcom_ast::ast::{ImportPath, ImportRoot};
-use std::collections::hash_map::DefaultHasher;
+use phalcom_type_meta::stable_hash::StableHasher;
 use std::collections::{BTreeSet, HashMap};
 use std::hash::{Hash, Hasher};
 use std::path::PathBuf;
@@ -77,7 +77,7 @@ impl ImportResolutionProduct {
         target: Result<ModuleId, ModuleResolutionError>,
         dependencies: ResolutionTopologyDependencies,
     ) -> Self {
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = StableHasher::new();
         site.importer.hash(&mut hasher);
         site.local.0.hash(&mut hasher);
         written_path.written.hash(&mut hasher);
@@ -136,7 +136,8 @@ pub struct ImportResolutionTrace {
 pub struct ModuleResolver<'u, P: SourceProvider> {
     pub universe: &'u ProjectUniverse,
     pub source: &'u P,
-    universe_source: UniverseSourceProvider,
+    universe_source: Option<UniverseSourceProvider>,
+    external: Option<Arc<dyn crate::external_authority::ExternalModuleAuthority>>,
     parsed_cache: HashMap<ModuleId, Result<Arc<ParsedModuleUnit>, ModuleLoadError>>,
     interface_cache: HashMap<ModuleId, Result<UnlinkedModuleInterface, ModuleLoadError>>,
 }
@@ -150,10 +151,68 @@ impl<'u, P: SourceProvider> ModuleResolver<'u, P> {
         Self {
             universe,
             source,
-            universe_source,
+            universe_source: Some(universe_source),
+            external: None,
             parsed_cache: HashMap::new(),
             interface_cache: HashMap::new(),
         }
+    }
+
+    /// Resolves completed external modules without a canonical source provider.
+    pub fn with_external_modules(universe: &'u ProjectUniverse, source: &'u P, external: Arc<dyn crate::external_authority::ExternalModuleAuthority>) -> Self {
+        Self {
+            universe,
+            source,
+            universe_source: None,
+            external: Some(external),
+            parsed_cache: HashMap::new(),
+            interface_cache: HashMap::new(),
+        }
+    }
+
+    /// Returns whether this module is already owned by the immutable external
+    /// module world. External modules are complete dependency leaves: callers
+    /// may resolve their interfaces/exports, but must not enqueue them for
+    /// local source discovery or parsing.
+    pub fn has_external_authority(&self, module_id: &ModuleId) -> bool {
+        self.external.as_ref().is_some_and(|external| external.contains(module_id))
+    }
+
+    fn universe_location(&self, path: &ModulePath) -> Result<SourceUnit, ModuleResolutionError> {
+        let id = ModuleId::universe(path.clone());
+        let (kind, source_id) = if let Some(external) = &self.external {
+            let interface = external
+                .interface(&id)
+                .ok_or_else(|| ModuleResolutionError::ModuleNotFound(format!("external module {id} not found")))?;
+            (
+                interface.kind,
+                crate::SourceId(crate::identity::universe_module_uri(&id).expect("Universe identity has a logical URI").into()),
+            )
+        } else {
+            let provider = self
+                .universe_source
+                .as_ref()
+                .ok_or_else(|| ModuleResolutionError::ModuleNotFound(format!("no canonical authority for {id}")))?;
+            let kind = provider
+                .kind(path)
+                .ok_or_else(|| ModuleResolutionError::ModuleNotFound(format!("Universe module {id} not found")))?;
+            let source_id = provider.source_id(&id).map_err(|error| match error {
+                ModuleLoadError::Resolution(r) => r,
+                other => ModuleResolutionError::ModuleNotFound(other.to_string()),
+            })?;
+            (kind, source_id)
+        };
+        Ok(SourceUnit {
+            id,
+            kind,
+            source: SourceLocation {
+                source_id,
+                display_path: PathBuf::from(format!(
+                    "<universe>/{}",
+                    path.components().iter().map(|c| c.as_str()).collect::<Vec<_>>().join("/")
+                )),
+            },
+        })
     }
 
     /// Resolves an AST `ImportPath` written inside the context of `importer`.
@@ -362,15 +421,10 @@ impl<'u, P: SourceProvider> ModuleResolver<'u, P> {
                 let target_project_id = match target_root {
                     ImportRootTarget::Universe => {
                         self.validate_path_with_trace(ProjectIdentity::Universe, &target_path, &mut package_interfaces)?;
-                        let provider = &self.universe_source;
-                        let kind = provider
-                            .kind(&target_path)
-                            .ok_or_else(|| ModuleResolutionError::ModuleNotFound(format!("Universe module universe.{target_path} not found")))?;
-                        let id = ModuleId::universe(target_path.clone());
-                        let source_id = provider.source_id(&id).map_err(|e| match e {
-                            ModuleLoadError::Resolution(r) => r,
-                            _ => ModuleResolutionError::ModuleNotFound(format!("{e}")),
-                        })?;
+                        let location = self.universe_location(&target_path)?;
+                        let id = location.id;
+                        let kind = location.kind;
+                        let source_id = location.source.source_id;
                         let uri_path = if target_path.is_root() {
                             String::new()
                         } else {
@@ -421,7 +475,7 @@ impl<'u, P: SourceProvider> ModuleResolver<'u, P> {
                     self.validate_external_path_with_trace(target_project_id, &target_path, &mut package_interfaces)?;
                 }
 
-                let target = self.source.locate(target_project, &target_path)?;
+                let target = self.locate_project_module(ProjectIdentity::Resolved(target_project.id), &target_path)?;
 
                 let mut prefixes = Vec::new();
                 prefixes.push(ResolvedImportPrefix {
@@ -626,29 +680,24 @@ impl<'u, P: SourceProvider> ModuleResolver<'u, P> {
     }
 
     fn locate_project_module(&self, project: ProjectIdentity, path: &ModulePath) -> Result<SourceUnit, ModuleResolutionError> {
-        let module_id = ModuleId { project, path: path.clone() };
-        match project {
-            ProjectIdentity::Universe => {
-                let provider = &self.universe_source;
-                let kind = provider
-                    .kind(path)
-                    .ok_or_else(|| ModuleResolutionError::ModuleNotFound(format!("Universe module universe.{path} not found")))?;
-                let source_id = provider.source_id(&module_id).map_err(|error| match error {
-                    ModuleLoadError::Resolution(resolution) => resolution,
-                    other => ModuleResolutionError::ModuleNotFound(format!("{other}")),
+        let module = ModuleId { project, path: path.clone() };
+        if let Some(external) = &self.external {
+            if external.owns_project(project) {
+                let interface = external.interface(&module).ok_or_else(|| {
+                    ModuleResolutionError::ModuleNotFound(format!("external module {module} not found"))
                 })?;
-                Ok(SourceUnit {
-                    id: module_id,
-                    kind,
+                return Ok(SourceUnit {
+                    id: module.clone(),
+                    kind: interface.kind,
                     source: SourceLocation {
-                        source_id,
-                        display_path: PathBuf::from(format!(
-                            "<universe>/{}",
-                            path.components().iter().map(|c| c.as_str()).collect::<Vec<_>>().join("/")
-                        )),
+                        source_id: crate::SourceId(format!("artifact://{module}").into()),
+                        display_path: PathBuf::from(format!("<artifact>/{module}")),
                     },
-                })
+                });
             }
+        }
+        match project {
+            ProjectIdentity::Universe => self.universe_location(path),
             ProjectIdentity::Resolved(project_id) => {
                 let project = self
                     .universe
@@ -664,12 +713,23 @@ impl<'u, P: SourceProvider> ModuleResolver<'u, P> {
 
     /// Loads and parses a module unit, caching the parsed AST and source artifact.
     pub fn load_parsed(&mut self, module_id: &ModuleId) -> Result<Arc<ParsedModuleUnit>, ModuleLoadError> {
+        if self.external.as_ref().is_some_and(|external| external.owns_project(module_id.project)) {
+            return Err(ModuleResolutionError::Source(crate::SourceError::CapabilityUnavailable { module: module_id.clone() }).into());
+        }
         if let Some(res) = self.parsed_cache.get(module_id) {
             return res.clone();
         }
 
         if module_id.project == ProjectIdentity::Universe {
-            let result = self.universe_source.load_parsed(module_id);
+            let result = self
+                .universe_source
+                .as_ref()
+                .ok_or_else(|| {
+                    ModuleLoadError::Resolution(ModuleResolutionError::ModuleNotFound(format!(
+                        "external module {module_id} has no source capability"
+                    )))
+                })?
+                .load_parsed(module_id);
             self.parsed_cache.insert(module_id.clone(), result.clone());
             return result;
         }
@@ -712,17 +772,27 @@ impl<'u, P: SourceProvider> ModuleResolver<'u, P> {
 
     /// Loads and parses the unlinked interface of a module.
     pub fn load_interface(&mut self, module_id: &ModuleId) -> Result<UnlinkedModuleInterface, ModuleLoadError> {
+        if let Some(external) = &self.external {
+            if external.owns_project(module_id.project) {
+                return external.interface(module_id).map(|interface| (**interface).clone()).ok_or_else(|| {
+                    ModuleResolutionError::ModuleNotFound(format!("external module {module_id} not found")).into()
+                });
+            }
+        }
         if let Some(res) = self.interface_cache.get(module_id) {
             return res.clone();
         }
 
-        let parsed = self.load_parsed(module_id)?;
-
         if module_id.project == ProjectIdentity::Universe {
-            let result = crate::builtin_interface::BuiltinInterfaceBuilder::build_from_parsed(&self.universe_source, &parsed);
+            let result = crate::builtin_interface::BuiltinInterfaceBuilder::build(
+                self.universe_source.as_ref().ok_or_else(|| ModuleResolutionError::ModuleNotFound(format!("no canonical authority for {module_id}")))?,
+                module_id,
+            );
             self.interface_cache.insert(module_id.clone(), result.clone());
             return result;
         }
+
+        let parsed = self.load_parsed(module_id)?;
 
         let unlinked = match InterfaceBuilder::build(module_id.clone(), parsed.kind, &parsed.program) {
             Ok(u) => u,
@@ -738,5 +808,26 @@ impl<'u, P: SourceProvider> ModuleResolver<'u, P> {
 
         self.interface_cache.insert(module_id.clone(), Ok(unlinked.clone()));
         Ok(unlinked)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ModuleResolver;
+    use crate::identity::{ModuleId, ModulePath};
+    use crate::project::ProjectUniverse;
+    use crate::source::FilesystemSourceProvider;
+
+    #[test]
+    fn canonical_interface_load_does_not_load_parsed_source_per_resolver() {
+        let universe = ProjectUniverse::new();
+        let source = FilesystemSourceProvider::new();
+        let module = ModuleId::universe(ModulePath::root());
+
+        for _ in 0..10 {
+            let mut resolver = ModuleResolver::new(&universe, &source);
+            resolver.load_interface(&module).expect("canonical Universe interface loads");
+            assert!(!resolver.parsed_cache.contains_key(&module));
+        }
     }
 }

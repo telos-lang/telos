@@ -3,12 +3,13 @@
 //! Represents the structural DAG of modules, packages, project boundaries,
 //! and package exposure boundaries, independent of source method bodies.
 
+use crate::authority::{ModuleAuthorityMap, ModuleAuthoritySet};
 use crate::identity::{ImportRootTarget, ModuleComponent, ModuleId, ModulePath, ProjectIdentity, SourceId, SourceLocation};
 use crate::interface::UnlinkedModuleInterface;
 use crate::project::ProjectUniverse;
 use crate::source::ModuleKind;
 use crate::stabilization::ResolverGeneration;
-use std::collections::hash_map::DefaultHasher;
+use phalcom_type_meta::stable_hash::StableHasher;
 use std::collections::{BTreeMap, BTreeSet};
 use std::hash::{Hash, Hasher};
 
@@ -41,13 +42,28 @@ pub struct TopologyNode {
 pub struct ModuleTopology {
     pub generation: ResolverGeneration,
     pub fingerprint: TopologyFingerprint,
-    pub nodes: BTreeMap<ModuleId, TopologyNode>,
-    pub source_modules: BTreeMap<SourceId, ModuleId>,
-    pub children: BTreeMap<ModuleId, BTreeSet<ModuleId>>,
-    pub exposed_children: BTreeMap<ModuleId, BTreeSet<ModuleComponent>>,
+    pub nodes: ModuleAuthorityMap<ModuleId, TopologyNode>,
+    pub source_modules: ModuleAuthorityMap<SourceId, ModuleId>,
+    pub children: ModuleAuthorityMap<ModuleId, ModuleAuthoritySet<ModuleId>>,
+    pub exposed_children: ModuleAuthorityMap<ModuleId, ModuleAuthoritySet<ModuleComponent>>,
 }
 
 impl ModuleTopology {
+    pub(crate) fn fingerprint_for_parts(
+        universe: &ProjectUniverse,
+        nodes: &ModuleAuthorityMap<ModuleId, TopologyNode>,
+        exposed_children: &ModuleAuthorityMap<ModuleId, ModuleAuthoritySet<ModuleComponent>>,
+    ) -> TopologyFingerprint {
+        compute_topology_fingerprint(universe, nodes, exposed_children)
+    }
+
+    pub fn validate_completed(&self, universe: &ProjectUniverse) -> Result<(), String> {
+        if compute_topology_fingerprint(universe, &self.nodes, &self.exposed_children) != self.fingerprint {
+            return Err("module topology fingerprint mismatch".into());
+        }
+        Ok(())
+    }
+
     /// Builds a canonical topology snapshot from current universe, interfaces, and sources.
     pub fn from_parts(
         generation: ResolverGeneration,
@@ -113,7 +129,15 @@ impl ModuleTopology {
             }
         }
 
-        let fingerprint = compute_topology_fingerprint(universe, &nodes, &exposed_children);
+        let nodes = nodes.into();
+        let source_modules = source_modules.into();
+        let children = children
+            .into_iter()
+            .map(|(module, children)| (module, ModuleAuthoritySet::from(children)))
+            .collect::<BTreeMap<_, _>>()
+            .into();
+        let exposed_children = exposed_children.into();
+        let fingerprint = Self::fingerprint_for_parts(universe, &nodes, &exposed_children);
 
         Self {
             generation,
@@ -136,12 +160,12 @@ impl ModuleTopology {
     }
 
     /// Returns direct child module identities of the given parent.
-    pub fn module_children(&self, parent: &ModuleId) -> Option<&BTreeSet<ModuleId>> {
+    pub fn module_children(&self, parent: &ModuleId) -> Option<&ModuleAuthoritySet<ModuleId>> {
         self.children.get(parent)
     }
 
     /// Returns the exposed child components of a package.
-    pub fn exposed_children(&self, package: &ModuleId) -> Option<&BTreeSet<ModuleComponent>> {
+    pub fn exposed_children(&self, package: &ModuleId) -> Option<&ModuleAuthoritySet<ModuleComponent>> {
         self.exposed_children.get(package)
     }
 
@@ -296,10 +320,10 @@ impl ModuleTopology {
 
 fn compute_topology_fingerprint(
     universe: &ProjectUniverse,
-    nodes: &BTreeMap<ModuleId, TopologyNode>,
-    exposed_children: &BTreeMap<ModuleId, BTreeSet<ModuleComponent>>,
+    nodes: &ModuleAuthorityMap<ModuleId, TopologyNode>,
+    exposed_children: &ModuleAuthorityMap<ModuleId, ModuleAuthoritySet<ModuleComponent>>,
 ) -> TopologyFingerprint {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
 
     let projects = universe.projects();
     projects.len().hash(&mut hasher);

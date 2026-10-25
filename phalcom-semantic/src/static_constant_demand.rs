@@ -447,7 +447,7 @@ impl StaticConstantDemandDriver<'_> {
             }
         };
         let expected_type = expression.result_type;
-        let input_fingerprint = crate::db::fingerprint::static_constant_input_fingerprint(id, initializer, binding.annotation.as_ref(), expected_type);
+        let input_fingerprint = crate::db::fingerprint::static_constant_input_fingerprint(id, initializer, binding.annotation.as_ref(), expected_type, self.store);
         let checked = crate::static_constant::CheckedStaticConstantInitializer {
             id: id.clone(),
             declaration_range: binding.range,
@@ -525,6 +525,7 @@ impl StaticConstantDemandDriver<'_> {
             declaration_range: binding.range,
             initializer_range: initializer.range(),
             checked: Some(checked.clone()),
+            authority: Some(crate::static_constant::StaticConstantAuthority::from_checked(&checked)),
             outcome,
             residuals,
             value,
@@ -533,6 +534,7 @@ impl StaticConstantDemandDriver<'_> {
             imported: None,
         });
         let inputs = FormalQueryInputs {
+            static_values: self.values,
             sources: self.sources,
             source_resolution_input: self.source_resolution_input,
             linked_component_product: self.linked_component_product,
@@ -641,11 +643,14 @@ impl StaticConstantDemandDriver<'_> {
                 format!("static constant `{}` participates in a cycle through computed Record-key demand", id.name()),
                 seed.declaration_range,
             ));
+            let checked = Arc::new(checked);
+            let authority = crate::static_constant::StaticConstantAuthority::from_checked(&checked);
             let product = Arc::new(StaticConstantProduct {
                 id: id.clone(),
                 declaration_range: seed.declaration_range,
                 initializer_range: seed.initializer_range.unwrap_or_else(|| initializer.range()),
-                checked: Some(Arc::new(checked)),
+                checked: Some(checked),
+                authority: Some(authority),
                 outcome: crate::static_eval::StaticEvalOutcome::Recursive(crate::static_eval::StaticCycle::empty()),
                 residuals: None,
                 value: None,
@@ -654,6 +659,7 @@ impl StaticConstantDemandDriver<'_> {
                 imported: None,
             });
             let inputs = FormalQueryInputs {
+            static_values: self.values,
                 sources: self.sources,
                 source_resolution_input: self.source_resolution_input,
                 linked_component_product: self.linked_component_product,

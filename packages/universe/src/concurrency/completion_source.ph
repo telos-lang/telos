@@ -1,4 +1,5 @@
 from .fiber import Future
+from universe.result import Result
 
 class CompletionSource<T> {
   mut _future

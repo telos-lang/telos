@@ -1,0 +1,25 @@
+# cargo-nextest configuration.
+#
+# nextest runs every test in its own process. Universe bootstrap therefore
+# loads the committed `artifacts/universe.telosc` (see `.cargo/config.toml`)
+# instead of relying on an in-process cache, which makes per-test processes
+# cheap enough to run at full parallelism.
+
+[test-groups]
+# Each LSP integration case starts a semantic worker that analyzes the full
+# core surface and asserts readiness within 30 seconds. Running many at once
+# starves those workers into host-load flakes, so only this group is capped.
+lsp-workers = { max-threads = 2 }
+
+[[profile.default.overrides]]
+filter = "package(phalcom-lsp)"
+test-group = "lsp-workers"
+
+[profile.default]
+# Each test is its own process and loads the ~26 MB Universe artifact, which
+# costs 300-600 MB RSS. Eight at once on an 8-core host swapped badly, so cap
+# concurrency at four.
+test-threads = 4
+# Surface genuinely slow tests instead of letting them hide in the gate, and
+# kill any test that runs past three periods so one runaway cannot hold a slot.
+slow-timeout = { period = "60s", terminate-after = 3 }
