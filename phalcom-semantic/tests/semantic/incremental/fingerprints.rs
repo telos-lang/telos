@@ -19,6 +19,7 @@ use phalcom_semantic::checker::flow::graph::{FlowGraph, FlowNodeKind};
 use phalcom_semantic::checker::incident::{InternalSemanticIncident, InternalSemanticIncidentDetails, InternalSemanticIncidentKind};
 use phalcom_semantic::db::ProductFingerprint;
 use phalcom_semantic::db::fingerprint::{
+    checked_static_body_product_fingerprint,
     callable_body_product_fingerprint, callable_signature_input_fingerprint, callable_signature_product_fingerprint, declaration_shell_input_fingerprint,
     declaration_shell_product_fingerprint, declaration_surface_input_fingerprint, declaration_surface_product_fingerprint,
     declaration_surface_source_input_fingerprint, field_signature_input_fingerprint, field_signature_product_fingerprint, linked_interface_input_fingerprint, linked_interface_product_fingerprint,
@@ -1899,6 +1900,172 @@ fn callable_body_product_covers_every_typed_site() {
         assert_ne!(
             base,
             callable_body_product_fingerprint(&typed_body(&shifted, Some(site)), &shifted.store),
+            "changing the type at site {site} must change the product fingerprint"
+        );
+    }
+}
+
+/// Number of independent `TypeId` sites populated by [`typed_static_body`].
+const TYPED_STATIC_BODY_SITES: usize = 10;
+
+/// Checked static body with one `TypeId`-bearing entry per walked index.
+///
+/// Site `flip` (if any) uses the other type, so each site can be mutated
+/// independently to prove the fingerprint covers it.
+fn typed_static_body(types: &ShiftedTypes, flip: Option<usize>) -> phalcom_semantic::CheckedStaticBody {
+    use phalcom_semantic::checker::proof_predicate::{ProofPredicateGoal, ProofPredicateResolution};
+    use phalcom_semantic::generic_evidence::GenericConformanceKey;
+    use phalcom_semantic::member_projection::{MemberDeclarationIdentity, MemberProjection, MemberProjectionSubject};
+    use phalcom_semantic::static_definition::{
+        CheckedStaticApplication, CheckedStaticApplicationArgument, CheckedStaticConstruction, StaticApplicationId, StaticBodyId, StaticParameter,
+    };
+    use phalcom_semantic::types::parameter::GenericParameterMode;
+    use phalcom_semantic::types::type_member::IntrinsicTypeOperation;
+    use phalcom_semantic::{StaticDefinitionBodyRepr, StaticDefinitionSignature, StaticValueDomain};
+
+    let pick = |site: usize, first: TypeId, second: TypeId| if flip == Some(site) { second } else { first };
+    let (int, string) = (types.int, types.string);
+    let expression_id = fingerprint_test_expression();
+    let owner = StaticBodyId(declaration("Definition"));
+    let range = SourceRange { start: 1, end: 4 };
+
+    let mut expressions = BTreeMap::new();
+    expressions.insert(
+        expression_id,
+        ExpressionAnalysis::ready(expression_id, range, TypeKnowledge::established(pick(0, int, string), EvidenceOrigin::Flow)),
+    );
+    let binding = phalcom_semantic::BindingId(1);
+    let bindings = BTreeMap::from([(
+        binding,
+        BindingState::new(
+            binding,
+            "value",
+            SourceRange { start: 1, end: 6 },
+            None,
+            TypeKnowledge::established(pick(1, string, int), EvidenceOrigin::Flow),
+            false,
+        ),
+    )]);
+    let constructions = BTreeMap::from([(
+        expression_id,
+        CheckedStaticConstruction {
+            expression: expression_id,
+            target: fingerprint_test_target("Pair"),
+            result_type: pick(2, int, string),
+            arguments: Box::new([]),
+        },
+    )]);
+    let projections = BTreeMap::from([(
+        expression_id,
+        MemberProjection {
+            subject: MemberProjectionSubject::Type(pick(3, string, int)),
+            member: MemberDeclarationIdentity::Intrinsic(IntrinsicTypeOperation::TuplePositionals),
+            arguments: Box::new([]),
+            evidence: None,
+            result_domain: StaticValueDomain::ValueType(int),
+        },
+    )]);
+    let lanes = BTreeMap::from([(
+        expression_id,
+        phalcom_semantic::StaticIterationLaneResolution {
+            source_expression: expression_id,
+            source_range: range,
+            source_type: pick(4, int, string),
+            mode: phalcom_semantic::StaticIterationMode::PackValues,
+            item_domain: phalcom_semantic::StaticIterationItemDomain::Unknown(TypeKnowledge::established(pick(5, string, int), EvidenceOrigin::Flow)),
+        },
+    )]);
+    let predicates = BTreeMap::from([(
+        expression_id,
+        ProofPredicateResolution {
+            expression: expression_id,
+            range,
+            goal: ProofPredicateGoal::Equivalent {
+                left: pick(6, int, string),
+                right: string,
+            },
+            result_type: int,
+        },
+    )]);
+    let application = CheckedStaticApplication {
+        id: StaticApplicationId {
+            body: owner.clone(),
+            ordinal: 0,
+        },
+        expression: expression_id,
+        source_range: range,
+        target: declaration("Target"),
+        signature: StaticDefinitionSignature {
+            parameters: Box::new([StaticParameter {
+                name: "x".into(),
+                domain: StaticValueDomain::ValueType(pick(7, int, string)),
+                mode: GenericParameterMode::Single,
+                index: 0,
+                type_parameter_id: None,
+                range,
+            }]),
+            result_domain: StaticValueDomain::ValueType(int),
+            generic_signature: None,
+            where_clause: None,
+        },
+        arguments: Box::new([CheckedStaticApplicationArgument::Kinded {
+            parameter_index: 0,
+            term: pick(8, string, int),
+        }]),
+    };
+    let dependency = phalcom_semantic::checker::analysis::SemanticDependency::GenericConformance(GenericConformanceKey::new(
+        TypeTerm::Canonical(pick(9, int, string)),
+        phalcom_semantic::traits::TraitRef::new(declaration("Show"), []),
+    ));
+
+    phalcom_semantic::CheckedStaticBody {
+        owner,
+        root: StaticDefinitionBodyRepr::Block(phalcom_ast::ast::LexicalBlock { body: Vec::new(), range }),
+        expressions: Arc::new(expressions.into()),
+        bindings: Arc::new(bindings.into()),
+        static_operations: Arc::new(BTreeMap::new()),
+        static_applications: Arc::from([application]),
+        static_constructions: Arc::new(constructions),
+        member_projections: Arc::new(projections),
+        associated_resolutions: Arc::new(BTreeMap::new().into()),
+        sequence_literals: Arc::new(BTreeMap::new().into()),
+        match_resolutions: Arc::new(BTreeMap::new().into()),
+        pattern_site_resolutions: Arc::new(Default::default()),
+        static_iteration_lanes: Arc::new(lanes),
+        proof_predicates: Arc::new(predicates),
+        parameter_bindings: Arc::new(BTreeMap::new()),
+        kinded_parameters: Arc::new(BTreeMap::new()),
+        local_slots: Arc::new(BTreeMap::new()),
+        static_constant_bindings: Arc::new(BTreeMap::new()),
+        static_constant_reads: Arc::from([]),
+        module_binding_fingerprint: None,
+        input_fingerprint: phalcom_semantic::db::InputFingerprint::new(0),
+        dependencies: Arc::from([dependency]),
+        result: StaticValueDomain::ValueType(int),
+        diagnostics: Arc::from([]),
+    }
+}
+
+#[test]
+fn checked_static_body_product_survives_type_allocation_shift() {
+    let plain = shifted_types(false);
+    let shifted = shifted_types(true);
+    assert_ne!(plain.int, shifted.int, "fixture must allocate Int in a different slot");
+    assert_eq!(
+        checked_static_body_product_fingerprint(&typed_static_body(&plain, None), &plain.store),
+        checked_static_body_product_fingerprint(&typed_static_body(&shifted, None), &shifted.store),
+        "equal checked bodies must fingerprint equally regardless of TypeId allocation"
+    );
+}
+
+#[test]
+fn checked_static_body_product_covers_every_typed_site() {
+    let shifted = shifted_types(true);
+    let base = checked_static_body_product_fingerprint(&typed_static_body(&shifted, None), &shifted.store);
+    for site in 0..TYPED_STATIC_BODY_SITES {
+        assert_ne!(
+            base,
+            checked_static_body_product_fingerprint(&typed_static_body(&shifted, Some(site)), &shifted.store),
             "changing the type at site {site} must change the product fingerprint"
         );
     }

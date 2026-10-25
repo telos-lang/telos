@@ -2165,52 +2165,14 @@ pub fn callable_body_product_fingerprint(analysis: &CallableAnalysis, store: &Ty
 
     analysis.expressions.len().hash(&mut hasher);
     for (expression_id, expression) in &analysis.expressions {
-        expression_id.hash(&mut hasher);
-        hash_type_knowledge(&expression.knowledge, false, &identity, &mut hasher);
-        expression.callable.hash(&mut hasher);
-        hash_call_specialization(expression.call_specialization.as_ref(), &identity, &mut hasher);
-        expression.conditional_dispatch.hash(&mut hasher);
-        hash_conditional_selected_call_capability(expression.conditional_capability.as_ref(), &identity, &mut hasher);
-        hash_trait_dispatch_site(expression.trait_dispatch.as_ref(), &identity, &mut hasher);
-        hash_contextual_realization(expression.contextual_realization.as_deref(), &identity, &mut hasher);
-        match expression.trait_dispatch_candidates.as_deref() {
-            None => hash_option_u64_sequence(false, 0, std::iter::empty::<u64>(), &mut hasher),
-            Some(candidates) => hash_option_u64_sequence(
-                true,
-                candidates.len(),
-                candidates.iter().map(|candidate| {
-                    let mut candidate_hasher = StableHasher::new();
-                    identity.trait_ref(&candidate.exact_trait_ref).hash(&mut candidate_hasher);
-                    candidate.requirement.hash(&mut candidate_hasher);
-                    candidate.source_impl.hash(&mut candidate_hasher);
-                    candidate.evidence_fingerprint.raw().hash(&mut candidate_hasher);
-                    hash_requirement_selection(&candidate.selection, &identity, &mut candidate_hasher);
-                    candidate_hasher.finish()
-                }),
-                &mut hasher,
-            ),
-        }
-        hash_denotation(&expression.denotation, &identity, &mut hasher);
-        hash_analysis_status(&expression.status, &analysis.internal_incidents, &identity, &mut hasher);
-        hash_causal_invalidity(expression.causal_invalidity, &mut hasher);
-        expression.binding_read_safety.hash(&mut hasher);
-        expression.binding_read.hash(&mut hasher);
-        expression.binding_write.hash(&mut hasher);
+        hash_expression_analysis(expression_id, expression, &analysis.internal_incidents, &identity, &mut hasher);
     }
 
     hash_associated_resolutions(&analysis.associated_resolutions, &identity, &mut hasher);
 
     analysis.bindings.len().hash(&mut hasher);
     for (binding_id, binding) in &analysis.bindings {
-        binding_id.hash(&mut hasher);
-        hash_binding_contract(&binding.contract, &identity, &mut hasher);
-        hash_type_knowledge(&binding.current, false, &identity, &mut hasher);
-        hash_denotation(&binding.denotation, &identity, &mut hasher);
-        hash_binding_consistency(&binding.consistency, &identity, &mut hasher);
-        hash_causal_invalidity(binding.causal_invalidity, &mut hasher);
-        binding.mutable.hash(&mut hasher);
-        binding.initialization.hash(&mut hasher);
-        binding.version.hash(&mut hasher);
+        hash_binding_state(binding_id, binding, &identity, &mut hasher);
     }
 
     analysis.binding_origins.len().hash(&mut hasher);
@@ -2251,6 +2213,103 @@ pub fn callable_body_product_fingerprint(analysis: &CallableAnalysis, store: &Ty
     // `dependency_fingerprint` is assigned from this fingerprint after
     // computation. Hashing it would make the product definition recursive.
     finish_product(hasher)
+}
+
+/// Hashes the semantic content of one expression analysis.
+///
+/// Destructured exhaustively: a new `ExpressionAnalysis` field fails the build
+/// until it is hashed or deliberately excluded below.
+fn hash_expression_analysis(
+    expression_id: &crate::identity::ExpressionId,
+    expression: &crate::checker::analysis::ExpressionAnalysis,
+    incidents: &[InternalSemanticIncident],
+    identity: &PortableIdentity<'_>,
+    hasher: &mut impl Hasher,
+) {
+    let crate::checker::analysis::ExpressionAnalysis {
+        // The key already carries the id; source ranges are incidental.
+        id: _,
+        range: _,
+        knowledge,
+        callable,
+        call_specialization,
+        conditional_dispatch,
+        conditional_capability,
+        trait_dispatch,
+        trait_dispatch_candidates,
+        contextual_realization,
+        denotation,
+        status,
+        causal_invalidity,
+        // Explanation and call-resolution ids are snapshot-local arena
+        // ordinals: presentation, not meaning.
+        explanation: _,
+        call: _,
+        binding_read_safety,
+        binding_read,
+        binding_write,
+    } = expression;
+    expression_id.hash(hasher);
+    hash_type_knowledge(knowledge, false, identity, hasher);
+    callable.hash(hasher);
+    hash_call_specialization(call_specialization.as_ref(), identity, hasher);
+    conditional_dispatch.hash(hasher);
+    hash_conditional_selected_call_capability(conditional_capability.as_ref(), identity, hasher);
+    hash_trait_dispatch_site(trait_dispatch.as_ref(), identity, hasher);
+    hash_contextual_realization(contextual_realization.as_deref(), identity, hasher);
+    match trait_dispatch_candidates.as_deref() {
+        None => hash_option_u64_sequence(false, 0, std::iter::empty::<u64>(), hasher),
+        Some(candidates) => hash_option_u64_sequence(
+            true,
+            candidates.len(),
+            candidates.iter().map(|candidate| {
+                let mut candidate_hasher = StableHasher::new();
+                identity.trait_ref(&candidate.exact_trait_ref).hash(&mut candidate_hasher);
+                candidate.requirement.hash(&mut candidate_hasher);
+                candidate.source_impl.hash(&mut candidate_hasher);
+                candidate.evidence_fingerprint.raw().hash(&mut candidate_hasher);
+                hash_requirement_selection(&candidate.selection, identity, &mut candidate_hasher);
+                candidate_hasher.finish()
+            }),
+            hasher,
+        ),
+    }
+    hash_denotation(denotation, identity, hasher);
+    hash_analysis_status(status, incidents, identity, hasher);
+    hash_causal_invalidity(*causal_invalidity, hasher);
+    binding_read_safety.hash(hasher);
+    binding_read.hash(hasher);
+    binding_write.hash(hasher);
+}
+
+/// Hashes the semantic content of one binding state (destructured exhaustively).
+fn hash_binding_state(binding_id: &crate::identity::BindingId, binding: &crate::checker::analysis::BindingState, identity: &PortableIdentity<'_>, hasher: &mut impl Hasher) {
+    let crate::checker::analysis::BindingState {
+        // The key already carries the id; name, parameter and range are
+        // source-facing, and the explanation id is presentation.
+        binding: _,
+        name: _,
+        parameter: _,
+        range: _,
+        contract,
+        current,
+        denotation,
+        consistency,
+        causal_invalidity,
+        mutable,
+        initialization,
+        version,
+        explanation: _,
+    } = binding;
+    binding_id.hash(hasher);
+    hash_binding_contract(contract, identity, hasher);
+    hash_type_knowledge(current, false, identity, hasher);
+    hash_denotation(denotation, identity, hasher);
+    hash_binding_consistency(consistency, identity, hasher);
+    hash_causal_invalidity(*causal_invalidity, hasher);
+    mutable.hash(hasher);
+    initialization.hash(hasher);
+    version.hash(hasher);
 }
 
 /// Hashes the callable-local proof graph; rigid kinds are digested by structure.
@@ -3464,15 +3523,16 @@ pub fn static_definition_input_fingerprint(product: &crate::static_definition::S
     finish_input(hasher)
 }
 
-pub fn static_definition_product_fingerprint(product: &crate::static_definition::StaticDefinitionProduct) -> ProductFingerprint {
+pub fn static_definition_product_fingerprint(product: &crate::static_definition::StaticDefinitionProduct, store: &TypeStore) -> ProductFingerprint {
+    let identity = PortableIdentity::new(store);
     let mut hasher = StableHasher::new();
     let def = &product.definition;
     def.id.hash(&mut hasher);
-    def.signature.result_domain.hash(&mut hasher);
+    identity.static_value_domain(&def.signature.result_domain).hash(&mut hasher);
     def.signature.parameters.len().hash(&mut hasher);
     for p in def.signature.parameters.iter() {
         p.name.hash(&mut hasher);
-        p.domain.hash(&mut hasher);
+        identity.static_value_domain(&p.domain).hash(&mut hasher);
         p.mode.hash(&mut hasher);
         p.index.hash(&mut hasher);
         p.type_parameter_id.is_some().hash(&mut hasher);
@@ -3480,7 +3540,7 @@ pub fn static_definition_product_fingerprint(product: &crate::static_definition:
     match &def.signature.generic_signature {
         Some(sig) => {
             1u8.hash(&mut hasher);
-            hash_generic_signature(sig, &mut hasher);
+            hash_generic_signature_portable(sig, &identity, &mut hasher);
         }
         None => 0u8.hash(&mut hasher),
     }
@@ -3505,7 +3565,7 @@ pub fn static_definition_product_fingerprint(product: &crate::static_definition:
     match product.checked_body.as_ref() {
         Some(body) => {
             1u8.hash(&mut hasher);
-            checked_static_body_product_fingerprint(body).hash(&mut hasher);
+            checked_static_body_product_fingerprint(body, store).hash(&mut hasher);
         }
         None => 0u8.hash(&mut hasher),
     }
@@ -3613,10 +3673,411 @@ pub fn checked_static_body_input_fingerprint(body: &crate::static_definition::Ch
 
 /// Fingerprints the complete checked-body product, including ordinary checker
 /// resolutions, evaluator layout, dependencies, and diagnostics.
-pub fn checked_static_body_product_fingerprint(body: &crate::static_definition::CheckedStaticBody) -> ProductFingerprint {
-    let mut hasher = StableHasher::new();
-    format!("{body:?}").hash(&mut hasher);
-    finish_product(hasher)
+///
+/// Arena ids (types, kinds, type parameters) are digested by meaning through
+/// `store`, so equal bodies fingerprint equally across differently allocated
+/// stores. The checker indexes shared with callable bodies use the same
+/// walkers as [`callable_body_product_fingerprint`]; source ranges are kept
+/// wherever the evaluator or diagnostics read them.
+///
+/// `CheckedStaticBody` is destructured exhaustively: a new field fails the
+/// build until it is hashed or deliberately excluded here.
+pub fn checked_static_body_product_fingerprint(body: &crate::static_definition::CheckedStaticBody, store: &TypeStore) -> ProductFingerprint {
+    use crate::static_definition::{CheckedStaticBody, StaticDefinitionBodyRepr};
+    let identity = PortableIdentity::new(store);
+    let hasher = &mut StableHasher::new();
+    let CheckedStaticBody {
+        owner,
+        root,
+        expressions,
+        bindings,
+        static_operations,
+        static_applications,
+        static_constructions,
+        member_projections,
+        associated_resolutions,
+        sequence_literals,
+        match_resolutions,
+        pattern_site_resolutions,
+        static_iteration_lanes,
+        proof_predicates,
+        parameter_bindings,
+        kinded_parameters,
+        local_slots,
+        static_constant_bindings,
+        static_constant_reads,
+        module_binding_fingerprint,
+        input_fingerprint,
+        dependencies,
+        result,
+        diagnostics,
+    } = body;
+    owner.hash(hasher);
+    match root {
+        StaticDefinitionBodyRepr::TypeForm(annotation) => {
+            0u8.hash(hasher);
+            hash_debug_without_source_ranges(annotation, hasher);
+        }
+        StaticDefinitionBodyRepr::Expression(expr) => {
+            1u8.hash(hasher);
+            hash_debug_without_source_ranges(expr, hasher);
+        }
+        StaticDefinitionBodyRepr::Block(block) => {
+            2u8.hash(hasher);
+            hash_debug_without_source_ranges(block, hasher);
+        }
+        StaticDefinitionBodyRepr::Operational(program) => {
+            3u8.hash(hasher);
+            hash_canonical_static_program(program, hasher);
+        }
+    }
+
+    expressions.len().hash(hasher);
+    for (expression_id, expression) in expressions.iter() {
+        // Ordinary callable fingerprints treat ranges as incidental; the
+        // static evaluator and its diagnostics read them, so keep them here.
+        hash_range(expression.range, hasher);
+        hash_expression_analysis(expression_id, expression, &[], &identity, hasher);
+    }
+    bindings.len().hash(hasher);
+    for (binding_id, binding) in bindings.iter() {
+        binding.name.hash(hasher);
+        binding.parameter.hash(hasher);
+        hash_range(binding.range, hasher);
+        hash_binding_state(binding_id, binding, &identity, hasher);
+    }
+
+    static_operations.len().hash(hasher);
+    for (expression, operation) in static_operations.iter() {
+        expression.hash(hasher);
+        operation.expression.hash(hasher);
+        operation.callable.hash(hasher);
+        operation.operation.hash(hasher);
+    }
+    static_applications.len().hash(hasher);
+    for application in static_applications.iter() {
+        hash_checked_static_application(application, &identity, hasher);
+    }
+    static_constructions.len().hash(hasher);
+    for (expression, construction) in static_constructions.iter() {
+        expression.hash(hasher);
+        construction.expression.hash(hasher);
+        construction.target.hash(hasher);
+        identity.ty(construction.result_type).hash(hasher);
+        construction.arguments.len().hash(hasher);
+        for argument in construction.arguments.iter() {
+            argument.expression.hash(hasher);
+            match &argument.payload {
+                crate::static_definition::CheckedStaticPayloadId::DataComponent(id) => {
+                    0u8.hash(hasher);
+                    id.hash(hasher);
+                }
+                crate::static_definition::CheckedStaticPayloadId::VariantField(id) => {
+                    1u8.hash(hasher);
+                    id.hash(hasher);
+                }
+                crate::static_definition::CheckedStaticPayloadId::PackPositional(index) => {
+                    2u8.hash(hasher);
+                    index.hash(hasher);
+                }
+                crate::static_definition::CheckedStaticPayloadId::PackLabeled(label) => {
+                    3u8.hash(hasher);
+                    label.hash(hasher);
+                }
+                crate::static_definition::CheckedStaticPayloadId::PackExpansion(mode) => {
+                    4u8.hash(hasher);
+                    format!("{mode:?}").hash(hasher);
+                }
+            }
+        }
+    }
+    member_projections.len().hash(hasher);
+    for (expression, projection) in member_projections.iter() {
+        expression.hash(hasher);
+        hash_member_projection(projection, &identity, hasher);
+    }
+    hash_associated_resolutions(associated_resolutions, &identity, hasher);
+    hash_sequence_literals(sequence_literals, &identity, hasher);
+    hash_match_resolutions(match_resolutions, &identity, hasher);
+    hash_pattern_site_resolutions(pattern_site_resolutions, &identity, hasher);
+    static_iteration_lanes.len().hash(hasher);
+    for (expression, lane) in static_iteration_lanes.iter() {
+        expression.hash(hasher);
+        lane.source_expression.hash(hasher);
+        hash_range(lane.source_range, hasher);
+        identity.ty(lane.source_type).hash(hasher);
+        // The origin enum carries no ids; its derived Debug text is its shape.
+        format!("{:?}", lane.mode).hash(hasher);
+        match &lane.item_domain {
+            crate::checker::static_iteration::StaticIterationItemDomain::Uniform(item) => {
+                0u8.hash(hasher);
+                identity.type_knowledge(item).hash(hasher);
+            }
+            crate::checker::static_iteration::StaticIterationItemDomain::FiniteExact(items) => {
+                1u8.hash(hasher);
+                items.len().hash(hasher);
+                for item in items.iter() {
+                    identity.type_knowledge(item).hash(hasher);
+                }
+            }
+            crate::checker::static_iteration::StaticIterationItemDomain::Unknown(item) => {
+                2u8.hash(hasher);
+                identity.type_knowledge(item).hash(hasher);
+            }
+        }
+    }
+    proof_predicates.len().hash(hasher);
+    for (expression, predicate) in proof_predicates.iter() {
+        expression.hash(hasher);
+        predicate.expression.hash(hasher);
+        hash_range(predicate.range, hasher);
+        match &predicate.goal {
+            crate::checker::proof_predicate::ProofPredicateGoal::Equivalent { left, right } => {
+                0u8.hash(hasher);
+                identity.ty(*left).hash(hasher);
+                identity.ty(*right).hash(hasher);
+            }
+            crate::checker::proof_predicate::ProofPredicateGoal::Subtype { lower, upper } => {
+                1u8.hash(hasher);
+                identity.ty(*lower).hash(hasher);
+                identity.ty(*upper).hash(hasher);
+            }
+            crate::checker::proof_predicate::ProofPredicateGoal::Conforms { key } => {
+                2u8.hash(hasher);
+                identity.generic_conformance_key(key).hash(hasher);
+            }
+        }
+        identity.ty(predicate.result_type).hash(hasher);
+    }
+
+    parameter_bindings.len().hash(hasher);
+    for (index, binding) in parameter_bindings.iter() {
+        index.hash(hasher);
+        binding.hash(hasher);
+    }
+    kinded_parameters.len().hash(hasher);
+    for (index, parameter) in kinded_parameters.iter() {
+        index.hash(hasher);
+        identity.type_parameter(*parameter).hash(hasher);
+    }
+    local_slots.len().hash(hasher);
+    for (binding, slot) in local_slots.iter() {
+        binding.hash(hasher);
+        slot.hash(hasher);
+    }
+    static_constant_bindings.len().hash(hasher);
+    for (binding, symbol) in static_constant_bindings.iter() {
+        binding.hash(hasher);
+        symbol.hash(hasher);
+    }
+    static_constant_reads.hash(hasher);
+    module_binding_fingerprint.hash(hasher);
+    input_fingerprint.hash(hasher);
+    dependencies.len().hash(hasher);
+    for dependency in dependencies.iter() {
+        hash_semantic_dependency(dependency, &identity, hasher);
+    }
+    identity.static_value_domain(result).hash(hasher);
+    diagnostics.len().hash(hasher);
+    for diagnostic in diagnostics.iter() {
+        hash_semantic_diagnostic(diagnostic, hasher);
+        diagnostic.guidance.len().hash(hasher);
+        for guidance in &diagnostic.guidance {
+            hash_diagnostic_guidance(guidance, &identity, hasher);
+        }
+    }
+    finish_product(std::mem::replace(hasher, StableHasher::new()))
+}
+
+/// Hashes one checked static application: target, signature and arguments.
+fn hash_checked_static_application(application: &crate::static_definition::CheckedStaticApplication, identity: &PortableIdentity<'_>, hasher: &mut impl Hasher) {
+    use crate::static_definition::{CheckedStaticApplication, CheckedStaticApplicationArgument};
+    let CheckedStaticApplication {
+        id,
+        expression,
+        // Provenance, but the evaluator's AST continuation lookup keys on it.
+        source_range,
+        target,
+        signature,
+        arguments,
+    } = application;
+    id.hash(hasher);
+    expression.hash(hasher);
+    hash_range(*source_range, hasher);
+    target.hash(hasher);
+    hash_static_definition_signature(signature, identity, hasher);
+    arguments.len().hash(hasher);
+    for argument in arguments.iter() {
+        match argument {
+            CheckedStaticApplicationArgument::Kinded { parameter_index, term } => {
+                0u8.hash(hasher);
+                parameter_index.hash(hasher);
+                identity.ty(*term).hash(hasher);
+            }
+            CheckedStaticApplicationArgument::KindedExpression { parameter_index, expression } => {
+                1u8.hash(hasher);
+                parameter_index.hash(hasher);
+                expression.hash(hasher);
+            }
+            CheckedStaticApplicationArgument::Value { parameter_index, expression } => {
+                2u8.hash(hasher);
+                parameter_index.hash(hasher);
+                expression.hash(hasher);
+            }
+        }
+    }
+}
+
+/// Hashes a static definition's checked signature by meaning.
+fn hash_static_definition_signature(signature: &crate::static_definition::StaticDefinitionSignature, identity: &PortableIdentity<'_>, hasher: &mut impl Hasher) {
+    let crate::static_definition::StaticDefinitionSignature {
+        parameters,
+        result_domain,
+        generic_signature,
+        where_clause,
+    } = signature;
+    parameters.len().hash(hasher);
+    for parameter in parameters.iter() {
+        parameter.name.hash(hasher);
+        identity.static_value_domain(&parameter.domain).hash(hasher);
+        parameter.mode.hash(hasher);
+        parameter.index.hash(hasher);
+        parameter.type_parameter_id.map(|id| identity.type_parameter(id)).hash(hasher);
+        hash_range(parameter.range, hasher);
+    }
+    identity.static_value_domain(result_domain).hash(hasher);
+    match generic_signature {
+        Some(generic) => {
+            1u8.hash(hasher);
+            hash_generic_signature_portable(generic, identity, hasher);
+        }
+        None => 0u8.hash(hasher),
+    }
+    // Syntax, not a checked product: same policy as the definition body.
+    hash_debug_without_source_ranges(where_clause, hasher);
+}
+
+/// Hashes one symbolic member projection by meaning.
+fn hash_member_projection(projection: &crate::member_projection::MemberProjection, identity: &PortableIdentity<'_>, hasher: &mut impl Hasher) {
+    use crate::member_projection::{MemberDeclarationIdentity, MemberProjection, MemberProjectionArgument, MemberProjectionSubject};
+    let MemberProjection {
+        subject,
+        member,
+        arguments,
+        evidence,
+        result_domain,
+    } = projection;
+    match subject {
+        MemberProjectionSubject::Type(ty) => {
+            0u8.hash(hasher);
+            identity.ty(*ty).hash(hasher);
+        }
+        MemberProjectionSubject::RecordRow(row) => {
+            1u8.hash(hasher);
+            identity.record_row(*row).hash(hasher);
+        }
+        // The checker never produces value subjects for checked bodies; a
+        // raw ref is store-relative, so this can only over-invalidate.
+        MemberProjectionSubject::Value(value) => {
+            2u8.hash(hasher);
+            value.hash(hasher);
+        }
+    }
+    match member {
+        MemberDeclarationIdentity::TypeMember(id) => {
+            0u8.hash(hasher);
+            id.hash(hasher);
+        }
+        MemberDeclarationIdentity::TraitAssociated { trait_ref, requirement } => {
+            1u8.hash(hasher);
+            identity.trait_ref(trait_ref).hash(hasher);
+            requirement.hash(hasher);
+        }
+        MemberDeclarationIdentity::Intrinsic(operation) => {
+            2u8.hash(hasher);
+            operation.hash(hasher);
+        }
+    }
+    arguments.len().hash(hasher);
+    for argument in arguments.iter() {
+        match argument {
+            MemberProjectionArgument::Kinded(argument) => {
+                0u8.hash(hasher);
+                identity.type_member_argument(argument).hash(hasher);
+            }
+            // As above: unreachable from the checker, over-invalidates at worst.
+            MemberProjectionArgument::Value(value) => {
+                1u8.hash(hasher);
+                value.hash(hasher);
+            }
+        }
+    }
+    evidence.as_ref().map(|key| identity.generic_conformance_key(key)).hash(hasher);
+    identity.static_value_domain(result_domain).hash(hasher);
+}
+
+/// Hashes one semantic dependency; only conformance keys embed arena ids.
+fn hash_semantic_dependency(dependency: &crate::checker::analysis::SemanticDependency, identity: &PortableIdentity<'_>, hasher: &mut impl Hasher) {
+    use crate::checker::analysis::SemanticDependency as D;
+    match dependency {
+        D::GenericConformance(key) => {
+            u8::MAX.hash(hasher);
+            identity.generic_conformance_key(key).hash(hasher);
+        }
+        D::DeclarationShell(_)
+        | D::TraitHeader(_)
+        | D::CallableSignature(_)
+        | D::FieldSignature(_)
+        | D::DeclarationSurface(_)
+        | D::TraitSurface(_)
+        | D::ConformanceDispatch(_)
+        | D::TraitDispatchBucket(_)
+        | D::HierarchyEdge(_)
+        | D::LinkedInterface(_)
+        | D::DataDeclaration(_)
+        | D::EnumDeclaration(_)
+        | D::AssociatedSurface(_)
+        | D::TypeMemberDeclaration(_)
+        | D::StaticDomainCaseCatalog(_)
+        | D::StaticCaseSignature(_)
+        | D::StaticDefinition(_)
+        | D::StaticConstant(_)
+        | D::ModuleStaticBindingCatalog(_)
+        | D::ConstructorInitialization(_)
+        | D::ResolvedImport(_)
+        | D::LinkedName(..)
+        | D::PublicExport(..)
+        | D::ModuleStaticBindings(_) => dependency.hash(hasher),
+    }
+}
+
+/// Hashes diagnostic guidance, which names types and parameters by arena id.
+fn hash_diagnostic_guidance(guidance: &crate::diagnostic::DiagnosticGuidance, identity: &PortableIdentity<'_>, hasher: &mut impl Hasher) {
+    use crate::diagnostic::DiagnosticGuidance as G;
+    match guidance {
+        G::ChangeAnnotation { range, ty } => {
+            0u8.hash(hasher);
+            hash_range(*range, hasher);
+            identity.ty(*ty).hash(hasher);
+        }
+        G::SupplyAssignableValue { expected } => {
+            1u8.hash(hasher);
+            identity.ty(*expected).hash(hasher);
+        }
+        G::UseCallableShape { callable } => {
+            2u8.hash(hasher);
+            callable.hash(hasher);
+        }
+        G::EstablishTypeEvidence { range, expected } => {
+            3u8.hash(hasher);
+            hash_range(*range, hasher);
+            expected.map(|ty| identity.ty(ty)).hash(hasher);
+        }
+        G::ResolveGenericParameter { parameter } => {
+            4u8.hash(hasher);
+            identity.type_parameter(*parameter).hash(hasher);
+        }
+    }
 }
 
 /// Fingerprints a static constant's targeted initializer source and declared type.

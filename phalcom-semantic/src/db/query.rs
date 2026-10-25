@@ -1381,7 +1381,7 @@ pub fn query_checked_static_body(
         }
     }
     let dependencies = recorder.finish();
-    let product_fingerprint = crate::db::fingerprint::checked_static_body_product_fingerprint(&product);
+    let product_fingerprint = crate::db::fingerprint::checked_static_body_product_fingerprint(&product, store);
     if let Err(error) = publish_current_product(
         db,
         key.clone(),
@@ -1527,12 +1527,13 @@ pub fn query_static_constant(
 pub fn query_static_definition(
     db: &mut SemanticDb,
     product: Arc<crate::static_definition::StaticDefinitionProduct>,
+    store: &TypeStore,
 ) -> QueryOutcome<Arc<crate::static_definition::StaticDefinitionProduct>> {
     let key = QueryKey::StaticDefinition(product.definition.id.clone());
     let input_fingerprint = crate::db::fingerprint::static_definition_input_fingerprint(&product);
     if db.validate_reuse(&key, input_fingerprint) {
         if let Some(cached) = db.product(&key).and_then(|value| value.as_static_definition())
-            && static_definition_outcome_matches(cached, &product)
+            && static_definition_outcome_matches(cached, &product, store)
         {
             db.metrics().record_hit();
             return QueryOutcome::Ready(cached.clone());
@@ -1542,7 +1543,7 @@ pub fn query_static_definition(
         db.discard_for_recompute(&key);
     }
     db.metrics().record_miss();
-    let product_fingerprint = crate::db::fingerprint::static_definition_product_fingerprint(&product);
+    let product_fingerprint = crate::db::fingerprint::static_definition_product_fingerprint(&product, store);
     if let Err(error) = publish_current_product(
         db,
         key.clone(),
@@ -1567,8 +1568,9 @@ pub fn query_static_definition(
 fn static_definition_outcome_matches(
     cached: &crate::static_definition::StaticDefinitionProduct,
     fresh: &crate::static_definition::StaticDefinitionProduct,
+    store: &TypeStore,
 ) -> bool {
-    crate::db::fingerprint::static_definition_product_fingerprint(cached) == crate::db::fingerprint::static_definition_product_fingerprint(fresh)
+    crate::db::fingerprint::static_definition_product_fingerprint(cached, store) == crate::db::fingerprint::static_definition_product_fingerprint(fresh, store)
         && cached.alias_info == fresh.alias_info
         && cached.diagnostics == fresh.diagnostics
 }
@@ -1582,6 +1584,7 @@ pub fn query_static_definition_with_record_key_projections(
     projections: &crate::static_key::ProjectedRecordKeySet<'_>,
     alias_dependencies: &[crate::identity::DeclarationId],
     conformance_semantics: Option<&crate::trait_dispatch::ConformanceSemanticView<'_>>,
+    store: &TypeStore,
 ) -> QueryOutcome<Arc<crate::static_definition::StaticDefinitionProduct>> {
     let key = QueryKey::StaticDefinition(product.definition.id.clone());
     if projections.owner() != &key {
@@ -1652,7 +1655,7 @@ pub fn query_static_definition_with_record_key_projections(
             return query_failure(db, key, error);
         }
     }
-    let product_fingerprint = crate::db::fingerprint::static_definition_product_fingerprint(&product);
+    let product_fingerprint = crate::db::fingerprint::static_definition_product_fingerprint(&product, store);
     if let Err(error) = publish_current_product(
         db,
         key.clone(),
@@ -2313,7 +2316,7 @@ pub(crate) fn ensure_formal_semantic_dependency_current(
             let Some(product) = inputs.base_resolver.resolve_static_definition(declaration) else {
                 return QueryOutcome::Blocked(BlockReason::SuppressedDependency);
             };
-            unit_outcome(query_static_definition(db, product))
+            unit_outcome(query_static_definition(db, product, store))
         }
         crate::checker::analysis::SemanticDependency::ModuleStaticBindingCatalog(module) => {
             let key = QueryKey::ModuleStaticBindingCatalog(module.clone());

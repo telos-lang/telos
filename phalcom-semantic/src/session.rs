@@ -3750,7 +3750,7 @@ impl SemanticWorkspaceSession {
                 &mut diagnostics,
             );
             diags_by_module.entry(module_id.clone()).or_default().extend(diagnostics);
-            let product = match query_static_definition(&mut self.db, Arc::new(product)) {
+            let product = match query_static_definition(&mut self.db, Arc::new(product), &self.store) {
                 QueryOutcome::Ready(product) => product,
                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),

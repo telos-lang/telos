@@ -461,7 +461,7 @@ impl<'store> PortableIdentity<'store> {
     }
 
     /// Digests a record row: its canonically ordered fields and its tail.
-    fn record_row(&self, id: RecordRowId) -> u64 {
+    pub(crate) fn record_row(&self, id: RecordRowId) -> u64 {
         let RecordRowData { fields, tail } = self.store.record_row(id);
         let mut hasher = StableHasher::new();
         sequence(fields.iter().map(|field| self.record_field(field))).hash(&mut hasher);
@@ -1438,6 +1438,26 @@ impl PortableIdentity<'_> {
                 2u8.hash(&mut hasher);
                 self.ty(*ty).hash(&mut hasher);
                 selector.hash(&mut hasher);
+            }
+        }
+        hasher.finish()
+    }
+
+    /// Digests one type-member argument.
+    pub(crate) fn type_member_argument(&self, argument: &TypeMemberArgument) -> u64 {
+        let mut hasher = StableHasher::new();
+        match argument {
+            TypeMemberArgument::Type(ty) => {
+                0u8.hash(&mut hasher);
+                self.ty(*ty).hash(&mut hasher);
+            }
+            TypeMemberArgument::Const(value) => {
+                1u8.hash(&mut hasher);
+                value.hash(&mut hasher);
+            }
+            TypeMemberArgument::RecordRow(row) => {
+                2u8.hash(&mut hasher);
+                self.record_row(*row).hash(&mut hasher);
             }
         }
         hasher.finish()
