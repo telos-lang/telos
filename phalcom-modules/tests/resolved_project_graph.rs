@@ -2,7 +2,7 @@
 //! from already-resolved authority without reading any manifest.
 
 use phalcom_modules::{
-    ImportRootTarget, ModuleComponent, ProjectError, ProjectUniverse, ResolvedProjectRealization, ResolvedProjectSpec, package_project_id,
+    ImportRootTarget, ModuleComponent, ProjectError, ProjectIdNamespace, ProjectUniverse, ResolvedProjectRealization, ResolvedProjectSpec, package_project_id,
 };
 use std::path::Path;
 
@@ -151,12 +151,12 @@ fn durable_numbering_holds_for_package_ids_and_fails_for_sequential_ones() {
         .register_resolved_project_graph(&[source_spec("app", &app, vec![]), source_spec("util", &util, vec![])])
         .expect("register");
     assert!(packages.is_durable_numbered());
-    assert_eq!(packages.sequentially_numbered_projects().count(), 0);
+    assert_eq!(packages.ephemeral_projects().count(), 0);
 
     let mut mixed = packages.clone();
     let synthetic = mixed.load_synthetic_root("synthetic", app.join("src"), "main").expect("synthetic root");
-    assert!(!synthetic.is_package_identity(), "synthetic roots take the next sequential id");
+    assert_eq!(synthetic.namespace(), ProjectIdNamespace::Ephemeral, "synthetic roots take an ephemeral id");
     assert!(!mixed.is_durable_numbered());
-    let offenders = mixed.sequentially_numbered_projects().map(|project| project.id).collect::<Vec<_>>();
+    let offenders = mixed.ephemeral_projects().map(|project| project.id).collect::<Vec<_>>();
     assert_eq!(offenders, vec![synthetic]);
 }

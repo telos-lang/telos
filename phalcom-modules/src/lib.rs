@@ -51,7 +51,7 @@ pub use graph::{
 };
 pub use identity::{
     ImportBindingLocalId, ImportRootTarget, ImportSiteId, ImportSiteLocalId, ModuleComponent, ModuleId, ModulePath, ProjectIdentity,
-    ProjectRevisionFingerprint, ProjectSourceIdentity, ResolvedProjectId, SourceId, SourceImportBindingId, SourceLocation, StableModuleKey, StableProjectKey,
+    ProjectIdNamespace, ProjectRevisionFingerprint, ProjectSourceIdentity, ResolvedProjectId, SourceId, SourceImportBindingId, SourceLocation, StableModuleKey, StableProjectKey,
     SyntheticProjectId, SyntheticProjectIdAllocator, universe_module_from_uri, universe_module_uri,
 };
 pub use interface::{
@@ -72,7 +72,7 @@ pub use package_info::{
 };
 pub use project::{
     PackageAuthorityRegistrationError, ProjectUniverse, ResolvedProject, ResolvedProjectRealization, ResolvedProjectSpec, TrustedPackageResolver,
-    ValidatedPackageAuthorityReceipt, discover_owning_project, discover_standalone_package_root, package_project_id,
+    StableProjectIdError, ValidatedPackageAuthorityReceipt, discover_owning_project, discover_standalone_package_root, package_project_id, stable_project_id,
 };
 pub use query::{ModuleQueryFacade, query_fallback_scan_count, reset_query_fallback_scan_count};
 pub use resolver::{

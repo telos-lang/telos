@@ -2,7 +2,7 @@
 
 use crate::error::ProjectError;
 use crate::identity::{
-    ImportRootTarget, ModuleComponent, ModulePath, ProjectSourceIdentity, ResolvedProjectId, SyntheticProjectId, SyntheticProjectIdAllocator,
+    ImportRootTarget, ModuleComponent, ModulePath, ProjectIdNamespace, ProjectSourceIdentity, ResolvedProjectId, SyntheticProjectId, SyntheticProjectIdAllocator,
 };
 use crate::manifest::{DependencyProvider, DependencySpec, NullDependencyProvider, ProjectManifest};
 use phalcom_compiler_artifact::digest::ArtifactDigest;
@@ -220,25 +220,26 @@ impl ProjectUniverse {
         self.package_identity_ids = true;
     }
 
-    /// Every project whose id is session-sequential rather than in the
-    /// package-identity namespace, in registration order.
+    /// Every project whose id is in the [`ProjectIdNamespace::Ephemeral`]
+    /// namespace, in registration order.
     ///
-    /// Such an id depends on load order, so a hash of it is not reproducible
-    /// across sessions. Synthetic and standalone-package roots always land
-    /// here, as do manifest projects registered before
+    /// Such an id is a load-order slot, so a hash of it is not reproducible
+    /// across sessions and the project can never be persisted. Synthetic and
+    /// standalone-package roots and unversioned manifests are always here, as
+    /// are versioned manifest projects registered before
     /// [`Self::use_package_identity_ids`].
-    pub fn sequentially_numbered_projects(&self) -> impl Iterator<Item = &ResolvedProject> {
-        self.projects.iter().filter(|project| !project.id.is_package_identity())
+    pub fn ephemeral_projects(&self) -> impl Iterator<Item = &ResolvedProject> {
+        self.projects.iter().filter(|project| project.id.namespace() == ProjectIdNamespace::Ephemeral)
     }
 
-    /// Whether every project in this universe is numbered in the
-    /// package-identity namespace, so that persisted data derived from the
-    /// ids is reproducible across sessions and load orders.
+    /// Whether every project in this universe has a
+    /// [`ProjectIdNamespace::Stable`] id, so that persisted data derived from
+    /// the ids is reproducible across sessions and load orders.
     ///
     /// An empty universe is durable. This is the gate for persisting
     /// fingerprints or artifacts; in-session use needs no such property.
     pub fn is_durable_numbered(&self) -> bool {
-        self.sequentially_numbered_projects().next().is_none()
+        self.ephemeral_projects().next().is_none()
     }
 
     /// Allocates the id of a new project: its package-identity id when
@@ -253,8 +254,13 @@ impl ProjectUniverse {
                 }
                 Ok(id)
             }
-            _ => Ok(ResolvedProjectId::from_raw((self.projects.len() + 1) as u32)),
+            _ => Ok(self.next_ephemeral_id()),
         }
+    }
+
+    /// The next free session-local id. Never stable: see [`ProjectIdNamespace`].
+    fn next_ephemeral_id(&self) -> ResolvedProjectId {
+        ResolvedProjectId::ephemeral((self.projects.len() + 1) as u32)
     }
 
     /// Returns a reference to all resolved projects.
@@ -817,7 +823,7 @@ impl ProjectUniverse {
             .map_err(|e| ProjectError::InvalidProjectManifest(format!("Invalid entry identifier: {e}")))?;
         let entry = Some(ModulePath::from_components(vec![entry_comp]));
 
-        let next_id = ResolvedProjectId::from_raw((self.projects.len() + 1) as u32);
+        let next_id = self.next_ephemeral_id();
 
         let mut import_roots = BTreeMap::new();
         let universe_comp = ModuleComponent::from_identifier("universe").expect("valid identifier");
@@ -874,7 +880,7 @@ impl ProjectUniverse {
             None
         };
 
-        let next_id = ResolvedProjectId::from_raw((self.projects.len() + 1) as u32);
+        let next_id = self.next_ephemeral_id();
 
         let mut import_roots = BTreeMap::new();
         let universe_comp = ModuleComponent::from_identifier("universe").expect("valid identifier");
@@ -904,18 +910,87 @@ impl ProjectUniverse {
 /// Derives the session-independent id of package `name` at `version`.
 ///
 /// The id is a 32-bit FNV-1a hash of the name and version with the top bit
-/// set, so it never meets the small sequential ids of ordinary source
+/// set, so it never meets the small ephemeral ids of ordinary source
 /// projects. Every session admitting the same package numbers it the same.
 ///
-/// This is the package-identity namespace of [`ResolvedProjectId`]; the
-/// namespace split is what [`ProjectUniverse::is_durable_numbered`] checks.
+/// This is the [`ProjectIdNamespace::Stable`] id of
+/// [`StableProjectRef::Package`], and equals
+/// [`stable_project_id`] of any package reference with this name and version.
 pub fn package_project_id(name: &str, version: &str) -> ResolvedProjectId {
+    ResolvedProjectId::stable(fnv1a(name.bytes().chain(std::iter::once(0)).chain(version.bytes())))
+}
+
+/// Why a [`StableProjectRef`] has no stable project id.
+#[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
+pub enum StableProjectIdError {
+    /// Builtin and session identities are not allocated from the project
+    /// universe (the Universe is its own variant of
+    /// [`crate::identity::ProjectIdentity`]; a session identity is by
+    /// definition not stable).
+    #[error("this kind of project identity has no stable project id")]
+    NotAllocated,
+    /// The logical URI names a physical location (a filesystem path, absolute
+    /// or `file:`), which differs between machines and breaks relocation.
+    #[error("source project uri '{0}' is not a logical uri: it names a physical filesystem location or has no scheme")]
+    PhysicalLocation(String),
+}
+
+/// Derives the [`ProjectIdNamespace::Stable`] id of a stable project identity.
+///
+/// A pure function of the identity, so every session numbers the same project
+/// the same:
+///
+/// - [`StableProjectRef::Package`] hashes `(package, version)`; the artifact
+///   fingerprint is deliberately not part of the id, matching
+///   [`package_project_id`].
+/// - [`StableProjectRef::SourceArtifact`] hashes the *logical* URI only, never
+///   the source fingerprint (an edit must not renumber the project) and never
+///   a filesystem path. A URI that has no scheme or uses `file:` is rejected
+///   with [`StableProjectIdError::PhysicalLocation`].
+///
+/// Ids are 31 bits of digest, so unrelated identities can collide; callers
+/// that admit identities must check the universe for an existing owner, as
+/// [`ProjectUniverse::register_resolved_project_graph`] does.
+///
+/// # Errors
+///
+/// Fails for builtin and session identities, and for physical source URIs.
+pub fn stable_project_id(project: &StableProjectRef) -> Result<ResolvedProjectId, StableProjectIdError> {
+    match project {
+        StableProjectRef::Package { package, version, .. } => Ok(package_project_id(package, version)),
+        StableProjectRef::SourceArtifact { logical_uri, .. } => {
+            if !is_logical_uri(logical_uri) {
+                return Err(StableProjectIdError::PhysicalLocation(logical_uri.to_string()));
+            }
+            // 0xFF never starts valid UTF-8, so no package `name\0version`
+            // input can equal a source input: the two domains are disjoint.
+            Ok(ResolvedProjectId::stable(fnv1a(std::iter::once(0xFF).chain(logical_uri.bytes()))))
+        }
+        StableProjectRef::Builtin { .. } | StableProjectRef::Session { .. } => Err(StableProjectIdError::NotAllocated),
+    }
+}
+
+/// Whether `uri` is a scheme-qualified logical identifier rather than a
+/// filesystem location. Two-letter minimum for the scheme so a Windows drive
+/// (`C:\...`) is not mistaken for one; `file:` is physical by definition.
+fn is_logical_uri(uri: &str) -> bool {
+    let Some((scheme, rest)) = uri.split_once(':') else {
+        return false;
+    };
+    let well_formed = scheme.len() >= 2
+        && scheme.starts_with(|c: char| c.is_ascii_alphabetic())
+        && scheme.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'));
+    well_formed && !scheme.eq_ignore_ascii_case("file") && !rest.is_empty()
+}
+
+/// 32-bit FNV-1a over `bytes`.
+fn fnv1a(bytes: impl IntoIterator<Item = u8>) -> u32 {
     let mut hash = 0x811c_9dc5u32;
-    for byte in name.bytes().chain(std::iter::once(0)).chain(version.bytes()) {
+    for byte in bytes {
         hash ^= u32::from(byte);
         hash = hash.wrapping_mul(0x0100_0193);
     }
-    ResolvedProjectId::from_raw(0x8000_0000 | hash)
+    hash
 }
 
 /// Discovers the nearest enclosing project root directory containing `project.toml`.

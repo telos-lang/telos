@@ -14,19 +14,24 @@ use std::sync::atomic::{AtomicU64, Ordering};
 ///
 /// # Namespaces
 ///
-/// The id space is split by the top bit:
+/// The id space is split by the top bit into two [`ProjectIdNamespace`]s,
+/// and the split is a property of how an id is made, not a convention:
 ///
-/// - **Package-identity namespace** (top bit set): a pure function of a
-///   package's name and version (see [`crate::package_project_id`]). The same
-///   package numbers identically in every session, whatever else is loaded
-///   and in whatever order, so hashes of ids derived from it are portable.
-/// - **Sequential namespace** (top bit clear): the next free slot in the
-///   session's [`crate::ProjectUniverse`]. It depends on load order, so it is
-///   meaningful only inside one session.
+/// - **Stable** (top bit set): a pure function of a [`StableProjectRef`]
+///   (see [`crate::stable_project_id`]). The same project numbers
+///   identically in every session, whatever else is loaded and in whatever
+///   order, so data derived from the id is reproducible.
+/// - **Ephemeral** (top bit clear): the next free slot of one session's
+///   [`crate::ProjectUniverse`] ([`Self::ephemeral`]). Meaningful only inside
+///   that session. Synthetic roots, standalone packages and unversioned
+///   manifests are always ephemeral: they have no stable identity to derive
+///   an id from, and are never persisted.
 ///
-/// [`Self::is_package_identity`] tells them apart. Persisted fingerprints and
-/// artifacts may only be derived from the package-identity namespace; see
+/// [`Self::namespace`] tells them apart. Persisted fingerprints and artifacts
+/// may only be derived from stable ids; see
 /// [`crate::ProjectUniverse::is_durable_numbered`].
+///
+/// [`StableProjectRef`]: phalcom_type_meta::identity::StableProjectRef
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct ResolvedProjectId(NonZeroU32);
 
@@ -44,11 +49,49 @@ impl ResolvedProjectId {
         self.0.get()
     }
 
-    /// Whether this id lies in the package-identity namespace (top bit set)
-    /// rather than the session-sequential one. See the type documentation.
-    pub const fn is_package_identity(self) -> bool {
-        self.raw() & 0x8000_0000 != 0
+    /// Which [`ProjectIdNamespace`] this id belongs to.
+    pub const fn namespace(self) -> ProjectIdNamespace {
+        if self.raw() & STABLE_NAMESPACE_BIT != 0 {
+            ProjectIdNamespace::Stable
+        } else {
+            ProjectIdNamespace::Ephemeral
+        }
     }
+
+    /// Makes the session-local id for the `slot`-th project of a universe.
+    ///
+    /// # Panics
+    ///
+    /// Panics when `slot` is zero or reaches into the stable namespace
+    /// (2^31 projects in one session), which would let an ephemeral id pose
+    /// as a stable one.
+    pub fn ephemeral(slot: u32) -> Self {
+        assert!(slot & STABLE_NAMESPACE_BIT == 0, "ephemeral project slot {slot} overflows into the stable namespace");
+        Self::from_raw(slot)
+    }
+
+    /// Makes a stable id from a 31-bit digest of a stable project identity.
+    ///
+    /// Only [`crate::stable_project_id`] and [`crate::package_project_id`]
+    /// derive digests, so every stable id traces back to a `StableProjectRef`.
+    pub(crate) fn stable(digest: u32) -> Self {
+        Self::from_raw(STABLE_NAMESPACE_BIT | (digest & !STABLE_NAMESPACE_BIT))
+    }
+}
+
+/// The top bit of a [`ResolvedProjectId`]: set for the stable namespace.
+const STABLE_NAMESPACE_BIT: u32 = 0x8000_0000;
+
+/// Which half of the [`ResolvedProjectId`] space an id lives in.
+///
+/// See the type documentation of [`ResolvedProjectId`] for what each half
+/// guarantees.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum ProjectIdNamespace {
+    /// Derived from a stable project identity; reproducible across sessions.
+    Stable,
+    /// Session-local slot; never valid in persisted data.
+    Ephemeral,
 }
 
 impl fmt::Display for ResolvedProjectId {

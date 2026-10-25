@@ -45,7 +45,7 @@ pub(crate) fn require_durable_numbering(identity: &crate::metadata::stable_ident
         return Ok(());
     }
     let offenders = projects
-        .sequentially_numbered_projects()
+        .ephemeral_projects()
         .map(|project| format!("{} ({})", project.name, project.id))
         .collect::<Vec<_>>()
         .join(", ");
