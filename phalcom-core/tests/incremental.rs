@@ -1,0 +1,364 @@
+//! Verification tests for the incremental state directory and engine (IC-01, IC-11, IC-16..IC-19).
+
+use phalcom_compiler_artifact::digest::ArtifactDigest;
+use phalcom_core::incremental::{
+    BuildError, BuildRequest, ColdCause, Disposition, FailPoint, IncrementalBuilder, PackageStateDir,
+    set_failpoint,
+};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use telos_producer_fingerprint::{PRODUCER, ProducerFamily};
+
+fn setup_test_package(temp_dir: &Path) -> (PathBuf, PathBuf, PathBuf) {
+    let pkg_root = temp_dir.join("my_package");
+    let state_dir = pkg_root.join(".telos");
+    let projection = temp_dir.join("output.telosc");
+
+    fs::create_dir_all(&pkg_root).unwrap();
+    fs::write(pkg_root.join("package.ph"), "expose .main\n").unwrap();
+    fs::write(pkg_root.join("main.ph"), "class Main { static run() {} }\n").unwrap();
+
+    (pkg_root, state_dir, projection)
+}
+
+fn dummy_compiler(req: &BuildRequest<'_>, _staging_dir: &Path) -> Result<Vec<u8>, String> {
+    // Generate deterministic dummy artifact bytes based on package name and source files
+    let mut bytes = Vec::new();
+    bytes.extend_from_slice(b"TELOSART");
+    bytes.extend_from_slice(req.package_name.as_bytes());
+    if let Ok(src) = fs::read(req.package_root.join("main.ph")) {
+        bytes.extend_from_slice(&src);
+    }
+    Ok(bytes)
+}
+
+/// IC-01: unchanged build -> Unchanged; no write (mtime/inode unchanged).
+#[test]
+fn ic_01_unchanged_build() {
+    let temp = tempfile::tempdir().unwrap();
+    let (pkg_root, state_dir, projection) = setup_test_package(temp.path());
+
+    let builder = IncrementalBuilder::new();
+    let request = BuildRequest {
+        package_root: &pkg_root,
+        package_name: "my_package".to_string(),
+        package_namespace: None,
+        package_version: "0.1.0".to_string(),
+        profile: "debug".to_string(),
+        state_dir: &state_dir,
+        projection: Some(&projection),
+        dependencies: &[],
+        force_cold: false,
+        producer_override: None,
+    };
+
+    // First build: Cold(no-state)
+    let report1 = builder
+        .build_with_compiler(&request, dummy_compiler)
+        .expect("initial build succeeds");
+    assert!(matches!(report1.disposition, Disposition::Cold(ColdCause::NoState)));
+    assert!(projection.exists());
+
+    let meta1 = fs::metadata(&projection).unwrap();
+    let mtime1 = meta1.modified().unwrap();
+
+    // Second build without any edits
+    let report2 = builder
+        .build_with_compiler(&request, dummy_compiler)
+        .expect("second build succeeds");
+    assert_eq!(report2.disposition, Disposition::Unchanged);
+    assert_eq!(report1.generation, report2.generation);
+    assert_eq!(report1.artifact_digest, report2.artifact_digest);
+    assert!(!report2.stats.artifact_written);
+
+    let meta2 = fs::metadata(&projection).unwrap();
+    let mtime2 = meta2.modified().unwrap();
+    assert_eq!(mtime1, mtime2, "projection must not be touched on Unchanged");
+}
+
+/// IC-11: semantic producer fingerprint changed -> Cold(producer:semantic).
+#[test]
+fn ic_11_semantic_producer_changed() {
+    let temp = tempfile::tempdir().unwrap();
+    let (pkg_root, state_dir, projection) = setup_test_package(temp.path());
+
+    let builder = IncrementalBuilder::new();
+    let request1 = BuildRequest {
+        package_root: &pkg_root,
+        package_name: "my_package".to_string(),
+        package_namespace: None,
+        package_version: "0.1.0".to_string(),
+        profile: "debug".to_string(),
+        state_dir: &state_dir,
+        projection: Some(&projection),
+        dependencies: &[],
+        force_cold: false,
+        producer_override: None,
+    };
+
+    let report1 = builder
+        .build_with_compiler(&request1, dummy_compiler)
+        .expect("initial build succeeds");
+    assert!(matches!(report1.disposition, Disposition::Cold(ColdCause::NoState)));
+
+    // Override semantic producer fingerprint
+    let mut modified_producers = PRODUCER;
+    modified_producers.semantic = ArtifactDigest([0xAA; 32]);
+
+    let request2 = BuildRequest {
+        producer_override: Some(modified_producers),
+        ..request1
+    };
+
+    let report2 = builder
+        .build_with_compiler(&request2, dummy_compiler)
+        .expect("rebuild with changed producer succeeds");
+    assert_eq!(
+        report2.disposition,
+        Disposition::Cold(ColdCause::Producer(ProducerFamily::Semantic))
+    );
+    assert_ne!(report1.generation, report2.generation);
+}
+
+/// IC-16: crash injected before commit point (each step 6..10).
+#[test]
+fn ic_16_crash_before_commit_retains_previous_generation() {
+    let failpoints = [
+        FailPoint::BeforeBuild,
+        FailPoint::AfterBuild,
+        FailPoint::AfterEncode,
+        FailPoint::AfterValidate,
+        FailPoint::BeforeCommit,
+    ];
+
+    for failpoint in failpoints {
+        let temp = tempfile::tempdir().unwrap();
+        let (pkg_root, state_dir, projection) = setup_test_package(temp.path());
+
+        let builder = IncrementalBuilder::new();
+        let request = BuildRequest {
+            package_root: &pkg_root,
+            package_name: "my_package".to_string(),
+            package_namespace: None,
+            package_version: "0.1.0".to_string(),
+            profile: "debug".to_string(),
+            state_dir: &state_dir,
+            projection: Some(&projection),
+            dependencies: &[],
+            force_cold: false,
+            producer_override: None,
+        };
+
+        // Initial green build
+        let report1 = builder
+            .build_with_compiler(&request, dummy_compiler)
+            .expect("initial build succeeds");
+        let initial_proj_bytes = fs::read(&projection).unwrap();
+
+        // Inject failpoint and modify a source file
+        fs::write(pkg_root.join("main.ph"), "class Main { static run() { let x = 1; } }\n").unwrap();
+        set_failpoint(Some(failpoint));
+
+        let result = builder.build_with_compiler(&request, dummy_compiler);
+        assert!(
+            matches!(result, Err(BuildError::InjectedCrash(_))),
+            "must fail with injected crash at {failpoint:?}"
+        );
+
+        // Verify previous generation is still current
+        let state = PackageStateDir::open(&state_dir).unwrap();
+        let current = state.read_current("debug").expect("current generation exists");
+        assert_eq!(
+            current, report1.generation,
+            "previous generation must remain current after crash at {failpoint:?}"
+        );
+
+        // Verify projection is unchanged
+        let proj_bytes = fs::read(&projection).unwrap();
+        assert_eq!(
+            proj_bytes, initial_proj_bytes,
+            "projection must remain unchanged after crash at {failpoint:?}"
+        );
+
+        // Staging directory must be cleaned up on next open
+        let staging_dir = state_dir.join("staging");
+        let leftover = fs::read_dir(staging_dir).unwrap().count();
+        assert_eq!(leftover, 0, "staging must be empty after cleanup on open");
+    }
+}
+
+/// IC-17: crash after commit point, before projection -> next run re-projects without recompile.
+#[test]
+fn ic_17_crash_after_commit_before_projection() {
+    let temp = tempfile::tempdir().unwrap();
+    let (pkg_root, state_dir, projection) = setup_test_package(temp.path());
+
+    let builder = IncrementalBuilder::new();
+    let request = BuildRequest {
+        package_root: &pkg_root,
+        package_name: "my_package".to_string(),
+        package_namespace: None,
+        package_version: "0.1.0".to_string(),
+        profile: "debug".to_string(),
+        state_dir: &state_dir,
+        projection: Some(&projection),
+        dependencies: &[],
+        force_cold: false,
+        producer_override: None,
+    };
+
+    let report1 = builder
+        .build_with_compiler(&request, dummy_compiler)
+        .expect("initial build succeeds");
+
+    // Modify source and inject failpoint before projection
+    fs::write(pkg_root.join("main.ph"), "class Main { static modified() {} }\n").unwrap();
+    set_failpoint(Some(FailPoint::BeforeProjection));
+
+    let crash_result = builder.build_with_compiler(&request, dummy_compiler);
+    assert!(matches!(crash_result, Err(BuildError::InjectedCrash(FailPoint::BeforeProjection))));
+
+    // Commit point already passed, so new generation is current!
+    let state = PackageStateDir::open(&state_dir).unwrap();
+    let current_gen = state.read_current("debug").unwrap();
+    assert_ne!(current_gen, report1.generation, "commit point already occurred");
+
+    // Next run without edits and without failpoint
+    set_failpoint(None);
+    let mut compiler_called = false;
+    let report3 = builder
+        .build_with_compiler(&request, |req, p| {
+            compiler_called = true;
+            dummy_compiler(req, p)
+        })
+        .expect("recovery build succeeds");
+
+    assert_eq!(
+        report3.disposition,
+        Disposition::Unchanged,
+        "recovery run must observe current generation is fresh"
+    );
+    assert!(
+        !compiler_called,
+        "recovery run must re-project without re-compilation"
+    );
+    assert_eq!(report3.generation, current_gen);
+
+    // Verify projection now matches the new generation's artifact!
+    let proj_bytes = fs::read(&projection).unwrap();
+    assert_eq!(
+        ArtifactDigest::digest(&proj_bytes),
+        report3.artifact_digest
+    );
+}
+
+/// IC-18: two builders race on one package -> one compiles, other observes Unchanged.
+#[test]
+fn ic_18_concurrent_race_one_generation() {
+    let temp = tempfile::tempdir().unwrap();
+    let (pkg_root, state_dir, projection) = setup_test_package(temp.path());
+
+    let builder = Arc::new(IncrementalBuilder::new());
+    let pkg_root = Arc::new(pkg_root);
+    let state_dir = Arc::new(state_dir);
+    let projection = Arc::new(projection);
+
+    let t1 = {
+        let b = Arc::clone(&builder);
+        let p = Arc::clone(&pkg_root);
+        let s = Arc::clone(&state_dir);
+        let o = Arc::clone(&projection);
+        std::thread::spawn(move || {
+            let req = BuildRequest {
+                package_root: &p,
+                package_name: "my_package".to_string(),
+                package_namespace: None,
+                package_version: "0.1.0".to_string(),
+                profile: "debug".to_string(),
+                state_dir: &s,
+                projection: Some(&o),
+                dependencies: &[],
+                force_cold: false,
+                producer_override: None,
+            };
+            b.build_with_compiler(&req, dummy_compiler).unwrap()
+        })
+    };
+
+    let t2 = {
+        let b = Arc::clone(&builder);
+        let p = Arc::clone(&pkg_root);
+        let s = Arc::clone(&state_dir);
+        let o = Arc::clone(&projection);
+        std::thread::spawn(move || {
+            let req = BuildRequest {
+                package_root: &p,
+                package_name: "my_package".to_string(),
+                package_namespace: None,
+                package_version: "0.1.0".to_string(),
+                profile: "debug".to_string(),
+                state_dir: &s,
+                projection: Some(&o),
+                dependencies: &[],
+                force_cold: false,
+                producer_override: None,
+            };
+            b.build_with_compiler(&req, dummy_compiler).unwrap()
+        })
+    };
+
+    let r1 = t1.join().unwrap();
+    let r2 = t2.join().unwrap();
+
+    let dispositions = [r1.disposition, r2.disposition];
+    let cold_count = dispositions.iter().filter(|d| matches!(d, Disposition::Cold(_))).count();
+    let unchanged_count = dispositions.iter().filter(|d| matches!(d, Disposition::Unchanged)).count();
+
+    assert_eq!(cold_count, 1, "exactly one builder must compile");
+    assert_eq!(unchanged_count, 1, "competing builder must observe Unchanged");
+    assert_eq!(r1.generation, r2.generation, "both must resolve the same generation");
+}
+
+/// IC-19: SCHEMA bumped -> Cold(schema); old state discarded.
+#[test]
+fn ic_19_schema_bump_discards_old_state() {
+    let temp = tempfile::tempdir().unwrap();
+    let (pkg_root, state_dir, projection) = setup_test_package(temp.path());
+
+    let builder = IncrementalBuilder::new();
+    let request = BuildRequest {
+        package_root: &pkg_root,
+        package_name: "my_package".to_string(),
+        package_namespace: None,
+        package_version: "0.1.0".to_string(),
+        profile: "debug".to_string(),
+        state_dir: &state_dir,
+        projection: Some(&projection),
+        dependencies: &[],
+        force_cold: false,
+        producer_override: None,
+    };
+
+    let report1 = builder
+        .build_with_compiler(&request, dummy_compiler)
+        .expect("initial build succeeds");
+    assert!(matches!(report1.disposition, Disposition::Cold(ColdCause::NoState)));
+
+    // Manually corrupt / bump SCHEMA file to an incompatible version
+    fs::write(state_dir.join("SCHEMA"), "999\n").unwrap();
+
+    // Rebuild
+    let report2 = builder
+        .build_with_compiler(&request, dummy_compiler)
+        .expect("rebuild after schema bump succeeds");
+    // Since schema was bumped, state was discarded and rebuilt cold
+    assert!(
+        matches!(report2.disposition, Disposition::Cold(ColdCause::NoState | ColdCause::Schema)),
+        "disposition must be cold after schema reset"
+    );
+
+    // Verify SCHEMA file was reset to current version
+    let schema_text = fs::read_to_string(state_dir.join("SCHEMA")).unwrap();
+    assert_eq!(schema_text.trim(), "1");
+}

@@ -1,14 +1,14 @@
 ---
 id: ARTF002
-status: PROPOSED
-completion: NONE
-verification: UNVERIFIED
+status: IN_PROGRESS
+completion: PARTIAL
+verification: FOCUSED_TESTED
 ---
 
 # ARTF002 status
 
 **2026-10-25.** Specification and plan written against `main` at
-`54ab11eb5`. Nothing implemented.
+`54ab11eb5`. S1 and S2 implemented and verified.
 
 Recorded in this pass:
 
@@ -18,20 +18,20 @@ Recorded in this pass:
   package-local per HOST-I1; `builds-artifacts-and-caches.md` sections on
   package-local state, `archon clean`, Universe development refresh,
   incremental persistence, and implementation priorities.
-- The historical analysis `docs/implementation-spec/_todo/toolchain-documentation-program-requirements-analysis.md`
-  still says `.archon/`; it is an input record and was not rewritten.
-
-Census facts are tagged [V]/[R]/[O] in
-[01-current-state.md](../../implementation-spec/incremental-artifacts/01-current-state.md);
-[O] items are S0's work.
+- Stream S1 landed in `b1ed9993d`: live Universe source provider, module discovery,
+  toolchain publication mode guards, and tests LS-01..LS-04.
+- Stream S2 landed: workspace crate `telos-producer-fingerprint` with tests PF-01..PF-04;
+  package-local `.telos/` state layout, `GenerationManifest` binary codec, `SourceStatIndex`
+  racy-mtime protocol, incremental build engine skeleton with 14-step protocol and failpoint
+  crash injection, and tests IC-01, IC-11, IC-16..IC-19.
 
 ## Checkpoint ledger
 
 | Slice | State | Evidence |
 |---|---|---|
-| S0 | NOT_STARTED | — |
-| S1 | NOT_STARTED | — |
-| S2 | NOT_STARTED | — |
+| S0 | SKIPPED | Explicitly skipped per user instruction |
+| S1 | COMPLETE | Commit `b1ed9993d`; tests LS-01..LS-04 passed |
+| S2 | COMPLETE | Commit pending; tests PF-01..PF-04, IC-01, IC-11, IC-16..IC-19 passed |
 | S3 | NOT_STARTED | — |
 | S4 | NOT_STARTED | — |
 | S5 | NOT_STARTED | — |

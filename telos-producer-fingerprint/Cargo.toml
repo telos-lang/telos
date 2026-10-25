@@ -1,0 +1,16 @@
+[package]
+name = "telos-producer-fingerprint"
+version = "0.1.0"
+edition = "2024"
+description = "Producer fingerprints for incremental artifact compilation."
+
+[dependencies]
+phalcom-compiler-artifact = { path = "../phalcom-compiler-artifact" }
+serde = { workspace = true }
+
+[dev-dependencies]
+tempfile = "3"
+serde_json = { workspace = true }
+
+[build-dependencies]
+phalcom-compiler-artifact = { path = "../phalcom-compiler-artifact" }

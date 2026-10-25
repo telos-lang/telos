@@ -1204,6 +1204,7 @@ dependencies = [
  "serde_json",
  "slotmap",
  "telos-observability",
+ "telos-producer-fingerprint",
  "tempfile",
  "thiserror",
  "tracing",
@@ -1889,6 +1890,16 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "telos-producer-fingerprint"
+version = "0.1.0"
+dependencies = [
+ "phalcom-compiler-artifact",
+ "serde",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]

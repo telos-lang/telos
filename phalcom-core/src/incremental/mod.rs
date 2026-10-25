@@ -1,0 +1,12 @@
+//! Incremental compilation engine, package state directory, and generation management.
+
+pub mod engine;
+pub mod manifest;
+pub mod state;
+
+pub use engine::{
+    BuildError, BuildReport, BuildRequest, BuildStats, ColdCause, Disposition, FailPoint,
+    IncrementalBuilder, ResolvedDependencyArtifact, set_failpoint,
+};
+pub use manifest::{GenerationManifest, MANIFEST_MAGIC, MANIFEST_SCHEMA_VERSION, ManifestError};
+pub use state::{PackageStateDir, SourceStatEntry, SourceStatIndex, STATE_SCHEMA_VERSION, StateDirError, StateLockGuard};

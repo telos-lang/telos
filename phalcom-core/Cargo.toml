@@ -41,6 +41,10 @@ name = "artifact-allocation"
 path = "tests/artifact_allocation.rs"
 required-features = ["allocation-diagnostics"]
 
+[[test]]
+name = "incremental"
+path = "tests/incremental.rs"
+
 
 
 
@@ -98,6 +102,7 @@ phalcom-modules = { path = "../phalcom-modules" }
 phalcom-semantic = { path = "../phalcom-semantic" }
 phalcom-compiler-artifact = { path = "../phalcom-compiler-artifact" }
 phalcom-diagnostics = { path = "../phalcom-diagnostics" }
+telos-producer-fingerprint = { path = "../telos-producer-fingerprint" }
 phalcom-type-meta = { path = "../phalcom-type-meta" }
 telos-observability = { path = "../telos-observability", optional = true }
 linkme = { workspace = true }

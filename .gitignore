@@ -1,6 +1,7 @@
 # Build artifacts
 /target
 /.amp/portals/*
+.telos/
 
 # OS / editor cruft
 .DS_Store

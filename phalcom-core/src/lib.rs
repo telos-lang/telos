@@ -14,6 +14,7 @@ pub mod error;
 pub mod frame;
 pub mod heap;
 pub(crate) mod iana_links;
+pub mod incremental;
 #[cfg(any(test, feature = "test-timings"))]
 pub mod instrumentation;
 pub mod interner;
