@@ -1,7 +1,7 @@
 //! Error handling and operations on computation outcomes with `Result<T, E>`.
 //!
 //! A `Result` represents either success (`Result::Ok(T)`) or failure (`Result::Error(E)`). It is
-//! the standard mechanism for recoverable error propagation in Phalcom.
+//! the standard mechanism for recoverable error propagation in Telos.
 
 /// Represents the outcome of an operation that may succeed or fail.
 ///

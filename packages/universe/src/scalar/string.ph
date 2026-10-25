@@ -1,6 +1,6 @@
 //! UTF-8 encoded string primitives, slicing, search, transformation, and sequence views.
 //!
-//! Phalcom strings are immutable byte arrays representing valid UTF-8 sequences.
+//! Telos strings are immutable byte arrays representing valid UTF-8 sequences.
 //! This module provides string manipulation, searching, trimming, character iteration,
 //! and Unicode scalar decoding.
 

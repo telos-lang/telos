@@ -1,8 +1,6 @@
-@!documentation("Option algebraic type for explicit absence: Option, Some, None.")
-
 //! Representation of optional values and absence handling.
 //!
-//! `Option<T>` is the foundational type for representing values that may or may not be
+//! [`Option<T>`] is the foundational type for representing values that may or may not be
 //! present. It encapsulates either `Some(value)` of type `T` or `None` representing absence.
 
 /// Represents the presence or absence of a value.
@@ -10,7 +8,7 @@
 /// `Option<T>` contains either `Some(value)`, which carries a value of type `T`,
 /// or `None`, which represents absence.
 ///
-/// `Option` is the standard way to represent values that may be absent. Phalcom
+/// `Option` is the standard way to represent values that may be absent. Telos
 /// does not expose a general-purpose `nil` value for this purpose.
 ///
 /// Most operations preserve absence: transformations are applied to `Some`

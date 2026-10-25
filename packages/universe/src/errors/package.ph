@@ -1,4 +1,10 @@
-@!documentation("Language and runtime error types.")
+//! Standard error and exception hierarchy.
+//!
+//! Exposes language and runtime error types:
+//! - [`Error`] — Primordial base class for all catchable exceptions.
+//! - [`ArgumentError`], [`KeyError`], [`IndexError`], [`SliceError`], [`DuplicateKeyError`]
+//! - Contract verification errors ([`PreconditionError`], [`PostconditionError`], [`InvariantError`])
+//! - Unsupported and unimplemented sentinels ([`Unsupported`], [`Unimplemented`])
 
 expose .error
 expose .argument
