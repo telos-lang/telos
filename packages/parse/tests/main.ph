@@ -1,4 +1,5 @@
-// Importing these modules executes their initializer-based runtime tests.
+// Explicit registration: every suite is listed here and run by the harness.
+from testkit import Harness
 import parse_tests.core.basic_test as BasicTest
 import parse_tests.core.choice_test as ChoiceTest
 import parse_tests.core.errors_test as ErrorsTest
@@ -13,4 +14,18 @@ import parse_tests.clients.dsl_test as DslTest
 import parse_tests.clients.toml_test as TomlTest
 import parse_tests.clients.mini_toml_test as MiniTomlTest
 
-System.print("parse runtime tests: all passed")
+let harness = Harness.new()
+harness.register(BasicTest.suite)
+harness.register(ChoiceTest.suite)
+harness.register(ErrorsTest.suite)
+harness.register(ListSourceSnapshotTest.suite)
+harness.register(RecursionTest.suite)
+harness.register(RepeatTest.suite)
+harness.register(SemanticTest.suite)
+harness.register(SequenceTest.suite)
+harness.register(SourceTest.suite)
+harness.register(OperatorsTest.suite)
+harness.register(DslTest.suite)
+harness.register(TomlTest.suite)
+harness.register(MiniTomlTest.suite)
+harness.run

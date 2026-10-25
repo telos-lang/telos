@@ -143,23 +143,20 @@ work queue; none require changing this package's public semantics:
 
 ## Testing
 
-Runtime fixtures live in `tests/runtime/` (a separate project depending
-on `parse` by path) and are executed by the Rust integration test
-`phalcom-core/tests/core/modules/parse_package.rs`:
+Runtime suites live in `tests/` and run under the `archon` harness. Each
+`*-test.ph` file exports a `testkit` `Suite`; `tests/main.ph` registers them
+explicitly and runs the harness. The `[[test]]` entry and the `testkit`
+dev-dependency are declared in `Archon.toml`:
 
 ```sh
-RUSTFLAGS='' cargo test -p phalcom-core --test core modules_parse_package
+archon test --toolchain <dir>
+archon test --toolchain <dir> source      # report only cases matching "source"
 ```
 
-Each fixture is run in an isolated `phalcom` process and must print a
-`PASS <name>` marker. Fixture compilation instantiates the generic
-library per module (tens of seconds each); the runner parallelizes over
-four workers.
-
-ListSource's Array/Slice snapshot contract is independently executable:
+The ListSource Array/Slice GC contract also has a native check that drives
+`tests/core/source-factory.ph` through the VM directly:
 
 ```sh
-RUSTFLAGS='' cargo run -p phalcom-core --bin phalcom -- packages/parse/tests/runtime/src/core/list-source-snapshot-test.ph
 RUSTFLAGS='' cargo test -p phalcom-core --test core parse_list_source_snapshot -- --nocapture
 ```
 

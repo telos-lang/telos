@@ -5,3 +5,10 @@ version = "0.1.0"
 
 [lib]
 root = "parse"
+
+[[test]]
+name = "runtime"
+entry = "parse_tests.main"
+
+[dev-dependencies]
+testkit = { path = "../testkit" }
