@@ -194,6 +194,17 @@ impl<'a> EditorSemanticQuery<'a> {
         self.snapshot.documentation_of(&crate::documentation::DocumentationOwnerId::Module(module.clone()))
     }
 
+    /// Returns documentation for a field by canonical field identity.
+    pub fn field_documentation(&self, field: &FieldId) -> Option<&'a crate::documentation::DocumentationRecord> {
+        self.snapshot.documentation_of(&crate::documentation::DocumentationOwnerId::Field(field.clone()))
+    }
+
+    /// Returns documentation for a target by semantic target identity.
+    pub fn target_documentation(&self, target: &crate::identity::SemanticTargetId) -> Option<&'a crate::documentation::DocumentationRecord> {
+        let owner = crate::documentation::DocumentationOwnerId::try_from(target).ok()?;
+        self.documentation(&owner)
+    }
+
     /// Returns compiler-owned type hints within one source range.
     ///
     /// Annotation truth, canonical declaration/binding identity, and the formal

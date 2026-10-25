@@ -6,7 +6,7 @@
 use phalcom_ast::ast::{GenericParameterSyntax, Pattern, Program, Statement};
 use phalcom_common::range::SourceRange;
 use phalcom_common::selector::{Selector, SelectorBase, SelectorKind};
-use tower_lsp::lsp_types::{CompletionItem, CompletionItemKind, InsertTextFormat, Position};
+use tower_lsp::lsp_types::{CompletionItem, CompletionItemKind, Documentation, InsertTextFormat, Position};
 
 use crate::documents::{Document, DocumentSnapshot};
 /// Inputs for compiler-owned completion presentation.
@@ -171,12 +171,20 @@ fn compiler_type_kind_completions(db: &phalcom_semantic::SemanticSnapshot, modul
     visible
         .into_iter()
         .filter(|symbol| is_type_data_symbol(db, symbol))
-        .map(|symbol| CompletionItem {
-            label: symbol.name.to_string(),
-            kind: Some(CompletionItemKind::TYPE_PARAMETER),
-            insert_text: Some(symbol.name.to_string()),
-            insert_text_format: Some(InsertTextFormat::PLAIN_TEXT),
-            ..CompletionItem::default()
+        .map(|symbol| {
+            let documentation = db
+                .editor()
+                .target_documentation(&symbol.target)
+                .and_then(|doc| doc.summary.as_ref())
+                .map(|s| Documentation::String(s.to_string()));
+            CompletionItem {
+                label: symbol.name.to_string(),
+                kind: Some(CompletionItemKind::TYPE_PARAMETER),
+                insert_text: Some(symbol.name.to_string()),
+                insert_text_format: Some(InsertTextFormat::PLAIN_TEXT),
+                documentation,
+                ..CompletionItem::default()
+            }
         })
         .collect()
 }
@@ -186,12 +194,20 @@ fn compiler_value_completions(db: &phalcom_semantic::SemanticSnapshot, module: &
         .visible_symbols_at(module, offset)
         .into_iter()
         .filter(|symbol| !is_type_data_symbol(db, symbol))
-        .map(|symbol| CompletionItem {
-            label: symbol.name.to_string(),
-            kind: Some(CompletionItemKind::VARIABLE),
-            insert_text: Some(symbol.name.to_string()),
-            insert_text_format: Some(InsertTextFormat::PLAIN_TEXT),
-            ..CompletionItem::default()
+        .map(|symbol| {
+            let documentation = db
+                .editor()
+                .target_documentation(&symbol.target)
+                .and_then(|doc| doc.summary.as_ref())
+                .map(|s| Documentation::String(s.to_string()));
+            CompletionItem {
+                label: symbol.name.to_string(),
+                kind: Some(CompletionItemKind::VARIABLE),
+                insert_text: Some(symbol.name.to_string()),
+                insert_text_format: Some(InsertTextFormat::PLAIN_TEXT),
+                documentation,
+                ..CompletionItem::default()
+            }
         })
         .collect()
 }
@@ -321,14 +337,22 @@ fn compiler_class_completions(
     let mut items = Vec::new();
     for member in db.editor().members_for_receiver(&receiver, &access) {
         match member.target {
-            phalcom_semantic::EditorMemberTarget::Field(field) => items.push(CompletionItem {
-                label: field.name.to_string(),
-                kind: Some(CompletionItemKind::FIELD),
-                insert_text: Some(field.name.to_string()),
-                insert_text_format: Some(InsertTextFormat::PLAIN_TEXT),
-                detail: Some(member.owner.name.to_string()),
-                ..CompletionItem::default()
-            }),
+            phalcom_semantic::EditorMemberTarget::Field(field) => {
+                let documentation = db
+                    .editor()
+                    .field_documentation(&field)
+                    .and_then(|doc| doc.summary.as_ref())
+                    .map(|s| Documentation::String(s.to_string()));
+                items.push(CompletionItem {
+                    label: field.name.to_string(),
+                    kind: Some(CompletionItemKind::FIELD),
+                    insert_text: Some(field.name.to_string()),
+                    insert_text_format: Some(InsertTextFormat::PLAIN_TEXT),
+                    detail: Some(member.owner.name.to_string()),
+                    documentation,
+                    ..CompletionItem::default()
+                });
+            }
             phalcom_semantic::EditorMemberTarget::DataComponent(component) => {
                 let Some(info) = db.data_semantics.get(&component.owner) else {
                     continue;
@@ -337,12 +361,18 @@ fn compiler_class_completions(
                     continue;
                 };
                 let label = component.external_label.as_deref().unwrap_or(component.local_name.as_ref()).to_string();
+                let documentation = db
+                    .editor()
+                    .documentation(&phalcom_semantic::documentation::DocumentationOwnerId::DataComponent(component.id.clone()))
+                    .and_then(|doc| doc.summary.as_ref())
+                    .map(|s| Documentation::String(s.to_string()));
                 items.push(CompletionItem {
                     label: label.clone(),
                     kind: Some(CompletionItemKind::FIELD),
                     insert_text: Some(label),
                     insert_text_format: Some(InsertTextFormat::PLAIN_TEXT),
                     detail: Some(member.owner.name.to_string()),
+                    documentation,
                     ..CompletionItem::default()
                 });
             }
@@ -355,12 +385,18 @@ fn compiler_class_completions(
                         (CompletionItemKind::METHOD, method_snippet(&label), InsertTextFormat::SNIPPET)
                     }
                 };
+                let documentation = db
+                    .editor()
+                    .callable_documentation(&callable)
+                    .and_then(|doc| doc.summary.as_ref())
+                    .map(|s| Documentation::String(s.to_string()));
                 items.push(CompletionItem {
                     label,
                     kind: Some(kind),
                     insert_text: Some(insert_text),
                     insert_text_format: Some(insert_text_format),
                     detail: Some(member.owner.name.to_string()),
+                    documentation,
                     ..CompletionItem::default()
                 });
             }

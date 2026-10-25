@@ -13,15 +13,16 @@ use phalcom_common::range::SourceRange;
 use phalcom_modules::{DeclarationId, ModuleId, ProjectIdentity};
 use telos_doc::{
     DocCommentKind, DocDiagnostic, DocDiagnosticCode, DocDiagnosticSeverity, DocDirectiveSyntax,
-    DocExampleSyntax, DocReferenceSyntax, form_doc_blocks, parse_documentation,
+    form_doc_blocks, parse_documentation,
 };
+pub use telos_doc::{DocExampleMode, DocExampleSyntax, DocMemberSide, DocReferenceSyntax};
 
 use crate::CallableSignatureTable;
 use crate::identity::{
-    CallableId, CallableParameterId, DataComponentId, FieldId, SemanticTargetId,
+    CallableId, CallableParameterId, DataComponentId, FieldId, SemanticTargetId, SourceSiteId,
     StaticCaseId, StaticDomainDeclarationId, VariantFamilyId, VariantFieldId, VariantId,
 };
-use crate::source_index::scope::SourceScopeIndex;
+use crate::source_index::scope::{SourceBindingKind, SourceScopeIndex};
 use crate::traits::AssociatedTypeRequirementId;
 use crate::types::type_member::TypeMemberDeclarationId;
 
@@ -40,6 +41,8 @@ pub enum DocumentationOwnerId {
     StaticCase(StaticCaseId),
     AssociatedType(AssociatedTypeRequirementId),
     TypeMember(TypeMemberDeclarationId),
+    Binding(SourceSiteId),
+    ModuleBinding(phalcom_modules::linker::SymbolId),
 }
 
 impl TryFrom<&SemanticTargetId> for DocumentationOwnerId {
@@ -59,7 +62,8 @@ impl TryFrom<&SemanticTargetId> for DocumentationOwnerId {
             SemanticTargetId::StaticCase(id) => Ok(Self::StaticCase(id.clone())),
             SemanticTargetId::AssociatedType(id) => Ok(Self::AssociatedType(id.clone())),
             SemanticTargetId::TypeMember(id) => Ok(Self::TypeMember(id.clone())),
-            _ => Err(()),
+            SemanticTargetId::Binding(id) => Ok(Self::Binding(id.clone())),
+            SemanticTargetId::ModuleBinding(id) => Ok(Self::ModuleBinding(id.clone())),
         }
     }
 }
@@ -252,32 +256,35 @@ pub fn build_module_documentation(
                 }
             }
             DocCommentKind::Outer => {
-                // Find target declaration
-                if let Some(target) = find_attachment_target(&anchors, source, block.source_range.end) {
+                // Find target declarations
+                let targets = find_attachment_targets(&anchors, source, block.source_range.end);
+                if !targets.is_empty() {
                     let parsed = parse_documentation(&block);
                     diagnostics.extend(parsed.diagnostics);
 
-                    let (resolved_directives, dir_diags) = resolve_directives(
-                        &parsed.document.directives,
-                        &target.owner,
-                        scope_index,
-                        callable_signatures,
-                    );
-                    diagnostics.extend(dir_diags);
+                    for target in targets {
+                        let (resolved_directives, dir_diags) = resolve_directives(
+                            &parsed.document.directives,
+                            &target.owner,
+                            scope_index,
+                            callable_signatures,
+                        );
+                        diagnostics.extend(dir_diags);
 
-                    let record = DocumentationRecord {
-                        owner: target.owner.clone(),
-                        summary: parsed.document.summary.map(|s| s.text),
-                        body_markdown: parsed.document.body.text,
-                        directives: resolved_directives.into_boxed_slice(),
-                        references: parsed.document.references,
-                        examples: parsed.document.examples,
-                        origin: DocumentationOrigin::Source {
-                            module: module_id.clone(),
-                            range: block.source_range,
-                        },
-                    };
-                    records.push(record);
+                        let record = DocumentationRecord {
+                            owner: target.owner.clone(),
+                            summary: parsed.document.summary.as_ref().map(|s| s.text.clone()),
+                            body_markdown: parsed.document.body.text.clone(),
+                            directives: resolved_directives.into_boxed_slice(),
+                            references: parsed.document.references.clone(),
+                            examples: parsed.document.examples.clone(),
+                            origin: DocumentationOrigin::Source {
+                                module: module_id.clone(),
+                                range: block.source_range,
+                            },
+                        };
+                        records.push(record);
+                    }
                 } else {
                     // Detached doc comment
                     diagnostics.push(DocDiagnostic {
@@ -327,6 +334,30 @@ fn collect_documentable_anchors(
                 }
                 Statement::Data(d) => { decl_attrs.insert(d.range.start, &d.attributes); }
                 Statement::Trait(t) => { decl_attrs.insert(t.range.start, &t.attributes); }
+                Statement::Let(l) => {
+                    for (site, binding_info) in &scope_index.bindings {
+                        if matches!(
+                            binding_info.kind,
+                            SourceBindingKind::TopLevelLet
+                                | SourceBindingKind::TopLevelLetMut
+                                | SourceBindingKind::TopLevelConst
+                        ) && binding_info.declaration_range.start >= l.range.start
+                            && binding_info.declaration_range.end <= l.range.end
+                        {
+                            anchors.push(DocumentableAnchor {
+                                anchor_start: l.range.start,
+                                owner: DocumentationOwnerId::Binding(site.clone()),
+                            });
+                            anchors.push(DocumentableAnchor {
+                                anchor_start: l.range.start,
+                                owner: DocumentationOwnerId::ModuleBinding(phalcom_modules::linker::SymbolId {
+                                    module: scope_index.module.clone(),
+                                    name: binding_info.name.clone(),
+                                }),
+                            });
+                        }
+                    }
+                }
                 _ => {}
             }
         }
@@ -388,23 +419,35 @@ fn collect_documentable_anchors(
     anchors
 }
 
-fn find_attachment_target<'a>(
+fn find_attachment_targets<'a>(
     anchors: &'a [DocumentableAnchor],
     source: &str,
     doc_end: usize,
-) -> Option<&'a DocumentableAnchor> {
-    // Find the first anchor whose start offset is >= doc_end
+) -> Vec<&'a DocumentableAnchor> {
+    let mut targets = Vec::new();
+    let mut target_start = None;
     for anchor in anchors {
         if anchor.anchor_start >= doc_end {
-            // Check if contiguous (at most one newline and whitespace in gap)
-            if is_contiguous_gap(source, doc_end, anchor.anchor_start) {
-                return Some(anchor);
-            } else {
-                return None;
+            match target_start {
+                None => {
+                    if is_contiguous_gap(source, doc_end, anchor.anchor_start) {
+                        target_start = Some(anchor.anchor_start);
+                        targets.push(anchor);
+                    } else {
+                        return Vec::new();
+                    }
+                }
+                Some(start) => {
+                    if anchor.anchor_start == start {
+                        targets.push(anchor);
+                    } else {
+                        break;
+                    }
+                }
             }
         }
     }
-    None
+    targets
 }
 
 fn is_contiguous_gap(source: &str, from: usize, to: usize) -> bool {

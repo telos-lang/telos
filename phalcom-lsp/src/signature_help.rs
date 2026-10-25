@@ -66,6 +66,7 @@ pub fn render_signature_help(
     signature: &phalcom_semantic::CallableSemanticSignature,
     store: &phalcom_semantic::TypeStore,
     advisory: Option<&phalcom_semantic::AdvisoryCallableSummary>,
+    doc: Option<&phalcom_semantic::documentation::DocumentationRecord>,
     active_parameter: usize,
 ) -> SignatureHelp {
     let presenter = phalcom_semantic::TypePresenter::new(store);
@@ -84,7 +85,23 @@ pub fn render_signature_help(
             .as_deref()
             .map(|label| format!("{label}: {}{rest}: {type_text}", parameter.name))
             .unwrap_or_else(|| format!("{}{rest}: {type_text}", parameter.name));
-        let documentation = matches!(&parameter.type_, phalcom_semantic::FormalPresentation::Unknown)
+        let param_doc = doc.and_then(|d| {
+            d.directives.iter().find_map(|dir| match dir {
+                phalcom_semantic::documentation::ResolvedDocDirective::Param(p) => {
+                    if p.authored_name.as_ref() == parameter.name.as_ref() {
+                        if p.description.is_empty() {
+                            None
+                        } else {
+                            Some(p.description.to_string())
+                        }
+                    } else {
+                        None
+                    }
+                }
+                _ => None,
+            })
+        });
+        let advisory_doc = matches!(&parameter.type_, phalcom_semantic::FormalPresentation::Unknown)
             .then(|| {
                 advisory.and_then(|summary| {
                     summary
@@ -92,10 +109,16 @@ pub fn render_signature_help(
                         .iter()
                         .find(|(slot, _)| slot.index == parameter.index)
                         .filter(|(_, fact)| !matches!(fact.shape, phalcom_semantic::ValueShape::Unknown))
-                        .map(|(_, fact)| Documentation::String(format!("Observed: {}", phalcom_semantic::AdvisoryPresenter::present_shape(&fact.shape))))
+                        .map(|(_, fact)| format!("Observed: {}", phalcom_semantic::AdvisoryPresenter::present_shape(&fact.shape)))
                 })
             })
             .flatten();
+        let documentation = match (param_doc, advisory_doc) {
+            (Some(doc_text), Some(adv_text)) => Some(Documentation::String(format!("{doc_text}\n\n{adv_text}"))),
+            (Some(doc_text), None) => Some(Documentation::String(doc_text)),
+            (None, Some(adv_text)) => Some(Documentation::String(adv_text)),
+            (None, None) => None,
+        };
         parameters.push(ParameterInformation {
             label: ParameterLabel::Simple(label),
             documentation,
@@ -103,14 +126,29 @@ pub fn render_signature_help(
     }
 
     let return_text = presentation.return_type.text();
-    let documentation = matches!(presentation.return_type, phalcom_semantic::FormalPresentation::Unknown)
-        .then(|| {
-            advisory
-                .map(|summary| &summary.return_fact)
-                .filter(|fact| !matches!(fact.shape, phalcom_semantic::ValueShape::Unknown))
-                .map(|fact| Documentation::String(format!("Observed return: {}", phalcom_semantic::AdvisoryPresenter::present_shape(&fact.shape))))
-        })
-        .flatten();
+    let mut doc_parts = Vec::new();
+    if let Some(doc) = doc {
+        if let Some(summary) = &doc.summary {
+            if !summary.is_empty() {
+                doc_parts.push(summary.to_string());
+            }
+        }
+        for dir in doc.directives.iter() {
+            if let phalcom_semantic::documentation::ResolvedDocDirective::Returns(r) = dir {
+                doc_parts.push(format!("**@returns** {}", r.description));
+            }
+        }
+    }
+    if matches!(presentation.return_type, phalcom_semantic::FormalPresentation::Unknown)
+        && let Some(fact) = advisory.map(|summary| &summary.return_fact).filter(|fact| !matches!(fact.shape, phalcom_semantic::ValueShape::Unknown))
+    {
+        doc_parts.push(format!("Observed return: {}", phalcom_semantic::AdvisoryPresenter::present_shape(&fact.shape)));
+    }
+    let documentation = if doc_parts.is_empty() {
+        None
+    } else {
+        Some(Documentation::String(doc_parts.join("\n\n")))
+    };
     let active_parameter = (active_parameter < parameters.len()).then_some(active_parameter as u32);
     SignatureHelp {
         signatures: vec![SignatureInformation {
