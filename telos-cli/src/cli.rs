@@ -131,7 +131,7 @@ pub enum DocSource {
         artifact: PathBuf,
     },
     /// Extract all documentation from resolved package sources.
-    Source(InputArgs),
+    Source(Box<InputArgs>),
 }
 
 /// Arguments of `telos doc`.

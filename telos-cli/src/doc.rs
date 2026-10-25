@@ -396,7 +396,7 @@ pub fn doc(args: &DocArgs) -> Result<(), CliError> {
             model_of(artifact.display().to_string(), &section, Vec::new())
         }
         DocSource::Source(input) => {
-            let documentation = prepare_documentation(input)?;
+            let documentation = prepare_documentation(input.as_ref())?;
             model_of(format!("{} {}", input.name, input.version), &documentation.section, documentation.diagnostics)
         }
     };

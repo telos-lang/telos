@@ -18,6 +18,7 @@ use phalcom_type_meta::identity::{
     StableVariantFieldRef, StableVariantRef,
 };
 
+/// Schema version of the `PRESENTATION` section payload.
 pub const PRESENTATION_SCHEMA_V1: u32 = 1;
 
 /// Documentation retention level chosen at package compilation.
@@ -34,6 +35,7 @@ pub enum DocumentationRetentionV1 {
 }
 
 impl DocumentationRetentionV1 {
+    /// Decodes a retention tag, rejecting unknown values.
     pub fn from_u8(tag: u8) -> Result<Self, ArtifactError> {
         match tag {
             0 => Ok(Self::None),
@@ -47,26 +49,40 @@ impl DocumentationRetentionV1 {
 /// Documentation coverage statistics for an artifact.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Default)]
 pub struct DocumentationCoverageV1 {
+    /// Number of retained documentation records.
     pub documented_symbols: u32,
+    /// Number of documentable symbols under the same retention filter.
     pub total_symbols: u32,
 }
 
 /// Portable owner key for documentation records.
 #[derive(Clone, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
 pub enum PortableDocumentationOwnerV1 {
+    /// A module.
     Module(StableModuleRef),
+    /// A top-level declaration.
     Declaration(StableDeclarationRef),
+    /// A method, getter, setter, index, or constructor.
     Callable(StableCallableRef),
+    /// A stored field.
     Field(StableFieldRef),
+    /// A positional component of a data declaration.
     DataComponent(StableDataComponentRef),
+    /// A variant of a data declaration.
     Variant(StableVariantRef),
+    /// A field of a variant.
     VariantField(StableVariantFieldRef),
+    /// A static domain declaration.
     StaticDomainDeclaration(StableStaticDomainDeclarationRef),
     /// A static case: its declared domain and canonical encoded selector.
     StaticCase(StableStaticDomainDeclarationRef, Box<str>),
+    /// An associated type requirement of a trait.
     AssociatedType(StableAssociatedTypeRequirementRef),
+    /// A type-level member or projection.
     TypeMember(StableTypeMemberRef),
+    /// A source-local binding in a module. Reserved: never written by the compiler.
     Binding(StableModuleRef, Box<str>),
+    /// A top-level binding of a module, by name.
     ModuleBinding(StableModuleRef, Box<str>),
     /// A variant family: owning declaration and family base name.
     VariantFamily(StableDeclarationRef, Box<str>),
@@ -161,6 +177,7 @@ impl Wire for PortableDocumentationOwnerV1 {
 }
 
 impl PortableDocumentationOwnerV1 {
+    /// Adds every project this owner refers to into `out`.
     pub fn collect_project_refs(&self, out: &mut BTreeSet<StableProjectRef>) {
         match self {
             Self::Module(m) => {
@@ -224,10 +241,13 @@ impl PortableDocumentationOwnerV1 {
     }
 }
 
+/// Which side of a type a documented member reference names.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u8)]
 pub enum PortableDocMemberSideV1 {
+    /// Instance side (`Receiver#selector`).
     Instance = 0,
+    /// Class side (`Receiver::selector`).
     Class = 1,
 }
 
@@ -246,18 +266,28 @@ impl Wire for PortableDocMemberSideV1 {
     }
 }
 
+/// Portable form of a documentation reference; carries no source range.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum PortableDocReferenceV1 {
+    /// A declaration named by a lexical path.
     LexicalDeclaration {
+        /// Dot-separated lexical path as authored.
         path: Box<str>,
     },
+    /// A member of a type.
     Member {
+        /// Receiver type as authored, if any.
         owner: Option<Box<str>>,
+        /// Instance or class side.
         side: PortableDocMemberSideV1,
+        /// Member selector as authored.
         selector: Box<str>,
     },
+    /// An external link.
     ExternalUrl {
+        /// Link label.
         label: Box<str>,
+        /// Link destination.
         url: Box<str>,
     },
 }
@@ -303,6 +333,7 @@ impl Wire for PortableDocReferenceV1 {
     }
 }
 
+/// How a documentation example is checked.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u8)]
 pub enum PortableDocExampleModeV1 {
@@ -333,10 +364,14 @@ impl Wire for PortableDocExampleModeV1 {
     }
 }
 
+/// A fenced code example attached to a documentation record.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PortableDocExampleV1 {
+    /// Fence language; empty means the default language.
     pub language: Box<str>,
+    /// Explicit checking mode, if the fence named one.
     pub mode: Option<PortableDocExampleModeV1>,
+    /// Example source text.
     pub source: Box<str>,
 }
 
@@ -359,24 +394,38 @@ impl Wire for PortableDocExampleV1 {
     }
 }
 
+/// A resolved documentation directive in portable form.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum PortableDocDirectiveV1 {
+    /// `@param name description`.
     Param {
+        /// Parameter name as authored.
         authored_name: Box<str>,
+        /// Directive text.
         description: Box<str>,
     },
+    /// `@typeparam name description`.
     TypeParam {
+        /// Parameter name as authored.
         authored_name: Box<str>,
+        /// Directive text.
         description: Box<str>,
     },
+    /// `@returns description`.
     Returns {
+        /// Directive text.
         description: Box<str>,
     },
+    /// `@raises target description`.
     Raises {
+        /// Raised error reference.
         target: PortableDocReferenceV1,
+        /// Directive text.
         description: Box<str>,
     },
+    /// `@see target, ...`.
     See {
+        /// Referenced items.
         targets: Box<[PortableDocReferenceV1]>,
     },
 }
@@ -439,12 +488,19 @@ impl Wire for PortableDocDirectiveV1 {
 /// A single portable documentation record attached to a stable semantic owner.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PortableDocumentationRecordV1 {
+    /// Owner this record documents.
     pub owner: PortableDocumentationOwnerV1,
+    /// First-paragraph summary, if any.
     pub summary: Option<Box<str>>,
+    /// Markdown body after the summary.
     pub body_markdown: Box<str>,
+    /// Directives in authored order.
     pub directives: Box<[PortableDocDirectiveV1]>,
+    /// References found in the prose.
     pub references: Box<[PortableDocReferenceV1]>,
+    /// Code examples in authored order.
     pub examples: Box<[PortableDocExampleV1]>,
+    /// Package-relative source path; not written by the compiler, which keeps records source-free.
     pub source_relative_path: Option<Box<str>>,
 }
 
@@ -478,13 +534,18 @@ impl Wire for PortableDocumentationRecordV1 {
 /// Canonical payload of the artifact's `PRESENTATION` section.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PresentationSectionV1 {
+    /// Schema version the section was decoded with.
     pub schema_version: u32,
+    /// Retention level the artifact was built with.
     pub retention: DocumentationRetentionV1,
+    /// Documentation coverage under that retention.
     pub coverage: DocumentationCoverageV1,
+    /// Records, canonically ordered by owner when encoded.
     pub records: Vec<PortableDocumentationRecordV1>,
 }
 
 impl PresentationSectionV1 {
+    /// Creates a section at the current schema version.
     pub fn new(retention: DocumentationRetentionV1, coverage: DocumentationCoverageV1, records: Vec<PortableDocumentationRecordV1>) -> Self {
         Self {
             schema_version: PRESENTATION_SCHEMA_V1,
@@ -494,6 +555,7 @@ impl PresentationSectionV1 {
         }
     }
 
+    /// Encodes the section with records sorted by owner (`TLD-I1`).
     pub fn encode(&self) -> Result<Vec<u8>, ArtifactError> {
         let mut out = BinaryWriter::new();
         out.write_u32(PRESENTATION_SCHEMA_V1);
@@ -513,6 +575,7 @@ impl PresentationSectionV1 {
         Ok(out.into_vec())
     }
 
+    /// Decodes a section, enforcing the byte, record-count, and allocation limits.
     pub fn decode_with_allocation_budget(
         bytes: &[u8],
         limits: &ValidationLimits,
@@ -572,6 +635,7 @@ impl PresentationSectionV1 {
         })
     }
 
+    /// Adds every project referenced by a record owner into `out`.
     pub fn collect_external_projects(&self, out: &mut BTreeSet<StableProjectRef>) {
         for record in &self.records {
             record.owner.collect_project_refs(out);
