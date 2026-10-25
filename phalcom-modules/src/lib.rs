@@ -65,14 +65,16 @@ pub use linker::{
     SymbolicImportTable, SymbolicImportTarget,
     dependency_phase, module_path, resolution_key,
 };
-pub use manifest::{DependencyProvider, DependencySpec, NullDependencyProvider, ProjectManifest, ValidatedProjectManifest};
+pub use manifest::{
+    DependencyProvider, DependencySpec, DevelopmentKind, DevelopmentWorld, MANIFEST_FILE_NAME, Manifest, ManifestError, NullDependencyProvider, PackageName, ValidatedProjectManifest, World,
+};
 pub use metadata::{MetadataTarget, ModuleMetadata, ModuleMetadataAttribute};
 pub use package_info::{
     PackageArtifactIdentity, PackageAuthorDescriptor, PackageInfoDescriptor, PackageOrigin, PackageRequirementDescriptor, ResolvedProjectDependencyDescriptor,
 };
 pub use project::{
     PackageAuthorityRegistrationError, ProjectUniverse, ResolvedProject, ResolvedProjectRealization, ResolvedProjectSpec, TrustedPackageResolver,
-    StableProjectIdError, ValidatedPackageAuthorityReceipt, discover_owning_project, discover_standalone_package_root, package_project_id, stable_project_id,
+    StableProjectIdError, ValidatedPackageAuthorityReceipt, discover_owning_project, discover_standalone_package_root, locate_project, package_project_id, stable_project_id,
 };
 pub use query::{ModuleQueryFacade, query_fallback_scan_count, reset_query_fallback_scan_count};
 pub use resolver::{

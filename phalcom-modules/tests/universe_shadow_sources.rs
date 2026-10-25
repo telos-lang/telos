@@ -169,7 +169,7 @@ fn module_path_for_source(relative_path: &Path) -> Result<(ModulePath, ModuleKin
 
 fn module_component(name: &str) -> Result<ModuleComponent, String> {
     let component = if name.contains('-') {
-        ModuleComponent::from_kebab(name)
+        ModuleComponent::from_physical(name)
     } else {
         ModuleComponent::from_identifier(name)
     };

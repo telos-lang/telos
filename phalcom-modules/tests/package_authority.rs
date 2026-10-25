@@ -14,12 +14,12 @@ fn project(root: &std::path::Path, directory: &str, name: &str) -> std::path::Pa
     fs::create_dir_all(project_root.join("src")).expect("create source root");
     let namespace = name.replace('-', "_");
     fs::write(
-        project_root.join("project.toml"),
-        format!("[project]\nname = \"{name}\"\nnamespace = \"{namespace}\"\nversion = \"1.0.0\"\n"),
+        project_root.join("Archon.toml"),
+        format!("[package]\nname = \"{name}\"\nnamespace = \"{namespace}\"\nversion = \"1.0.0\"\n[lib]\n"),
     )
     .expect("write manifest");
     fs::write(project_root.join("src/package.ph"), "").expect("write package root");
-    project_root.join("project.toml")
+    project_root.join("Archon.toml")
 }
 
 fn package_ref(fingerprint: u8) -> StableProjectRef {

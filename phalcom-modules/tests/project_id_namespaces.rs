@@ -21,14 +21,14 @@ fn source(uri: &str, fingerprint: u8) -> StableProjectRef {
     }
 }
 
-/// Writes `root/project.toml` (and the `src/package.ph` it needs) for `name`.
+/// Writes `root/Archon.toml` (and the `src/package.ph` it needs) for `name`.
 fn manifest_project(root: &Path, name: &str, version: Option<&str>) -> std::path::PathBuf {
     let dir = root.join(name);
     std::fs::create_dir_all(dir.join("src")).unwrap();
     std::fs::write(dir.join("src/package.ph"), "").unwrap();
     let version = version.map(|version| format!("version = \"{version}\"\n")).unwrap_or_default();
-    std::fs::write(dir.join("project.toml"), format!("[project]\nname = \"{name}\"\nnamespace = \"{name}\"\n{version}")).unwrap();
-    dir.join("project.toml")
+    std::fs::write(dir.join("Archon.toml"), format!("[package]\nname = \"{name}\"\nnamespace = \"{name}\"\nversion = \"0.1.0\"\n[lib]\n{version}")).unwrap();
+    dir.join("Archon.toml")
 }
 
 #[test]

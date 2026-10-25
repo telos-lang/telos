@@ -52,15 +52,14 @@ pub fn canonicalize_path(path: &Path) -> PathBuf {
 /// Authoritative classification of an entry source before compilation/linking.
 ///
 /// Precedence order:
-/// 1. Enclosing persistent Project (with `project.toml`) -> `ProjectOwned`
+/// 1. Enclosing persistent Project (with `Archon.toml`) -> `ProjectOwned`
 /// 2. Enclosing standalone Package hierarchy (with `package.ph`) -> `StandalonePackageOwned`
 /// 3. Otherwise -> `StandaloneModule`
 pub fn classify_entry_ownership(source_path: &Path, universe: &mut crate::project::ProjectUniverse) -> Result<EntryOwnership, crate::error::ProjectError> {
     let canonical = canonicalize_path(source_path);
 
     if let Some(project_root) = crate::project::discover_owning_project(&canonical)? {
-        let manifest_path = project_root.join("project.toml");
-        let project_id = universe.load_root(&manifest_path)?;
+        let project_id = universe.load_root(&project_root)?;
         return Ok(EntryOwnership::ProjectOwned { project: project_id });
     }
 
@@ -252,6 +251,10 @@ pub enum DirEntryKind {
 pub struct DirectorySnapshot {
     pub dir_path: PathBuf,
     pub entries: HashMap<String, DirEntryKind>,
+    /// Physical spellings of `.ph` module files (other than `package.ph`), by logical component.
+    pub module_files: HashMap<ModuleComponent, Vec<String>>,
+    /// Physical spellings of subdirectories, by logical component.
+    pub module_directories: HashMap<ModuleComponent, Vec<String>>,
     pub package_marker_present: bool,
     pub project_marker_present: bool,
 }
@@ -265,6 +268,8 @@ impl DirectorySnapshot {
                 return Ok(Self {
                     dir_path: dir.to_path_buf(),
                     entries,
+                    module_files: HashMap::new(),
+                    module_directories: HashMap::new(),
                     package_marker_present: false,
                     project_marker_present: false,
                 });
@@ -293,11 +298,37 @@ impl DirectorySnapshot {
         }
 
         let package_marker_present = entries.get("package.ph") == Some(&DirEntryKind::File);
-        let project_marker_present = entries.get("project.toml") == Some(&DirEntryKind::File);
+        let project_marker_present = entries.get(crate::manifest::MANIFEST_FILE_NAME) == Some(&DirEntryKind::File);
+
+        // Entries whose names cannot become identifiers are not module candidates.
+        let mut module_files: HashMap<ModuleComponent, Vec<String>> = HashMap::new();
+        let mut module_directories: HashMap<ModuleComponent, Vec<String>> = HashMap::new();
+        for (name, kind) in &entries {
+            match kind {
+                DirEntryKind::File => {
+                    if let Some(stem) = name.strip_suffix(".ph")
+                        && name != "package.ph"
+                        && let Ok(component) = ModuleComponent::from_physical(stem)
+                    {
+                        module_files.entry(component).or_default().push(name.clone());
+                    }
+                }
+                DirEntryKind::Directory => {
+                    if let Ok(component) = ModuleComponent::from_physical(name) {
+                        module_directories.entry(component).or_default().push(name.clone());
+                    }
+                }
+            }
+        }
+        for spellings in module_files.values_mut().chain(module_directories.values_mut()) {
+            spellings.sort();
+        }
 
         Ok(Self {
             dir_path: dir.to_path_buf(),
             entries,
+            module_files,
+            module_directories,
             package_marker_present,
             project_marker_present,
         })
@@ -314,7 +345,7 @@ struct FilesystemCacheState {
     resolution_misses: AtomicU64,
 }
 
-/// Filesystem source provider with resolution caching and kebab/snake convention handling.
+/// Filesystem source provider with resolution caching and physical-name normalization.
 #[derive(Clone, Debug)]
 pub struct FilesystemSourceProvider {
     generation: Arc<AtomicU64>,
@@ -455,7 +486,7 @@ impl FilesystemSourceProvider {
             let (dir_path, _is_kebab) = self.find_directory(&current_dir, comp)?;
             let snapshot = self.get_directory_snapshot(&dir_path).map_err(ModuleResolutionError::Source)?;
 
-            // Check for nested project boundary: if `project.toml` exists in this subdir and is not project root
+            // Check for nested project boundary: an `Archon.toml` in this subdir that is not the project root
             if dir_path != project.root_dir && snapshot.project_marker_present {
                 return Err(ModuleResolutionError::NestedProjectBoundary(dir_path));
             }
@@ -483,8 +514,8 @@ impl FilesystemSourceProvider {
         if has_file && has_dir_pkg {
             return Err(ModuleResolutionError::AmbiguousModule {
                 name: last_comp.as_str().to_string(),
-                kebab_path: file_candidate.unwrap(),
-                snake_path: dir_candidate.unwrap().join("package.ph"),
+                module_path: file_candidate.unwrap(),
+                package_path: dir_candidate.unwrap().join("package.ph"),
             });
         }
 
@@ -580,61 +611,39 @@ impl FilesystemSourceProvider {
         Err(ModuleResolutionError::ModuleNotFound(format!("{}.{}", project.namespace, path)))
     }
 
-    /// Looks up the one canonical physical spelling for a logical component using directory snapshots.
+    /// Finds the directory whose physical name normalizes to `comp`.
     fn find_directory(&self, parent: &Path, comp: &ModuleComponent) -> Result<(PathBuf, bool), ModuleResolutionError> {
-        let logical = comp.as_str();
-        let physical = comp.to_kebab();
         let snapshot = self.get_directory_snapshot(parent).map_err(ModuleResolutionError::Source)?;
-        if logical != physical && snapshot.entries.get(logical) == Some(&DirEntryKind::Directory) {
-            return Err(ModuleResolutionError::NonCanonicalPhysicalName {
-                path: parent.join(logical),
-                expected: physical,
-            });
-        }
-        if snapshot.entries.get(&physical) == Some(&DirEntryKind::Directory) {
-            Ok((parent.join(&physical), true))
-        } else {
-            Err(ModuleResolutionError::PackageNotFoundError(format!(
+        match unique_spelling(parent, comp, snapshot.module_directories.get(comp))? {
+            Some(name) => Ok((parent.join(name), true)),
+            None => Err(ModuleResolutionError::PackageNotFoundError(format!(
                 "Component '{}' directory not found in {}",
-                logical,
+                comp,
                 parent.display()
-            )))
+            ))),
         }
     }
 
-    /// Finds the canonical physical module and package candidates using directory snapshots.
+    /// Finds the module file and package directory candidates whose physical names normalize to `comp`.
     fn find_final_candidates(&self, parent: &Path, comp: &ModuleComponent) -> Result<(Option<PathBuf>, Option<PathBuf>), ModuleResolutionError> {
-        let logical = comp.as_str();
-        let physical = comp.to_kebab();
         let snapshot = self.get_directory_snapshot(parent).map_err(ModuleResolutionError::Source)?;
-        if logical != physical {
-            let noncanonical_file = format!("{logical}.ph");
-            if snapshot.entries.get(&noncanonical_file) == Some(&DirEntryKind::File) {
-                return Err(ModuleResolutionError::NonCanonicalPhysicalName {
-                    path: parent.join(noncanonical_file),
-                    expected: format!("{physical}.ph"),
-                });
-            }
-            let noncanonical_dir = logical;
-            if snapshot.entries.get(noncanonical_dir) == Some(&DirEntryKind::Directory) {
-                return Err(ModuleResolutionError::NonCanonicalPhysicalName {
-                    path: parent.join(noncanonical_dir),
-                    expected: physical,
-                });
-            }
-        }
-        let file_name = format!("{physical}.ph");
-        let file = if snapshot.entries.get(&file_name) == Some(&DirEntryKind::File) {
-            Some(parent.join(file_name))
-        } else {
-            None
-        };
-        let dir = if snapshot.entries.get(&physical) == Some(&DirEntryKind::Directory) {
-            Some(parent.join(&physical))
-        } else {
-            None
-        };
+        let file = unique_spelling(parent, comp, snapshot.module_files.get(comp))?.map(|name| parent.join(name));
+        let dir = unique_spelling(parent, comp, snapshot.module_directories.get(comp))?.map(|name| parent.join(name));
         Ok((file, dir))
+    }
+}
+
+/// The single physical spelling of `comp`, or a collision error when several
+/// spellings in `directory` normalize to it.
+fn unique_spelling<'a>(directory: &Path, comp: &ModuleComponent, spellings: Option<&'a Vec<String>>) -> Result<Option<&'a str>, ModuleResolutionError> {
+    match spellings.map(Vec::as_slice) {
+        None | Some([]) => Ok(None),
+        Some([only]) => Ok(Some(only)),
+        Some(several) => Err(ModuleResolutionError::PhysicalNameCollision {
+            directory: directory.to_path_buf(),
+            name: comp.to_string(),
+            spellings: several.to_vec(),
+        }),
     }
 }
 
@@ -687,13 +696,13 @@ pub fn resolve_source_path(project: &ResolvedProject, path: &Path) -> Result<Sou
         Err(_) => return Err(ModuleResolutionError::ImportOutsideSourceRoot(canonical_path, canonical_source_root)),
     };
 
-    // Check for nested project.toml boundary between source root and path
+    // Check for a nested `Archon.toml` boundary between source root and path
     let mut check_dir = canonical_path.parent();
     while let Some(dir) = check_dir {
         if dir == canonical_source_root {
             break;
         }
-        if dir.join("project.toml").is_file() {
+        if dir.join(crate::manifest::MANIFEST_FILE_NAME).is_file() {
             return Err(ModuleResolutionError::NestedProjectBoundary(dir.to_path_buf()));
         }
         check_dir = dir.parent();
@@ -716,32 +725,26 @@ pub fn resolve_source_path(project: &ResolvedProject, path: &Path) -> Result<Sou
     };
 
     let mut components = Vec::new();
+    let mut directory = canonical_source_root.clone();
     if let Some(parent) = components_iter {
         for comp in parent.iter() {
             let s = comp
                 .to_str()
                 .ok_or_else(|| ModuleResolutionError::InvalidModuleLayout(format!("non-utf8 path component in {}", path.display())))?;
             if !s.is_empty() {
-                let comp_id = ModuleComponent::from_kebab(s).map_err(|e| ModuleResolutionError::InvalidModuleName(s.to_string(), e))?;
-                if comp_id.as_str() != s && comp_id.to_kebab() != s {
-                    return Err(ModuleResolutionError::NonCanonicalPhysicalName {
-                        path: canonical_path.clone(),
-                        expected: comp_id.to_kebab(),
-                    });
-                }
+                let comp_id = ModuleComponent::from_physical(s).map_err(|e| ModuleResolutionError::InvalidModuleName(s.to_string(), e))?;
+                let snapshot = DirectorySnapshot::read_from_disk(&directory).map_err(ModuleResolutionError::Source)?;
+                unique_spelling(&directory, &comp_id, snapshot.module_directories.get(&comp_id))?;
+                directory.push(s);
                 components.push(comp_id);
             }
         }
     }
 
     if let Some(stem) = stem_opt {
-        let comp_id = ModuleComponent::from_kebab(stem).map_err(|e| ModuleResolutionError::InvalidModuleName(stem.to_string(), e))?;
-        if comp_id.as_str() != stem && comp_id.to_kebab() != stem {
-            return Err(ModuleResolutionError::NonCanonicalPhysicalName {
-                path: canonical_path.clone(),
-                expected: format!("{}.ph", comp_id.to_kebab()),
-            });
-        }
+        let comp_id = ModuleComponent::from_physical(stem).map_err(|e| ModuleResolutionError::InvalidModuleName(stem.to_string(), e))?;
+        let snapshot = DirectorySnapshot::read_from_disk(&directory).map_err(ModuleResolutionError::Source)?;
+        unique_spelling(&directory, &comp_id, snapshot.module_files.get(&comp_id))?;
         components.push(comp_id);
     }
 

@@ -64,14 +64,14 @@ pub enum ModuleResolutionError {
     #[error("Invalid module layout: {0}")]
     InvalidModuleLayout(String),
 
-    #[error("Ambiguous module '{name}': both '{kebab_path}' and '{snake_path}' exist on disk")]
-    AmbiguousModule { name: String, kebab_path: PathBuf, snake_path: PathBuf },
+    #[error("Ambiguous module '{name}': both '{module_path}' and '{package_path}' exist on disk")]
+    AmbiguousModule { name: String, module_path: PathBuf, package_path: PathBuf },
 
     #[error("Invalid module name '{0}': {1}")]
     InvalidModuleName(String, InvalidModuleNameError),
 
-    #[error("Non-canonical physical module/package name at '{path}'; expected '{expected}'")]
-    NonCanonicalPhysicalName { path: PathBuf, expected: String },
+    #[error("Physical names in '{directory}' collide on module component '{name}': {}", spellings.join(", "))]
+    PhysicalNameCollision { directory: PathBuf, name: String, spellings: Vec<String> },
 
     #[error("Parse error while resolving module {module}: {error}")]
     Parse { module: ModuleId, error: phalcom_ast::error::SyntaxError },
@@ -224,12 +224,10 @@ pub enum InvalidModuleNameError {
     #[error("Invalid character '{1}' in '{0}': logical names must be lowercase ASCII snake_case")]
     InvalidChar(String, char),
 
-    #[error("Invalid physical module/package component '{0}': expected lowercase ASCII kebab-case")]
-    InvalidPhysicalForm(String),
+    #[error("Physical name '{0}' cannot be turned into an identifier: '{1}' is not an ASCII letter, digit, '_', '-', or space")]
+    InvalidPhysicalChar(String, char),
 
     #[error("Logical module component '{0}' is not canonical snake_case")]
     NonCanonicalLogical(String),
 
-    #[error("Physical module component '{0}' is not canonical kebab-case")]
-    NonCanonicalPhysical(String),
 }

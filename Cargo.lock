@@ -1243,6 +1243,7 @@ dependencies = [
  "phalcom-compiler-artifact",
  "phalcom-native-meta",
  "phalcom-type-meta",
+ "semver",
  "serde",
  "tempfile",
  "thiserror",

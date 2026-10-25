@@ -14,15 +14,15 @@ fn parsed_module_caching_and_interface_projection() {
     let proj_dir = root.join("app");
     fs::create_dir_all(proj_dir.join("src")).unwrap();
     fs::write(
-        proj_dir.join("project.toml"),
-        "[project]\nname = \"app\"\nnamespace = \"app\"\nversion = \"0.1.0\"\n",
+        proj_dir.join("Archon.toml"),
+        "[package]\nname = \"app\"\nnamespace = \"app\"\nversion = \"0.1.0\"\n[lib]\n",
     )
     .unwrap();
     fs::write(proj_dir.join("src/package.ph"), "expose .math\n").unwrap();
     fs::write(proj_dir.join("src/math.ph"), "class Math { add(a, b) { a + b } }\nexport Math\n").unwrap();
 
     let mut universe = ProjectUniverse::new();
-    let root_id = universe.load_root(proj_dir.join("project.toml")).expect("universe load succeeds");
+    let root_id = universe.load_root(proj_dir.join("Archon.toml")).expect("universe load succeeds");
     assert_eq!(root_id, ResolvedProjectId::from_raw(1));
 
     let fs_provider = FilesystemSourceProvider::new();

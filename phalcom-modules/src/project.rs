@@ -4,7 +4,7 @@ use crate::error::ProjectError;
 use crate::identity::{
     ImportRootTarget, ModuleComponent, ModulePath, ProjectIdNamespace, ProjectSourceIdentity, ResolvedProjectId, SyntheticProjectId, SyntheticProjectIdAllocator,
 };
-use crate::manifest::{DependencyProvider, DependencySpec, NullDependencyProvider, ProjectManifest};
+use crate::manifest::{DependencyProvider, DependencySpec, DevelopmentKind, MANIFEST_FILE_NAME, Manifest, NullDependencyProvider, World};
 use phalcom_compiler_artifact::digest::ArtifactDigest;
 use phalcom_type_meta::fingerprint::Fingerprint128;
 use phalcom_type_meta::identity::StableProjectRef;
@@ -24,16 +24,16 @@ pub struct ResolvedProject {
     pub id: ResolvedProjectId,
     pub name: String,                                                      // original name for diagnostics
     pub namespace: ModuleComponent,                                        // canonical snake_case namespace
-    pub root_dir: PathBuf,                                                 // directory containing project.toml
+    pub root_dir: PathBuf,                                                 // world root: the manifest directory, or a development world's directory
     pub source_root: PathBuf,                                              // directory containing source code (e.g. root_dir/src)
     pub entry: Option<ModulePath>,                                         // project-relative entry module path
     pub dependencies: BTreeMap<ModuleComponent, ResolvedProjectId>,        // alias -> resolved project id
     pub import_roots: BTreeMap<ModuleComponent, (ImportRootTarget, bool)>, // root table
     pub source_identity: ProjectSourceIdentity,
-    /// True only for a persistent project.toml boundary. Synthetic resolved
+    /// True only for a persistent `Archon.toml` world. Synthetic resolved
     /// roots are standalone Package compatibility contexts, not Projects.
     pub persistent_project: bool,
-    /// The validated project manifest, if loaded from a project.toml.
+    /// The validated manifest world view, if loaded from an `Archon.toml`.
     pub manifest: Option<crate::manifest::ValidatedProjectManifest>,
 }
 
@@ -456,12 +456,12 @@ impl ProjectUniverse {
     /// Only that manifest is read, never the dependency's source tree.
     fn artifact_dependency(&self, alias: &ModuleComponent, spec: &DependencySpec, root_dir: &Path) -> Result<Option<ResolvedProjectId>, ProjectError> {
         let name = match spec {
-            DependencySpec::Package { package, .. } => package.clone(),
+            DependencySpec::Registry { package, .. } => package.as_str().to_owned(),
             DependencySpec::Path { path } => {
                 let dep_dir = if path.is_absolute() { path.clone() } else { root_dir.join(path) };
-                let dep_manifest = dep_dir.join("project.toml");
+                let dep_manifest = dep_dir.join(MANIFEST_FILE_NAME);
                 if dep_manifest.is_file() {
-                    ProjectManifest::load_file(&dep_manifest)?.validate()?.name
+                    Manifest::load_file(&dep_manifest)?.package.name.as_str().to_owned()
                 } else {
                     alias.to_string()
                 }
@@ -475,63 +475,70 @@ impl ProjectUniverse {
         self.synthetic_ids.allocate()
     }
 
-    /// Loads and resolves a root project and its full dependency graph from a `project.toml` file path.
-    pub fn load_root(&mut self, manifest_path: impl AsRef<Path>) -> Result<ResolvedProjectId, ProjectError> {
+    /// Loads and resolves a project world and its full dependency graph.
+    ///
+    /// `location` is an `Archon.toml` path, a package root holding one, or the
+    /// directory of a development world an ancestor manifest declares (see
+    /// [`locate_project`]).
+    pub fn load_root(&mut self, location: impl AsRef<Path>) -> Result<ResolvedProjectId, ProjectError> {
         let dep_provider = NullDependencyProvider;
-        self.load_root_with_provider(manifest_path, &dep_provider)
+        self.load_root_with_provider(location, &dep_provider)
     }
 
-    /// Loads and resolves a root project with a custom dependency provider.
-    pub fn load_root_with_provider(
-        &mut self,
-        manifest_path: impl AsRef<Path>,
-        dep_provider: &dyn DependencyProvider,
-    ) -> Result<ResolvedProjectId, ProjectError> {
-        let manifest_path = manifest_path.as_ref();
+    /// Loads and resolves a project world with a custom dependency provider.
+    pub fn load_root_with_provider(&mut self, location: impl AsRef<Path>, dep_provider: &dyn DependencyProvider) -> Result<ResolvedProjectId, ProjectError> {
+        let (manifest_path, world) = locate_project(location.as_ref())?;
+        self.load_world_with_provider(&manifest_path, world, dep_provider)
+    }
+
+    /// Loads one world of the manifest at `manifest_path` and its dependency graph.
+    pub fn load_world_with_provider(&mut self, manifest_path: &Path, world: World, dep_provider: &dyn DependencyProvider) -> Result<ResolvedProjectId, ProjectError> {
         let canonical_manifest = manifest_path
             .canonicalize()
             .map_err(|e| ProjectError::InvalidProjectManifest(format!("Failed to canonicalize {}: {}", manifest_path.display(), e)))?;
-
-        let root_dir = canonical_manifest
-            .parent()
-            .ok_or_else(|| ProjectError::InvalidProjectManifest("Manifest path has no parent directory".to_string()))?
-            .to_path_buf();
-
-        let source_identity = ProjectSourceIdentity::from_path(&root_dir);
-
-        if let Some(&id) = self.roots.get(&source_identity) {
-            return Ok(id);
-        }
-
-        // We load the graph using DFS and detect cycles
         let mut visiting = Vec::new();
         let mut visited_stack = HashSet::new();
-
-        let root_id = self.resolve_project_recursive(&canonical_manifest, dep_provider, &mut visiting, &mut visited_stack)?;
-
-        Ok(root_id)
+        self.resolve_project_recursive(&canonical_manifest, world, dep_provider, &mut visiting, &mut visited_stack)
     }
 
     fn resolve_project_recursive(
         &mut self,
         manifest_path: &Path,
+        world: World,
         dep_provider: &dyn DependencyProvider,
-        visiting: &mut Vec<(String, PathBuf)>, // (display_name, path)
+        visiting: &mut Vec<(String, PathBuf)>, // (display_name, world root)
         visited_stack: &mut HashSet<PathBuf>,
     ) -> Result<ResolvedProjectId, ProjectError> {
         let canonical_manifest = manifest_path
             .canonicalize()
             .map_err(|e| ProjectError::InvalidProjectManifest(format!("Failed to canonicalize {}: {}", manifest_path.display(), e)))?;
 
-        let root_dir = canonical_manifest
+        let package_dir = canonical_manifest
             .parent()
             .ok_or_else(|| ProjectError::InvalidProjectManifest("Manifest path has no parent directory".to_string()))?
             .to_path_buf();
 
+        let manifest = Manifest::load_file(&canonical_manifest)?;
+        let validated = manifest.world_view(world).ok_or_else(|| {
+            ProjectError::InvalidProjectManifest(format!("{} declares no {world:?} world", canonical_manifest.display()))
+        })?;
+
+        let source_root = package_dir.join(&validated.source);
+        let source_root = source_root.canonicalize().map_err(|_| ProjectError::InvalidSourceRoot(source_root.clone()))?;
+        if !source_root.is_dir() {
+            return Err(ProjectError::InvalidSourceRoot(source_root));
+        }
+
+        // The production world is rooted at the package directory; a development
+        // world at its own source directory, so each world has its own identity.
+        let root_dir = match world {
+            World::Production => package_dir.clone(),
+            World::Development(_) => source_root.clone(),
+        };
         let source_identity = ProjectSourceIdentity::from_path(&root_dir);
 
-        if visited_stack.contains(&canonical_manifest) {
-            let start_idx = visiting.iter().position(|(_, path)| path == &canonical_manifest).unwrap_or(0);
+        if visited_stack.contains(&root_dir) {
+            let start_idx = visiting.iter().position(|(_, path)| path == &root_dir).unwrap_or(0);
             let mut chain = Vec::new();
             for (name, _) in &visiting[start_idx..] {
                 chain.push(name.clone());
@@ -542,21 +549,6 @@ impl ProjectUniverse {
 
         if let Some(&existing_id) = self.roots.get(&source_identity) {
             return Ok(existing_id);
-        }
-
-        let raw_manifest = ProjectManifest::load_file(&canonical_manifest)?;
-        let validated = raw_manifest.validate()?;
-
-        let source_root = if validated.source.is_absolute() {
-            validated.source.clone()
-        } else {
-            root_dir.join(&validated.source)
-        };
-
-        let source_root = source_root.canonicalize().map_err(|_| ProjectError::InvalidSourceRoot(source_root.clone()))?;
-
-        if !source_root.is_dir() {
-            return Err(ProjectError::InvalidSourceRoot(source_root));
         }
 
         let root_package_file = source_root.join("package.ph");
@@ -577,38 +569,39 @@ impl ProjectUniverse {
             None
         };
 
-        visiting.push((validated.name.clone(), canonical_manifest.clone()));
-        visited_stack.insert(canonical_manifest.clone());
+        visiting.push((validated.raw_name.clone(), root_dir.clone()));
+        visited_stack.insert(root_dir.clone());
 
         let mut resolved_dependencies = BTreeMap::new();
 
         for (alias, (_raw_alias, spec)) in &validated.dependencies {
-            if let Some(dep_id) = self.artifact_dependency(alias, spec, &root_dir)? {
+            // Dependency paths are relative to the manifest, whatever the world.
+            if let Some(dep_id) = self.artifact_dependency(alias, spec, &package_dir)? {
                 resolved_dependencies.insert(alias.clone(), dep_id);
                 continue;
             }
             let dep_manifest_path = match spec {
                 DependencySpec::Path { path } => {
-                    let dep_dir = if path.is_absolute() { path.clone() } else { root_dir.join(path) };
-                    let dep_manifest = dep_dir.join("project.toml");
+                    let dep_dir = if path.is_absolute() { path.clone() } else { package_dir.join(path) };
+                    let dep_manifest = dep_dir.join(MANIFEST_FILE_NAME);
                     if !dep_manifest.is_file() {
                         return Err(ProjectError::PathDependencyNotFound(dep_manifest));
                     }
                     dep_manifest
                 }
-                DependencySpec::Package { package, version } => {
-                    let res = dep_provider.resolve_package(package, version)?;
+                DependencySpec::Registry { package, requirement } => {
+                    let res = dep_provider.resolve_package(package.as_str(), &requirement.to_string())?;
                     res.manifest_path
                 }
             };
 
-            let dep_id = self.resolve_project_recursive(&dep_manifest_path, dep_provider, visiting, visited_stack)?;
+            let dep_id = self.resolve_project_recursive(&dep_manifest_path, World::Production, dep_provider, visiting, visited_stack)?;
 
             resolved_dependencies.insert(alias.clone(), dep_id);
         }
 
         visiting.pop();
-        visited_stack.remove(&canonical_manifest);
+        visited_stack.remove(&root_dir);
 
         // A workspace update can reload a mutable manifest while retaining its
         // graph slot. New projects still allocate monotonically after all slots.
@@ -655,7 +648,7 @@ impl ProjectUniverse {
     ///
     /// The caller (the toolchain's build-plan executor) has already decided
     /// every package, version, and dependency alias; this method only builds
-    /// the matching native graph. It never loads `project.toml`, resolves a
+    /// the matching native graph. It never loads `Archon.toml`, resolves a
     /// dependency, or chooses between source and artifact: each spec says which.
     ///
     /// Returns the native project id of every spec, in `specs` order. Spec
@@ -793,7 +786,7 @@ impl ProjectUniverse {
         Ok(ids)
     }
 
-    /// Loads a legacy synthetic compatibility context without a `project.toml`.
+    /// Loads a legacy synthetic compatibility context without an `Archon.toml`.
     ///
     /// This helper does not establish filesystem package ownership and must not
     /// be used for package consumers. Use [`Self::load_standalone_package`] when
@@ -809,9 +802,8 @@ impl ProjectUniverse {
             return Ok(id);
         }
 
-        let namespace = ModuleComponent::from_identifier(&name.replace('-', "_"))
-            .map_err(|e| ProjectError::InvalidProjectManifest(format!("Invalid project identifier: {e}")))?;
-        let entry_comp = ModuleComponent::from_identifier(&entry_component.replace('-', "_"))
+        let namespace = ModuleComponent::from_physical(name).map_err(|e| ProjectError::InvalidProjectManifest(format!("Invalid project identifier: {e}")))?;
+        let entry_comp = ModuleComponent::from_physical(entry_component)
             .map_err(|e| ProjectError::InvalidProjectManifest(format!("Invalid entry identifier: {e}")))?;
         let entry = Some(ModulePath::from_components(vec![entry_comp]));
 
@@ -843,8 +835,24 @@ impl ProjectUniverse {
 
     /// Loads a standalone package rooted at `package_root`.
     ///
-    /// Requires `package.ph` to exist in `package_root`.
+    /// Requires `package.ph` to exist in `package_root`. With no manifest to
+    /// declare it, the namespace is generated from the directory name.
     pub fn load_standalone_package(&mut self, package_root: impl AsRef<Path>, entry: Option<&str>) -> Result<ResolvedProjectId, ProjectError> {
+        self.load_standalone_package_as(package_root, entry, None)
+    }
+
+    /// Loads a standalone package under an explicit `namespace`, as supplied by
+    /// a driver flag, or under one generated from the directory name.
+    ///
+    /// The generated namespace is the directory name normalized by
+    /// [`ModuleComponent::from_physical`], or `package` when the name cannot be
+    /// turned into an identifier.
+    pub fn load_standalone_package_as(
+        &mut self,
+        package_root: impl AsRef<Path>,
+        entry: Option<&str>,
+        namespace: Option<ModuleComponent>,
+    ) -> Result<ResolvedProjectId, ProjectError> {
         let package_root = package_root.as_ref();
         let canonical_root = package_root
             .canonicalize()
@@ -861,11 +869,12 @@ impl ProjectUniverse {
         }
 
         let raw_name = canonical_root.file_name().and_then(|n| n.to_str()).unwrap_or("package");
-        let safe_name = raw_name.replace('-', "_");
-        let namespace = ModuleComponent::from_identifier(&safe_name).unwrap_or_else(|_| ModuleComponent::from_identifier("package").expect("valid identifier"));
+        let namespace = namespace.unwrap_or_else(|| {
+            ModuleComponent::from_physical(raw_name).unwrap_or_else(|_| ModuleComponent::from_identifier("package").expect("valid identifier"))
+        });
 
         let entry_path = if let Some(entry_name) = entry {
-            let entry_comp = ModuleComponent::from_identifier(&entry_name.replace('-', "_"))
+            let entry_comp = ModuleComponent::from_physical(entry_name)
                 .map_err(|e| ProjectError::InvalidProjectManifest(format!("Invalid entry identifier: {e}")))?;
             Some(ModulePath::from_components(vec![entry_comp]))
         } else {
@@ -985,7 +994,48 @@ fn fnv1a(bytes: impl IntoIterator<Item = u8>) -> u32 {
     hash
 }
 
-/// Discovers the nearest enclosing project root directory containing `project.toml`.
+/// Resolves a project location to its manifest and module world.
+///
+/// `location` may be an `Archon.toml` file, a package root holding one, or a
+/// directory inside a package that is (or contains) the source directory of a
+/// development world the package manifest declares, for example
+/// `packages/parse/tests`.
+pub fn locate_project(location: &Path) -> Result<(PathBuf, World), ProjectError> {
+    if location.file_name().is_some_and(|name| name == MANIFEST_FILE_NAME) && location.is_file() {
+        return Ok((location.to_path_buf(), World::Production));
+    }
+    let directory = crate::source::canonicalize_path(location);
+    if directory.join(MANIFEST_FILE_NAME).is_file() {
+        return Ok((directory.join(MANIFEST_FILE_NAME), World::Production));
+    }
+    for package_dir in directory.ancestors().skip(1) {
+        let manifest_path = package_dir.join(MANIFEST_FILE_NAME);
+        if !manifest_path.is_file() {
+            continue;
+        }
+        let manifest = Manifest::load_file(&manifest_path)?;
+        for kind in DevelopmentKind::ALL {
+            if let Some(world) = manifest.development_world(kind)
+                && package_dir.join(&world.path).starts_with(&directory)
+            {
+                return Ok((manifest_path, World::Development(kind)));
+            }
+        }
+        break;
+    }
+    Err(ProjectError::InvalidProjectManifest(format!(
+        "no {MANIFEST_FILE_NAME} in {} and no ancestor manifest declares it as a development world",
+        directory.display()
+    )))
+}
+
+/// Discovers the root of the project world owning `source_path`.
+///
+/// The nearest ancestor `Archon.toml` decides: a path inside one of its
+/// declared development worlds belongs to that world (whose root is its source
+/// directory); any other path belongs to the production world (rooted at the
+/// manifest directory). The returned root is accepted by
+/// [`ProjectUniverse::load_root`].
 pub fn discover_owning_project(source_path: &Path) -> Result<Option<PathBuf>, ProjectError> {
     let mut current = if source_path.is_file() {
         source_path.parent().map(|p| p.to_path_buf())
@@ -994,8 +1044,19 @@ pub fn discover_owning_project(source_path: &Path) -> Result<Option<PathBuf>, Pr
     };
 
     while let Some(dir) = current {
-        let manifest = dir.join("project.toml");
-        if manifest.is_file() {
+        let manifest_path = dir.join(MANIFEST_FILE_NAME);
+        if manifest_path.is_file() {
+            let manifest = Manifest::load_file(&manifest_path)?;
+            let canonical = crate::source::canonicalize_path(source_path);
+            let canonical_dir = crate::source::canonicalize_path(&dir);
+            for kind in DevelopmentKind::ALL {
+                if let Some(world) = manifest.development_world(kind) {
+                    let world_root = canonical_dir.join(&world.path);
+                    if canonical.starts_with(&world_root) {
+                        return Ok(Some(world_root));
+                    }
+                }
+            }
             return Ok(Some(dir));
         }
         current = dir.parent().map(|p| p.to_path_buf());
@@ -1009,7 +1070,7 @@ pub fn discover_owning_project(source_path: &Path) -> Result<Option<PathBuf>, Pr
 /// A standalone package hierarchy is established only by contiguous `package.ph`
 /// files. It walks up directory ancestors starting from `source_path`'s parent
 /// (or `source_path` itself if it is a directory), continuing as long as each
-/// directory contains `package.ph` and does not encounter a `project.toml` boundary.
+/// directory contains `package.ph` and does not encounter an `Archon.toml` boundary.
 pub fn discover_standalone_package_root(source_path: &Path) -> Option<PathBuf> {
     let canonical = crate::source::canonicalize_path(source_path);
     let mut current_dir = if canonical.is_dir() {
@@ -1029,7 +1090,7 @@ pub fn discover_standalone_package_root(source_path: &Path) -> Option<PathBuf> {
 
     let mut root = current_dir.clone();
     while let Some(parent) = current_dir.parent() {
-        if parent.join("project.toml").is_file() {
+        if parent.join(MANIFEST_FILE_NAME).is_file() {
             break;
         }
         if parent.join("package.ph").is_file() {

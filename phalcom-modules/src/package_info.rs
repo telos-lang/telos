@@ -171,10 +171,10 @@ impl PackageInfoDescriptor {
             .dependencies
             .iter()
             .map(|(comp, (orig_alias, spec))| match spec {
-                crate::manifest::DependencySpec::Package { package, version } => PackageRequirementDescriptor {
+                crate::manifest::DependencySpec::Registry { package, requirement } => PackageRequirementDescriptor {
                     alias: comp.as_str().to_string().into_boxed_str(),
-                    package: package.clone(),
-                    version_requirement: version.clone(),
+                    package: package.as_str().to_owned(),
+                    version_requirement: requirement.to_string(),
                     optional: false,
                 },
                 crate::manifest::DependencySpec::Path { .. } => {

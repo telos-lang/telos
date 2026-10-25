@@ -16,7 +16,7 @@ use tempfile::TempDir;
 fn project(root: &Path, name: &str, dependencies: &str) -> std::path::PathBuf {
     let root = root.join(name);
     fs::create_dir_all(root.join("src")).unwrap();
-    fs::write(root.join("project.toml"), format!("[project]\nname = \"{name}\"\nnamespace = \"{name}\"\nversion = \"1.0.0\"\n{dependencies}")).unwrap();
+    fs::write(root.join("Archon.toml"), format!("[package]\nname = \"{name}\"\nnamespace = \"{name}\"\nversion = \"1.0.0\"\n[lib]\n{dependencies}")).unwrap();
     fs::write(root.join("src/package.ph"), "").unwrap();
     root
 }
@@ -44,7 +44,7 @@ fn multiple_package_authorities_resolve_imports_without_source() {
     let b = project(temp.path(), "dep_b", "");
     let consumer = project(temp.path(), "consumer", "[dependencies]\na = { path = \"../dep_a\" }\nb = { path = \"../dep_b\" }\n");
     let mut projects = ProjectUniverse::new();
-    let consumer_id = projects.load_root(consumer.join("project.toml")).unwrap();
+    let consumer_id = projects.load_root(consumer.join("Archon.toml")).unwrap();
     let deps = &projects.get_project(consumer_id).unwrap().dependencies;
     let a_id = ModuleId::resolved(deps[&phalcom_modules::ModuleComponent::from_identifier("a").unwrap()], ModulePath::root());
     let b_id = ModuleId::resolved(deps[&phalcom_modules::ModuleComponent::from_identifier("b").unwrap()], ModulePath::root());
@@ -76,7 +76,7 @@ fn missing_module_in_artifact_project_never_falls_back_to_source() {
     let temp = TempDir::new().unwrap();
     let dep = project(temp.path(), "dep", "");
     let mut projects = ProjectUniverse::new();
-    let id = projects.load_root(dep.join("project.toml")).unwrap();
+    let id = projects.load_root(dep.join("Archon.toml")).unwrap();
     let projects = Arc::new(projects);
     let authority = world(projects.clone(), ModuleId::resolved(id, ModulePath::root()));
     let mut resolver = ModuleResolver::with_external_modules(&projects, &DeniedSource, authority);
@@ -91,12 +91,12 @@ fn authority_composition_rejects_collisions_and_rebound_project_ids() {
     let dep = project(temp.path(), "dep", "");
     let other = project(temp.path(), "other", "");
     let mut projects = ProjectUniverse::new();
-    let id = projects.load_root(dep.join("project.toml")).unwrap();
+    let id = projects.load_root(dep.join("Archon.toml")).unwrap();
     let projects = Arc::new(projects);
     let world = world(projects.clone(), ModuleId::resolved(id, ModulePath::root()));
     assert!(ExternalModuleAuthoritySet::from_worlds(projects, vec![world.clone(), world.clone()]).is_err());
     let mut rebound = ProjectUniverse::new();
-    assert_eq!(rebound.load_root(other.join("project.toml")).unwrap(), id);
+    assert_eq!(rebound.load_root(other.join("Archon.toml")).unwrap(), id);
     assert!(ExternalModuleAuthoritySet::from_worlds(Arc::new(rebound), vec![world]).is_err());
 }
 
@@ -106,7 +106,7 @@ fn artifact_project_receipts_survive_root_updates_and_source_edits() {
     let dep = project(temp.path(), "dep", "");
     let consumer = project(temp.path(), "consumer", "");
     let mut projects = ProjectUniverse::new();
-    let dep_id = projects.load_root(dep.join("project.toml")).unwrap();
+    let dep_id = projects.load_root(dep.join("Archon.toml")).unwrap();
     let stable = StableProjectRef::Package { package: "dep".into(), version: "1.0.0".into(), artifact_fingerprint: Fingerprint128([7; 16]) };
     let digest = ArtifactDigest([9; 32]);
     projects.register_package_authority_receipt(&stable, ValidatedPackageAuthorityReceipt::from_trusted_resolver(stable.clone(), digest, dep_id).unwrap(), Some(digest)).unwrap();
@@ -122,7 +122,7 @@ fn artifact_project_receipts_survive_root_updates_and_source_edits() {
     assert_eq!(local_module.project, ProjectIdentity::Resolved(consumer_id));
     // The dependency source disappears, but the manifest boundary remains known.
     fs::remove_dir_all(dep.join("src")).unwrap();
-    fs::write(consumer.join("project.toml"), "[project]\nname = \"consumer\"\nnamespace = \"updated_consumer\"\nversion = \"2.0.0\"\n").unwrap();
+    fs::write(consumer.join("Archon.toml"), "[package]\nname = \"consumer\"\nnamespace = \"updated_consumer\"\nversion = \"2.0.0\"\n[lib]\n").unwrap();
     session.set_workspace_roots(&[consumer], &NullDependencyProvider).unwrap();
     assert_eq!(session.universe().resolve_stable_project(&stable), Some(ProjectIdentity::Resolved(dep_id)));
     assert_eq!(session.universe().get_project(consumer_id).unwrap().namespace.as_str(), "updated_consumer");
@@ -142,7 +142,7 @@ fn trusted_package_receipts_are_bijective_over_native_project_ids() {
     let temp = TempDir::new().unwrap();
     let dep = project(temp.path(), "artifact_owner", "");
     let mut projects = ProjectUniverse::new();
-    let id = projects.load_root(dep.join("project.toml")).unwrap();
+    let id = projects.load_root(dep.join("Archon.toml")).unwrap();
     let first = StableProjectRef::Package {
         package: "artifact_owner".into(),
         version: "1.0.0".into(),

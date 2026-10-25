@@ -2,7 +2,7 @@ use phalcom_ast::ast::{ImportPath, ImportRoot, PathSegment};
 use phalcom_ast::parser::parse;
 use phalcom_modules::{
     FilesystemSourceProvider, InterfaceBuilder, InterfaceError, LinkedExportTarget, MetadataTarget, ModuleComponent, ModuleId, ModuleKind, ModuleLinker,
-    ModuleLoadError, ModuleMetadata, ModulePath, ModuleResolutionError, ModuleResolver, ProjectError, ProjectIdentity, ProjectManifest, ProjectUniverse,
+    ModuleLoadError, ModuleMetadata, ModulePath, ModuleResolutionError, ModuleResolver, ProjectError, ProjectIdentity, Manifest, ManifestError, ProjectUniverse, World,
     ResolvedProjectId, SourceProvider, SyntheticProjectIdAllocator,
 };
 use std::collections::BTreeMap;
@@ -17,14 +17,14 @@ fn test_real_project_cannot_equal_core_identity() {
     let proj_dir = tmp.path().join("proj");
     fs::create_dir_all(proj_dir.join("src")).unwrap();
     fs::write(
-        proj_dir.join("project.toml"),
-        "[project]\nname = \"corelib\"\nversion = \"0.1.0\"\nnamespace = \"corelib\"\n",
+        proj_dir.join("Archon.toml"),
+        "[package]\nname = \"corelib\"\nversion = \"0.1.0\"\nnamespace = \"corelib\"\n[lib]\n",
     )
     .unwrap();
     fs::write(proj_dir.join("src/package.ph"), "").unwrap();
     fs::write(proj_dir.join("src/core.ph"), "class MyCore {}\n").unwrap();
 
-    let root_id = universe.load_root(proj_dir.join("project.toml")).unwrap();
+    let root_id = universe.load_root(proj_dir.join("Archon.toml")).unwrap();
     assert!(matches!(ProjectIdentity::from(root_id), ProjectIdentity::Resolved(_)));
 
     let module_id = ModuleId {
@@ -139,9 +139,10 @@ fn test_data_declaration_publishes_interface() {
 
 #[test]
 fn test_project_display_name_remains_distinct_from_namespace() {
-    let manifest = ProjectManifest::parse("[project]\nname = \"geometry-toolkit\"\nnamespace = \"geometry_toolkit\"\n").unwrap();
-    let validated = manifest.validate().unwrap();
-    assert_eq!(validated.name, "geometry-toolkit");
+    let manifest = Manifest::parse("[package]\nname = \"geometry-toolkit\"\nnamespace = \"geometry_toolkit\"\nversion = \"0.1.0\"\n[lib]\n").unwrap();
+    let validated = manifest.world_view(World::Production).unwrap();
+    assert_eq!(validated.raw_name, "geometry-toolkit");
+    assert_eq!(validated.name, "geometry_toolkit", "package identity is the normalized name");
     assert_eq!(validated.namespace.as_str(), "geometry_toolkit");
 }
 
@@ -150,14 +151,14 @@ fn test_module_load_error_preserves_parse_error_and_span() {
     let tmp = TempDir::new().unwrap();
     let proj_dir = tmp.path().join("proj");
     fs::create_dir_all(proj_dir.join("src")).unwrap();
-    fs::write(proj_dir.join("project.toml"), "[project]\nname = \"proj\"\nnamespace = \"proj\"\n").unwrap();
+    fs::write(proj_dir.join("Archon.toml"), "[package]\nname = \"proj\"\nnamespace = \"proj\"\nversion = \"0.1.0\"\n[lib]\n").unwrap();
     let invalid_source = "class {\n";
     let pkg_file = proj_dir.join("src/package.ph");
     fs::write(&pkg_file, invalid_source).unwrap();
 
     let expected = parse(invalid_source, 0).errors.into_iter().next().expect("fixture must contain a parse error");
     let mut universe = ProjectUniverse::new();
-    let project_id = universe.load_root(proj_dir.join("project.toml")).unwrap();
+    let project_id = universe.load_root(proj_dir.join("Archon.toml")).unwrap();
     let source_provider = FilesystemSourceProvider::new();
     let mut resolver = ModuleResolver::new(&universe, &source_provider);
     let module_id = ModuleId {
@@ -228,16 +229,18 @@ fn test_whole_module_reexport_links_to_module_target() {
 #[test]
 fn test_manifest_with_both_path_and_package_rejected() {
     let toml = r#"
-[project]
+[package]
 name = "bad-manifest"
 namespace = "bad_manifest"
+version = "0.1.0"
+
+[lib]
 
 [dependencies]
 foo = { path = "../foo", package = "foo", version = "1.0" }
 "#;
-    let manifest = ProjectManifest::parse(toml).unwrap();
-    let err = manifest.validate().unwrap_err();
-    assert!(matches!(err, ProjectError::InvalidProjectManifest(_)));
+    let err = Manifest::parse(toml).unwrap_err();
+    assert!(matches!(err, ManifestError::Invalid { .. }));
 }
 
 #[test]
@@ -259,23 +262,23 @@ fn test_manifest_cycle_diagnostic_closes_on_repeated_node() {
     fs::write(c_dir.join("src/package.ph"), "").unwrap();
 
     fs::write(
-        a_dir.join("project.toml"),
-        "[project]\nname = \"a\"\nnamespace = \"a\"\n[dependencies]\nb = { path = \"../b\" }\n",
+        a_dir.join("Archon.toml"),
+        "[package]\nname = \"a\"\nnamespace = \"a\"\nversion = \"0.1.0\"\n[lib]\n[dependencies]\nb = { path = \"../b\" }\n",
     )
     .unwrap();
     fs::write(
-        b_dir.join("project.toml"),
-        "[project]\nname = \"b\"\nnamespace = \"b\"\n[dependencies]\nc = { path = \"../c\" }\n",
+        b_dir.join("Archon.toml"),
+        "[package]\nname = \"b\"\nnamespace = \"b\"\nversion = \"0.1.0\"\n[lib]\n[dependencies]\nc = { path = \"../c\" }\n",
     )
     .unwrap();
     fs::write(
-        c_dir.join("project.toml"),
-        "[project]\nname = \"c\"\nnamespace = \"c\"\n[dependencies]\nb = { path = \"../b\" }\n",
+        c_dir.join("Archon.toml"),
+        "[package]\nname = \"c\"\nnamespace = \"c\"\nversion = \"0.1.0\"\n[lib]\n[dependencies]\nb = { path = \"../b\" }\n",
     )
     .unwrap();
 
     let mut universe = ProjectUniverse::new();
-    let err = universe.load_root(a_dir.join("project.toml")).unwrap_err();
+    let err = universe.load_root(a_dir.join("Archon.toml")).unwrap_err();
     if let ProjectError::ProjectDependencyCycle { chain } = err {
         assert!(chain.contains("b → c → b"), "chain was: {chain}");
         assert!(!chain.starts_with("a → b → c → b"), "chain should close on B: {chain}");
@@ -290,12 +293,12 @@ fn test_confinement_violation_for_root_package() {
     let root = tmp.path();
     let proj_dir = root.join("proj");
     fs::create_dir_all(proj_dir.join("src")).unwrap();
-    fs::write(proj_dir.join("project.toml"), "[project]\nname = \"proj\"\nnamespace = \"proj\"\n").unwrap();
+    fs::write(proj_dir.join("Archon.toml"), "[package]\nname = \"proj\"\nnamespace = \"proj\"\nversion = \"0.1.0\"\n[lib]\n").unwrap();
     // Valid root package
     fs::write(proj_dir.join("src/package.ph"), "").unwrap();
 
     let mut universe = ProjectUniverse::new();
-    let proj_id = universe.load_root(proj_dir.join("project.toml")).unwrap();
+    let proj_id = universe.load_root(proj_dir.join("Archon.toml")).unwrap();
     let project = universe.get_project(proj_id).unwrap();
 
     let provider = FilesystemSourceProvider::new();
@@ -312,12 +315,12 @@ fn test_symlinked_root_package_escaping_source_root_is_rejected() {
     let proj_dir = tmp.path().join("proj");
     let outside = tmp.path().join("outside-package.ph");
     fs::create_dir_all(proj_dir.join("src")).unwrap();
-    fs::write(proj_dir.join("project.toml"), "[project]\nname = \"proj\"\nnamespace = \"proj\"\n").unwrap();
+    fs::write(proj_dir.join("Archon.toml"), "[package]\nname = \"proj\"\nnamespace = \"proj\"\nversion = \"0.1.0\"\n[lib]\n").unwrap();
     fs::write(&outside, "").unwrap();
     symlink(&outside, proj_dir.join("src/package.ph")).unwrap();
 
     let mut universe = ProjectUniverse::new();
-    let proj_id = universe.load_root(proj_dir.join("project.toml")).unwrap();
+    let proj_id = universe.load_root(proj_dir.join("Archon.toml")).unwrap();
     let project = universe.get_project(proj_id).unwrap();
     let provider = FilesystemSourceProvider::new();
     let err = provider.locate(project, &ModulePath::root()).unwrap_err();
@@ -332,13 +335,13 @@ fn test_duplicate_source_identity_detected_through_symlink_alias() {
     let tmp = TempDir::new().unwrap();
     let proj_dir = tmp.path().join("proj");
     fs::create_dir_all(proj_dir.join("src")).unwrap();
-    fs::write(proj_dir.join("project.toml"), "[project]\nname = \"proj\"\nnamespace = \"proj\"\n").unwrap();
+    fs::write(proj_dir.join("Archon.toml"), "[package]\nname = \"proj\"\nnamespace = \"proj\"\nversion = \"0.1.0\"\n[lib]\n").unwrap();
     fs::write(proj_dir.join("src/package.ph"), "").unwrap();
     fs::write(proj_dir.join("src/alpha.ph"), "class Alpha {}\n").unwrap();
     symlink(proj_dir.join("src/alpha.ph"), proj_dir.join("src/beta.ph")).unwrap();
 
     let mut universe = ProjectUniverse::new();
-    let proj_id = universe.load_root(proj_dir.join("project.toml")).unwrap();
+    let proj_id = universe.load_root(proj_dir.join("Archon.toml")).unwrap();
     let project = universe.get_project(proj_id).unwrap();
     let provider = FilesystemSourceProvider::new();
     let alpha = ModulePath::from_components(vec![ModuleComponent::from_identifier("alpha").unwrap()]);
@@ -354,12 +357,12 @@ fn test_duplicate_source_identity_detected() {
     let root = tmp.path();
     let proj_dir = root.join("proj");
     fs::create_dir_all(proj_dir.join("src")).unwrap();
-    fs::write(proj_dir.join("project.toml"), "[project]\nname = \"proj\"\nnamespace = \"proj\"\n").unwrap();
+    fs::write(proj_dir.join("Archon.toml"), "[package]\nname = \"proj\"\nnamespace = \"proj\"\nversion = \"0.1.0\"\n[lib]\n").unwrap();
     fs::write(proj_dir.join("src/package.ph"), "").unwrap();
     fs::write(proj_dir.join("src/alpha.ph"), "class Alpha {}\n").unwrap();
 
     let mut universe = ProjectUniverse::new();
-    let proj_id = universe.load_root(proj_dir.join("project.toml")).unwrap();
+    let proj_id = universe.load_root(proj_dir.join("Archon.toml")).unwrap();
     let project = universe.get_project(proj_id).unwrap();
 
     let provider = FilesystemSourceProvider::new();
@@ -377,32 +380,54 @@ fn test_duplicate_source_identity_detected() {
 }
 
 #[test]
-fn canonical_logical_and_physical_component_spellings_are_one_to_one() {
+fn physical_spellings_normalize_to_one_logical_component() {
     let logical = ModuleComponent::from_identifier("module_b").unwrap();
-    assert_eq!(logical.to_kebab(), "module-b");
-    assert_eq!(ModuleComponent::from_kebab("module-b").unwrap(), logical);
+    for physical in ["module_b", "module-b", "ModuleB", "moduleB", "Module B", "MODULE_B"] {
+        assert_eq!(ModuleComponent::from_physical(physical).unwrap(), logical, "{physical}");
+    }
+    assert_eq!(ModuleComponent::from_physical("HTTPServer").unwrap().as_str(), "http_server");
+    assert_eq!(ModuleComponent::from_physical("utf8Decoder").unwrap().as_str(), "utf8_decoder");
+    assert_eq!(ModuleComponent::from_physical("parse").unwrap().as_str(), "parse");
     assert!(ModuleComponent::from_identifier("module-b").is_err());
     assert!(ModuleComponent::from_identifier("Module_b").is_err());
-    assert!(ModuleComponent::from_kebab("module_b").is_err());
-    assert!(ModuleComponent::from_kebab("Module-b").is_err());
+    assert!(ModuleComponent::from_physical("2fast").is_err(), "a leading digit is not an identifier");
+    assert!(ModuleComponent::from_physical("dot.ted").is_err(), "`.` separates module components");
+    assert!(ModuleComponent::from_physical("").is_err());
 }
 
 #[test]
-fn noncanonical_physical_snake_case_module_is_rejected() {
+fn any_physical_spelling_resolves_but_colliding_spellings_are_rejected() {
     let tmp = TempDir::new().unwrap();
     let proj_dir = tmp.path().join("proj");
-    fs::create_dir_all(proj_dir.join("src")).unwrap();
-    fs::write(proj_dir.join("project.toml"), "[project]\nname = \"proj\"\nnamespace = \"proj\"\n").unwrap();
+    fs::create_dir_all(proj_dir.join("src/NetTools")).unwrap();
+    fs::write(proj_dir.join("Archon.toml"), "[package]\nname = \"proj\"\nnamespace = \"proj\"\nversion = \"0.1.0\"\n[lib]\n").unwrap();
     fs::write(proj_dir.join("src/package.ph"), "").unwrap();
     fs::write(proj_dir.join("src/private_tool.ph"), "class Tool {}\n").unwrap();
+    fs::write(proj_dir.join("src/NetTools/package.ph"), "").unwrap();
+    fs::write(proj_dir.join("src/NetTools/http-client.ph"), "class Client {}\n").unwrap();
     let mut universe = ProjectUniverse::new();
-    let project_id = universe.load_root(proj_dir.join("project.toml")).unwrap();
-    let project = universe.get_project(project_id).unwrap();
+    let project_id = universe.load_root(proj_dir.join("Archon.toml")).unwrap();
+    let project = universe.get_project(project_id).unwrap().clone();
+    let component = |name: &str| ModuleComponent::from_identifier(name).unwrap();
+
     let provider = FilesystemSourceProvider::new();
-    let logical = ModulePath::from_components(vec![ModuleComponent::from_identifier("private_tool").unwrap()]);
+    let tool = ModulePath::from_components(vec![component("private_tool")]);
+    assert!(provider.locate(&project, &tool).unwrap().source.display_path.ends_with("private_tool.ph"));
+    let client = ModulePath::from_components(vec![component("net_tools"), component("http_client")]);
+    let located = provider.locate(&project, &client).unwrap();
+    assert!(located.source.display_path.ends_with("NetTools/http-client.ph"));
+    let reverse = phalcom_modules::source::resolve_source_path(&project, &located.source.display_path).unwrap();
+    assert_eq!(reverse.id.path, client);
+
+    fs::write(proj_dir.join("src/private-tool.ph"), "class Other {}\n").unwrap();
+    let provider = FilesystemSourceProvider::new();
     assert!(matches!(
-        provider.locate(project, &logical),
-        Err(ModuleResolutionError::NonCanonicalPhysicalName { .. })
+        provider.locate(&project, &tool),
+        Err(ModuleResolutionError::PhysicalNameCollision { .. })
+    ));
+    assert!(matches!(
+        phalcom_modules::source::resolve_source_path(&project, &proj_dir.join("src/private-tool.ph")),
+        Err(ModuleResolutionError::PhysicalNameCollision { .. })
     ));
 }
 
@@ -411,10 +436,10 @@ fn resolver_negative_cache_is_generation_scoped() {
     let tmp = TempDir::new().unwrap();
     let proj_dir = tmp.path().join("proj");
     fs::create_dir_all(proj_dir.join("src")).unwrap();
-    fs::write(proj_dir.join("project.toml"), "[project]\nname = \"proj\"\nnamespace = \"proj\"\n").unwrap();
+    fs::write(proj_dir.join("Archon.toml"), "[package]\nname = \"proj\"\nnamespace = \"proj\"\nversion = \"0.1.0\"\n[lib]\n").unwrap();
     fs::write(proj_dir.join("src/package.ph"), "").unwrap();
     let mut universe = ProjectUniverse::new();
-    let project_id = universe.load_root(proj_dir.join("project.toml")).unwrap();
+    let project_id = universe.load_root(proj_dir.join("Archon.toml")).unwrap();
     let project = universe.get_project(project_id).unwrap();
     let provider = FilesystemSourceProvider::new();
     let path = ModulePath::from_components(vec![ModuleComponent::from_identifier("later_mod").unwrap()]);
@@ -436,12 +461,12 @@ fn canonical_source_confinement_rejects_symlink_escape() {
     let proj_dir = tmp.path().join("proj");
     let outside = tmp.path().join("outside.ph");
     fs::create_dir_all(proj_dir.join("src")).unwrap();
-    fs::write(proj_dir.join("project.toml"), "[project]\nname = \"proj\"\nnamespace = \"proj\"\n").unwrap();
+    fs::write(proj_dir.join("Archon.toml"), "[package]\nname = \"proj\"\nnamespace = \"proj\"\nversion = \"0.1.0\"\n[lib]\n").unwrap();
     fs::write(proj_dir.join("src/package.ph"), "").unwrap();
     fs::write(&outside, "let escaped = true\n").unwrap();
     symlink(&outside, proj_dir.join("src/escape.ph")).unwrap();
     let mut universe = ProjectUniverse::new();
-    let project_id = universe.load_root(proj_dir.join("project.toml")).unwrap();
+    let project_id = universe.load_root(proj_dir.join("Archon.toml")).unwrap();
     let project = universe.get_project(project_id).unwrap();
     let provider = FilesystemSourceProvider::new();
     let path = ModulePath::from_components(vec![ModuleComponent::from_identifier("escape").unwrap()]);
@@ -466,11 +491,11 @@ fn package_surface_preserves_typed_parse_failure() {
     let tmp = TempDir::new().unwrap();
     let proj_dir = tmp.path().join("proj");
     fs::create_dir_all(proj_dir.join("src/broken")).unwrap();
-    fs::write(proj_dir.join("project.toml"), "[project]\nname = \"proj\"\nnamespace = \"proj\"\n").unwrap();
+    fs::write(proj_dir.join("Archon.toml"), "[package]\nname = \"proj\"\nnamespace = \"proj\"\nversion = \"0.1.0\"\n[lib]\n").unwrap();
     fs::write(proj_dir.join("src/package.ph"), "").unwrap();
     fs::write(proj_dir.join("src/broken/package.ph"), "let =\n").unwrap();
     let mut universe = ProjectUniverse::new();
-    let project_id = universe.load_root(proj_dir.join("project.toml")).unwrap();
+    let project_id = universe.load_root(proj_dir.join("Archon.toml")).unwrap();
     let provider = FilesystemSourceProvider::new();
     let mut resolver = ModuleResolver::new(&universe, &provider);
     let path = ModulePath::from_components(vec![ModuleComponent::from_identifier("broken").unwrap()]);
@@ -485,11 +510,11 @@ fn legacy_core_import_is_deliberately_not_a_public_import_root() {
     let tmp = TempDir::new().unwrap();
     let proj_dir = tmp.path().join("proj");
     fs::create_dir_all(proj_dir.join("src")).unwrap();
-    fs::write(proj_dir.join("project.toml"), "[project]\nname = \"proj\"\nnamespace = \"proj\"\n").unwrap();
+    fs::write(proj_dir.join("Archon.toml"), "[package]\nname = \"proj\"\nnamespace = \"proj\"\nversion = \"0.1.0\"\n[lib]\n").unwrap();
     fs::write(proj_dir.join("src/package.ph"), "").unwrap();
 
     let mut universe = ProjectUniverse::new();
-    let proj_id = universe.load_root(proj_dir.join("project.toml")).unwrap();
+    let proj_id = universe.load_root(proj_dir.join("Archon.toml")).unwrap();
     let source_provider = FilesystemSourceProvider::new();
     let mut resolver = ModuleResolver::new(&universe, &source_provider);
     let importer_id = ModuleId {
@@ -513,11 +538,11 @@ fn legacy_std_import_reports_migration_diagnostic() {
     let tmp = TempDir::new().unwrap();
     let proj_dir = tmp.path().join("proj");
     fs::create_dir_all(proj_dir.join("src")).unwrap();
-    fs::write(proj_dir.join("project.toml"), "[project]\nname = \"proj\"\nnamespace = \"proj\"\n").unwrap();
+    fs::write(proj_dir.join("Archon.toml"), "[package]\nname = \"proj\"\nnamespace = \"proj\"\nversion = \"0.1.0\"\n[lib]\n").unwrap();
     fs::write(proj_dir.join("src/package.ph"), "").unwrap();
 
     let mut universe = ProjectUniverse::new();
-    let proj_id = universe.load_root(proj_dir.join("project.toml")).unwrap();
+    let proj_id = universe.load_root(proj_dir.join("Archon.toml")).unwrap();
     let source_provider = FilesystemSourceProvider::new();
     let mut resolver = ModuleResolver::new(&universe, &source_provider);
     let importer_id = ModuleId {

@@ -7,7 +7,7 @@
 use crate::error::ProjectError;
 use crate::identity::{ModuleId, ModulePath, ResolvedProjectId};
 use crate::interface::LinkedModuleInterface;
-use crate::manifest::ProjectManifest;
+use crate::manifest::Manifest;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Type alias reflecting that a published package ID is a resolved package identity.
@@ -19,7 +19,7 @@ pub struct ResolvedPackageArtifact {
     /// Authoritative package identity.
     pub package_id: ResolvedPackageId,
     /// Verified manifest metadata describing the package.
-    pub manifest: ProjectManifest,
+    pub manifest: Manifest,
     /// Root package module identity (`package.ph`).
     pub root_package: ModuleId,
     /// Fully linked module interfaces belonging to this package artifact.
@@ -34,7 +34,7 @@ impl ResolvedPackageArtifact {
     /// Creates a new package artifact container.
     pub fn new(
         package_id: ResolvedPackageId,
-        manifest: ProjectManifest,
+        manifest: Manifest,
         root_package: ModuleId,
         interfaces: BTreeMap<ModuleId, LinkedModuleInterface>,
         exposed_paths: BTreeSet<ModulePath>,

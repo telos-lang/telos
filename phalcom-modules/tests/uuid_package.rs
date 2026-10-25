@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 fn uuid_package_and_conformance_sources_parse_and_export() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../packages/uuid");
     let mut universe = ProjectUniverse::new();
-    let manifest = root.join("project.toml");
+    let manifest = root.join("Archon.toml");
     let project_id = universe.load_root(&manifest).expect("UUID manifest loads");
     let project = universe.get_project(project_id).expect("UUID project");
     assert_eq!(project.manifest.as_ref().unwrap().namespace.as_str(), "uuid");
@@ -44,7 +44,7 @@ fn uuid_package_and_conformance_sources_parse_and_export() {
             }
         }
     }
-    let tests = root.join("tests/project.toml");
+    let tests = root.join("tests/Archon.toml");
     universe.load_root(&tests).expect("UUID tests manifest loads");
 
     let sha1 = Path::new(env!("CARGO_MANIFEST_DIR")).join("../packages/universe/src/crypto/sha1.ph");

@@ -49,9 +49,9 @@ fn test_universe_platform_children_are_packages() {
 fn test_project_root_package_is_package_not_project() {
     let mut universe = ProjectUniverse::new();
     let manifest_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../phalcom-core/tests/fixtures/universe_v1/project_hierarchy/project.toml")
+        .join("../phalcom-core/tests/fixtures/universe_v1/project_hierarchy/Archon.toml")
         .canonicalize()
-        .expect("fixture project.toml exists");
+        .expect("fixture Archon.toml exists");
 
     let root_project_id = universe.load_root(&manifest_path).expect("project loads");
     let project = universe.get_project(root_project_id).unwrap();

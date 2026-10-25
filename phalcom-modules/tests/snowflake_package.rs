@@ -11,7 +11,7 @@ use std::sync::Arc;
 fn snowflake_package_sources_and_conformance_fixtures_parse_and_export() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../packages/snowflake");
     let mut universe = ProjectUniverse::new();
-    let project_id = universe.load_root(root.join("project.toml")).expect("Snowflake manifest loads");
+    let project_id = universe.load_root(root.join("Archon.toml")).expect("Snowflake manifest loads");
     let project = universe.get_project(project_id).expect("Snowflake project exists");
     assert_eq!(project.manifest.as_ref().unwrap().namespace.as_str(), "snowflake");
     let unit = FilesystemSourceProvider::new()
@@ -19,7 +19,7 @@ fn snowflake_package_sources_and_conformance_fixtures_parse_and_export() {
         .expect("Snowflake root locates");
     assert_eq!(unit.kind, ModuleKind::Package);
     let tests_id = universe
-        .load_root(root.join("tests/project.toml"))
+        .load_root(root.join("tests/Archon.toml"))
         .expect("Snowflake conformance project loads");
 
     for (dir, project_id) in [(root.join("src"), project_id), (root.join("tests/src"), tests_id)] {
@@ -36,7 +36,7 @@ fn snowflake_package_sources_and_conformance_fixtures_parse_and_export() {
                 let module_path = if kind == ModuleKind::Package {
                     ModulePath::root()
                 } else {
-                    ModulePath::from_components(vec![ModuleComponent::from_kebab(path.file_stem().unwrap().to_str().unwrap()).unwrap()])
+                    ModulePath::from_components(vec![ModuleComponent::from_physical(path.file_stem().unwrap().to_str().unwrap()).unwrap()])
                 };
                 let interface = InterfaceBuilder::build(ModuleId::resolved(project_id, module_path), kind, &parsed.program).expect("source interface builds");
                 if path == root.join("src/package.ph") {
@@ -61,8 +61,8 @@ fn snowflake_package_sources_and_conformance_fixtures_parse_and_export() {
 fn snowflake_package_and_fixtures_link_against_authored_bytes_interface() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../packages/snowflake");
     let mut universe = ProjectUniverse::new();
-    let package_id = universe.load_root(root.join("project.toml")).expect("Snowflake project loads");
-    let tests_id = universe.load_root(root.join("tests/project.toml")).expect("conformance project loads");
+    let package_id = universe.load_root(root.join("Archon.toml")).expect("Snowflake project loads");
+    let tests_id = universe.load_root(root.join("tests/Archon.toml")).expect("conformance project loads");
     let bytes_id = ModuleId::universe(ModulePath::from_components(vec![
         ModuleComponent::from_identifier("collections").unwrap(),
         ModuleComponent::from_identifier("bytes").unwrap(),
@@ -87,7 +87,7 @@ fn snowflake_package_and_fixtures_link_against_authored_bytes_interface() {
             let path = if name == "package" {
                 ModulePath::root()
             } else {
-                ModulePath::from_components(vec![ModuleComponent::from_kebab(name).unwrap()])
+                ModulePath::from_components(vec![ModuleComponent::from_physical(name).unwrap()])
             };
             pending.push(ModuleId::resolved(project, path));
         }

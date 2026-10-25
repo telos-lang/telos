@@ -1011,8 +1011,9 @@ impl WorkspaceModuleSession {
         let mut target_project_roots = BTreeMap::new();
         for root in roots {
             let canonical = root.canonicalize().unwrap_or_else(|_| root.clone());
-            let id = target_universe.load_root_with_provider(canonical.join("project.toml"), dependency_provider)?;
-            target_project_roots.insert(ProjectSourceIdentity::from_path(canonical), id);
+            let id = target_universe.load_root_with_provider(&canonical, dependency_provider)?;
+            let root_dir = target_universe.get_project(id).expect("loaded project is present").root_dir.clone();
+            target_project_roots.insert(ProjectSourceIdentity::from_path(root_dir), id);
         }
 
         let mut target_sources_by_module = BTreeMap::new();
@@ -1185,7 +1186,7 @@ impl WorkspaceModuleSession {
                     ownership_reclassifications |= source
                         .display_path
                         .file_name()
-                        .is_some_and(|name| name == "package.ph" || name == "project.toml");
+                        .is_some_and(|name| name == "package.ph" || name == crate::manifest::MANIFEST_FILE_NAME);
                     stats.ownership_lookups += 1;
                     if self.modules_by_source.contains_key(&source.source_id) || mutated_modules_by_source.contains_key(&source.source_id) {
                         stats.ownership_cache_hits += 1;
@@ -1321,7 +1322,7 @@ impl WorkspaceModuleSession {
                     ownership_reclassifications |= source
                         .display_path
                         .file_name()
-                        .is_some_and(|name| name == "package.ph" || name == "project.toml");
+                        .is_some_and(|name| name == "package.ph" || name == crate::manifest::MANIFEST_FILE_NAME);
                     stats.ownership_lookups += 1;
                     if self.modules_by_source.contains_key(&source.source_id) || mutated_modules_by_source.contains_key(&source.source_id) {
                         stats.ownership_cache_hits += 1;
@@ -1393,7 +1394,7 @@ impl WorkspaceModuleSession {
                         .location
                         .display_path
                         .file_name()
-                        .is_some_and(|name| name == "package.ph" || name == "project.toml");
+                        .is_some_and(|name| name == "package.ph" || name == crate::manifest::MANIFEST_FILE_NAME);
                     overlay_ops.push(OverlayOp::Remove(module.clone()));
                     let text = self.provider.base().read(&source)?;
                     let parsed = parse_source(module.clone(), state.kind, state.location.clone(), text)?;
@@ -1414,7 +1415,7 @@ impl WorkspaceModuleSession {
                     ownership_reclassifications |= source
                         .display_path
                         .file_name()
-                        .is_some_and(|name| name == "package.ph" || name == "project.toml");
+                        .is_some_and(|name| name == "package.ph" || name == crate::manifest::MANIFEST_FILE_NAME);
                     stats.ownership_lookups += 1;
                     if self.modules_by_source.contains_key(&source.source_id) || mutated_modules_by_source.contains_key(&source.source_id) {
                         stats.ownership_cache_hits += 1;
@@ -1469,7 +1470,7 @@ impl WorkspaceModuleSession {
                         .sources_by_module
                         .get(&module)
                         .and_then(|state| state.location.display_path.file_name())
-                        .is_some_and(|name| name == "package.ph" || name == "project.toml");
+                        .is_some_and(|name| name == "package.ph" || name == crate::manifest::MANIFEST_FILE_NAME);
                     removed_modules_by_source.insert(source.clone());
                     mutated_modules_by_source.remove(&source);
                     removed_sources.insert(module.clone());
@@ -1487,7 +1488,7 @@ impl WorkspaceModuleSession {
                         .sources_by_module
                         .get(&module)
                         .and_then(|state| state.location.display_path.file_name())
-                        .is_some_and(|name| name == "package.ph" || name == "project.toml");
+                        .is_some_and(|name| name == "package.ph" || name == crate::manifest::MANIFEST_FILE_NAME);
                     removed_modules_by_source.insert(source.clone());
                     mutated_modules_by_source.remove(&source);
                     removed_sources.insert(module.clone());

@@ -48,8 +48,8 @@ fn project_edits_reuse_resolved_project_and_module_identity() {
     let root = temp.path().join("demo");
     fs::create_dir_all(root.join("src")).unwrap();
     fs::write(
-        root.join("project.toml"),
-        "[project]\nname = \"demo\"\nnamespace = \"demo\"\nversion = \"0.1.0\"\n",
+        root.join("Archon.toml"),
+        "[package]\nname = \"demo\"\nnamespace = \"demo\"\nversion = \"0.1.0\"\n[lib]\n",
     )
     .unwrap();
     fs::write(root.join("src/package.ph"), "").unwrap();
@@ -305,8 +305,8 @@ fn persistent_project_precedes_ancestor_standalone_package() {
     let source_root = project.join("src");
     fs::create_dir_all(&source_root).unwrap();
     fs::write(
-        project.join("project.toml"),
-        "[project]\nname = \"nested-project\"\nnamespace = \"nested_project\"\nversion = \"0.1.0\"\n",
+        project.join("Archon.toml"),
+        "[package]\nname = \"nested-project\"\nnamespace = \"nested_project\"\nversion = \"0.1.0\"\n[lib]\n",
     )
     .unwrap();
     fs::write(source_root.join("package.ph"), "").unwrap();
@@ -324,8 +324,8 @@ fn workspace_root_reset_rebuilds_project_graph_and_preserves_open_overlay() {
     let root = temp.path().join("demo");
     fs::create_dir_all(root.join("src")).unwrap();
     fs::write(
-        root.join("project.toml"),
-        "[project]\nname = \"demo\"\nnamespace = \"demo\"\nversion = \"0.1.0\"\n",
+        root.join("Archon.toml"),
+        "[package]\nname = \"demo\"\nnamespace = \"demo\"\nversion = \"0.1.0\"\n[lib]\n",
     )
     .unwrap();
     fs::write(root.join("src/package.ph"), "").unwrap();
@@ -337,8 +337,8 @@ fn workspace_root_reset_rebuilds_project_graph_and_preserves_open_overlay() {
         .set_overlay(source.clone(), Arc::from("class Main { open() {} }\n"), SourceRevision(1))
         .unwrap();
     fs::write(
-        root.join("project.toml"),
-        "[project]\nname = \"demo\"\nnamespace = \"demo\"\nversion = \"0.2.0\"\n",
+        root.join("Archon.toml"),
+        "[package]\nname = \"demo\"\nnamespace = \"demo\"\nversion = \"0.2.0\"\n[lib]\n",
     )
     .unwrap();
 
@@ -434,8 +434,8 @@ fn body_only_edit_preserves_interface_fingerprint_and_stops_propagation() {
     let root = temp.path().join("demo");
     fs::create_dir_all(root.join("src")).unwrap();
     fs::write(
-        root.join("project.toml"),
-        "[project]\nname = \"demo\"\nnamespace = \"demo\"\nversion = \"0.1.0\"\n",
+        root.join("Archon.toml"),
+        "[package]\nname = \"demo\"\nnamespace = \"demo\"\nversion = \"0.1.0\"\n[lib]\n",
     )
     .unwrap();
     fs::write(root.join("src/package.ph"), "expose a, b\n").unwrap();
@@ -572,8 +572,8 @@ fn cache_negative_result_resolves_when_source_is_added() {
     let root = temp.path().join("demo");
     fs::create_dir_all(root.join("src")).unwrap();
     fs::write(
-        root.join("project.toml"),
-        "[project]\nname = \"demo\"\nnamespace = \"demo\"\nversion = \"0.1.0\"\n",
+        root.join("Archon.toml"),
+        "[package]\nname = \"demo\"\nnamespace = \"demo\"\nversion = \"0.1.0\"\n[lib]\n",
     )
     .unwrap();
     fs::write(root.join("src/package.ph"), "expose a, b\n").unwrap();

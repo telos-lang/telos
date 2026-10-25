@@ -10,9 +10,9 @@ use std::sync::Arc;
 #[test]
 fn nanoid_package_manifest_and_sources_are_valid() {
     let manifest_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../packages/nanoid/project.toml")
+        .join("../packages/nanoid/Archon.toml")
         .canonicalize()
-        .expect("nanoid project.toml exists");
+        .expect("nanoid Archon.toml exists");
 
     let mut universe = ProjectUniverse::new();
     let project_id = universe.load_root(&manifest_path).expect("nanoid project loads");
@@ -60,7 +60,7 @@ fn nanoid_package_manifest_and_sources_are_valid() {
     }
 
     // Verify test suite project manifest and test sources
-    let test_manifest_path = manifest_path.parent().unwrap().join("tests/project.toml");
+    let test_manifest_path = manifest_path.parent().unwrap().join("tests/Archon.toml");
     let test_project_id = universe.load_root(&test_manifest_path).expect("nanoid-tests project loads");
     let test_project = universe.get_project(test_project_id).expect("test project exists in universe");
     let test_manifest = test_project.manifest.as_ref().expect("test manifest exists");
@@ -105,7 +105,7 @@ fn collect_ph_files(dir: &std::path::Path, files: &mut Vec<PathBuf>) {
 fn nanoid_root_preserves_the_tagged_id_declaration_identity() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../packages/nanoid");
     let mut universe = ProjectUniverse::new();
-    let project = universe.load_root(root.join("project.toml")).expect("nanoid project loads");
+    let project = universe.load_root(root.join("Archon.toml")).expect("nanoid project loads");
     let filesystem = FilesystemSourceProvider::new();
     let mut resolver = ModuleResolver::new(&universe, &filesystem);
     let bytes = ModuleId::universe(ModulePath::from_components(vec![
@@ -126,7 +126,7 @@ fn nanoid_root_preserves_the_tagged_id_declaration_identity() {
         let path = if name == "package" {
             ModulePath::root()
         } else {
-            ModulePath::from_components(vec![ModuleComponent::from_kebab(name).unwrap()])
+            ModulePath::from_components(vec![ModuleComponent::from_physical(name).unwrap()])
         };
         pending.push(ModuleId::resolved(project, path));
     }

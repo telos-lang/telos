@@ -1,6 +1,6 @@
 use phalcom_ast::ast::{ImportPath, ImportRoot, PathSegment};
 use phalcom_modules::{
-    FilesystemSourceProvider, ModuleComponent, ModuleId, ModuleKind, ModulePath, ModuleResolutionError, ModuleResolver, ProjectIdentity, ProjectManifest,
+    FilesystemSourceProvider, ModuleComponent, ModuleId, ModuleKind, ModulePath, ModuleResolutionError, ModuleResolver, ProjectIdentity, Manifest, World,
     ProjectUniverse, ResolvedProjectId, SourceProvider, discover_owning_project,
 };
 use std::fs;
@@ -9,19 +9,21 @@ use tempfile::TempDir;
 #[test]
 fn test_project_manifest_parsing_and_validation() {
     let toml = r#"
-[project]
+[package]
 name = "my-awesome-lib"
 namespace = "my_awesome_lib"
 version = "0.1.0"
 authors = ["Test Author"]
 
+[lib]
+
 [dependencies]
 geometry = { path = "../geometry" }
 "#;
 
-    let manifest: ProjectManifest = toml::from_str(toml).expect("manifest should parse");
-    let validated = manifest.validate().expect("manifest should validate");
-    assert_eq!(validated.name.as_str(), "my-awesome-lib");
+    let manifest = Manifest::parse(toml).expect("manifest should parse");
+    let validated = manifest.world_view(World::Production).expect("production world");
+    assert_eq!(validated.name.as_str(), "my_awesome_lib");
     assert_eq!(validated.namespace.as_str(), "my_awesome_lib");
     assert_eq!(validated.raw_name, "my-awesome-lib");
     assert_eq!(validated.dependencies.len(), 1);
@@ -36,8 +38,8 @@ fn test_project_universe_and_discovery() {
     let proj_dir = root.join("app");
     fs::create_dir_all(proj_dir.join("src")).unwrap();
     fs::write(
-        proj_dir.join("project.toml"),
-        "[project]\nname = \"app\"\nnamespace = \"app\"\nversion = \"0.1.0\"\n",
+        proj_dir.join("Archon.toml"),
+        "[package]\nname = \"app\"\nnamespace = \"app\"\nversion = \"0.1.0\"\n[lib]\n",
     )
     .unwrap();
     fs::write(proj_dir.join("src/package.ph"), "").unwrap();
@@ -47,7 +49,7 @@ fn test_project_universe_and_discovery() {
     assert_eq!(root_dir, proj_dir);
 
     let mut universe = ProjectUniverse::new();
-    let root_id = universe.load_root(root_dir.join("project.toml")).expect("universe load succeeds");
+    let root_id = universe.load_root(root_dir.join("Archon.toml")).expect("universe load succeeds");
     assert_eq!(root_id, ResolvedProjectId::from_raw(1));
     assert_eq!(universe.projects().len(), 1);
 }
@@ -59,8 +61,8 @@ fn test_filesystem_source_provider_resolution() {
     let proj_dir = root.join("geometry");
     fs::create_dir_all(proj_dir.join("src/shapes")).unwrap();
     fs::write(
-        proj_dir.join("project.toml"),
-        "[project]\nname = \"geometry\"\nnamespace = \"geometry\"\nversion = \"0.1.0\"\n",
+        proj_dir.join("Archon.toml"),
+        "[package]\nname = \"geometry\"\nnamespace = \"geometry\"\nversion = \"0.1.0\"\n[lib]\n",
     )
     .unwrap();
     fs::write(proj_dir.join("src/package.ph"), "expose .shapes\n").unwrap();
@@ -69,7 +71,7 @@ fn test_filesystem_source_provider_resolution() {
     fs::write(proj_dir.join("src/shapes/circle.ph"), "class Circle {}\nexport Circle\n").unwrap();
 
     let mut universe = ProjectUniverse::new();
-    let root_id = universe.load_root(proj_dir.join("project.toml")).unwrap();
+    let root_id = universe.load_root(proj_dir.join("Archon.toml")).unwrap();
     let project = universe.get_project(root_id).unwrap();
 
     let provider = FilesystemSourceProvider::new();
@@ -101,8 +103,8 @@ fn test_module_resolver_logical_imports_and_exposure() {
     let lib_dir = root.join("geometry");
     fs::create_dir_all(lib_dir.join("src/shapes")).unwrap();
     fs::write(
-        lib_dir.join("project.toml"),
-        "[project]\nname = \"geometry\"\nnamespace = \"geometry\"\nversion = \"0.1.0\"\n",
+        lib_dir.join("Archon.toml"),
+        "[package]\nname = \"geometry\"\nnamespace = \"geometry\"\nversion = \"0.1.0\"\n[lib]\n",
     )
     .unwrap();
     // Exposes .point and .shapes (which exposes .circle)
@@ -116,15 +118,15 @@ fn test_module_resolver_logical_imports_and_exposure() {
     let app_dir = root.join("app");
     fs::create_dir_all(app_dir.join("src")).unwrap();
     fs::write(
-        app_dir.join("project.toml"),
-        "[project]\nname = \"app\"\nnamespace = \"app\"\nversion = \"0.1.0\"\n[dependencies]\ngeometry = { path = \"../geometry\" }\n",
+        app_dir.join("Archon.toml"),
+        "[package]\nname = \"app\"\nnamespace = \"app\"\nversion = \"0.1.0\"\n[lib]\n[dependencies]\ngeometry = { path = \"../geometry\" }\n",
     )
     .unwrap();
     fs::write(app_dir.join("src/package.ph"), "").unwrap();
     fs::write(app_dir.join("src/main.ph"), "import geometry.point\n").unwrap();
 
     let mut universe = ProjectUniverse::new();
-    let app_root_id = universe.load_root(app_dir.join("project.toml")).unwrap();
+    let app_root_id = universe.load_root(app_dir.join("Archon.toml")).unwrap();
     let source_provider = FilesystemSourceProvider::new();
     let mut resolver = ModuleResolver::new(&universe, &source_provider);
 

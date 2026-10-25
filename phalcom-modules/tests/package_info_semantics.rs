@@ -1,4 +1,4 @@
-use phalcom_modules::manifest::ProjectManifest;
+use phalcom_modules::manifest::{Manifest, World};
 use phalcom_modules::package_info::{PackageArtifactIdentity, PackageAuthorDescriptor, PackageInfoDescriptor};
 
 #[test]
@@ -40,7 +40,7 @@ fn test_package_artifact_identity() {
 #[test]
 fn test_package_info_from_manifest() {
     let toml = r#"
-[project]
+[package]
 name = "demo_pkg"
 namespace = "demo_pkg"
 version = "0.2.1"
@@ -49,16 +49,24 @@ description = "A demo package"
 license = "MIT"
 homepage = "https://demo.dev"
 repository = "https://github.com/example/demo"
-source = "src"
+default-run = "main"
+
+[lib]
+
+[[bin]]
+name = "main"
+entry = "demo_pkg.cli"
+
+[[bin]]
+name = "demo_pkg"
 entry = "demo_pkg.main"
-default_entry = "demo_pkg.cli"
 
 [dependencies]
 helper = { path = "../helper" }
 "#;
 
-    let manifest = ProjectManifest::parse(toml).unwrap();
-    let validated = manifest.validate().unwrap();
+    let manifest = Manifest::parse(toml).unwrap();
+    let validated = manifest.world_view(World::Production).unwrap();
 
     let info = PackageInfoDescriptor::from_manifest(&validated);
     assert_eq!(&*info.name, "demo_pkg");

@@ -199,27 +199,55 @@ pub enum ImportRootTarget {
     Resolved(ResolvedProjectId),
 }
 
+/// Turns a physical spelling into its logical snake_case identifier text.
+///
+/// See [`ModuleComponent::from_physical`] for the rules. A word boundary is an
+/// uppercase letter after a lowercase letter or digit (`parseTools`), or the
+/// last capital of an acronym followed by a lowercase letter (`HTTPServer`).
+pub fn normalize_physical(s: &str) -> Result<String, InvalidModuleNameError> {
+    if s.is_empty() {
+        return Err(InvalidModuleNameError::Empty);
+    }
+    let chars: Vec<char> = s.chars().collect();
+    let mut normalized = String::with_capacity(s.len() + 4);
+    for (index, &c) in chars.iter().enumerate() {
+        match c {
+            '-' | ' ' | '_' => normalized.push('_'),
+            c if c.is_ascii_uppercase() => {
+                let previous = index.checked_sub(1).map(|position| chars[position]);
+                let next = chars.get(index + 1).copied();
+                let boundary = match previous {
+                    Some(previous) if previous.is_ascii_lowercase() || previous.is_ascii_digit() => true,
+                    Some(previous) if previous.is_ascii_uppercase() => next.is_some_and(|next| next.is_ascii_lowercase()),
+                    _ => false,
+                };
+                if boundary {
+                    normalized.push('_');
+                }
+                normalized.push(c.to_ascii_lowercase());
+            }
+            c if c.is_ascii_lowercase() || c.is_ascii_digit() => normalized.push(c),
+            other => return Err(InvalidModuleNameError::InvalidPhysicalChar(s.to_string(), other)),
+        }
+    }
+    Ok(normalized)
+}
+
 /// A validated snake_case component of a module path.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize, Deserialize)]
 pub struct ModuleComponent(Box<str>);
 
 impl ModuleComponent {
-    /// Creates a component from a canonical physical kebab-case spelling.
-    /// Physical underscores and mixed case are rejected before separator conversion.
-    pub fn from_kebab(s: &str) -> Result<Self, InvalidModuleNameError> {
-        if s.is_empty() {
-            return Err(InvalidModuleNameError::Empty);
-        }
-        let mut chars = s.chars();
-        let first = chars.next().expect("checked non-empty");
-        if !first.is_ascii_lowercase() {
-            return Err(InvalidModuleNameError::InvalidPhysicalForm(s.to_string()));
-        }
-        if chars.any(|c| !(c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')) || s.contains('_') {
-            return Err(InvalidModuleNameError::InvalidPhysicalForm(s.to_string()));
-        }
-        let converted = s.replace('-', "_");
-        Self::from_identifier(&converted)
+    /// Creates a component from a physical spelling: a file stem, a directory
+    /// name, or a package name.
+    ///
+    /// Physical spellings are ergonomic rather than canonical. `-` and spaces
+    /// become `_`, CamelCase word boundaries become `_`, and letters are
+    /// lowercased, so `parse-tools`, `parse_tools`, `ParseTools`, and
+    /// `Parse Tools` all name the logical component `parse_tools`. The result
+    /// must still be a valid identifier (no leading digit, ASCII only).
+    pub fn from_physical(s: &str) -> Result<Self, InvalidModuleNameError> {
+        Self::from_identifier(&normalize_physical(s)?)
     }
 
     /// Creates a component from its canonical logical snake_case spelling.
@@ -270,16 +298,6 @@ impl ModuleComponent {
             }
         }
         Ok(())
-    }
-
-    /// Canonical physical spelling used for source discovery.
-    pub fn to_kebab(&self) -> String {
-        self.0.replace('_', "-")
-    }
-
-    /// Canonical physical kebab-case representation.
-    pub fn physical_kebab(&self) -> String {
-        self.to_kebab()
     }
 
     /// Returns string slice of the component.
