@@ -254,9 +254,16 @@ fn test(args: &TestArgs) -> Result<(), ArchonError> {
         for (case, reason) in &report.skipped {
             println!("  skip {case}: {reason}");
         }
-        if let Err(error) = run {
-            crashed += 1;
-            println!("  CRASH test target `{name}` stopped before reporting every case: {error}");
+        match run {
+            Err(error) => {
+                crashed += 1;
+                println!("  CRASH test target `{name}` stopped before reporting every case: {error}");
+            }
+            Ok(()) if handle.records().is_empty() => {
+                crashed += 1;
+                println!("  CRASH test target `{name}` reported no cases; does its entry call `Harness.run`?");
+            }
+            Ok(()) => {}
         }
         println!("  {name}: {} passed, {} failed, {} skipped, {} filtered out", report.passed, report.failed.len(), report.skipped.len(), report.filtered);
         passed += report.passed;

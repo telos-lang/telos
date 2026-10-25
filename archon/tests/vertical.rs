@@ -153,3 +153,100 @@ fn resolution_and_selection_failures_stop_before_the_compiler() {
     // A missing explicit manifest never falls back to discovery.
     assert_eq!(archon(&["check", "--manifest-path", path(&scratch.path().join("nope/Archon.toml")), "--toolchain", path(&toolchain)]), 1);
 }
+
+/// A package `calc` with a library, a `runtime` test target over `cases`, and
+/// `testkit` as a development dependency. `cases` is the body of the test
+/// entry after the harness and suite are constructed.
+fn calc_with_tests(root: &Path, cases: &str) -> PathBuf {
+    let testkit = concat!(env!("CARGO_MANIFEST_DIR"), "/../packages/testkit");
+    write(
+        root,
+        "calc/Archon.toml",
+        &format!(
+            "[package]\nname = \"calc\"\nnamespace = \"calc\"\nversion = \"0.1.0\"\n\n[lib]\nroot = \"calc\"\n\n[[test]]\nname = \"runtime\"\nentry = \"calc_tests.main\"\n\n[dev-dependencies]\ntestkit = {{ path = \"{testkit}\" }}\n"
+        ),
+    );
+    write(root, "calc/src/package.ph", "expose .math\n");
+    write(root, "calc/src/math.ph", "class Math {\n  @class\n  double(_ n: Int) -> Int { n * 2 }\n}\n\nexport Math\n");
+    write(root, "calc/tests/package.ph", "expose .main\n");
+    write(
+        root,
+        "calc/tests/main.ph",
+        &format!("from testkit.suite import Suite\nfrom testkit.harness import Harness\nfrom calc.math import Math\n\nlet suite = Suite.new(\"math\")\n{cases}\nlet harness = Harness.new()\nharness.register(suite)\nharness.run\n"),
+    );
+    root.join("calc/Archon.toml")
+}
+
+const PASSING_CASES: &str = "suite.case(\"doubles\") || {\n  if Math.double(2) != 4 {\n    throw Error.new(\"expected 4\")\n  }\n}\nsuite.skip(\"later\", reason: \"not yet\")\n";
+
+fn archon_test(manifest: &Path, toolchain: &Path, extra: &[&str]) -> u8 {
+    let mut args = vec!["test", "--manifest-path", path(manifest), "--toolchain", path(toolchain)];
+    args.extend(extra);
+    archon(&args)
+}
+
+#[test]
+fn a_registered_test_target_runs_under_the_harness_and_leaves_the_production_artifact_alone() {
+    let scratch = tempfile::tempdir().expect("scratch");
+    let manifest = calc_with_tests(scratch.path(), PASSING_CASES);
+    let toolchain = toolchain(scratch.path());
+    assert_eq!(archon_test(&manifest, &toolchain, &[]), 0, "passing cases and a skip succeed");
+
+    let target = scratch.path().join("calc/target/archon");
+    let library = target.join("calc-0.1.0.telosc");
+    let overlay = target.join("dev/calc-0.1.0/test-runtime.telosc");
+    assert!(library.is_file(), "the package under test was frozen as an ordinary library artifact");
+    assert!(overlay.is_file(), "the overlay is written below dev/, keyed by kind and name");
+    assert_ne!(std::fs::read(&library).unwrap(), std::fs::read(&overlay).unwrap(), "the overlay is not the production artifact");
+}
+
+#[test]
+fn a_failing_case_a_crash_and_a_binary_that_reports_nothing_all_fail_the_run() {
+    let scratch = tempfile::tempdir().expect("scratch");
+    let toolchain = toolchain(scratch.path());
+
+    let failing = calc_with_tests(&scratch.path().join("failing"), "suite.case(\"wrong\") || {\n  if Math.double(2) != 5 {\n    throw Error.new(\"expected 5\")\n  }\n}\n");
+    assert_eq!(archon_test(&failing, &toolchain, &[]), 1, "a raising case fails the run");
+
+    let crashing = calc_with_tests(&scratch.path().join("crashing"), "suite.case(\"fine\") || { }\nthrow Error.new(\"escaped registration\")\n");
+    assert_eq!(archon_test(&crashing, &toolchain, &[]), 1, "an error outside any case fails the run");
+
+    // Negative control for the two above: the same shape with a passing body succeeds.
+    let passing = calc_with_tests(&scratch.path().join("passing"), "suite.case(\"fine\") || { }\n");
+    assert_eq!(archon_test(&passing, &toolchain, &[]), 0);
+
+    let silent = calc_with_tests(&scratch.path().join("silent"), "");
+    std::fs::write(
+        scratch.path().join("silent/calc/tests/main.ph"),
+        "from calc.math import Math\n\nSystem.print(\"forgot to run the harness\")\n",
+    )
+    .unwrap();
+    assert_eq!(archon_test(&silent, &toolchain, &[]), 1, "a target that reports no cases is not a pass");
+}
+
+#[test]
+fn a_filter_outside_a_failing_case_does_not_decide_the_outcome() {
+    let scratch = tempfile::tempdir().expect("scratch");
+    let toolchain = toolchain(scratch.path());
+    let manifest = calc_with_tests(
+        scratch.path(),
+        "suite.case(\"good\") || { }\nsuite.case(\"bad\") || {\n  throw Error.new(\"nope\")\n}\n",
+    );
+    assert_eq!(archon_test(&manifest, &toolchain, &[]), 1);
+    assert_eq!(archon_test(&manifest, &toolchain, &["::good"]), 0, "only selected cases decide the outcome");
+    assert_eq!(archon_test(&manifest, &toolchain, &["::bad"]), 1);
+}
+
+#[test]
+fn a_development_dependency_is_visible_to_tests_and_invisible_to_production_code() {
+    let scratch = tempfile::tempdir().expect("scratch");
+    let toolchain = toolchain(scratch.path());
+    let manifest = calc_with_tests(scratch.path(), PASSING_CASES);
+    assert_eq!(archon_test(&manifest, &toolchain, &["--test", "runtime"]), 0, "tests import testkit");
+    assert_eq!(archon_test(&manifest, &toolchain, &["--test", "ghost"]), 1, "an unknown test target is an error");
+
+    // The library tries to import the development-only dependency.
+    write(scratch.path(), "calc/src/math.ph", "from testkit.suite import Suite\n\nclass Math {\n  @class\n  double(_ n: Int) -> Int { n * 2 }\n}\n\nexport Math\n");
+    let status = archon(&["check", "--manifest-path", path(&manifest), "--toolchain", path(&toolchain)]);
+    assert_eq!(status, 1, "production code cannot see a dev-dependency");
+}

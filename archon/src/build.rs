@@ -256,12 +256,12 @@ struct RootShape {
     edges: Vec<(ModuleComponent, usize, DependencyKind)>,
 }
 
-/// Source directory below the package root, and artifact-name suffix, of a development target kind.
-fn overlay_layout(kind: TargetKind) -> (&'static str, &'static str) {
+/// Source directory below the package root of a development target kind.
+fn overlay_directory(kind: TargetKind) -> &'static str {
     match kind {
-        TargetKind::Test => ("tests", "tests"),
-        TargetKind::Example => ("examples", "examples"),
-        TargetKind::Bench => ("benches", "benches"),
+        TargetKind::Test => "tests",
+        TargetKind::Example => "examples",
+        TargetKind::Bench => "benches",
         TargetKind::Bin | TargetKind::Lib => unreachable!("only development targets are built as overlays"),
     }
 }
@@ -355,10 +355,12 @@ impl<'a> Builder<'a> {
         }
         edges.extend(node.dependencies.iter().map(|(alias, dependency)| (alias.clone(), *dependency, DependencyKind::Normal)));
         edges.extend(node.dev_dependencies.iter().map(|(alias, dependency)| (alias.clone(), *dependency, DependencyKind::Dev)));
-        let (directory, suffix) = overlay_layout(target.id.kind);
+        let directory = overlay_directory(target.id.kind);
         let shape = RootShape {
             package: ResolvedPackageIdentity {
-                name: format!("{}-{suffix}", package.name),
+                // The compiler requires a package name that is itself a valid
+                // namespace, so the overlay is named for its module world.
+                name: target.entry_namespace.to_string(),
                 namespace: target.entry_namespace.clone(),
                 version: package.version.to_string(),
                 origin: PackageOrigin::Workspace,
