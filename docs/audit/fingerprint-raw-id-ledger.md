@@ -110,9 +110,10 @@ Original finding, kept for reference:
   it fails.
 - **Not directly tested:** the iteration-requirement and realization-selection
   sites. They are reachable only through `callable_body_product_fingerprint`,
-  which still hashes raw `TypeId`s elsewhere (`hash_type_knowledge`,
-  `expression.callable`, `selection.exact_target`, ...). A shift test on them
-  would fail for reasons outside L1b. See "Not yet audited".
+  which still hashed raw `TypeId`s elsewhere at the time
+  (`hash_type_knowledge`, `selection.exact_target`, ...). A shift test on them
+  would have failed for reasons outside L1b. Closed by L3, which made the
+  whole callable path portable.
 
 ## L2: static-definition program fingerprint hashes `Debug` of `TypeId` / `StaticValueRef` (latent)
 
@@ -138,20 +139,55 @@ Original finding, kept for reference:
 - **Tests:** an allocation-shifted store gives an equal fingerprint, and a
   changed constant value gives a different one.
 
-## L3: `checked_static_body_product_fingerprint` hashes `Debug` of the whole body (OPEN-WORLD)
+## L3: `checked_static_body_product_fingerprint` hashed `Debug` of the whole body (FIXED)
 
-- **File / symbol:** `fingerprint.rs::checked_static_body_product_fingerprint`,
-  which runs `format!("{body:?}")`.
-- **Raw identity:** every `TypeId`, `StaticValueRef` and residual ref inside
-  `CheckedStaticBody`, plus `SourceRange`.
-- **Why unstable:** `QueryKind::CheckedStaticBody` is `OpenWorld`, so it is
-  persisted. Debug text is not a semantic contract, and adding a field or
-  renaming a variant changes identity.
-- **Replacement:** a structural walk with `StaticSemanticFingerprinter`, the
-  same pattern `static_constant_product_fingerprint` already uses for its
-  checked part.
-- **Scope:** medium-large, because the type has many fields. **Collision:** low
-  to medium. **Tests:** the same allocation-shift pair as L2.
+**Status: fixed** on `agent/fp-l3` (commits "fix(semantic): fingerprint callable
+body analyses portably" and "fix(semantic): fingerprint checked static bodies
+portably"). Plan and slice list: [`fingerprint-l3-plan.md`](fingerprint-l3-plan.md).
+
+- The ledger's original replacement (`StaticSemanticFingerprinter`) was wrong
+  for most of the body: that fingerprinter only knows static values and
+  residuals. The twelve checker indexes inside `CheckedStaticBody` are the same
+  ones `callable_body_product_fingerprint` already walks, so the walker is
+  **shared**: `hash_expression_analysis`, `hash_binding_state`,
+  `hash_associated_resolutions`, `hash_sequence_literals`,
+  `hash_match_resolutions`, `hash_pattern_site_resolutions`.
+- `checked_static_body_product_fingerprint(body, store)` destructures
+  `CheckedStaticBody` exhaustively (a new field fails the build) and adds
+  static-only walkers: applications, constructions, member projections,
+  iteration lanes, proof predicates, `SemanticDependency` (only
+  `GenericConformance` embeds ids) and diagnostic guidance. Source ranges are
+  kept where the old `Debug` hash had them, because the evaluator keys AST
+  continuation lookup on `CheckedStaticApplication.source_range`.
+- `static_definition_product_fingerprint(product, store)` also digests the
+  signature's static domains and generic signature portably (they were raw).
+- **The callable-body path had the same defect and a worse one.** Every
+  `TypeKnowledge`, denotation, binding contract, dispatch site, match proof
+  environment, sequence literal, associated resolution and family application
+  hashed raw ids. All are now portable through `PortableIdentity`.
+- **Merge-loss regression found on the way.** Commit `828489376` (callable-body
+  coverage) was dropped by merge `f1d2b6dc7`, so the callable fingerprint
+  silently ignored most of the analysis. The twelve failing
+  `callable_body_product_*` tests were its spec, not "empty-store" noise as the
+  handoff said. Restored coverage makes all 55 `incremental::fingerprints`
+  tests pass.
+- Tests: `callable_body_product_{survives_type_allocation_shift,covers_every_typed_site}`
+  and `checked_static_body_product_{survives_type_allocation_shift,covers_every_typed_site}`
+  (hand-built, no session). The shift tests were negative-controlled: reverting
+  one leaf to a raw id fails them.
+- **Still raw:** `StaticValueRef` in value-variant member projections (the
+  checker never produces them; the raw ref can only over-invalidate), and the
+  `Operational` root arm, which goes through `hash_canonical_static_program`
+  (L2).
+- **Findings, not fixed** (they change coverage and need a decision):
+  - F1. `callable_body_product_fingerprint` hashes `analysis.dependencies`
+    (callable ids) but not `analysis.semantic_dependencies`, which the static
+    walker does cover. Whether callable-body consumers need it is a coverage
+    decision.
+  - F2. `ResolvedVariantCandidate.case_instantiation` is not hashed.
+  - F3. `hash_debug_without_source_ranges` over AST is still `Debug` text
+    (policy, see "Not yet audited").
+  - F4. L2 needs a `StaticValueStore` and is separate.
 
 ## L4: `signature_projection_input_fingerprint` hashes `Debug` of checked roots (latent)
 
@@ -204,6 +240,21 @@ Original finding, kept for reference:
 - **Tests:** load two synthetic roots in order A,B and in order B,A, and assert
   the same per-project interface fingerprint.
 
+## L7: module static binding index hashes raw slots on purpose (documented)
+
+`hash_module_static_binding_index` digests binding contracts, knowledge,
+denotations and consistency with `RawSlots`, the explicit raw implementation of
+`IdentityDigest`. It feeds `ModuleStaticBindings` products consumed in-session
+by static bodies. Switching it to `PortableIdentity` needs the module's store at
+the two `module_static_binding_*_fingerprint` callers. Open; low risk while
+`QueryKind::ModuleStaticBindings` is not persisted.
+
+## L8: declaration surface hashes raw slots on purpose (documented)
+
+The declaration-surface walkers (`hash_type_knowledge` and friends called from
+the surface fingerprints) also use `RawSlots`. Same shape as L7 and the same
+condition for closing it: thread the store, then swap in `PortableIdentity`.
+
 ## Classified as acceptable (no action)
 
 - `ImplId { module, local: ImplLocalId(u32) }`: a per-module source ordinal,
@@ -218,9 +269,9 @@ Original finding, kept for reference:
 - `hash_flow_graph_semantics`: `node.id` / `edge.id` are flow-graph arena IDs,
   but they are body-local and produced in source order. Confirm before
   classifying them. They reach `CallableBody` (`OpenWorld`).
-- `callable_body_product_fingerprint`: `expression_id` / `binding_id` are
-  body-local ordinals. They are likely fine, but confirm they come from source
-  order and not from allocation in a shared store.
+- `callable_body_product_fingerprint`: audited under L3. All `TypeId`-bearing
+  carriers are portable; `expression_id` / `binding_id` remain body-local
+  ordinals, still to be confirmed as source-order.
 - `static_eval/residual.rs:707-717` (`cid` / `fid`), `semantic_shard.rs`
   (`source.id`), `trait_dispatch.rs:122-132`.
 - `hash_debug_without_source_ranges` over AST (`StaticDefinitionBodyRepr` arms):

@@ -136,11 +136,9 @@ reason, so adding a field fails the build until someone classifies it.
 
 ## Findings (recorded, not fixed here)
 
-- F1. `callable_body_product_fingerprint` omits `ExpressionAnalysis.call_specialization`,
-  `.call`, `.explanation`, `.binding_write`. `call_specialization` is "the
-  canonical generic arguments selected for this call site" which lowering must
-  not redo; omitting it means a changed specialization can leave the product
-  fingerprint equal. Needs a coverage decision.
+- F1. `callable_body_product_fingerprint` hashes `analysis.dependencies`
+  (callable ids) but not `analysis.semantic_dependencies`, which the static
+  walker covers. Needs a coverage decision.
 - F2. `BranchProofEnvironment`-bearing `ResolvedVariantCandidate.case_instantiation`
   is not hashed.
 - F3. `hash_debug_without_source_ranges` over AST (`StaticDefinitionBodyRepr`
