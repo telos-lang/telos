@@ -295,7 +295,9 @@ class Probe {
 }
 
 /// The conservative opaque-call policy also invalidates uncaptured mutable
-/// locals; a later capture/effect summary may refine this precision boundary.
+/// locals down to their persistent contract; a later capture/effect summary may
+/// refine this precision boundary. An inferred initializer contract is enforced
+/// on every write like an annotation, so it survives as assumed evidence.
 #[test]
 fn opaque_call_drops_uncaptured_mutable_current_knowledge() {
     let f = Fixture::new(
@@ -311,8 +313,9 @@ class Probe {
 }
 "#,
     );
+    let int_ty = f.ty("Int");
     let run = f.callable("Probe", "run", DispatchSide::Class);
-    let expected = unknown(UnknownReason::NoTypeEvidence);
+    let expected = known(int_ty).assumed().origin(EvidenceOrigin::Flow);
 
     f.assert_binding_expectation(run, "value", binding().current(expected.clone()).mutable(true));
     f.assert_binding_expectation(run, "observed", binding().current(expected));

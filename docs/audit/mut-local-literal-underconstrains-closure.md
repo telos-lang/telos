@@ -1,33 +1,19 @@
-# An unannotated `let mut` integer local that is assigned in a nested block under-constrains its closure
+# An unannotated `let mut` local read after an opaque call carried no type, so a closure returning it under-constrained its generic call
 
-**Status:** open. Worked around in `packages/parse/tests/clients/dsl-test.ph` by annotating the locals.
+**Status:** fixed in `reconcile_binding_contract_for_opaque_current` (`phalcom-semantic/src/checker/binding.rs`). `packages/parse/tests/clients/dsl-test.ph` no longer annotates its `let mut` locals.
 
 ## Symptom
 
-A generic call whose closure argument ends in such a local gets no call specialization. The program then fails at run time with `internal error: no active conformance target for requirement ... Source.size`, because the callee's frame has an empty conformance environment. No diagnostic is shown.
+A generic call whose closure argument ends in such a local got no call specialization. The program then failed at run time with `internal error: no active conformance target for requirement ... Source.size`, because the callee's frame had an empty conformance environment. No diagnostic was shown.
 
-## Minimal reproducer
+## Cause
 
-```
-import parse_tests.support.test as Testing
-from parse.run import Parse
-from parse.source.text_source import TextSource
-from parse.text import Text
+The first write-up blamed integer-literal inference in nested blocks. That was wrong: the literal `0` is a plain `Int`. The cause is the opaque-call barrier (`FlowState::invalidate_opaque_calls`). It resets every mutable local's current knowledge. A source-annotated contract survives as `Assumed(contract.ty)`, but an `InferredInitializer` contract fell through to `Unknown(NoTypeEvidence)`. Any call in the closure body (`bytes.at(i)`, `<`) therefore erased the local's type, the join with the assigning branch stayed `Unknown`, and the closure body's result had no type. `check_call` then saw the return type variable with no evidence and published no specialization.
 
-let g1 = Text.asciiDigit.many1.map |bytes| {
-  let mut i = 0
-  if i < 0 { i = 1 }
-  i
-}
-System.print(Testing.Test.show(Parse.runAll(g1, TextSource.new("12"))))
-```
+## Fix
 
-Annotating the local (`let mut i: Int = 0`) makes it pass. A straight-line `i = i + 1` and an `if` that does not assign also pass, so the trigger is an assignment inside a nested block.
+An inferred initializer contract is enforced on every write by the same assignment check as an annotation, so it is an equally sound bound after an opaque call. It now survives as `Assumed(contract.ty)` with `EvidenceOrigin::Flow`.
 
-## Where it shows
+## Still open
 
-`check_call` in `phalcom-semantic/src/checker/call.rs` reports `Underconstrained` for the `map` call, so `publish_call_specialization` is never reached and `call_environment_recipes` has no entry for the enclosing generic calls.
-
-## Not yet done
-
-The checker should default the literal when the flow join of the assignment settles, or give the nested-block assignment the local's declared type.
+Budget exhaustion and an under-constrained closure result in generic call inference still produce no diagnostic when the call status is otherwise unrecorded.

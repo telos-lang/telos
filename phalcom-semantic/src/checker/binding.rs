@@ -235,6 +235,19 @@ fn reconcile_binding_contract_for_opaque_current(contract: Option<&BindingContra
         };
     }
 
+    // An inferred initializer contract is enforced on every write exactly like
+    // an annotation, so it bounds the value after an opaque call. Dropping to
+    // `Unknown` would leave a closure that returns the local with no result
+    // evidence, and the enclosing generic call would lose its specialization.
+    if matches!(contract.origin, BindingContractOrigin::InferredInitializer) {
+        return BindingReconciliation {
+            current: TypeKnowledge::assumed(contract.ty, EvidenceOrigin::Flow),
+            consistency: BindingConsistency::Assumed {
+                basis: AssumptionBasis::MissingValueEvidence(UnknownReason::NoTypeEvidence),
+            },
+        };
+    }
+
     BindingReconciliation {
         current: unknown.clone(),
         consistency: BindingConsistency::Blocked(BlockReason::UnknownType(UnknownReason::NoTypeEvidence)),

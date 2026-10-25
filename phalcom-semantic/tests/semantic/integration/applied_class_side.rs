@@ -38,7 +38,7 @@ class Probe {
 
     fixture.assert_type(
         fixture.expression(run, "Box<Int>.instances").knowledge.ty().expect("Box<Int> getter result"),
-        int_instances,
+        int_instances.clone(),
     );
     fixture.assert_type(
         fixture
@@ -46,7 +46,7 @@ class Probe {
             .knowledge
             .ty()
             .expect("Box<String> getter result"),
-        string_instances,
+        string_instances.clone(),
     );
     fixture.assert_type(
         fixture.expression(run, "Box.new(10)").knowledge.ty().expect("inferred constructor result"),
@@ -74,17 +74,17 @@ class Probe {
         );
     }
 
-    assert!(
-        fixture.binding(run, "int_instances").current.is_unknown(),
-        "opaque calls intentionally invalidate mutable local current knowledge"
+    fixture.assert_type(
+        fixture.binding(run, "int_instances").current.ty().expect("mutable local keeps its inferred contract as assumed knowledge"),
+        int_instances.clone(),
     );
-    assert!(
-        fixture.binding(run, "string_instances").current.is_unknown(),
-        "opaque calls intentionally invalidate mutable local current knowledge"
+    fixture.assert_type(
+        fixture.binding(run, "string_instances").current.ty().expect("mutable local keeps its inferred contract as assumed knowledge"),
+        string_instances.clone(),
     );
-    assert!(
-        fixture.binding(run, "inferred").current.is_unknown(),
-        "opaque calls intentionally invalidate mutable local current knowledge"
+    fixture.assert_type(
+        fixture.binding(run, "inferred").current.ty().expect("mutable local keeps its inferred contract as assumed knowledge"),
+        boxed_int.clone(),
     );
     fixture.assert_type(fixture.binding(run, "explicit").current.ty().expect("final constructor result"), boxed_int);
 

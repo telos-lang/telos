@@ -8,9 +8,6 @@ from testkit import Suite
 
 
 let suite = Suite.new("dsl")
-// `let mut` locals are annotated: an unannotated integer literal assigned inside a
-// nested block leaves the closure result under-constrained (see
-// docs/audit/mut-local-literal-underconstrains-closure.md).
 suite.case("dsl") || {
   let ws = Text.whitespaceByte.many
 
@@ -27,8 +24,8 @@ suite.case("dsl") || {
 
   // integer: optional '-' followed by digits.
   let digits = Text.asciiDigit.many1.map |bytes| {
-    let mut value: Int = 0
-    let mut i: Int = 0
+    let mut value = 0
+    let mut i = 0
     while i < bytes.size {
       value = value * 10 + (bytes.at(i) - 48)
       i = i + 1
