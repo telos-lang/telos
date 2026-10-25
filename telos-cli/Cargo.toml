@@ -1,0 +1,24 @@
+[package]
+name = "telos-cli"
+version = "0.1.0"
+edition = "2024"
+description = "The `telos` compiler driver: compiles an already-resolved package world."
+
+[lib]
+name = "telos_cli"
+path = "src/lib.rs"
+
+[[bin]]
+name = "telos"
+path = "src/main.rs"
+
+[dependencies]
+clap = { version = "4.5.41", features = ["derive"] }
+thiserror = "2.0.12"
+phalcom-core = { path = "../phalcom-core" }
+phalcom-modules = { path = "../phalcom-modules" }
+phalcom-compiler-artifact = { path = "../phalcom-compiler-artifact" }
+phalcom-repl = { path = "../phalcom-repl" }
+
+[dev-dependencies]
+tempfile = "3"

@@ -1,0 +1,163 @@
+//! Argument model of the `telos` command line.
+
+use clap::{Args, Parser, Subcommand, ValueEnum};
+use std::path::PathBuf;
+
+/// `telos`: compile an already-resolved package world.
+#[derive(Debug, Parser)]
+#[command(name = "telos", version, about)]
+pub struct Cli {
+    /// The operation to perform.
+    #[command(subcommand)]
+    pub command: Command,
+}
+
+/// The driver's commands.
+#[derive(Debug, Subcommand)]
+pub enum Command {
+    /// Compile a package from explicit resolved inputs and freeze its `.telosc`.
+    Compile(CompileArgs),
+    /// Semantically check a package from explicit resolved inputs.
+    Check(InputArgs),
+    /// Run a package artifact's portable executable.
+    Run(RunArgs),
+    /// Start the interactive REPL.
+    Repl,
+    /// Describe a `.telosc` artifact.
+    Inspect(InspectArgs),
+    /// Validate a `.telosc` artifact without modifying anything.
+    Verify(VerifyArgs),
+}
+
+/// The explicit resolved world of a package to compile or check.
+///
+/// `telos` never resolves any of this itself: package versions, dependency
+/// artifacts, and the Universe are named here exactly.
+#[derive(Debug, Args)]
+pub struct InputArgs {
+    /// Directory holding the package's `package.ph` and module tree.
+    #[arg(long, value_name = "DIR")]
+    pub package_root: PathBuf,
+    /// Exact package name.
+    #[arg(long)]
+    pub name: String,
+    /// Exact package version.
+    #[arg(long)]
+    pub version: String,
+    /// Module namespace of the package; defaults to the name with `-` as `_`.
+    #[arg(long)]
+    pub namespace: Option<String>,
+    /// Entry module relative to the package, dot-separated (for example `main`).
+    #[arg(long, value_name = "MODULE")]
+    pub entry: String,
+    /// The Universe artifact to compile over.
+    #[arg(long, value_name = "FILE")]
+    pub universe: PathBuf,
+    /// Digest the Universe artifact must have (hex). Defaults to the named file's own.
+    #[arg(long, value_name = "HEX")]
+    pub universe_digest: Option<String>,
+    /// A direct dependency artifact, `NAME@VERSION=FILE[#DIGEST]`, imported under
+    /// its namespace as the alias.
+    #[arg(long, value_name = "SPEC")]
+    pub dependency: Vec<String>,
+    /// A transitive dependency artifact, `NAME@VERSION=FILE[#DIGEST]`, admitted
+    /// but not importable by the package; reach it with `--edge`.
+    #[arg(long, value_name = "SPEC")]
+    pub transitive: Vec<String>,
+    /// An edge between two named artifacts, `PARENT:CHILD`.
+    #[arg(long, value_name = "PARENT:CHILD")]
+    pub edge: Vec<String>,
+}
+
+/// Which product `telos compile` emits.
+#[derive(Clone, Copy, Debug, ValueEnum)]
+pub enum Emit {
+    /// The package's full `.telosc` artifact.
+    Artifact,
+}
+
+/// Arguments of `telos compile`.
+#[derive(Debug, Args)]
+pub struct CompileArgs {
+    /// The resolved world to compile.
+    #[command(flatten)]
+    pub input: InputArgs,
+    /// Product to emit.
+    #[arg(long, value_enum, default_value = "artifact")]
+    pub emit: Emit,
+    /// Where to write the product.
+    #[arg(long, short, value_name = "FILE")]
+    pub output: PathBuf,
+}
+
+/// Arguments of `telos run`.
+#[derive(Debug, Args)]
+pub struct RunArgs {
+    /// The package artifact to run.
+    pub artifact: PathBuf,
+    /// The Universe artifact it was built over.
+    #[arg(long, value_name = "FILE")]
+    pub universe: PathBuf,
+    /// A dependency artifact of the package (repeatable, any order).
+    #[arg(long = "with-artifact", value_name = "FILE")]
+    pub with_artifact: Vec<PathBuf>,
+    /// Program arguments (after `--`). Not yet transported to the runtime.
+    #[arg(last = true)]
+    pub program_args: Vec<String>,
+}
+
+/// What `telos inspect` shows.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, ValueEnum)]
+pub enum Topic {
+    /// Header and section directory.
+    #[default]
+    All,
+    /// Artifact header.
+    Header,
+    /// Section directory.
+    Sections,
+    /// Module list (needs a decoded package world; not yet available).
+    Modules,
+    /// Semantic world (not yet available).
+    Semantic,
+    /// Query image (not yet available).
+    Queries,
+    /// Metadata (not yet available).
+    Metadata,
+}
+
+/// Output rendering.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, ValueEnum)]
+pub enum Format {
+    /// Human-readable text.
+    #[default]
+    Human,
+    /// Structured JSON.
+    Json,
+}
+
+/// Arguments of `telos inspect`.
+#[derive(Debug, Args)]
+pub struct InspectArgs {
+    /// The `.telosc` artifact.
+    pub artifact: PathBuf,
+    /// What to show.
+    #[arg(value_enum, default_value = "all")]
+    pub topic: Topic,
+    /// Output format.
+    #[arg(long, value_enum, default_value = "human")]
+    pub format: Format,
+}
+
+/// Arguments of `telos verify`.
+#[derive(Debug, Args)]
+pub struct VerifyArgs {
+    /// The `.telosc` artifact.
+    pub artifact: PathBuf,
+    /// A Universe to also verify package composition against.
+    #[arg(long, value_name = "FILE")]
+    pub universe: Option<PathBuf>,
+    /// Dependency artifacts for composition (repeatable, any order).
+    #[arg(long = "with-artifact", value_name = "FILE")]
+    pub with_artifact: Vec<PathBuf>,
+}

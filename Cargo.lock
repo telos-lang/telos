@@ -1837,6 +1837,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "telos-cli"
+version = "0.1.0"
+dependencies = [
+ "clap",
+ "phalcom-compiler-artifact",
+ "phalcom-core",
+ "phalcom-modules",
+ "phalcom-repl",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "telos-observability"
 version = "0.1.0"
 dependencies = [
