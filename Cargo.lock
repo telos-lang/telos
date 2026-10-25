@@ -1868,6 +1868,8 @@ dependencies = [
  "phalcom-core",
  "phalcom-modules",
  "phalcom-repl",
+ "phalcom-type-meta",
+ "serde_json",
  "tempfile",
  "thiserror",
 ]
