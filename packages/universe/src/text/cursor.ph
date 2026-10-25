@@ -1,3 +1,8 @@
+//! Forward cursor navigation over UTF-8 text.
+//!
+//! Defines [`TextCursor`] for scanning, peeking, and consuming characters
+//! and prefixes across strings and substrings with checkpoint/restore support.
+
 from universe.scalar.string_index import StringIndex
 from universe.text.substring import Substring
 
@@ -6,6 +11,9 @@ class TextCursor {
   _source: Substring
   mut _offset: Int
 
+  /// Constructs a text cursor over `source` starting at offset 0.
+  ///
+  /// @param source — String or Substring to navigate.
   @constructor
   new(_ source) {
     _source = if source.is(Substring) { source } else { source.asSubstring }
@@ -27,17 +35,19 @@ class TextCursor {
     _offset
   }
 
-  /// Current position as a StringIndex.
+  /// Current position as a [`StringIndex`].
   index -> StringIndex {
     StringIndex(_offset)
   }
 
-  /// Returns the unconsumed remaining text as a Substring.
+  /// Returns the unconsumed remaining text as a [`Substring`].
   remaining -> Substring {
     _source.slice(_offset, _source.byteCount)
   }
 
   /// Looks ahead at the next Unicode scalar without advancing the cursor.
+  ///
+  /// @returns `Some(Char)` or `None` if at end.
   peek() -> Option<Char> {
     if _offset >= _source.byteCount {
       return None
@@ -46,6 +56,8 @@ class TextCursor {
   }
 
   /// Consumes and returns the next Unicode scalar, advancing the cursor.
+  ///
+  /// @returns `Some(Char)` or `None` if at end.
   next() -> Option<Char> {
     if _offset >= _source.byteCount {
       return None
@@ -62,7 +74,10 @@ class TextCursor {
     self.remaining.startsWith(prefix)
   }
 
-  /// If the remaining text starts with `prefix`, advances past it and returns true.
+  /// If the remaining text starts with `prefix`, advances past it and returns `true`.
+  ///
+  /// @param prefix — Prefix to match and consume.
+  /// @returns `true` if consumed, `false` otherwise.
   consume(_ prefix) -> Bool {
     if self.remaining.startsWith(prefix) {
       let len = if prefix.is(Char) {
@@ -86,6 +101,8 @@ class TextCursor {
   }
 
   /// Restores the cursor position to a previous checkpoint.
+  ///
+  /// @param cp — Checkpoint offset previously obtained from `checkpoint()`.
   restore(_ cp: Int) {
     _offset = cp
   }

@@ -1,4 +1,9 @@
-@!documentation("Text encoding, formatting, and string manipulation utilities.")
+//! Text encoding, formatting, and string manipulation utilities.
+//!
+//! Defines text views ([`Substring`]), cursor navigation ([`TextCursor`]),
+//! mutable string accumulation ([`StringBuilder`]), line coordinate indexing
+//! ([`LineMap`], [`SourceLocation`]), streaming output ([`TextWriter`]),
+//! and common text errors ([`Utf8Error`], [`IntParseError`], [`FloatParseError`]).
 
 expose .substring
 expose .traits

@@ -1,3 +1,8 @@
+//! Observability and execution trace logging sinks.
+//!
+//! Defines [`Tracer`] for logging callable invocations, normal returns,
+//! and raised errors to diagnostic outputs.
+
 /// Observability and execution trace sink.
 class Tracer {
 
