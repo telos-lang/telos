@@ -1329,6 +1329,7 @@ dependencies = [
  "phalcom-type-meta",
  "serde",
  "serde_json",
+ "telos-doc",
  "telos-observability",
  "tempfile",
  "thiserror",
@@ -1868,6 +1869,15 @@ dependencies = [
  "phalcom-modules",
  "phalcom-repl",
  "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "telos-doc"
+version = "0.1.0"
+dependencies = [
+ "phalcom-ast",
+ "phalcom-common",
  "thiserror",
 ]
 
