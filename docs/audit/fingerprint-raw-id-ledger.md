@@ -115,7 +115,21 @@ Original finding, kept for reference:
   would have failed for reasons outside L1b. Closed by L3, which made the
   whole callable path portable.
 
-## L2: static-definition program fingerprint hashes `Debug` of `TypeId` / `StaticValueRef` (latent)
+## L2: static-definition program fingerprint hashed `Debug` of `TypeId` / `StaticValueRef` (FIXED)
+
+**Status: fixed** in `f3541cfdd` ("fingerprint static semantics portably").
+`hash_canonical_static_program` now takes `TypeStore`, `StaticValueStore` and
+`ProjectUniverse` and walks `OperationalNode` through
+`hash_operational_node` with `StaticSemanticFingerprinter` (`Constant` goes to
+`value`, `TypeForm` / `StaticConstruction` / `Sequence` types go to `ty`). The
+result domain goes through `PortableIdentity::static_value_domain`, and
+dependencies go through `hash_unordered_dependencies`. The store reaches the
+query through a parameter on `static_definition_product_fingerprint`. Test
+added in `0346b3c9d`:
+`canonical_static_program_hash_survives_type_and_value_allocation_shift`
+(`db/fingerprint_case_tests.rs`). The fixture guard asserts that the raw
+`Debug` text really moves. Reverting the `Constant` arm to `Debug` fails the
+test. The original audit notes follow.
 
 - **File / symbol:** `fingerprint.rs::hash_canonical_static_program`, which runs
   `format!("{:?}", program.root)`, `program.result.hash` and
@@ -176,9 +190,9 @@ portably"). Plan and slice list: [`fingerprint-l3-plan.md`](fingerprint-l3-plan.
   (hand-built, no session). The shift tests were negative-controlled: reverting
   one leaf to a raw id fails them.
 - **Still raw:** `StaticValueRef` in value-variant member projections (the
-  checker never produces them; the raw ref can only over-invalidate), and the
-  `Operational` root arm, which goes through `hash_canonical_static_program`
-  (L2).
+  checker never produces them; the raw ref can only over-invalidate). The
+  `Operational` root arm goes through `hash_canonical_static_program` and has
+  been portable since L2 was fixed.
 - **Findings, not fixed** (they change coverage and need a decision):
   - F1. `callable_body_product_fingerprint` hashes `analysis.dependencies`
     (callable ids) but not `analysis.semantic_dependencies`, which the static
@@ -187,9 +201,27 @@ portably"). Plan and slice list: [`fingerprint-l3-plan.md`](fingerprint-l3-plan.
   - F2. `ResolvedVariantCandidate.case_instantiation` is not hashed.
   - F3. `hash_debug_without_source_ranges` over AST is still `Debug` text
     (policy, see "Not yet audited").
-  - F4. L2 needs a `StaticValueStore` and is separate.
+  - F4. L2 needs a `StaticValueStore` and is separate. (Closed: L2 fixed in
+    `f3541cfdd`.)
 
-## L4: `signature_projection_input_fingerprint` hashes `Debug` of checked roots (latent)
+## L4: `signature_projection_input_fingerprint` hashed `Debug` of checked roots (FIXED)
+
+**Status: fixed** in `f3541cfdd`. The function now lives in `fingerprint.rs`
+and is called from `query.rs`. Each fact hashes:
+
+- `use_id`;
+- `hash_ast_structure(&fact.checked.root)`, which drops source ranges;
+- the local proof graph, through `PortableIdentity`;
+- `hash_static_key_projection`, a structural walk;
+- `static_constant_reads`;
+- dependencies, through `hash_unordered_dependencies`.
+
+Coverage is unchanged in spirit: the result type and the checker indexes are
+still not hashed. Test added in `0346b3c9d`:
+`signature_projection_input_ignores_source_movement_but_tracks_key_semantics`.
+Moving the key leaves the input equal. Changing the key expression or the
+projected key changes it. Reverting the root to `Debug` fails the test. The
+original audit notes follow.
 
 - **File / symbol:** `phalcom-semantic/src/db/query.rs`,
   `signature_projection_input_fingerprint`, which runs
@@ -198,7 +230,14 @@ portably"). Plan and slice list: [`fingerprint-l3-plan.md`](fingerprint-l3-plan.
 - **Why unstable:** it only feeds the StaticDefinition input fingerprint
   (`Unsupported`), so the impact is latent. Repair it together with L2.
 
-## L5: `static_constant_input_fingerprint` hashes `expected_type: Option<TypeId>` (latent)
+## L5: `static_constant_input_fingerprint` hashed `expected_type: Option<TypeId>` (FIXED)
+
+**Status: fixed** in `f3541cfdd`. It hashes `expected_type` through
+`PortableIdentity::ty` (not `StaticSemanticFingerprinter`, because the input
+fingerprint has no value store in scope). Test:
+`static_constant_expected_type_fingerprint_survives_allocation_shift`
+(`tests/semantic/incremental/fingerprints.rs`). Reverting to `expected_type.hash`
+fails it (checked 2026-10-25). The original audit notes follow.
 
 - **File / symbol:** `fingerprint.rs::static_constant_input_fingerprint`,
   which runs `expected_type.hash`.
