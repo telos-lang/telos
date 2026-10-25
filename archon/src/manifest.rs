@@ -416,7 +416,7 @@ entry = "parse_tools.server"
 
 [[test]]
 name = "parser"
-entry = "parse_tests.parser"
+entry = "parse_tools_tests.parser"
 
 [dependencies]
 text = "^1.0"
