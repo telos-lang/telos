@@ -131,6 +131,16 @@ impl QueryBudget {
         }
     }
 
+    /// Starts a new fixed-point round: forgets the iterations charged so far.
+    ///
+    /// The iteration cap bounds one fixed point, not a whole query. Without
+    /// the reset, every constraint propagation in a body drew from one pool of
+    /// `max_scc_iterations`, so a body with enough generic calls exhausted it
+    /// and later calls silently lost their call specialization.
+    pub fn begin_scc_round(&mut self) {
+        self.scc_iterations_taken = 0;
+    }
+
     /// Charges one shared fixed-point iteration used by inference and SCC queries.
     pub fn charge_scc_iteration(&mut self) -> Result<(), BudgetReport> {
         self.scc_iterations_taken += 1;
@@ -364,5 +374,22 @@ impl<T> RelationOutcome<T> {
             value,
             evidence: RelationEvidence::default(),
         }
+    }
+}
+
+#[cfg(test)]
+mod scc_round_tests {
+    use super::*;
+
+    /// The iteration cap bounds one fixed point; a new round starts from zero.
+    #[test]
+    fn a_new_scc_round_restores_the_iteration_allowance() {
+        let mut budget = QueryBudget::default();
+        for _ in 0..budget.max_scc_iterations {
+            budget.charge_scc_iteration().expect("within one round");
+        }
+        assert!(budget.charge_scc_iteration().is_err(), "one round is capped");
+        budget.begin_scc_round();
+        assert!(budget.charge_scc_iteration().is_ok(), "the next round starts fresh");
     }
 }

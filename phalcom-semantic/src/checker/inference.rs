@@ -2560,6 +2560,7 @@ impl InferenceSession {
             context.record_distribution_sample("generic_inference_constraints_per_solve", self.constraints.len() as u64);
         }
         let mut any_changed = false;
+        control.begin_scc_round();
         loop {
             if control.is_cancelled() {
                 return Err(Box::new(InferenceOutcome::Cancelled));

@@ -8,8 +8,10 @@ from testkit import Suite
 
 
 let suite = Suite.new("dsl")
-// Parked: the body is kept compiled but not run until the conformance defect is fixed.
-let parkedBody = || {
+// `let mut` locals are annotated: an unannotated integer literal assigned inside a
+// nested block leaves the closure result under-constrained (see
+// docs/audit/mut-local-literal-underconstrains-closure.md).
+suite.case("dsl") || {
   let ws = Text.whitespaceByte.many
 
   // name: letter first, then identifier bytes.
@@ -25,8 +27,8 @@ let parkedBody = || {
 
   // integer: optional '-' followed by digits.
   let digits = Text.asciiDigit.many1.map |bytes| {
-    let mut value = 0
-    let mut i = 0
+    let mut value: Int = 0
+    let mut i: Int = 0
     while i < bytes.size {
       value = value * 10 + (bytes.at(i) - 48)
       i = i + 1
@@ -116,6 +118,5 @@ let parkedBody = || {
 
   Testing.Test.pass("clients-dsl")
 }
-suite.skip("dsl", reason: "VM internal error: no active conformance target for core.source.Source.size when the client suite runs from an artifact; tracked in the toolchain handoff")
 
 export suite

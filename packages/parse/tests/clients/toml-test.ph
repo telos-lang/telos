@@ -10,8 +10,7 @@ from testkit import Suite
 
 
 let suite = Suite.new("toml")
-// Parked: the body is kept compiled but not run until the conformance defect is fixed.
-let parkedBody = || {
+suite.case("toml") || {
   let ws = Text.whitespaceByte.many
 
   let joinWith = |items: List<String>, separator: String| {
@@ -139,6 +138,5 @@ let parkedBody = || {
 
   Testing.Test.pass("clients-toml")
 }
-suite.skip("toml", reason: "VM internal error: no active conformance target for core.source.Source.size when the client suite runs from an artifact; tracked in the toolchain handoff")
 
 export suite

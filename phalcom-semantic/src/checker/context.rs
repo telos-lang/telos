@@ -128,6 +128,11 @@ impl CheckerControl {
         self.budget.borrow_mut().charge_step()
     }
 
+    /// Starts a new fixed-point round so the iteration cap applies per fixed point.
+    pub fn begin_scc_round(&self) {
+        self.budget.borrow_mut().begin_scc_round();
+    }
+
     /// Charges one shared fixed-point iteration against query policy.
     pub fn charge_scc_iteration(&self) -> Result<(), BudgetReport> {
         self.budget.borrow_mut().charge_scc_iteration()
