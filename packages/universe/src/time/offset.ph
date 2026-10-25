@@ -1,14 +1,24 @@
-// Fixed signed displacement from UTC, represented with whole-second precision.
-// The public validation range is the approved P1/P2 backend-interoperability
-// envelope and is intentionally symmetric so negation is total at both ends.
+//! Fixed displacement offsets from UTC.
+//!
+//! Defines [`UtcOffset`] representing a fixed signed displacement from UTC with
+//! whole-second precision, bounded to the range -93,599 through +93,599 seconds.
+
+/// Fixed signed displacement from UTC, represented with whole-second precision.
+///
+/// The public validation range is bounded between -93,599 and +93,599 seconds
+/// (inclusive) and is intentionally symmetric so negation is total at both ends.
 data UtcOffset private(_ seconds: Int)
 
 impl UtcOffset {
+  /// Returns a zero offset representing UTC (`+00:00`).
   @class
   utc -> UtcOffset { UtcOffset(0) }
 
   /// Creates an offset from whole seconds in the inclusive range -93,599 through 93,599.
-  /// Raises ArgumentError for values outside that range.
+  ///
+  /// @param value — Signed offset in seconds.
+  /// @returns A [`UtcOffset`].
+  /// @raises ArgumentError — When `value` is outside the range `[-93599, 93599]`.
   @class
   seconds(_ value: Int) -> UtcOffset {
     if value < -93_599 or value > 93_599 {
@@ -17,11 +27,21 @@ impl UtcOffset {
     UtcOffset(value)
   }
 
+  /// Creates an offset from whole hours.
+  ///
+  /// @param value — Signed offset in hours.
+  /// @returns A [`UtcOffset`].
+  /// @raises ArgumentError — When resulting seconds are outside the valid range.
   @class
   hours(_ value: Int) -> UtcOffset {
     UtcOffset.seconds(value * 3_600)
   }
 
+  /// Parses an ISO 8601 offset string formatted as `±HH:MM` or `±HH:MM:SS`.
+  ///
+  /// @param text — String to parse.
+  /// @returns Parsed [`UtcOffset`].
+  /// @raises ArgumentError — When `text` is malformed or out of range.
   @class
   parse(_ text: String) -> UtcOffset {
     if text.size < 6 { ArgumentError.new("UtcOffset.parse: expected signed offset").raise() }
@@ -46,33 +66,42 @@ impl UtcOffset {
     ((first - 48) * 10) + second - 48
   }
 
+  /// Returns the negated offset.
   negated -> UtcOffset { UtcOffset.seconds(-self.seconds) }
 
+  /// Compares this offset with another by displacement seconds.
   compare(_ other: UtcOffset) -> Ordering {
     self.seconds.compare(other.seconds)
   }
 
+  /// Returns `true` if this offset is strictly less than `other`.
   <(_ other: UtcOffset) -> Bool { self.compare(other) === Ordering::Less }
 
+  /// Returns `true` if this offset is less than or equal to `other`.
   <=(_ other: UtcOffset) -> Bool {
     let order = self.compare(other)
     if order === Ordering::Less { true } else { order === Ordering::Equal }
   }
 
+  /// Returns `true` if this offset is strictly greater than `other`.
   >(_ other: UtcOffset) -> Bool { self.compare(other) === Ordering::Greater }
 
+  /// Returns `true` if this offset is greater than or equal to `other`.
   >=(_ other: UtcOffset) -> Bool {
     let order = self.compare(other)
     if order === Ordering::Greater { true } else { order === Ordering::Equal }
   }
 
+  /// Returns `true` if `other` is a [`UtcOffset`] with identical seconds.
   ==(_ other: Dynamic) -> Bool {
     if not other.is(UtcOffset) { return false }
     self.seconds == other.seconds
   }
 
+  /// Computes a hash code based on displacement seconds.
   hash -> Int { self.seconds.hash }
 
+  /// Formats this offset as `±HH:MM` (or `±HH:MM:SS` if seconds are non-zero).
   toString -> String {
     let sign = if self.seconds < 0 { "-" } else { "+" }
     let absolute = if self.seconds < 0 { -self.seconds } else { self.seconds }

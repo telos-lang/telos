@@ -1,3 +1,9 @@
+//! Day-of-week enumeration.
+//!
+//! Defines the [`Weekday`] enumeration (Monday through Sunday) according
+//! to ISO 8601 numbering where Monday is 1 and Sunday is 7.
+
+/// Days of the week according to ISO 8601.
 data Weekday {
   Monday
   Tuesday
@@ -9,6 +15,11 @@ data Weekday {
 }
 
 impl Weekday {
+  /// Converts an ISO 8601 weekday number (1 for Monday through 7 for Sunday) to a [`Weekday`].
+  ///
+  /// @param number — Integer between 1 and 7.
+  /// @returns Corresponding [`Weekday`] variant.
+  /// @raises ArgumentError — When `number` is not between 1 and 7.
   @class
   fromNumber(_ number: Int) -> Weekday {
     if number == 1 { return Weekday::Monday }
@@ -21,6 +32,7 @@ impl Weekday {
     ArgumentError.new("Weekday.fromNumber: number must be between 1 and 7").raise()
   }
 
+  /// Returns the ISO 8601 weekday number (1 for Monday through 7 for Sunday).
   number -> Int {
     match self {
       Monday => 1
@@ -33,6 +45,7 @@ impl Weekday {
     }
   }
 
+  /// Returns the English name of the weekday.
   toString -> String {
     match self {
       Monday => "Monday"
