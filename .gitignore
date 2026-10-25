@@ -49,3 +49,8 @@ __pycache__/
 docs/.obsidian
 docs/__unstructured__
 docs/superpowers
+
+# Generated dumps
+/repomix-output.xml
+/docs/repomix-output-*.md
+/rustc-ice-*.txt
