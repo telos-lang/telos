@@ -669,6 +669,30 @@ impl LoadedPackageArtifact {
         self.set.install_into(vm)
     }
 
+    /// Resolves the documentation retained in `bytes`, the artifact this
+    /// package was loaded from, to canonical owners.
+    ///
+    /// Reads nothing under [`super::package_documentation::ArtifactPresentationPolicy::Ignore`].
+    /// Never needs package source: the section is self-contained (`TLD-I8`).
+    ///
+    /// # Errors
+    ///
+    /// Fails like [`super::package_documentation::load_artifact_documentation_index`].
+    pub fn documentation(
+        &self,
+        bytes: &[u8],
+        policy: super::package_documentation::ArtifactPresentationPolicy,
+        limits: &ValidationLimits,
+    ) -> Result<Option<phalcom_semantic::documentation::DocumentationIndex>, TeloscArtifactError> {
+        super::package_documentation::load_artifact_documentation_index(
+            bytes,
+            policy,
+            limits,
+            self.set.base.projects().as_ref(),
+            Some((self.project, self.identity.clone())),
+        )
+    }
+
     /// Stable identities of the package modules this artifact owns.
     pub fn modules(&self) -> Vec<StableModuleRef> {
         let target = self.target();
