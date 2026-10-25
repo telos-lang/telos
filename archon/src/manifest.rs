@@ -489,6 +489,20 @@ test-support = "0.3"
     }
 
     #[test]
+    fn development_targets_must_live_in_their_own_module_world() {
+        let manifest = |kind: &str, entry: &str| {
+            format!("[package]\nname = \"a\"\nnamespace = \"a\"\nversion = \"1.0.0\"\n[lib]\nroot = \"a\"\n[[{kind}]]\nname = \"t\"\nentry = \"{entry}\"\n")
+        };
+        for (kind, world) in [("test", "a_tests"), ("example", "a_examples"), ("bench", "a_benches")] {
+            assert!(Manifest::parse(&manifest(kind, &format!("{world}.t"))).is_ok(), "{kind} accepts `{world}`");
+            for wrong in ["a.t", "a_other.t"] {
+                assert!(matches!(error(&manifest(kind, wrong)), ManifestError::Invalid { .. }), "{kind} rejects `{wrong}`");
+            }
+        }
+        assert!(matches!(error(&manifest("test", "a_examples.t")), ManifestError::Invalid { .. }), "a test is not an example");
+    }
+
+    #[test]
     fn rejects_dependency_conflicts() {
         let manifest = |dependencies: &str| with_package(&format!("[lib]\nroot = \"atlas\"\n{dependencies}"));
         assert!(matches!(error(&manifest("[dependencies]\nx = { path = \"../x\", version = \"1\" }\n")), ManifestError::Invalid { .. }));

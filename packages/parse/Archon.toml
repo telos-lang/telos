@@ -12,3 +12,7 @@ entry = "parse_tests.main"
 
 [dev-dependencies]
 testkit = { path = "../testkit" }
+
+[[example]]
+name = "digits"
+entry = "parse_examples.digits"
