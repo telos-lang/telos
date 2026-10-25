@@ -1081,6 +1081,25 @@ fn parse_in_keyword_as_generic_method_selector() {
 }
 
 #[test]
+fn parse_member_return_arrow_may_start_the_next_line() {
+    for src in [
+        "class A {\n  foo(_ x: Int)\n    -> Int { x }\n}\n",
+        "class A {\n  *(_ x: Int)\n    -> Int { x }\n}\n",
+        "class A {\n  *<R>(_ x: Int)\n    -> Int\n    where\n      R |= Foo\n  { x }\n}\n",
+        "impl A {\n  foo(_ x: Int)\n    -> Int { x }\n}\n",
+    ] {
+        let program = parse_source(src, 0).unwrap_or_else(|err| panic!("continuation `->` must parse in {src:?}: {err:?}"));
+        assert_eq!(program.statements.len(), 1, "member must not split into two statements: {src:?}");
+    }
+}
+
+#[test]
+fn parse_leading_arrow_still_cannot_start_a_member() {
+    let err = parse_display("class A {\n  foo(_ x: Int) { x }\n    -> Int\n}\n");
+    assert_ne!(err, "Ok", "a `->` after a complete member body must stay a syntax error");
+}
+
+#[test]
 fn parse_in_keyword_selector_does_not_disturb_membership() {
     let res = parse_source("for x in xs { x }\n1 in xs\n1 not in xs\n", 0);
     assert!(res.is_ok(), "`in` as loop/membership operator must keep parsing: {:?}", res.err());

@@ -5765,6 +5765,8 @@ impl<'source> Parser<'source> {
                 annotation,
                 range: (start_value..self.prev_end).into(),
             };
+            // A member signature may continue its return type on the next line.
+            self.skip_newlines_if_followed_by(&Token::Arrow);
             let return_annotation = if self.eat(&Token::Arrow) {
                 Some(self.parse_type_after_arrow()?)
             } else {
@@ -5817,6 +5819,8 @@ impl<'source> Parser<'source> {
         } else {
             None
         };
+        // A member signature may continue its return type on the next line.
+        self.skip_newlines_if_followed_by(&Token::Arrow);
         let return_annotation = if self.eat(&Token::Arrow) {
             Some(self.parse_type_after_arrow()?)
         } else {
@@ -6220,6 +6224,8 @@ impl<'source> Parser<'source> {
                 annotation,
                 range: (start_value..self.prev_end).into(),
             };
+            // A member signature may continue its return type on the next line.
+            self.skip_newlines_if_followed_by(&Token::Arrow);
             let return_annotation = if self.eat(&Token::Arrow) {
                 Some(self.parse_type_after_arrow()?)
             } else {
@@ -6272,6 +6278,8 @@ impl<'source> Parser<'source> {
         } else {
             None
         };
+        // A member signature may continue its return type on the next line.
+        self.skip_newlines_if_followed_by(&Token::Arrow);
         let return_annotation = if self.eat(&Token::Arrow) {
             Some(self.parse_type_after_arrow()?)
         } else {
@@ -6384,6 +6392,8 @@ impl<'source> Parser<'source> {
         } else {
             IndexAccessor::Get
         };
+        // A member signature may continue its return type on the next line.
+        self.skip_newlines_if_followed_by(&Token::Arrow);
         let return_annotation = if self.eat(&Token::Arrow) {
             Some(self.parse_type_after_arrow()?)
         } else {
