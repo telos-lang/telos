@@ -1,3 +1,8 @@
+//! Configurable policies for disabled feature flags.
+//!
+//! Provides [`OffBehavior`] to specify whether execution should raise an error,
+//! invoke a fallback selector, or return a default value when a feature flag is disabled.
+
 from universe.option import Option
 
 /// Configurable behavior for disabled feature flags.

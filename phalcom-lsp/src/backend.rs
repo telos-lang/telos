@@ -56,14 +56,13 @@ use crate::request_context::{RequestContext, SourceMatch};
 use crate::semantic_tokens;
 use crate::signature_help;
 use phalcom_semantic::FormalPresentation;
-use phalcom_semantic::types::relation::TypeHierarchy;
 
 use crate::workspace_scan::AnalysisMode;
 
 type CompilerCallableHover = (
     String,
     SelectorSite,
-    Option<hover::PhaldocDoc>,
+    Option<std::sync::Arc<phalcom_semantic::documentation::DocumentationRecord>>,
     FormalPresentation,
     Option<phalcom_semantic::advisory::AdvisoryFact>,
     Option<phalcom_semantic::NativeCallablePresentation>,
@@ -595,7 +594,7 @@ impl Backend {
                 phalcom_semantic::DispatchSide::Class => hover::MemberKind::StaticMethod,
             },
         });
-        let phaldoc = source.and_then(|source| self.member_phaldoc(compiler, source));
+        let doc = compiler.documentation.get_arc(&phalcom_semantic::documentation::DocumentationOwnerId::Callable(callable.clone()));
         let presenter = phalcom_semantic::TypePresenter::new(&compiler.store);
         let formal = signature.map_or(FormalPresentation::Unknown, |signature| {
             phalcom_semantic::CallablePresentation::from_signature(signature, source, &presenter).return_type
@@ -623,7 +622,7 @@ impl Backend {
                 visibility,
                 implementation: if native.is_some() { "native" } else { "phalcom" },
             },
-            phaldoc,
+            doc,
             formal,
             advisory,
             native,
@@ -631,7 +630,7 @@ impl Backend {
     }
 
     /// Builds class-hover inputs from compiler declaration identity and
-    /// hierarchy products. Source metadata is used only to harvest Phaldoc.
+    /// hierarchy products.
     fn compiler_class_hover(
         &self,
         request: &RequestContext,
@@ -639,39 +638,32 @@ impl Backend {
     ) -> Option<(
         phalcom_semantic::DeclarationId,
         Option<phalcom_semantic::DeclarationId>,
-        Option<hover::PhaldocDoc>,
+        Option<std::sync::Arc<phalcom_semantic::documentation::DocumentationRecord>>,
     )> {
         let compiler = request.compiler.as_deref()?;
         compiler.surfaces.get(declaration)?;
         let superclass = compiler.hierarchy.superclass(declaration).cloned();
-        let phaldoc = compiler.source_index().declaration_source(declaration).and_then(|metadata| {
-            let definition_uri = compiler_uri_for_module(compiler, &declaration.module)?;
-            self.with_source_snapshot(&definition_uri, |text, _, line_index| {
-                hover::harvest_doc_for_declaration(
-                    text,
-                    line_index,
-                    hover::DeclarationDocTarget::Class {
-                        declaration: metadata.declaration_range,
-                        name: metadata.name_range,
-                    },
-                )
-            })
-            .flatten()
-        });
-        Some((declaration.clone(), superclass, phaldoc))
+        let doc = compiler.documentation.get_arc(&phalcom_semantic::documentation::DocumentationOwnerId::Declaration(declaration.clone()));
+        Some((declaration.clone(), superclass, doc))
     }
 
-    /// Builds field-hover inputs from compiler field identity and advisory
-    /// field products. Protocol surfaces contribute no lookup decision.
+    /// Builds field-hover inputs from compiler field identity, documentation, and advisory
+    /// field products.
     fn compiler_field_hover(
         &self,
         request: &RequestContext,
         field: &phalcom_semantic::identity::FieldId,
-    ) -> Option<(String, SelectorSite, Option<phalcom_semantic::advisory::AdvisoryFact>)> {
+    ) -> Option<(
+        String,
+        SelectorSite,
+        Option<std::sync::Arc<phalcom_semantic::documentation::DocumentationRecord>>,
+        Option<phalcom_semantic::advisory::AdvisoryFact>,
+    )> {
         let compiler = request.compiler.as_deref()?;
         let side = field.side;
         let surface = compiler.surfaces.get(&field.owner)?.surface(side);
         surface.get_field(&field.name)?;
+        let doc = compiler.documentation.get_arc(&phalcom_semantic::documentation::DocumentationOwnerId::Field(field.clone()));
         Some((
             field.name.to_string(),
             SelectorSite {
@@ -681,6 +673,7 @@ impl Backend {
                 visibility: surface.field_visibility.get(field.name.as_ref()).copied().unwrap_or_default(),
                 implementation: "phalcom",
             },
+            doc,
             compiler.advisory().field(field).cloned(),
         ))
     }
@@ -714,20 +707,18 @@ impl Backend {
                 phalcom_semantic::AdvisoryPresenter::present_shape(&advisory.shape)
             ));
         }
-        let module = match &binding.owner {
-            phalcom_semantic::SourceOwner::Module(module) => module,
-            phalcom_semantic::SourceOwner::Callable(callable) => callable.owner.module(),
-        };
-        if let Some(uri) = compiler_uri_for_module(compiler, module)
-            && let Some(doc) = self.with_source_snapshot(&uri, |text, program, line_index| {
-                hover::harvest_doc_for_selector(text, program, line_index, &info.name)
-            })
-            && let Some(doc) = doc
-        {
-            if !doc.summary.is_empty() {
-                sections.push(doc.summary);
-            }
-            sections.extend(doc.tags.into_iter().map(|(tag, payload)| format!("- **@{tag}** {payload}")));
+        let doc = compiler
+            .editor()
+            .target_documentation(&phalcom_semantic::SemanticTargetId::Binding(binding.clone()))
+            .or_else(|| {
+                let origin = compiler
+                    .source_index()
+                    .module_for_site(binding)
+                    .and_then(|module| module.structure.import_origin(binding))?;
+                compiler.editor().target_documentation(&origin.remote_target)
+            });
+        if let Some(doc) = doc {
+            sections.extend(hover::render_doc_record(doc));
         }
         Some(sections.join("\n\n---\n\n"))
     }
@@ -949,55 +940,6 @@ impl Backend {
         Some(source)
     }
 
-    /// Runs `f` against a snapshot of `uri`'s source text, parsed
-    /// [`phalcom_ast::ast::Program`], and [`LineIndex`] — the same live or
-    /// cached path [`Self::occurrence_to_location`] uses, generalized
-    /// so Stage 4's cross-file Phaldoc harvest ([`Self::member_phaldoc`]) can
-    /// inspect a declaration's *defining* file even when that file is not the one currently open
-    /// under the cursor:
-    ///
-    /// - **Open**: borrows the live/unsaved buffer straight out of the
-    ///   [`DocumentStore`] (no reparse).
-    /// - **Not open**: reads the worker-maintained [`CachedSource`] entry.
-    ///
-    /// Returns `None` if `uri` is not open and has no cached source entry.
-    fn with_source_snapshot<R>(&self, uri: &Url, f: impl FnOnce(&str, &phalcom_ast::ast::Program, &LineIndex) -> R) -> Option<R> {
-        if let Some(doc) = self.documents.snapshot(uri) {
-            return Some(f(&doc.text, &doc.parse.program, &doc.line_index));
-        }
-
-        if let Some(source) = self.cached_source(uri) {
-            return Some(f(&source.text, &source.program, &source.line_index));
-        }
-
-        if let Some(text) = virtual_source_text(uri) {
-            let parse_result = phalcom_ast::parser::parse(&text, 0);
-            let line_index = LineIndex::new(&text);
-            return Some(f(&text, &parse_result.program, &line_index));
-        }
-
-        None
-    }
-
-    fn member_phaldoc(
-        &self,
-        compiler: &phalcom_semantic::SemanticSnapshot,
-        member: &phalcom_semantic::source_index::CallableSourceInfo,
-    ) -> Option<hover::PhaldocDoc> {
-        let owner = &member.id.owner;
-        let declaration = owner.try_declaration()?;
-        let definition_uri = compiler_uri_for_module(compiler, &declaration.module)?;
-        self.with_source_snapshot(&definition_uri, |text, program, line_index| {
-            let target = hover::DeclarationDocTarget::Member {
-                declaration: member.declaration_range,
-                name: member.name_range,
-            };
-            hover::harvest_doc_for_declaration(text, line_index, target)
-                .or_else(|| hover::harvest_pinned_doc_for_member(text, program, &declaration.name, &member.id.selector.encode(), member.declaration_range))
-        })
-        .flatten()
-    }
-
     /// Answers `textDocument/hover` from compiler-owned declaration, callable,
     /// field, source, and advisory metadata.
     fn hover_at(&self, uri: &Url, position: Position) -> Option<Hover> {
@@ -1017,10 +959,12 @@ impl Backend {
             && let Some(signature) = compiler_signature_for_call(compiler, module, &site)
         {
             let advisory = compiler.advisory_callable(&signature.callable);
+            let doc = compiler.editor().callable_documentation(&signature.callable);
             return Some(signature_help::render_signature_help(
                 signature,
                 &compiler.store,
                 advisory,
+                doc,
                 site.active_parameter,
             ));
         }
@@ -1058,9 +1002,9 @@ impl Backend {
         {
             match target {
                 phalcom_semantic::SemanticTargetId::Callable(callable) => {
-                    if let Some((selector, site, phaldoc, formal, advisory, native)) = self.compiler_callable_hover(request, &callable)
+                    if let Some((selector, site, doc, formal, advisory, native)) = self.compiler_callable_hover(request, &callable)
                         && let Some(mut contents) =
-                            hover::render_selector_hover_with_formal_value(&selector, &[site], phaldoc.as_ref(), Some(&formal), advisory.as_ref())
+                            hover::render_selector_hover_with_formal_value(&selector, &[site], doc.as_deref(), Some(&formal), advisory.as_ref())
                     {
                         if let Some(native) = native {
                             contents.push_str("\n\n---\n\n");
@@ -1073,16 +1017,16 @@ impl Backend {
                     }
                 }
                 phalcom_semantic::SemanticTargetId::Declaration(declaration) => {
-                    if let Some((class, superclass, phaldoc)) = self.compiler_class_hover(request, &declaration) {
+                    if let Some((class, superclass, doc)) = self.compiler_class_hover(request, &declaration) {
                         return Some(Hover {
-                            contents: markdown_contents(hover::render_class_hover(&class, superclass.as_ref(), phaldoc.as_ref())),
+                            contents: markdown_contents(hover::render_class_hover(&class, superclass.as_ref(), doc.as_deref())),
                             range: Some(span),
                         });
                     }
                 }
                 phalcom_semantic::SemanticTargetId::Field(field) => {
-                    if let Some((name, site, advisory)) = self.compiler_field_hover(request, &field)
-                        && let Some(contents) = hover::render_selector_hover_with_value(&name, &[site], None, advisory.as_ref())
+                    if let Some((name, site, doc, advisory)) = self.compiler_field_hover(request, &field)
+                        && let Some(contents) = hover::render_selector_hover_with_value(&name, &[site], doc.as_deref(), advisory.as_ref())
                     {
                         return Some(Hover {
                             contents: markdown_contents(contents),

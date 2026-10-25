@@ -1,12 +1,28 @@
-// One source-level authority for proleptic Gregorian arithmetic. The helper
-// lives beside Month so importing the public month module does not require a
-// second nested module-linking path.
+//! Gregorian calendar calculations and month enumeration.
+//!
+//! Provides the [`Month`] enumeration (January through December) and the
+//! [`Gregorian`] utility class implementing proleptic Gregorian calendar
+//! date conversions and leap year rules.
+
+/// Proleptic Gregorian calendar arithmetic and day-count conversions.
+///
+/// Serves as the source-level authority for Gregorian calendar rules.
 class Gregorian {
+  /// Determines whether `year` is a leap year in the proleptic Gregorian calendar.
+  ///
+  /// @param year — Astronomical year number (e.g. 2024, -4).
+  /// @returns `true` if `year` is divisible by 4 and not by 100, or is divisible by 400.
   @class
   isLeapYear(_ year: Int) -> Bool {
     (year % 4) == 0 and ((year % 100) != 0 or (year % 400) == 0)
   }
 
+  /// Returns the number of days in the specified month for a given year.
+  ///
+  /// @param year — Gregorian calendar year.
+  /// @param month — Month number (1 for January through 12 for December).
+  /// @returns Number of days (28, 29, 30, or 31).
+  /// @raises ArgumentError — When `month` is not in `1..12`.
   @class
   daysInMonth(_ year: Int, _ month: Int) -> Int {
     if month < 1 or month > 12 {
@@ -28,6 +44,13 @@ class Gregorian {
     31
   }
 
+  /// Converts a proleptic Gregorian civil date to days since 1970-01-01.
+  ///
+  /// @param year — Gregorian year.
+  /// @param month — Month number (1..12).
+  /// @param day — Day of the month (1..31).
+  /// @returns Signed days since 1970-01-01 (Unix epoch day).
+  /// @raises ArgumentError — When `day` is outside the valid range for that month and year.
   @class
   daysFromCivil(_ year: Int, _ month: Int, _ day: Int) -> Int {
     let monthLength = Gregorian.daysInMonth(year, month)
@@ -45,6 +68,10 @@ class Gregorian {
     (era * 146097) + dayOfEra - 719468
   }
 
+  /// Converts a day count since 1970-01-01 into civil year, month, and day components.
+  ///
+  /// @param days — Signed days from 1970-01-01.
+  /// @returns A record containing `year`, `month` (1..12), and `day` (1..31).
   @class
   civilFromDays(_ days: Int) -> Record<**{ year: Int, month: Int, day: Int }> {
     let adjustedDays = days + 719468
@@ -62,6 +89,12 @@ class Gregorian {
     return { year: resultYear, month: month, day: day }
   }
 
+  /// Computes the resulting calendar year when adding `months` to `(year, month)`.
+  ///
+  /// @param year — Starting year.
+  /// @param month — Starting month number (1..12).
+  /// @param months — Signed number of months to add.
+  /// @returns Resulting calendar year.
   @class
   addMonthsYear(_ year: Int, _ month: Int, _ months: Int) -> Int {
     if month < 1 or month > 12 {
@@ -71,6 +104,12 @@ class Gregorian {
     Gregorian.floorDiv(totalMonths, 12)
   }
 
+  /// Computes the resulting calendar month (1..12) when adding `months` to `(year, month)`.
+  ///
+  /// @param year — Starting year.
+  /// @param month — Starting month number (1..12).
+  /// @param months — Signed number of months to add.
+  /// @returns Resulting month number in `1..12`.
   @class
   addMonthsNumber(_ year: Int, _ month: Int, _ months: Int) -> Int {
     if month < 1 or month > 12 {
@@ -89,6 +128,7 @@ class Gregorian {
   }
 }
 
+/// Months of the year in the Gregorian calendar.
 data Month {
   January
   February
@@ -105,6 +145,11 @@ data Month {
 }
 
 impl Month {
+  /// Converts a 1-based month number into the corresponding [`Month`].
+  ///
+  /// @param number — Month index (1 for January, 12 for December).
+  /// @returns Corresponding [`Month`] variant.
+  /// @raises ArgumentError — When `number` is not between 1 and 12.
   @class
   fromNumber(_ number: Int) -> Month {
     if number is not Int { ArgumentError.new("Month.fromNumber: number must be an Int").raise() }
@@ -123,6 +168,7 @@ impl Month {
     ArgumentError.new("Month.fromNumber: number must be between 1 and 12").raise()
   }
 
+  /// Returns the 1-based index of this month (1 for January through 12 for December).
   number -> Int {
     match self {
       January => 1
@@ -140,10 +186,15 @@ impl Month {
     }
   }
 
+  /// Returns the number of days in this month for the specified year.
+  ///
+  /// @param inYear — Gregorian calendar year.
+  /// @returns Number of days in the month.
   days(inYear: Int) -> Int {
     Gregorian.daysInMonth(inYear, self.number)
   }
 
+  /// Returns the English name of the month.
   toString -> String {
     match self {
       January => "January"

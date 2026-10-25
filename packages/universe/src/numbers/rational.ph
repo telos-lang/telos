@@ -1,3 +1,8 @@
+//! Exact rational numbers with arbitrary-precision components.
+//!
+//! [`Rational`] represents exact fractional numbers as a coprime pair of
+//! numerator and positive denominator.
+
 from .capabilities import Addable, Subtractable, Multipliable, Negatable, IntegerPower, Zero, One
 from ..math.integer import IntegerMath
 

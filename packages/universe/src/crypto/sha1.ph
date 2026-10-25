@@ -1,8 +1,15 @@
+//! SHA-1 cryptographic hash implementation.
+//!
+//! Provides one-shot binary digests using the SHA-1 algorithm, suitable
+//! for legacy protocol compatibility and UUIDv5 generation.
+
 from universe.collections.bytes import Bytes
 from universe.errors.argument import ArgumentError
 
-/// SHA-1 one-shot binary digest. Provided for standards such as UUIDv5;
-/// SHA-1 is not appropriate for new collision-resistant protocols.
+/// SHA-1 one-shot binary digest algorithm.
+///
+/// Provided for standard compatibility (such as UUIDv5 generation);
+/// SHA-1 is not collision-resistant and must not be used for new security protocols.
 class SHA1 {
   @class
   private rotate(_ word: Int, _ count: Int) -> Int {
@@ -81,7 +88,11 @@ class SHA1 {
     }
   }
 
-  /// Returns 20 digest octets for the supplied bytes, without hex encoding.
+  /// Computes a 20-byte SHA-1 digest for the supplied `input` bytes.
+  ///
+  /// @param input — Message data to hash.
+  /// @returns Exactly 20 digest octets as [`Bytes`].
+  /// @raises ArgumentError — When `input` length exceeds the 64-bit length limit.
   @class
   hash(_ input: Bytes) -> Bytes {
     let length = input.size

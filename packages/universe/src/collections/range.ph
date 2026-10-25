@@ -1,3 +1,8 @@
+//! Numeric ranges and slicing intervals.
+//!
+//! [`Range`] represents half-open or closed numeric sequences (`start..end`,
+//! `start..=end`, `..end`, `start..`, etc.) used in iteration and collection slicing.
+
 from universe.collections.iteration import Iterator as CanonicalIterator, Iterable as CanonicalIterable, TakeIterator
 
 /// Describes a bounded or unbounded numeric interval.

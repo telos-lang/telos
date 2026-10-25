@@ -1,4 +1,11 @@
-@!documentation("Explicit numeric values and independent closed arithmetic capabilities. Complex<T> preserves component types and exact applied identity.")
+//! Explicit numeric values and closed arithmetic capabilities.
+//!
+//! Exposes algebraic number structures:
+//! - Rational numbers ([`Rational`])
+//! - Generic complex numbers ([`Complex`])
+//! - Hamilton quaternions ([`Quaternion`])
+//! - Arithmetic capability traits ([`Addable`], [`Subtractable`], [`Multipliable`], [`Negatable`], [`Zero`], [`One`])
+//! - Basis algebra ([`Basis`], [`I`], [`J`], [`K`])
 
 expose .capabilities
 expose .algebra

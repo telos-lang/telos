@@ -112,6 +112,7 @@ fn canonical_source_census_matches_descriptors_and_relations() {
         !unit.program.statements.is_empty()
             || unit.kind.is_package_like()
             || unit.program.preamble.metadata.iter().any(|attribute| attribute.name == "documentation")
+            || unit.text.trim_start().starts_with("//!")
     }));
 }
 

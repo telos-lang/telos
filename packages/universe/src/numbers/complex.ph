@@ -1,3 +1,8 @@
+//! Generic rectangular complex numbers.
+//!
+//! [`Complex<T>`] provides immutable complex numbers parameterized over
+//! a scalar component type `T`.
+
 from .capabilities import Addable, Subtractable, Multipliable, Negatable, IntegerPower, Zero, One
 from .algebra import Basis, I, BasisRealizable, RealEmbeddable
 from .rational import Rational

@@ -1,3 +1,7 @@
+//! Common abstraction for UTF-8 encoded text sequences.
+//!
+//! Defines the [`Text`] trait implemented by [`String`] and [`Substring`].
+
 from universe.scalar.string import (
   StringChars,
   StringByteSequence
@@ -10,7 +14,9 @@ from universe.text.substring import (
 
 /// A type representing a sequence of UTF-8 encoded text.
 trait Text {
+  /// Iterator type over Unicode scalar characters.
   type Chars
+  /// Iterator type over raw UTF-8 bytes.
   type Bytes
 
   /// The length of the text in bytes.

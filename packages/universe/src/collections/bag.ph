@@ -1,5 +1,13 @@
+//! Immutable multiset collection tracking occurrence counts.
+//!
+//! [`Bag<T>`] maintains an immutable collection of elements where each element
+//! can occur multiple times, tracking positive multiplicity per distinct element.
+
 from universe.collections.iteration import Iterator as CanonicalIterator, Iterable as CanonicalIterable
 
+/// Immutable multiset collection tracking occurrence counts.
+///
+/// @typeparam T — Element type.
 native class Bag<T> is Collection {
   @class
   native new() -> Bag<T>

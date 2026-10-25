@@ -1,3 +1,8 @@
+//! Retry delay strategies and backoff calculations.
+//!
+//! [`Backoff`] computes delay intervals (fixed, exponential, or none) for
+//! retrying failed operations and polling loops.
+
 from universe.errors.argument import ArgumentError
 from universe.time.duration import Duration
 

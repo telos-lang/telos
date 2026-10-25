@@ -1,4 +1,13 @@
-/// Public collection types and iterator protocols.
+//! Public collection types and iterator protocols.
+//!
+//! Exposes foundational data structures:
+//! - Sequences: [`List`], [`Array`], [`Vector`], [`Slice`], [`Buffer`], [`Bytes`]
+//! - Sets and Maps: [`Map`], [`Set`], [`OrderedSet`], [`IndexedDict`], [`Bijection`]
+//! - Multisets: [`Bag`], [`MutableBag`]
+//! - Structural: [`Tuple`], [`Pack`], [`Record`]
+//! - Ranges and Intervals: [`Range`], [`Interval`], [`RangeMap`]
+//! - Iteration protocols: [`universe.collections.iteration`]
+
 expose .collection
 expose .iteration
 expose .list

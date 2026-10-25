@@ -1,3 +1,8 @@
+//! Arithmetic capability and algebraic operator traits.
+//!
+//! Provides granular algebraic capability traits: [`Addable`], [`Subtractable`],
+//! [`Multipliable`], [`Negatable`], [`IntegerPower`], [`Zero`], and [`One`].
+
 /// Closed addition; exactness and rounding follow the conforming type.
 trait Addable {
   +(_ other: Self) -> Self

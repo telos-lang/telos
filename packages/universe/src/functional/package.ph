@@ -1,4 +1,14 @@
-@!documentation("Typed effects, persistent sequences, algebraic accumulation, composable folds, and immutable optics. Callback laws are explicit obligations; wrappers do not imply purity.")
+//! Typed effects, persistent sequences, algebraic accumulation, composable folds, and optics.
+//!
+//! Provides functional programming abstractions:
+//! - State and Reader monads ([`State`], [`Reader`], [`StateResult`], [`ReaderResult`])
+//! - Composable optics ([`Lens`], [`Prism`], [`Iso`], [`Optional`])
+//! - Algebraic structures ([`Semigroup`], [`Monoid`], [`Additive`], [`Multiplicative`])
+//! - Persistent functional sequences ([`Chain`], [`NonEmpty`])
+//! - Higher-kinded protocols ([`Functor`], [`Applicative`], [`Monad`])
+//! - Validation and errors ([`Validation`], [`Either`])
+//! - Arrows and profunctors ([`Arrow`], [`Profunctor`])
+//! - Composable folds and effects ([`Fold`], [`Folds`], [`Effects`])
 
 expose .state
 expose .reader
@@ -51,4 +61,5 @@ export Effects
 export Folds
 export Fold, FoldFactory
 export Iso, Optional, Prism
-export Either, Arrow, ArrowContext, Profunctor
+export Either
+export Arrow, ArrowContext, Profunctor

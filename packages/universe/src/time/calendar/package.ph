@@ -1,4 +1,8 @@
-@!documentation("Proleptic Gregorian calendar values and arithmetic.")
+//! Proleptic Gregorian calendar values and civil date arithmetic.
+//!
+//! Defines civil date and time components ([`Date`], [`Time`], [`DateTime`]),
+//! calendar enumerations ([`Month`], [`Weekday`]), date intervals ([`Period`]),
+//! and partial dates ([`YearMonth`], [`MonthDay`]).
 
 expose .month
 expose .weekday

@@ -1,10 +1,24 @@
+//! Pattern search protocol over text views.
+//!
+//! Defines [`TextPattern`] for searching character, string, or substring matches
+//! within a [`Substring`].
+
 from universe.text.substring import Substring
 
-/// A pattern that can search for matches within a Substring.
+/// A pattern that can search for matches within a [`Substring`].
 trait TextPattern {
-  /// Searches for the first occurrence of this pattern in `source` at or after byte offset `from`.
-  /// Returns `Option<(Int, Int)>` representing `(startByteOffset, endByteOffset)` relative to `source`.
+  /// Searches for the first occurrence of this pattern in `source` at or after byte offset `offset`.
+  ///
+  /// @param source — Text view to search within.
+  /// @param offset — Starting byte offset in `source`.
+  /// @returns `Some((startByteOffset, endByteOffset))` relative to `source`, or `None` if not found.
   findIn(_ source: Substring, _ offset: Int) -> Option<(Int, Int)>
+
+  /// Searches for the first occurrence of this pattern in `source` from byte offset `offset`.
+  ///
+  /// @param source — Text view to search within.
+  /// @param offset — Starting byte offset in `source`.
+  /// @returns `Some((startByteOffset, endByteOffset))` relative to `source`, or `None` if not found.
   findIn(_ source: Substring, from offset: Int) -> Option<(Int, Int)> {
     self.findIn(source, offset)
   }
@@ -29,4 +43,3 @@ impl TextPattern for Substring {
 }
 
 export TextPattern
-

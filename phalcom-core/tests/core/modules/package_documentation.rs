@@ -1,0 +1,197 @@
+//! Retained package documentation: embedding, retention filtering, optional
+//! and source-free loading, and presentation-only authority (`DOCS003.C4`).
+
+use phalcom_compiler_artifact::container::{TeloscContainerBuilder, TeloscContainerView};
+use phalcom_compiler_artifact::digest::ArtifactDigest;
+use phalcom_compiler_artifact::header::TeloscCapabilities;
+use phalcom_compiler_artifact::limits::ValidationLimits;
+use phalcom_compiler_artifact::presentation::{DocumentationRetentionV1, PortableDocDirectiveV1, PortableDocumentationOwnerV1};
+use phalcom_compiler_artifact::section::SectionKind;
+use phalcom_core::modules::canonical_artifact::{
+    LoadedUniverseArtifact, build_full_universe_telosc, load_universe_telosc, load_universe_telosc_from_bytes, write_full_universe_telosc,
+};
+use phalcom_core::modules::canonical_universe::canonical_universe_program;
+use phalcom_core::modules::{
+    ArtifactPresentationPolicy, PackageBuildOptions, build_full_package_telosc_with_options, load_artifact_presentation, load_package_telosc_from_bytes,
+};
+use phalcom_semantic::documentation::{DocumentationOwnerId, ResolvedDocDirective};
+use std::path::Path;
+use std::sync::Arc;
+
+fn full_universe(limits: &ValidationLimits, scratch: &Path) -> Arc<LoadedUniverseArtifact> {
+    let path = std::env::var_os("PHALCOM_TEST_FULL_TELOSC_PATH")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| scratch.join("universe.telosc"));
+    if path.is_file() {
+        return load_universe_telosc(&path, limits).expect("load reusable full Universe artifact");
+    }
+    let program = canonical_universe_program().expect("canonical universe program");
+    let built = build_full_universe_telosc(program, limits).expect("build full Universe artifact");
+    write_full_universe_telosc(&path, &built).expect("write reusable full Universe artifact");
+    load_universe_telosc_from_bytes(&built.bytes, limits).expect("load full Universe artifact")
+}
+
+fn write_documented_package(root: &Path) -> std::path::PathBuf {
+    let directory = root.join("docs");
+    std::fs::create_dir_all(directory.join("src")).expect("create package source root");
+    std::fs::write(
+        directory.join("Archon.toml"),
+        "[package]\nname = \"docs\"\nnamespace = \"docs\"\nversion = \"0.1.0\"\n[lib]\n[[bin]]\nname = \"docs\"\nentry = \"docs.main\"\n\n[dependencies]\n",
+    )
+    .expect("write manifest");
+    let files = [
+        ("package.ph", "expose .counter\nexpose .hidden\nexpose .main\n"),
+        (
+            "counter.ph",
+            "//! Counting helpers.\n\n\
+             /// A counter that starts at a fixed value.\n\
+             ///\n\
+             /// Use it to count things.\n\
+             class Counter {\n  mut _n: Int\n\n  \
+               /// Creates a counter.\n  ///\n  /// @param n The initial count.\n  @constructor\n  call(_ n: Int) {\n    _n = n\n  }\n\n  \
+               /// Reads the count.\n  ///\n  /// @returns The current count.\n  value -> Int { _n }\n}\n\nexport Counter\n",
+        ),
+        (
+            "hidden.ph",
+            "/// Not exported from its module.\nclass Hidden {\n  /// Always zero.\n  zero -> Int { 0 }\n}\n",
+        ),
+        ("main.ph", "System.print(\"docs loaded\")\n"),
+    ];
+    for (name, text) in files {
+        std::fs::write(directory.join("src").join(name), text).expect("write package source");
+    }
+    directory
+}
+
+fn section_payloads(bytes: &[u8], limits: &ValidationLimits) -> Vec<(SectionKind, Vec<u8>)> {
+    let view = TeloscContainerView::parse(bytes, limits).expect("parse artifact");
+    view.directory()
+        .iter()
+        .filter(|entry| entry.kind != SectionKind::Presentation)
+        .map(|entry| (entry.kind, view.get_section(entry.kind).expect("section payload").to_vec()))
+        .collect()
+}
+
+#[test]
+fn retained_documentation_loads_source_free_and_never_affects_other_sections() {
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().expect("scratch directory");
+    let universe = full_universe(&limits, scratch.path());
+    let root = scratch.path().join("packages");
+    let package = write_documented_package(&root);
+
+    let build = |documentation| {
+        build_full_package_telosc_with_options(&package, &universe, &[], &limits, &PackageBuildOptions { documentation })
+            .unwrap_or_else(|error| panic!("build with {documentation:?} documentation: {error}"))
+            .bytes
+    };
+    let none = build(DocumentationRetentionV1::None);
+    let all = build(DocumentationRetentionV1::All);
+    let public = build(DocumentationRetentionV1::Public);
+
+    // Retention None writes no section and no capability.
+    let none_view = TeloscContainerView::parse(&none, &limits).unwrap();
+    assert!(!none_view.header().capabilities.contains(TeloscCapabilities::PRESENTATION));
+    assert!(none_view.get_section(SectionKind::Presentation).is_none());
+    let all_view = TeloscContainerView::parse(&all, &limits).unwrap();
+    assert!(all_view.header().capabilities.contains(TeloscCapabilities::PRESENTATION));
+    assert_eq!(all_view.directory().len(), none_view.directory().len() + 1);
+
+    // TLD-I1: every other section, including executable bytecode, and every
+    // semantic digest are bitwise identical regardless of retention.
+    assert_eq!(section_payloads(&none, &limits), section_payloads(&all, &limits));
+    assert_eq!(section_payloads(&none, &limits), section_payloads(&public, &limits));
+    for (a, b) in [(none_view.header(), all_view.header())] {
+        assert_eq!(a.interface_digest, b.interface_digest);
+        assert_eq!(a.semantic_digest, b.semantic_digest);
+        assert_eq!(a.query_digest, b.query_digest);
+        assert_eq!(a.metadata_digest, b.metadata_digest);
+        assert_eq!(a.package_identity, b.package_identity);
+    }
+
+    // TLD-I8: documentation comes back with no package source on disk.
+    std::fs::remove_dir_all(&root).expect("remove package source");
+
+    assert!(load_artifact_presentation(&none, ArtifactPresentationPolicy::Documentation, &limits).unwrap().is_none());
+    assert!(load_artifact_presentation(&all, ArtifactPresentationPolicy::Ignore, &limits).unwrap().is_none());
+
+    let all_section = load_artifact_presentation(&all, ArtifactPresentationPolicy::Documentation, &limits)
+        .unwrap()
+        .expect("All retention carries a section");
+    let public_section = load_artifact_presentation(&public, ArtifactPresentationPolicy::Documentation, &limits)
+        .unwrap()
+        .expect("Public retention carries a section");
+    assert_eq!(all_section.retention, DocumentationRetentionV1::All);
+    assert_eq!(public_section.retention, DocumentationRetentionV1::Public);
+
+    let summary_of = |section: &phalcom_compiler_artifact::presentation::PresentationSectionV1, pick: &dyn Fn(&PortableDocumentationOwnerV1) -> bool| {
+        section.records.iter().find(|record| pick(&record.owner)).and_then(|record| record.summary.clone())
+    };
+    let is_declaration = |name: &'static str| move |owner: &PortableDocumentationOwnerV1| matches!(owner, PortableDocumentationOwnerV1::Declaration(d) if d.path[..] == [name.into()]);
+    assert_eq!(summary_of(&all_section, &is_declaration("Counter")).as_deref(), Some("A counter that starts at a fixed value."));
+    assert_eq!(summary_of(&all_section, &is_declaration("Hidden")).as_deref(), Some("Not exported from its module."));
+    assert_eq!(summary_of(&public_section, &is_declaration("Counter")).as_deref(), Some("A counter that starts at a fixed value."));
+    assert!(summary_of(&public_section, &is_declaration("Hidden")).is_none(), "Public retention must drop unexported declarations");
+    assert_eq!(
+        summary_of(&public_section, &|owner| matches!(owner, PortableDocumentationOwnerV1::Module(m) if m.path[..] == ["counter".into()])).as_deref(),
+        Some("Counting helpers.")
+    );
+    assert!(all_section.records.len() > public_section.records.len());
+    assert!(public_section.coverage.documented_symbols <= public_section.coverage.total_symbols);
+    assert_eq!(all_section.coverage.documented_symbols as usize, all_section.records.len());
+
+    let constructor_params = all_section
+        .records
+        .iter()
+        .filter(|record| matches!(record.owner, PortableDocumentationOwnerV1::Callable(_)))
+        .flat_map(|record| record.directives.iter())
+        .filter_map(|directive| match directive {
+            PortableDocDirectiveV1::Param { authored_name, description } => Some((authored_name.to_string(), description.to_string())),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(constructor_params, vec![("n".to_owned(), "The initial count.".to_owned())]);
+
+    // Resolution back to canonical owners, from the loaded package alone.
+    let loaded = load_package_telosc_from_bytes(&all, &universe, &[], &limits).expect("load package");
+    assert!(loaded.documentation(&all, ArtifactPresentationPolicy::Ignore, &limits).unwrap().is_none());
+    let index = loaded
+        .documentation(&all, ArtifactPresentationPolicy::Documentation, &limits)
+        .expect("resolve documentation")
+        .expect("documentation index");
+    assert_eq!(index.len(), all_section.records.len());
+    let (counter_owner, counter) = index
+        .iter()
+        .find(|(owner, _)| matches!(owner, DocumentationOwnerId::Declaration(d) if d.name.as_ref() == "Counter"))
+        .expect("Counter record");
+    assert_eq!(counter.summary.as_deref(), Some("A counter that starts at a fixed value."));
+    assert!(counter.body_markdown.contains("Use it to count things."));
+    let returns_value = index.iter().any(|(owner, record)| {
+        matches!(owner, DocumentationOwnerId::Callable(_))
+            && record
+                .directives
+                .iter()
+                .any(|d| matches!(d, ResolvedDocDirective::Returns(r) if r.description.as_ref() == "The current count."))
+    });
+    assert!(returns_value, "`value` keeps its @returns directive");
+    let counter_module = phalcom_semantic::artifact::documentation::owner_module(counter_owner).expect("Counter has a module");
+    assert!(index.for_module(&counter_module).count() >= 2, "module index covers artifact-origin records");
+
+    // TLD-I6: a corrupt presentation payload is invisible unless asked for.
+    let view = TeloscContainerView::parse(&all, &limits).unwrap();
+    let mut header = view.header().clone();
+    header.artifact_digest = ArtifactDigest::ZERO;
+    let mut builder = TeloscContainerBuilder::new(header);
+    for entry in view.directory() {
+        let payload = if entry.kind == SectionKind::Presentation {
+            vec![0xff; 16]
+        } else {
+            view.get_section(entry.kind).unwrap().to_vec()
+        };
+        builder.add_section(entry.kind, entry.schema_version, entry.flags, payload);
+    }
+    let corrupt = builder.build().expect("rebuild with corrupt presentation");
+    assert!(load_artifact_presentation(&corrupt, ArtifactPresentationPolicy::Ignore, &limits).unwrap().is_none());
+    assert!(load_artifact_presentation(&corrupt, ArtifactPresentationPolicy::Documentation, &limits).is_err());
+    load_package_telosc_from_bytes(&corrupt, &universe, &[], &limits).expect("package loading never decodes PRESENTATION");
+}

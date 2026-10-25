@@ -170,3 +170,81 @@ fn authority_and_usage_failures_have_distinct_statuses() {
     // Program arguments are not silently dropped.
     assert_eq!(telos(&["run", path(&artifact), "--universe", path(universe), "--", "arg"]), 2);
 }
+
+const DOCUMENTED_COUNTER: &str = "//! Counting helpers.\n\n/// A counter that starts at a fixed value.\nclass Counter {\n  mut _n: Int\n\n  /// Creates a counter.\n  ///\n  /// @param n The initial count.\n  @constructor\n  call(_ n: Int) {\n    _n = n\n  }\n\n  /// Reads the count.\n  ///\n  /// @returns The current count.\n  value -> Int { _n }\n}\n\nexport Counter\n";
+
+#[test]
+fn doc_renders_from_artifact_without_source_and_from_source_with_checks() {
+    let universe = universe_path();
+    let scratch = tempfile::tempdir().expect("scratch");
+    let source = write_package(
+        scratch.path(),
+        "counting",
+        &[("package.ph", "expose .counter\nexpose .main\n"), ("counter.ph", DOCUMENTED_COUNTER), ("main.ph", "System.print(\"counting\")\n")],
+    );
+    let input = ["--package-root", path(&source), "--name", "counting", "--version", "0.1.0", "--entry", "main", "--universe", path(universe)];
+    fn with<'a>(prefix: &[&'a str], input: &[&'a str]) -> Vec<&'a str> {
+        let mut args = prefix.to_vec();
+        args.extend(input);
+        args
+    }
+    let with_input = |prefix: &[&str]| -> Vec<String> { with(prefix, &input).into_iter().map(str::to_owned).collect() };
+    let run = |args: Vec<String>| telos(&args.iter().map(String::as_str).collect::<Vec<_>>());
+
+    // A clean package passes the check and renders every format from source.
+    assert_eq!(run(with_input(&["doc", "--check", "source"])), 0);
+    let rendered = scratch.path().join("rendered");
+    for (format, extension) in [("human", "txt"), ("markdown", "md"), ("json", "json"), ("html", "html")] {
+        assert_eq!(run(with_input(&["doc", "--format", format, "--output", path(&rendered), "source"])), 0, "doc --format {format}");
+        let text = std::fs::read_to_string(rendered.join(format!("documentation.{extension}"))).expect("rendered documentation");
+        assert!(text.contains("A counter that starts at a fixed value."), "{format}: {text}");
+        assert!(text.contains("The initial count."), "{format}: {text}");
+    }
+    let json: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(rendered.join("documentation.json")).unwrap()).expect("valid JSON");
+    assert_eq!(json["retention"], "all");
+    assert!(json["entries"].as_array().unwrap().iter().any(|entry| entry["kind"] == "module" && entry["summary"] == "Counting helpers."));
+
+    // Compile retains public documentation by default; it reads back with no source on disk.
+    let artifact = scratch.path().join("counting.telosc");
+    assert_eq!(run(with_input(&["compile", "--output", path(&artifact)])), 0);
+    std::fs::remove_dir_all(scratch.path().join("counting")).expect("remove package source");
+    let markdown = scratch.path().join("counting.md");
+    assert_eq!(telos(&["doc", "--format", "markdown", "--output", path(&markdown), "artifact", path(&artifact)]), 0);
+    let text = std::fs::read_to_string(&markdown).expect("markdown documentation");
+    assert!(text.contains("A counter that starts at a fixed value."), "{text}");
+    assert!(text.contains("**@returns** The current count."), "{text}");
+    assert_eq!(telos(&["doc", "--check", "artifact", path(&artifact)]), 0);
+
+    // `--documentation none` writes no section, so there is nothing to render.
+    let bare = scratch.path().join("bare.telosc");
+    let source = write_package(
+        scratch.path(),
+        "counting",
+        &[("package.ph", "expose .counter\nexpose .main\n"), ("counter.ph", DOCUMENTED_COUNTER), ("main.ph", "System.print(\"counting\")\n")],
+    );
+    let input = ["--package-root", path(&source), "--name", "counting", "--version", "0.1.0", "--entry", "main", "--universe", path(universe)];
+    let mut compile = vec!["compile", "--documentation", "none", "--output", path(&bare)];
+    compile.extend(input);
+    assert_eq!(telos(&compile), 0);
+    assert_eq!(telos(&["doc", "artifact", path(&bare)]), 4);
+}
+
+#[test]
+fn doc_check_reports_dangling_unknown_parameter_and_unclosed_fence() {
+    let universe = universe_path();
+    let scratch = tempfile::tempdir().expect("scratch");
+    let broken = "/// Detached from everything below.\n\nclass Plain {\n  /// Adds one.\n  ///\n  /// @param missing Not a parameter.\n  bump(_ n: Int) -> Int { n + 1 }\n\n  /// Shows a fence.\n  ///\n  /// ```phalcom\n  /// let x = 1\n  shown -> Int { 1 }\n}\n\nexport Plain\n";
+    let source = write_package(scratch.path(), "broken", &[("package.ph", "expose .plain\nexpose .main\n"), ("plain.ph", broken), ("main.ph", "System.print(\"broken\")\n")]);
+    let input = ["--package-root", path(&source), "--name", "broken", "--version", "0.1.0", "--entry", "main", "--universe", path(universe)];
+
+    let report = scratch.path().join("report.json");
+    let mut args = vec!["doc", "--check", "--format", "json", "--output", path(&report), "source"];
+    args.extend(input);
+    assert_eq!(telos(&args), 1, "documentation diagnostics exit with status 1");
+    let json: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&report).unwrap()).expect("valid JSON");
+    let codes = json["diagnostics"].as_array().unwrap().iter().map(|d| d["code"].as_str().unwrap().to_owned()).collect::<Vec<_>>();
+    for expected in ["telosdoc.dangling", "telosdoc.unknown_parameter", "telosdoc.unclosed_fence"] {
+        assert!(codes.iter().any(|code| code == expected), "missing {expected} in {codes:?}");
+    }
+    assert!(json["diagnostics"][0]["line"].as_u64().unwrap() >= 1);
+}

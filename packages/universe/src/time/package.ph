@@ -1,4 +1,9 @@
-@!documentation("Time, duration, calendar, and monotonic clock utilities.")
+//! Time, duration, calendar, and monotonic clock utilities.
+//!
+//! Provides monotonic clocks ([`Clock`], [`Instant`]), elapsed intervals
+//! ([`Duration`]), Unix timestamps ([`Timestamp`]), UTC offsets ([`UtcOffset`]),
+//! time zones ([`TimeZone`]), civil dates and times ([`Date`], [`Time`], [`DateTime`]),
+//! and zoned civil dates ([`ZonedDateTime`]).
 
 expose .clock
 expose .duration
@@ -44,6 +49,7 @@ from universe.time.calendar.partial import (
   MonthDay
 )
 
+/// Default system monotonic clock instance.
 let mut clock = SystemClock.instance
 
 export (

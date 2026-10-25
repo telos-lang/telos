@@ -1,24 +1,35 @@
-/// Explicit deterministic state protocol. A word is an Int in 0..<2^64.
-/// No derived operation caches bits or bytes between calls. Results and
-/// consumption order are part of a generator's replay contract.
+//! Pseudorandom number generator abstraction and core algorithms.
+//!
+//! Defines the [`Generator`] trait providing deterministic 64-bit word extraction,
+//! uniform integer and float sampling, buffer filling, element choice, and list shuffling.
+
+/// Explicit deterministic state protocol for random bit generators.
+///
+/// A word is an `Int` in the range `0..<2^64`. Derived operations do not
+/// cache bits or bytes between calls; results and consumption order form
+/// part of a generator's strict replay contract.
 trait Generator {
+  /// Generates the next pseudo-random 64-bit unsigned integer word.
   nextU64 -> Int
 
-  /// Consumes one word and uses its most significant bit.
+  /// Consumes one word and returns `true` if its most significant bit is set.
   nextBool -> Bool { (self.nextU64 >> 63) != 0 }
 
-  /// Consumes one word; its top 53 bits give an exact binary64 grid in [0,1).
+  /// Consumes one word and maps its top 53 bits to an exact IEEE binary64 float in `[0, 1)`.
   nextFloat -> Float { Float.new(self.nextU64 >> 11) / 9007199254740992.0 }
 
-  /// Consumes until the binary64 grid draw is nonzero, producing a value in (0,1).
-  /// This helper is for algorithms that take a logarithm of the draw.
+  /// Consumes until the binary64 grid draw is non-zero, producing a value in the open interval `(0, 1)`.
   openUnit -> Float {
     let mut value = self.nextFloat
     while value == 0.0 { value = self.nextFloat }
     value
   }
 
-  /// Unbiased rejection sampling; earlier words form higher-order chunks.
+  /// Samples an integer uniformly in `0..<upper` using unbiased rejection sampling.
+  ///
+  /// @param upper — Exclusive upper bound (must be positive).
+  /// @returns Unbiased pseudo-random integer.
+  /// @raises ArgumentError — When `upper` is less than or equal to 0.
   nextInt(below upper: Int) -> Int {
     if upper <= 0 { ArgumentError.new("Generator.nextInt: upper bound must be positive").raise() }
     if upper == 1 { return 0 }
@@ -38,12 +49,20 @@ trait Generator {
     candidate
   }
 
+  /// Samples an integer uniformly in `lower..<upper`.
+  ///
+  /// @param lower — Inclusive lower bound.
+  /// @param upper — Exclusive upper bound.
+  /// @returns Unbiased pseudo-random integer in `[lower, upper)`.
+  /// @raises ArgumentError — When `upper <= lower`.
   nextInt(from lower: Int, below upper: Int) -> Int {
     if upper <= lower { ArgumentError.new("Generator.nextInt: upper bound must be greater than lower bound").raise() }
     lower + self.nextInt(below: upper - lower)
   }
 
-  /// Big-endian word extraction; discard unused bytes of the final word.
+  /// Fills the supplied `out` buffer with big-endian pseudo-random bytes.
+  ///
+  /// @param out — Destination [`Bytes`] buffer.
   fill(_ out: Bytes) -> Unit {
     let mut offset = 0
     while offset < out.size {
@@ -58,9 +77,11 @@ trait Generator {
     ()
   }
 
-  /// Deterministic pseudorandom bytes. These are not secure random bytes and
-  /// must not be used for secrets, keys, authentication tokens, or security-
-  /// sensitive nonces.
+  /// Returns a new [`Bytes`] buffer filled with deterministic pseudo-random bytes.
+  ///
+  /// @param count — Number of bytes to generate.
+  /// @returns Fresh [`Bytes`] buffer.
+  /// @raises ArgumentError — When `count` is negative.
   bytes(_ count: Int) -> Bytes {
     if count < 0 { ArgumentError.new("Generator.bytes: count must be non-negative").raise() }
     let out = Bytes.new(count)
@@ -68,13 +89,21 @@ trait Generator {
     out
   }
 
+  /// Uniformly selects a random element from `values`.
+  ///
+  /// @typeparam T — Element type.
+  /// @param values — List of candidates.
+  /// @returns `Some(element)` or `None` if `values` is empty.
   choose<T>(_ values: List<T>) -> Option<T> {
     if values.size == 0 { return Option<T>::None }
     if values.size == 1 { return Option<T>::Some(values.at(0)) }
     Option<T>::Some(values.at(self.nextInt(below: values.size)))
   }
 
-  /// Descending unbiased Fisher–Yates, mutating the supplied list in place.
+  /// Shuffles `values` in-place using descending Fisher–Yates shuffle.
+  ///
+  /// @typeparam T — Element type.
+  /// @param values — List to shuffle in place.
   shuffle<T>(_ values: List<T>) -> Unit {
     if values.size <= 1 { return () }
     let mut index = values.size - 1

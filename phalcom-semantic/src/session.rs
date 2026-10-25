@@ -9431,6 +9431,17 @@ impl SemanticWorkspaceSession {
         snapshot_obj = snapshot_obj.with_derived_conformance_rules(Arc::new(derived_conformance_rules));
         snapshot_obj = snapshot_obj.with_trait_dispatch_index(Arc::new(trait_dispatch_index));
         snapshot_obj = snapshot_obj.with_presentation_sources(Arc::new(presentation_sources));
+        let documentation_index = if self.product_request.presentation == PresentationLevel::Full {
+            let index = crate::documentation::DocumentationIndex::build_from_sources(
+                &retained_sources,
+                &source_index,
+                &snapshot_obj.callable_signatures,
+            );
+            Arc::new(index)
+        } else {
+            Arc::new(crate::documentation::DocumentationIndex::new())
+        };
+        snapshot_obj = snapshot_obj.with_documentation(documentation_index);
         snapshot_obj = snapshot_obj.with_source_index(Arc::new(source_index));
         snapshot_obj = snapshot_obj.with_formal_projection(Arc::new(formal_projection));
         snapshot_obj = snapshot_obj.with_data_semantics(Arc::new(data_semantics));

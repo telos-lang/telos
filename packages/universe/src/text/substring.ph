@@ -1,3 +1,8 @@
+//! Zero-copy, non-allocating contiguous text views over strings.
+//!
+//! Defines [`Substring`] for slicing and inspecting UTF-8 strings without copying,
+//! as well as char and byte iterators over substring slices.
+
 from universe.collections.iteration import Iterator as CanonicalIterator, Iterable as CanonicalIterable
 from universe.scalar.string_index import StringIndex
 

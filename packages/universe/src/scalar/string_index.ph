@@ -1,3 +1,7 @@
+//! Validated string byte indices for UTF-8 boundary navigation.
+//!
+//! Defines [`StringIndex`] representing verified byte positions within text.
+
 /// Validated UTF-8 byte offset into a text sequence.
 ///
 /// Distinguishes logical character boundaries and slicing positions

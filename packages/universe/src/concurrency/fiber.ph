@@ -1,6 +1,6 @@
 //! Concurrency primitives, asynchronous computation (`Future`), fibers, and scheduling.
 //!
-//! Provides the core building blocks for concurrency in Phalcom:
+//! Provides the core building blocks for concurrency in Telos:
 //! - `System`: System-level operations, scheduling, time, and fiber dispatch.
 //! - `Fiber`: Lightweight cooperative coroutines and execution contexts.
 //! - `Future<T>`: Settle-once asynchronous computation handles.

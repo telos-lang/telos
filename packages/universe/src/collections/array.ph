@@ -1,5 +1,13 @@
+//! Fixed-capacity indexed sequence collection.
+//!
+//! [`Array<T>`] provides a fixed-size contiguous sequence of elements with
+//! indexed lookup, slice projections, and iteration.
+
 from universe.collections.iteration import Iterator as CanonicalIterator, Iterable as CanonicalIterable
 
+/// Fixed-capacity indexed array of elements.
+///
+/// @typeparam T — Element type contained in this array.
 native class Array<T> is Collection {
   internal native rawLength -> Int
   internal native rawAt(_ index: Int) -> Dynamic

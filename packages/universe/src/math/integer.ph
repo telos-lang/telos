@@ -1,3 +1,8 @@
+//! Exact integer mathematical algorithms.
+//!
+//! Provides greatest common divisor (`gcd`), least common multiple (`lcm`),
+//! and factorial computations for arbitrary-precision integers.
+
 /// Exact integer algorithms using arbitrary-precision Int arithmetic.
 class IntegerMath {
   /// Returns the nonnegative greatest common divisor; `gcd(0, 0)` is zero.

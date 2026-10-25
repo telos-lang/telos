@@ -1,6 +1,11 @@
+//! Iterator and iterable sequence protocols and adapters.
+//!
+//! Provides the foundational iteration traits [`Iterator`] and [`Iterable`] along with
+//! composable sequence combinators (`map`, `filter`, `take`, `skip`, `zip`, `flatten`).
+
 from universe.text.builder import StringBuilder
 
-/// Iterator and iterable collection protocols.
+/// Iterator protocol defining sequential item production.
 trait Iterator {
   type Item
 

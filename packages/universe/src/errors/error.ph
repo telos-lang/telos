@@ -1,9 +1,9 @@
 //! Base error hierarchy and runtime exception definitions.
 //!
-//! All catchable exceptions in Phalcom inherit from `Error`. This module defines the
+//! All catchable exceptions in Telos inherit from `Error`. This module defines the
 //! base `Error` class carrying messages, causes, kinds, and displaced payloads.
 
-/// Base class for all exception and error types in Phalcom.
+/// Base class for all exception and error types in Telos.
 ///
 /// `Error` instances carry a message string, an optional diagnostic error kind, an optional
 /// causal error chain, and an optional displaced payload.

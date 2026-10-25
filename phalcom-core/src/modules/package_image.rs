@@ -50,6 +50,8 @@ pub struct PackageCompilerImage {
     pub dependency_fingerprints: Arc<CanonicalDependencyFingerprints>,
     /// Package-owned metadata projection with source-path-free identity inputs.
     pub metadata: Arc<SemanticMetadataBundle>,
+    /// Compiler-owned documentation for the package-owned modules.
+    pub documentation: Arc<phalcom_semantic::documentation::DocumentationIndex>,
     /// Immutable external module authority used during this capture.
     pub external: Arc<dyn ExternalModuleAuthority>,
     /// Path-free digest of all package-owned module paths and source text.
@@ -299,6 +301,11 @@ impl PackageCompilerImage {
 
         reject_owned_errors(&snapshot, &scope)?;
         let sources = discovered.sources.clone();
+        let documentation = Arc::new(phalcom_semantic::documentation::DocumentationIndex::build_from_sources(
+            sources.iter().filter(|(module, _)| scope.owns_module(module)),
+            snapshot.source_index(),
+            snapshot.callable_signatures(),
+        ));
         let analyzed = AnalyzedProgram {
             compile_mode: CompileMode::Debug,
             project_universe: Arc::clone(&projects),
@@ -330,6 +337,7 @@ impl PackageCompilerImage {
             queries,
             dependency_fingerprints,
             metadata,
+            documentation,
             external: external_modules,
             source_digest,
             entry,

@@ -1,5 +1,14 @@
+//! Indexable dictionary supporting key lookup and position-based access.
+//!
+//! [`IndexedDict<K, V>`] provides map functionality combined with deterministic
+//! integer position-based indexing, insertion, and reordering.
+
 from universe.collections.iteration import Iterator as CanonicalIterator, Iterable as CanonicalIterable
 
+/// Indexable dictionary supporting key lookup and position-based access.
+///
+/// @typeparam K — Key type.
+/// @typeparam V — Value type.
 native class IndexedDict<K, V> is Collection {
   @class
   native new() -> IndexedDict<K, V>

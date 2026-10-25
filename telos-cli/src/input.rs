@@ -4,18 +4,19 @@
 //! authority. Everything it produces goes through the same
 //! [`ValidatedBuildPlan`] and plan executor that Archon uses.
 
-use crate::cli::{CompileArgs, Emit, InputArgs, RunArgs, VerifyArgs};
+use crate::cli::{CompileArgs, Documentation, Emit, InputArgs, RunArgs, VerifyArgs};
 use crate::error::CliError;
 use phalcom_compiler_artifact::container::TeloscContainerView;
 use phalcom_compiler_artifact::digest::ArtifactDigest;
 use phalcom_compiler_artifact::limits::ValidationLimits;
 use phalcom_core::compiler::attributes::CompileMode;
 use phalcom_core::modules::canonical_artifact::load_universe_telosc;
-use phalcom_core::modules::{load_package_telosc, load_package_telosc_from_bytes, write_full_package_telosc};
+use phalcom_compiler_artifact::presentation::DocumentationRetentionV1;
+use phalcom_core::modules::{PackageBuildOptions, PackageDocumentation, load_package_telosc, load_package_telosc_from_bytes, write_full_package_telosc};
 use phalcom_core::toolchain::{
     BuildAction, BuildRequest, DependencyKind, OutputRequest, PackageOrigin, PlanProjectId, ProjectInputAuthority, RequestedTarget, ResolvedArtifactAuthority,
     ResolvedBuildPlan, ResolvedCompilationConfiguration, ResolvedDependencyEdge, ResolvedPackageIdentity, ResolvedProjectNode, ResolvedSourceAuthority,
-    ResolvedToolchainAuthority, ResolvedUniverseArtifact, SelectedTarget, UniverseAuthority, ValidatedBuildPlan, check_package, freeze_package_artifact,
+    ResolvedToolchainAuthority, ResolvedUniverseArtifact, SelectedTarget, UniverseAuthority, ValidatedBuildPlan, check_package, document_package, freeze_package_artifact_with_options,
 };
 use phalcom_modules::{ModuleComponent, ModulePath};
 use std::path::{Path, PathBuf};
@@ -207,7 +208,14 @@ pub fn compile(args: &CompileArgs) -> Result<(), CliError> {
         RequestedTarget::Library,
         OutputRequest::FreezePackageArtifact { artifact: args.output.clone() },
     )?;
-    let built = freeze_package_artifact(&prepared.plan, &prepared.universe, &prepared.limits)?;
+    let options = PackageBuildOptions {
+        documentation: match args.documentation {
+            Documentation::None => DocumentationRetentionV1::None,
+            Documentation::Public => DocumentationRetentionV1::Public,
+            Documentation::All => DocumentationRetentionV1::All,
+        },
+    };
+    let built = freeze_package_artifact_with_options(&prepared.plan, &prepared.universe, &prepared.limits, &options)?;
     let dependencies = prepared
         .dependency_paths
         .iter()
@@ -216,6 +224,12 @@ pub fn compile(args: &CompileArgs) -> Result<(), CliError> {
     write_full_package_telosc(&args.output, &prepared.universe, &dependencies, &built)?;
     println!("wrote {} ({} bytes)", args.output.display(), built.bytes.len());
     Ok(())
+}
+
+/// Captures the package named by `input` and extracts all of its documentation.
+pub fn prepare_documentation(input: &InputArgs) -> Result<PackageDocumentation, CliError> {
+    let prepared = prepare(input, BuildAction::Check, RequestedTarget::Package, OutputRequest::CheckOnly)?;
+    Ok(document_package(&prepared.plan, &prepared.universe, &prepared.limits)?)
 }
 
 /// `telos check`: semantic analysis without emitting anything.

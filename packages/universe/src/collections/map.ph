@@ -1,5 +1,14 @@
+//! Hash map association table preserving insertion order.
+//!
+//! [`Map<K, V>`] maps unique keys to values with amortized constant-time lookup,
+//! insertion, and deletion while deterministically preserving key insertion order.
+
 from universe.collections.iteration import Iterator as CanonicalIterator, Iterable as CanonicalIterable
 
+/// Hash map association table preserving insertion order.
+///
+/// @typeparam K — Key type.
+/// @typeparam V — Value type.
 native class Map<K, V> is Collection {
   @class
   native new() -> Map<K, V>

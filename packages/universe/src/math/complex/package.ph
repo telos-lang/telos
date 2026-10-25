@@ -1,4 +1,8 @@
-@!documentation("Principal-branch Complex<Float> mathematics. Signed zeros select branch-cut sides; poles and nonfinite arguments return IEEE components. Arguments require explicit complex construction.")
+//! Principal-branch Complex<Float> mathematics.
+//!
+//! Provides complex transcendental and power functions on [`Complex<Float>`]:
+//! square roots, exponentials, logarithms, trigonometric, and hyperbolic functions.
+
 from .kernel import ComplexMathKernel as K
 
 let sqrt = &K.sqrt(_)

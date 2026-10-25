@@ -1,0 +1,19 @@
+//! Telos documentation parser, AST, normalization, and diagnostics.
+
+pub mod diagnostic;
+pub mod directive;
+pub mod example;
+pub mod normalize;
+pub mod parser;
+pub mod raw;
+pub mod reference;
+pub mod syntax;
+
+pub use diagnostic::{DocDiagnostic, DocDiagnosticCode, DocDiagnosticLabel, DocDiagnosticSeverity};
+pub use directive::DocDirectiveSyntax;
+pub use example::{DocExampleMode, DocExampleSyntax};
+pub use normalize::form_doc_blocks;
+pub use parser::{DocParseResult, parse_documentation};
+pub use raw::{DocCommentKind, RawDocBlock, RawDocLine};
+pub use reference::{DocMemberSide, DocReferenceSyntax};
+pub use syntax::{DocDocumentSyntax, DocMarkdownFragment};

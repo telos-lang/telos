@@ -1,3 +1,7 @@
+//! Stable numerical reductions.
+//!
+//! Provides compensated sum algorithms that minimize floating-point roundoff errors.
+
 from .float_kernel import FloatMathKernel
 from .numerical_errors import NumericalRangeError
 from universe.collections.iteration import Iterable

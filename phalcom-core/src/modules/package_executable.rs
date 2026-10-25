@@ -22,7 +22,7 @@ use super::canonical_artifact::{LoadedUniverseArtifact, TeloscArtifactError, Tel
 use phalcom_compiler_artifact::header::TeloscCapabilities as HeaderCapabilities;
 use phalcom_modules::ExternalModuleAuthority as _;
 use super::compile::{CompiledModule, CompiledProgram, EntrySelection};
-use super::package_artifact::{BuiltPackageTelosc, build_package_telosc};
+use super::package_artifact::{BuiltPackageTelosc, PackageBuildOptions, build_package_telosc_with_options};
 use super::package_image::PackageCompilerImage;
 use super::telosc_compiler_wire::{ComposedArtifactSemanticBase, StagedTeloscCompilerWire};
 use crate::artifact::capture::{ExecutableImageCapture, PackageCaptureSource};
@@ -68,6 +68,17 @@ pub fn build_full_package_telosc(
     dependencies: &[Vec<u8>],
     limits: &ValidationLimits,
 ) -> Result<BuiltPackageTelosc, TeloscArtifactError> {
+    build_full_package_telosc_with_options(project_root, universe, dependencies, limits, &PackageBuildOptions::default())
+}
+
+/// Like [`build_full_package_telosc`], with explicit presentation `options`.
+pub fn build_full_package_telosc_with_options(
+    project_root: impl AsRef<Path>,
+    universe: &LoadedUniverseArtifact,
+    dependencies: &[Vec<u8>],
+    limits: &ValidationLimits,
+    options: &PackageBuildOptions,
+) -> Result<BuiltPackageTelosc, TeloscArtifactError> {
     let project_root = project_root.as_ref();
     let prefix = admit_package_set(dependencies, universe, limits)?;
     let image = PackageCompilerImage::capture_from_base(
@@ -78,7 +89,7 @@ pub fn build_full_package_telosc(
         limits,
     )
     .map_err(executable_error)?;
-    freeze_full_package(image, prefix, universe, limits, |_, prefix| {
+    freeze_full_package(image, prefix, universe, limits, options, |_, prefix| {
         // Always over the admitted base, even with no dependencies: its
         // project universe numbers the package by package identity.
         super::compile::ProgramCompiler::compile_entry_selection_with_options_artifact_base_and_availability(
@@ -156,9 +167,10 @@ pub(crate) fn build_full_package_telosc_from_resolved_graph(
     graph: ResolvedPackageGraph,
     universe: &LoadedUniverseArtifact,
     limits: &ValidationLimits,
+    options: &PackageBuildOptions,
 ) -> Result<BuiltPackageTelosc, TeloscArtifactError> {
     let (image, prefix) = capture_resolved_graph(&graph, universe, limits)?;
-    freeze_full_package(image, prefix, universe, limits, |image, prefix| {
+    freeze_full_package(image, prefix, universe, limits, options, |image, prefix| {
         super::compile::ProgramCompiler::compile_resolved_project_with_artifact_base_and_availability(
             Arc::clone(&image.projects),
             image.entry.clone(),
@@ -167,6 +179,51 @@ pub(crate) fn build_full_package_telosc_from_resolved_graph(
             &super::compile::ProgramCompilationOptions::default(),
         )
     })
+}
+
+/// Extracts the documentation and documentation diagnostics of a resolved
+/// package graph's root package.
+///
+/// Runs the same capture as a build and retains every documented declaration,
+/// but compiles no executable. The returned section is exactly what an
+/// artifact built with [`DocumentationRetentionV1::All`] would embed.
+pub(crate) fn document_package_from_resolved_graph(
+    graph: ResolvedPackageGraph,
+    universe: &LoadedUniverseArtifact,
+    limits: &ValidationLimits,
+) -> Result<super::package_documentation::PackageDocumentation, TeloscArtifactError> {
+    use super::package_documentation::{ArtifactPresentationPolicy, PackageDocDiagnostic, PackageDocumentation, line_column, load_artifact_presentation};
+    use phalcom_compiler_artifact::presentation::DocumentationRetentionV1;
+
+    let (image, _prefix) = capture_resolved_graph(&graph, universe, limits)?;
+    let built = build_package_telosc_with_options(
+        &image,
+        limits,
+        &PackageBuildOptions {
+            documentation: DocumentationRetentionV1::All,
+        },
+    )?;
+    let section = load_artifact_presentation(&built.bytes, ArtifactPresentationPolicy::Documentation, limits)?
+        .ok_or(TeloscArtifactError::Capability("documentation build produced no presentation section"))?;
+    let mut diagnostics = Vec::new();
+    for (module, module_diagnostics) in image.documentation.diagnostics() {
+        let text = image.sources.get(module).map(|unit| unit.text.as_ref()).unwrap_or("");
+        let path = module.path.components().iter().map(ToString::to_string).collect::<Vec<_>>().join(".");
+        let mut ordered = module_diagnostics.iter().collect::<Vec<_>>();
+        ordered.sort_by_key(|diagnostic| diagnostic.range.start);
+        for diagnostic in ordered {
+            let (line, column) = line_column(text, diagnostic.range.start);
+            diagnostics.push(PackageDocDiagnostic {
+                module: path.clone(),
+                code: diagnostic.code.as_str().to_owned(),
+                severity: format!("{:?}", diagnostic.severity).to_lowercase(),
+                message: diagnostic.message.to_string(),
+                line,
+                column,
+            });
+        }
+    }
+    Ok(PackageDocumentation { section, diagnostics })
 }
 
 /// Semantically checks a resolved package graph without building an artifact.
@@ -193,9 +250,10 @@ fn freeze_full_package(
     prefix: AdmittedPackageSet,
     universe: &LoadedUniverseArtifact,
     limits: &ValidationLimits,
+    options: &PackageBuildOptions,
     compile: impl FnOnce(&PackageCompilerImage, &AdmittedPackageSet) -> Result<CompiledProgram, super::compile::ProgramCompileError>,
 ) -> Result<BuiltPackageTelosc, TeloscArtifactError> {
-    let compiler = build_package_telosc(&image, limits)?;
+    let compiler = build_package_telosc_with_options(&image, limits, options)?;
 
     // Lowering bakes stable callable identities into bytecode recipes, so
     // compilation itself must already export the package's published identity.
@@ -654,6 +712,30 @@ impl LoadedPackageArtifact {
     /// dependencies.
     pub fn install_into(&self, vm: &mut VM) -> crate::error::PhResult<()> {
         self.set.install_into(vm)
+    }
+
+    /// Resolves the documentation retained in `bytes`, the artifact this
+    /// package was loaded from, to canonical owners.
+    ///
+    /// Reads nothing under [`super::package_documentation::ArtifactPresentationPolicy::Ignore`].
+    /// Never needs package source: the section is self-contained (`TLD-I8`).
+    ///
+    /// # Errors
+    ///
+    /// Fails like [`super::package_documentation::load_artifact_documentation_index`].
+    pub fn documentation(
+        &self,
+        bytes: &[u8],
+        policy: super::package_documentation::ArtifactPresentationPolicy,
+        limits: &ValidationLimits,
+    ) -> Result<Option<phalcom_semantic::documentation::DocumentationIndex>, TeloscArtifactError> {
+        super::package_documentation::load_artifact_documentation_index(
+            bytes,
+            policy,
+            limits,
+            self.set.base.projects().as_ref(),
+            Some((self.project, self.identity.clone())),
+        )
     }
 
     /// Stable identities of the package modules this artifact owns.

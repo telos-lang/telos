@@ -174,6 +174,37 @@ impl<'a> EditorSemanticQuery<'a> {
         Some(FieldPresentation::from_signature(signature, &presenter))
     }
 
+    /// Returns the documentation record for a canonical semantic owner, if any.
+    pub fn documentation(&self, owner: &crate::documentation::DocumentationOwnerId) -> Option<&'a crate::documentation::DocumentationRecord> {
+        self.snapshot.documentation_of(owner)
+    }
+
+    /// Returns documentation for a callable by canonical callable identity.
+    pub fn callable_documentation(&self, callable: &CallableId) -> Option<&'a crate::documentation::DocumentationRecord> {
+        self.snapshot.documentation_of(&crate::documentation::DocumentationOwnerId::Callable(callable.clone()))
+    }
+
+    /// Returns documentation for a declaration by canonical declaration identity.
+    pub fn declaration_documentation(&self, declaration: &DeclarationId) -> Option<&'a crate::documentation::DocumentationRecord> {
+        self.snapshot.documentation_of(&crate::documentation::DocumentationOwnerId::Declaration(declaration.clone()))
+    }
+
+    /// Returns documentation for a module by canonical module identity.
+    pub fn module_documentation(&self, module: &ModuleId) -> Option<&'a crate::documentation::DocumentationRecord> {
+        self.snapshot.documentation_of(&crate::documentation::DocumentationOwnerId::Module(module.clone()))
+    }
+
+    /// Returns documentation for a field by canonical field identity.
+    pub fn field_documentation(&self, field: &FieldId) -> Option<&'a crate::documentation::DocumentationRecord> {
+        self.snapshot.documentation_of(&crate::documentation::DocumentationOwnerId::Field(field.clone()))
+    }
+
+    /// Returns documentation for a target by semantic target identity.
+    pub fn target_documentation(&self, target: &crate::identity::SemanticTargetId) -> Option<&'a crate::documentation::DocumentationRecord> {
+        let owner = crate::documentation::DocumentationOwnerId::try_from(target).ok()?;
+        self.documentation(&owner)
+    }
+
     /// Returns compiler-owned type hints within one source range.
     ///
     /// Annotation truth, canonical declaration/binding identity, and the formal

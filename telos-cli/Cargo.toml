@@ -19,6 +19,8 @@ phalcom-core = { path = "../phalcom-core" }
 phalcom-modules = { path = "../phalcom-modules" }
 phalcom-compiler-artifact = { path = "../phalcom-compiler-artifact" }
 phalcom-repl = { path = "../phalcom-repl" }
+phalcom-type-meta = { path = "../phalcom-type-meta" }
+serde_json = { workspace = true }
 
 [dev-dependencies]
 tempfile = "3"

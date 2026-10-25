@@ -194,6 +194,12 @@ pub const SNAPSHOT_FIELD_MANIFEST: &[SnapshotFieldManifestRow] = &[
         compiler_readers: &[],
     },
     SnapshotFieldManifestRow {
+        field_name: "documentation",
+        disposition: ArtifactAuthorityDisposition::PresentationOnly,
+        section_or_source: "tooling presentation index; not analysis input",
+        compiler_readers: &[],
+    },
+    SnapshotFieldManifestRow {
         field_name: "surfaces",
         disposition: ArtifactAuthorityDisposition::Wire,
         section_or_source: "SEMANTIC_WORLD::dispatch_surfaces",
@@ -995,8 +1001,8 @@ mod tests {
 
     #[test]
     fn artifact_manifest_covers_every_snapshot_field() {
-        // Exactly 44 fields in SemanticSnapshot
-        assert_eq!(SNAPSHOT_FIELD_MANIFEST.len(), 44);
+        // Exactly 45 fields in SemanticSnapshot
+        assert_eq!(SNAPSHOT_FIELD_MANIFEST.len(), 45);
 
         let expected_fields = [
             "id",
@@ -1004,6 +1010,7 @@ mod tests {
             "store",
             "sources",
             "presentation_sources",
+            "documentation",
             "surfaces",
             "dispatch",
             "callable_signatures",

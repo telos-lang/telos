@@ -1,3 +1,8 @@
+//! Fixed-length ordered structural tuple types.
+//!
+//! [`Tuple`] provides ordered heterogeneous product types carrying positional
+//! and labeled components with compile-time index and label access.
+
 from universe.collections.iteration import Iterator as CanonicalIterator, Iterable as CanonicalIterable
 
 intrinsic type data TypePack

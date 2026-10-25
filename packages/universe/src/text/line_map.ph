@@ -1,3 +1,8 @@
+//! Line boundary indexing and source coordinate mapping.
+//!
+//! Defines [`LineMap`] for fast binary-search lookup of line and column coordinates
+//! ([`SourceLocation`]) from byte offsets or string indices.
+
 from universe.scalar.string_index import StringIndex
 from universe.text.substring import Substring
 
@@ -6,6 +11,10 @@ class SourceLocation {
   _line: Int
   _column: Int
 
+  /// Constructs a source location with line and column numbers.
+  ///
+  /// @param line — 1-based line number.
+  /// @param column — 1-based column number.
   @constructor
   new(_ line: Int, _ column: Int) {
     _line = line
@@ -22,9 +31,13 @@ class SourceLocation {
     SourceLocation.new(line, column)
   }
 
+  /// 1-based line index.
   line -> Int { _line }
+
+  /// 1-based column index.
   column -> Int { _column }
 
+  /// Formats this location as `<line>:<column>`.
   toString -> String {
     _line.toString + ":" + _column.toString
   }
@@ -35,6 +48,9 @@ class LineMap {
   _text: Substring
   _lineStarts: List<Dynamic>
 
+  /// Constructs a line map over the given `source` string or substring.
+  ///
+  /// @param source — Source text to index.
   @constructor
   new(_ source) {
     let sub = if source.is(Substring) { source } else { source.asSubstring }
@@ -68,7 +84,10 @@ class LineMap {
     LineMap.new(source)
   }
 
-  /// Translates a StringIndex or byte offset into a 1-indexed SourceLocation.
+  /// Translates a [`StringIndex`] or byte offset into a 1-indexed [`SourceLocation`].
+  ///
+  /// @param index — Offset or index within the indexed text.
+  /// @returns Corresponding [`SourceLocation`].
   location(of index) -> SourceLocation {
     let target = if index.is(StringIndex) { index.offset } else { index }
     let numLines = _lineStarts.size

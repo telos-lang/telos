@@ -15,12 +15,8 @@
 //!    caller (`crate::backend::Backend::hover_at`) from compiler-owned source
 //!    metadata and advisory facts, then rendered by
 //!    [`render_selector_hover`].
-//! 3. **Phaldoc harvest** ([`harvest_doc_for_declaration`]) — a raw re-scan of
-//!    the defining file's source text for `///` doc blocks, per
-//!    `docs/spec/v0.2/experimental/doc-comments-phaldoc.md` §1-5. Phaldoc is
-//!    lexically inert (ordinary `//` trivia, §Context), so the parser never
-//!    sees it; this is a second, cheap pass over raw text, not a second
-//!    parser, attaching each block to the already-resolved declaration range.
+//! 3. **Documentation presentation** ([`render_doc_record`]) — compiler-owned
+//!    documentation records attached to canonical semantic identities.
 //!
 //! A [`render_contract_view`] seam is kept — currently inert — so
 //! U-ANNOT-CONTRACTS' `@requires`/`@ensures` rendering
@@ -30,14 +26,12 @@
 use std::collections::BTreeMap;
 use std::ops::Range;
 
-use phalcom_ast::ast::{ClassMember, Pattern, Program, Statement};
 use phalcom_ast::lexer::Lexer;
 use phalcom_ast::token::Token;
 
-use crate::line_index::LineIndex;
-use crate::selectors::class_member_selector;
 use phalcom_semantic::FormalPresentation;
 use phalcom_semantic::advisory::{AdvisoryConfidence, AdvisoryFact};
+use phalcom_semantic::documentation::{DocMemberSide, DocReferenceSyntax, DocumentationRecord, ResolvedDocDirective};
 use phalcom_semantic::identity::DeclarationId;
 
 /// The contextual (non-keyword-token) words that carry their own hover blurb
@@ -310,373 +304,75 @@ fn is_identifier_byte(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || byte == b'_'
 }
 
-/// A harvested Phaldoc block: its summary paragraph and closed-vocabulary
-/// `@tag` lines (doc-comments-phaldoc.md §2-3).
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct PhaldocDoc {
-    /// The first blank-line/`@tag`-delimited paragraph of the block's body —
-    /// the headline shown in the hover (§2).
-    pub summary: String,
-    /// Every `@tag payload` line (and its indented continuation lines,
-    /// folded to one line), in declaration order. `@return`/`@raises` are
-    /// canonicalized to `returns`/`throws` (§3); an unrecognized `@tag` is
-    /// kept verbatim rather than dropped (Phaldoc is advisory-only, never an
-    /// error — §3).
-    pub tags: Vec<(String, String)>,
-}
-
-/// Strips a `///` doc-marker line down to its body: the leading `///` and at
-/// most one following space.
-fn strip_doc_marker(trimmed_line: &str) -> String {
-    let rest = trimmed_line.strip_prefix("///").unwrap_or(trimmed_line);
-    rest.strip_prefix(' ').unwrap_or(rest).to_string()
-}
-
-/// Canonicalizes a Phaldoc tag alias to its primary spelling
-/// (`@return`→`returns`, `@raises`→`throws`; §3), leaving every other tag
-/// name (recognized or not) unchanged.
-fn canonical_tag_name(name: &str) -> String {
-    match name {
-        "return" => "returns".to_string(),
-        "raises" => "throws".to_string(),
-        other => other.to_string(),
-    }
-}
-
-/// Returns the count of leading ASCII/Unicode whitespace bytes-as-chars in
-/// `line` — the indentation depth [`parse_tags`] compares a candidate
-/// continuation line's indentation against (doc-comments-phaldoc.md §3's
-/// "indented continuation lines").
-fn indent_width(line: &str) -> usize {
-    line.len() - line.trim_start().len()
-}
-
-/// Parses the `@tag payload` lines of a doc block's body (everything after
-/// the summary paragraph), folding each tag's **indented** continuation
-/// lines into its payload.
-///
-/// Per doc-comments-phaldoc.md §3, "everything after the tag on that line
-/// (and any following **indented** continuation lines) is the tag's
-/// payload" — a following non-blank, non-`@` line only folds into the
-/// current tag when it is indented *strictly more* than the tag line
-/// itself (`lines` here is already marker-stripped by
-/// [`strip_doc_marker`], so the comparison is against the doc-body
-/// indentation, not the `///` column). A same-or-lesser-indented line ends
-/// the tag's payload without being consumed — it is simply skipped (no tag
-/// vocabulary, no continuation), consistent with Phaldoc's "advisory only,
-/// never an error" stance (§3).
-fn parse_tags(lines: &[String]) -> Vec<(String, String)> {
-    let mut tags = Vec::new();
-    let mut i = 0;
-    while i < lines.len() {
-        let tag_indent = indent_width(&lines[i]);
-        let trimmed = lines[i].trim_start();
-        if let Some(rest) = trimmed.strip_prefix('@') {
-            let mut parts = rest.splitn(2, char::is_whitespace);
-            let raw_name = parts.next().unwrap_or("").to_string();
-            let mut payload = parts.next().unwrap_or("").trim().to_string();
-            i += 1;
-            while i < lines.len() && !lines[i].trim().is_empty() && !lines[i].trim_start().starts_with('@') && indent_width(&lines[i]) > tag_indent {
-                if !payload.is_empty() {
-                    payload.push(' ');
-                }
-                payload.push_str(lines[i].trim());
-                i += 1;
-            }
-            tags.push((canonical_tag_name(&raw_name), payload));
-        } else {
-            i += 1;
-        }
-    }
-    tags
-}
-
-/// Splits a doc block's already-marker-stripped body lines into a
-/// [`PhaldocDoc`]: the summary paragraph (every line up to the first blank
-/// line or `@tag` line) and the parsed `@tag` lines after it (§2-3).
-fn parse_doc_block(lines: &[String]) -> PhaldocDoc {
-    let mut idx = 0;
-    let mut summary_lines = Vec::new();
-    while idx < lines.len() {
-        let line = &lines[idx];
-        if line.trim().is_empty() || line.trim_start().starts_with('@') {
-            break;
-        }
-        summary_lines.push(line.trim().to_string());
-        idx += 1;
-    }
-    let summary = summary_lines.join(" ").trim().to_string();
-    while idx < lines.len() && lines[idx].trim().is_empty() {
-        idx += 1;
-    }
-    let tags = parse_tags(&lines[idx..]);
-    PhaldocDoc { summary, tags }
-}
-
-/// Returns the byte-offset [`SourceRange`](phalcom_common::range::SourceRange)
-/// of a [`ClassMember`] declaration.
-fn member_range(member: &ClassMember) -> phalcom_common::range::SourceRange {
-    match member {
-        ClassMember::Method(m) => m.range,
-        ClassMember::Getter(g) => g.range,
-        ClassMember::Setter(s) => s.range,
-        ClassMember::Field(f) => f.range,
-        ClassMember::Delegation(d) => d.range,
-        ClassMember::Index(ix) => ix.range,
-        ClassMember::TypeMember(tm) => tm.range,
-    }
-}
-
-fn member_attributes(member: &ClassMember) -> &[phalcom_ast::ast::Attribute] {
-    match member {
-        ClassMember::Method(item) => &item.attributes,
-        ClassMember::Getter(item) => &item.attributes,
-        ClassMember::Setter(item) => &item.attributes,
-        ClassMember::Field(item) => &item.attributes,
-        ClassMember::Delegation(item) => &item.attributes,
-        ClassMember::Index(item) => &item.attributes,
-        ClassMember::TypeMember(item) => &item.attributes,
-    }
-}
-
-fn member_declaration_range(member: &ClassMember) -> phalcom_common::range::SourceRange {
-    let range = member_range(member);
-    let start = member_attributes(member)
-        .iter()
-        .map(|attribute| attribute.range.start)
-        .min()
-        .unwrap_or(range.start);
-    (start..range.end).into()
-}
-
-/// Finds the selector of the `ClassMember` declaration that starts on 0-based
-/// line `line` of `program`'s source, or `None` if no member starts there.
-///
-/// This is the "declaration adjacent to this `///` block" resolution
-/// doc-comments-phaldoc.md §4/§5 needs: a single range-containment lookup
-/// into the already-cached [`Program`], not a second parse.
-fn member_selector_at_line(program: &Program, line: usize, line_index: &LineIndex) -> Option<String> {
-    for statement in &program.statements {
-        if let Statement::Class(class_def) = statement {
-            for member in &class_def.members {
-                let range = member_declaration_range(member);
-                if line_index.position(range.start).line as usize == line {
-                    return Some(class_member_selector(member));
-                }
-            }
-        }
-    }
-    None
-}
-
-/// Identifies one already-resolved source declaration for Phaldoc harvesting.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum DeclarationDocTarget {
-    /// A class member declaration.
-    Member {
-        /// Declaration span, including attached attributes.
-        declaration: phalcom_common::range::SourceRange,
-        /// Name or selector span.
-        name: phalcom_common::range::SourceRange,
-    },
-    /// A class declaration.
-    Class {
-        /// Declaration span, including attached attributes.
-        declaration: phalcom_common::range::SourceRange,
-        /// Class name span.
-        name: phalcom_common::range::SourceRange,
-    },
-    /// An enum declaration.
-    Enum {
-        /// Declaration span, including attached attributes.
-        declaration: phalcom_common::range::SourceRange,
-        /// Enum name span.
-        name: phalcom_common::range::SourceRange,
-    },
-}
-
-fn target_declaration_range(target: DeclarationDocTarget) -> phalcom_common::range::SourceRange {
-    match target {
-        DeclarationDocTarget::Member { declaration, .. } | DeclarationDocTarget::Class { declaration, .. } | DeclarationDocTarget::Enum { declaration, .. } => {
-            declaration
-        }
-    }
-}
-
-/// Harvests the `///` block immediately above one resolved declaration.
-///
-/// Association uses the declaration's source range, never a selector lookup.
-/// The semantic surface puts attached attributes in that range, so docs remain
-/// adjacent to declarations written as `/// ...`, `@class`, `@private`,
-/// `method() { ... }`.
-pub fn harvest_doc_for_declaration(text: &str, line_index: &LineIndex, target: DeclarationDocTarget) -> Option<PhaldocDoc> {
-    let lines: Vec<&str> = text.lines().collect();
-    let declaration_line = line_index.position(target_declaration_range(target).start).line as usize;
-    if declaration_line == 0 || !lines.get(declaration_line - 1)?.trim().starts_with("///") {
-        return None;
-    }
-
-    let mut start = declaration_line - 1;
-    while start > 0 && lines[start - 1].trim().starts_with("///") {
-        start -= 1;
-    }
-    let body_lines = lines[start..declaration_line]
-        .iter()
-        .map(|line| strip_doc_marker(line.trim()))
-        .collect::<Vec<_>>();
-    let content_lines = if body_lines.first().is_some_and(|line| line.trim().starts_with("selector:")) {
-        &body_lines[1..]
-    } else {
-        &body_lines[..]
-    };
-    Some(parse_doc_block(content_lines))
-}
-
-/// Harvests a detached `selector: ...` Phaldoc block for one unique member
-/// declaration in a module. Adjacent declaration docs remain the primary
-/// path; this compatibility helper never guesses across duplicate declarations.
-pub fn harvest_pinned_doc_for_member(
-    text: &str,
-    program: &Program,
-    class_name: &str,
-    selector: &str,
-    declaration: phalcom_common::range::SourceRange,
-) -> Option<PhaldocDoc> {
-    let matching = program
-        .statements
-        .iter()
-        .filter_map(|statement| match statement {
-            Statement::Class(class) if class.name == class_name => Some(class),
-            _ => None,
-        })
-        .flat_map(|class| class.members.iter())
-        .filter(|member| class_member_selector(member) == selector)
-        .filter(|member| member_declaration_range(member).start == declaration.start)
-        .count();
-    if matching != 1 {
-        return None;
-    }
-
-    let lines: Vec<&str> = text.lines().collect();
-    let mut found = None;
-    let mut i = 0;
-    while i < lines.len() {
-        if !lines[i].trim().starts_with("///") {
-            i += 1;
-            continue;
-        }
-        let mut body_lines = Vec::new();
-        let mut j = i;
-        while j < lines.len() && lines[j].trim().starts_with("///") {
-            body_lines.push(strip_doc_marker(lines[j].trim()));
-            j += 1;
-        }
-        let pinned = body_lines.first().and_then(|line| line.trim().strip_prefix("selector:")).map(str::trim);
-        if pinned == Some(selector) {
-            if found.is_some() {
-                return None;
-            }
-            found = Some(parse_doc_block(&body_lines[1..]));
-        }
-        i = j;
-    }
-    found
-}
-
-/// Finds the bound name of the top-level `let`/`var` [`Statement::Let`]
-/// binding that starts on 0-based line `line` of `program`'s source, or
-/// `None` if no top-level binding starts there.
-///
-/// The doc-comments-phaldoc.md §5 placement-legality table lists `let`/`var`
-/// among the items a `///` block above it documents, alongside class members
-/// — this is [`member_selector_at_line`]'s counterpart for that case. Only a
-/// non-destructuring [`Pattern::Name`] target has a single stable name to key
-/// the doc under; a destructuring `let (a, b) = …` binds several names at
-/// once and has no single adjacency target, so it is not matched here.
-///
-/// Bindings are matched only at the top level (`program.statements`
-/// directly) — a `let` inside a class member's body is a **local** binding,
-/// out of Phaldoc's placement-legality scope (§5 only names top-of-file/
-/// class-body/class-member positions), so no recursion into member bodies
-/// is done here.
-fn top_level_binding_name_at_line(program: &Program, line: usize, line_index: &LineIndex) -> Option<String> {
-    for statement in &program.statements {
-        if let Statement::Let(binding) = statement {
-            if line_index.position(binding.range.start).line as usize == line {
-                if let Pattern::Name { name, .. } = &binding.pattern {
-                    return Some(name.clone());
-                }
-            }
-        }
-    }
-    None
-}
-
-/// Scans `text` (the raw, un-lexed source) for `///` doc blocks and returns
-/// the one whose target selector is exactly `selector`, if any.
-///
-/// Implements doc-comments-phaldoc.md §1-5:
-/// - `//!` lines are inner docs and are never parsed as an outer `///` block.
-/// - A `///` run's target is the selector of the `ClassMember` declaration
-///   (`member_selector_at_line`), or else the bound name of a top-level
-///   `let`/`var` binding (`top_level_binding_name_at_line`), on the next
-///   non-blank, non-`///` line (a single range-containment lookup into the
-///   cached `Program`) — adjacency. A blank line immediately after the block
-///   breaks adjacency (a dangling doc documents nothing, §5).
-/// - A first body line of the literal shape `selector: <sel>` (§4.4) pins the
-///   block's target explicitly, overriding adjacency resolution entirely
-///   (the block need not even be immediately followed by a declaration).
-///
-/// This is Stage 4's "docs key to the selector, not the name" rule (§4):
-/// `foo()` and `foo(_)` immediately above one another each resolve
-/// independently, since each is looked up by its own exact selector string.
-pub fn harvest_doc_for_selector(text: &str, program: &Program, line_index: &LineIndex, selector: &str) -> Option<PhaldocDoc> {
-    let lines: Vec<&str> = text.lines().collect();
-    let mut i = 0;
-    while i < lines.len() {
-        let trimmed = lines[i].trim();
-        if trimmed.starts_with("//!") {
-            i += 1;
-            continue;
-        }
-        if trimmed.starts_with("///") {
-            let mut body_lines: Vec<String> = Vec::new();
-            let mut j = i;
-            while j < lines.len() {
-                let t = lines[j].trim();
-                if !t.starts_with("///") {
-                    break;
-                }
-                body_lines.push(strip_doc_marker(t));
-                j += 1;
-            }
-
-            let pinned = body_lines
-                .first()
-                .and_then(|l| l.trim().strip_prefix("selector:"))
-                .map(|s| s.trim().to_string());
-
-            let target = if let Some(pin) = pinned.clone() {
-                Some(pin)
-            } else if j < lines.len() && !lines[j].trim().is_empty() {
-                member_selector_at_line(program, j, line_index).or_else(|| top_level_binding_name_at_line(program, j, line_index))
-            } else {
-                // Either the block is at EOF (no following line) or the
-                // following line is blank — a dangling doc (§5).
-                None
+fn format_doc_reference(reference: &DocReferenceSyntax) -> String {
+    match reference {
+        DocReferenceSyntax::LexicalDeclaration { path, .. } => path.to_string(),
+        DocReferenceSyntax::Member { owner, side, selector, .. } => {
+            let sep = match side {
+                DocMemberSide::Instance => "#",
+                DocMemberSide::Class => "::",
             };
-
-            if target.as_deref() == Some(selector) {
-                let content_lines: &[String] = if pinned.is_some() { &body_lines[1..] } else { &body_lines[..] };
-                return Some(parse_doc_block(content_lines));
+            match owner {
+                Some(owner) => format!("{owner}{sep}{selector}"),
+                None => format!("{sep}{selector}"),
             }
-
-            i = j;
-            continue;
         }
-        i += 1;
+        DocReferenceSyntax::ExternalUrl { label, url, .. } => format!("[{label}]({url})"),
     }
-    None
+}
+
+/// Formats a compiler-owned documentation record into markdown sections:
+/// summary paragraph, directives (`@param`, `@typeparam`, `@returns`, `@raises`, `@see`),
+/// and fenced code examples.
+pub fn render_doc_record(doc: &DocumentationRecord) -> Vec<String> {
+    let mut sections = Vec::new();
+    if let Some(summary) = &doc.summary {
+        if !summary.is_empty() {
+            sections.push(summary.to_string());
+        }
+    }
+    let mut directive_lines = Vec::new();
+    for dir in doc.directives.iter() {
+        match dir {
+            ResolvedDocDirective::Param(p) => {
+                if p.description.is_empty() {
+                    directive_lines.push(format!("- **@param** `{}`", p.authored_name));
+                } else {
+                    directive_lines.push(format!("- **@param** `{}` {}", p.authored_name, p.description));
+                }
+            }
+            ResolvedDocDirective::TypeParam(tp) => {
+                if tp.description.is_empty() {
+                    directive_lines.push(format!("- **@typeparam** `{}`", tp.authored_name));
+                } else {
+                    directive_lines.push(format!("- **@typeparam** `{}` {}", tp.authored_name, tp.description));
+                }
+            }
+            ResolvedDocDirective::Returns(r) => {
+                directive_lines.push(format!("- **@returns** {}", r.description));
+            }
+            ResolvedDocDirective::Raises(r) => {
+                let target = format_doc_reference(&r.target);
+                if r.description.is_empty() {
+                    directive_lines.push(format!("- **@raises** `{target}`"));
+                } else {
+                    directive_lines.push(format!("- **@raises** `{target}` {}", r.description));
+                }
+            }
+            ResolvedDocDirective::See(s) => {
+                let targets = s.targets.iter().map(|t| format!("`{}`", format_doc_reference(t))).collect::<Vec<_>>().join(", ");
+                directive_lines.push(format!("- **@see** {targets}"));
+            }
+        }
+    }
+    if !directive_lines.is_empty() {
+        sections.push(directive_lines.join("\n"));
+    }
+    for example in doc.examples.iter() {
+        let lang = if example.language.is_empty() { "phalcom" } else { &example.language };
+        sections.push(format!("```{lang}\n{}\n```", example.source));
+    }
+    sections
 }
 
 /// The contract-view seam (plan's explicit "must not preclude").
@@ -700,25 +396,18 @@ pub fn render_keyword_hover(word: &str, blurb: &str) -> String {
 }
 
 /// Renders a class declaration/reference and its declaration-identity docs.
-pub fn render_class_hover(class: &DeclarationId, superclass: Option<&DeclarationId>, phaldoc: Option<&PhaldocDoc>) -> String {
+pub fn render_class_hover(
+    class: &DeclarationId,
+    superclass: Option<&DeclarationId>,
+    doc: Option<&DocumentationRecord>,
+) -> String {
     let header = match superclass {
         Some(superclass) => format!("`{}` — class, is {}", class.name, superclass.name),
         None => format!("`{}` — class", class.name),
     };
     let mut sections = vec![header];
-    if let Some(doc) = phaldoc {
-        if !doc.summary.is_empty() {
-            sections.push(doc.summary.clone());
-        }
-        if !doc.tags.is_empty() {
-            sections.push(
-                doc.tags
-                    .iter()
-                    .map(|(tag, payload)| format!("- **@{tag}** {payload}"))
-                    .collect::<Vec<_>>()
-                    .join("\n"),
-            );
-        }
+    if let Some(doc) = doc {
+        sections.extend(render_doc_record(doc));
     }
     sections.join("\n\n---\n\n")
 }
@@ -786,35 +475,39 @@ fn kind_word(kind: MemberKind) -> &'static str {
 /// sources are present: `sites` (the classes/kinds `selector` is declared or
 /// listed on — compiler-owned source members or builtin members, whichever the
 /// caller resolved),
-/// the harvested `phaldoc` summary/tags, and the (currently inert)
+/// compiler-owned `doc` summary/directives/examples, and the (currently inert)
 /// [`render_contract_view`] seam.
 ///
-/// Returns `None` if `sites` is empty and `phaldoc` is `None` — the "nothing
+/// Returns `None` if `sites` is empty and `doc` is `None` — the "nothing
 /// to show" case (mirrors `hover.ts`'s `matches.length === 0 && !summary`
 /// guard), so the caller degrades to no hover rather than an empty one.
-pub fn render_selector_hover(selector: &str, sites: &[SelectorSite], phaldoc: Option<&PhaldocDoc>) -> Option<String> {
-    render_selector_hover_with_value(selector, sites, phaldoc, None)
+pub fn render_selector_hover(
+    selector: &str,
+    sites: &[SelectorSite],
+    doc: Option<&DocumentationRecord>,
+) -> Option<String> {
+    render_selector_hover_with_value(selector, sites, doc, None)
 }
 
 /// Renders selector hover with a shared semantic return/value section.
 pub fn render_selector_hover_with_value(
     selector: &str,
     sites: &[SelectorSite],
-    phaldoc: Option<&PhaldocDoc>,
+    doc: Option<&DocumentationRecord>,
     inferred: Option<&AdvisoryFact>,
 ) -> Option<String> {
-    render_selector_hover_with_formal_value(selector, sites, phaldoc, None, inferred)
+    render_selector_hover_with_formal_value(selector, sites, doc, None, inferred)
 }
 
 /// Renders selector hover with compiler-owned formal return state and optional advisory evidence.
 pub fn render_selector_hover_with_formal_value(
     selector: &str,
     sites: &[SelectorSite],
-    phaldoc: Option<&PhaldocDoc>,
+    doc: Option<&DocumentationRecord>,
     formal: Option<&FormalPresentation>,
     inferred: Option<&AdvisoryFact>,
 ) -> Option<String> {
-    if sites.is_empty() && phaldoc.is_none() {
+    if sites.is_empty() && doc.is_none() {
         return None;
     }
 
@@ -823,7 +516,7 @@ pub fn render_selector_hover_with_formal_value(
     let is_field = sites.iter().any(|site| site.kind == MemberKind::Field);
 
     if sites.is_empty() {
-        // A purely local, Phaldoc-only hover still gets a label so it never
+        // A purely local, doc-only hover still gets a label so it never
         // renders as an unlabelled floating paragraph (mirrors `hover.ts`).
         sections.push(format!("**{selector}**"));
     } else {
@@ -854,14 +547,8 @@ pub fn render_selector_hover_with_formal_value(
         sections.push(format!("visibility: `{}`\nimplementation: `{}`", site.visibility, site.implementation));
     }
 
-    if let Some(doc) = phaldoc {
-        if !doc.summary.is_empty() {
-            sections.push(doc.summary.clone());
-        }
-        if !doc.tags.is_empty() {
-            let tag_lines: Vec<String> = doc.tags.iter().map(|(tag, payload)| format!("- **@{tag}** {payload}")).collect();
-            sections.push(tag_lines.join("\n"));
-        }
+    if let Some(doc) = doc {
+        sections.extend(render_doc_record(doc));
     }
 
     if let Some(formal) = formal {

@@ -11,6 +11,8 @@ use thiserror::Error;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u8)]
 pub enum ExitClass {
+    /// `telos doc --check` found documentation diagnostics.
+    Documentation = 1,
     /// Bad arguments or an inconsistent request.
     Usage = 2,
     /// The package source did not compile.
@@ -34,6 +36,11 @@ pub struct CliError {
 }
 
 impl CliError {
+    /// Documentation diagnostics found by `telos doc --check`.
+    pub fn documentation(message: impl Into<String>) -> Self {
+        Self { class: ExitClass::Documentation, message: message.into() }
+    }
+
     /// A usage error.
     pub fn usage(message: impl Into<String>) -> Self {
         Self { class: ExitClass::Usage, message: message.into() }

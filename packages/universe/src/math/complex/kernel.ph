@@ -1,3 +1,8 @@
+//! Numerical algorithms for binary64 complex functions.
+//!
+//! Implements principal-branch complex trigonometric, hyperbolic, logarithmic,
+//! and power functions.
+
 // Numerical algorithms adapted from CPython v3.13.9, cmathmodule.c.
 // Copyright (c) 2001-2024 Python Software Foundation; All Rights Reserved.
 // See CPYTHON-LICENSE.txt and README.md for the adaptation and changes.

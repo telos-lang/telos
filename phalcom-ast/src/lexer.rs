@@ -42,6 +42,49 @@ pub type Spanned<Tok, Loc, Error> = Result<(Loc, Tok, Loc), Error>;
 
 /// A hand-written scanner over a borrowed source string.
 ///
+use phalcom_common::range::SourceRange;
+
+/// The lexical category of a comment captured as trivia.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
+pub enum CommentTriviaKind {
+    /// Ordinary line comment (`// ...`, `//// ...`, `// ! ...`, shebang).
+    OrdinaryLine,
+    /// Outer documentation line comment (`/// ...`).
+    OuterDoc,
+    /// Inner documentation line comment (`//! ...`).
+    InnerDoc,
+    /// Ordinary block comment (`/* ... */`).
+    OrdinaryBlock,
+}
+
+impl CommentTriviaKind {
+    /// Returns true if this comment is a documentation comment (`///` or `//!`).
+    pub fn is_doc(&self) -> bool {
+        matches!(self, Self::OuterDoc | Self::InnerDoc)
+    }
+
+    /// Returns true if this comment is an outer doc comment (`///`).
+    pub fn is_outer_doc(&self) -> bool {
+        matches!(self, Self::OuterDoc)
+    }
+
+    /// Returns true if this comment is an inner doc comment (`//!`).
+    pub fn is_inner_doc(&self) -> bool {
+        matches!(self, Self::InnerDoc)
+    }
+}
+
+/// Spanned comment trivia captured during lexical analysis.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
+pub struct CommentTrivia {
+    /// The lexical category of this comment.
+    pub kind: CommentTriviaKind,
+    /// The entire byte span of the comment, including delimiter sigils.
+    pub range: SourceRange,
+    /// The byte span of the comment content (excluding delimiter sigils like `///`, `//!`, `//`, `/*`, `*/`).
+    pub content_range: SourceRange,
+}
+
 /// Construct one with [`Lexer::new`] and drive it via [`Iterator`]. The scanner
 /// never panics on arbitrary input: an unrecognised byte yields a
 /// [`LexicalError`] and advances past the offending character so iteration
@@ -71,6 +114,9 @@ pub struct Lexer<'input> {
     /// ASI: the parser sees fewer newlines and its terminator logic is left
     /// untouched. See `docs/spec/lexical-structure.md` §1.
     last_significant: Option<Token>,
+    /// Optional collector for comment trivia. When `None`, comment scanning
+    /// performs zero allocations and incurs zero overhead.
+    comments: Option<Vec<CommentTrivia>>,
 }
 
 impl<'input> Lexer<'input> {
@@ -84,14 +130,31 @@ impl<'input> Lexer<'input> {
     /// performed once, here, since `#!` has no special meaning anywhere else
     /// in the source.
     pub fn new(input: &'input str) -> Self {
+        Self::with_trivia_mode(input, false)
+    }
+
+    /// Creates a scanner with comment trivia capture enabled.
+    pub fn with_comment_capture(input: &'input str) -> Self {
+        Self::with_trivia_mode(input, true)
+    }
+
+    fn with_trivia_mode(input: &'input str, capture_comments: bool) -> Self {
         let bytes = input.as_bytes();
-        // Keep the conventional `#!/path` shebang carve-out while leaving
-        // standalone `#!` available as a symbol literal.
         let pos = if bytes.starts_with(b"#!/") {
             bytes.iter().position(|&b| b == b'\n').unwrap_or(bytes.len())
         } else {
             0
         };
+        let mut comments = if capture_comments { Some(Vec::new()) } else { None };
+        if capture_comments && pos > 0 {
+            if let Some(ref mut c) = comments {
+                c.push(CommentTrivia {
+                    kind: CommentTriviaKind::OrdinaryLine,
+                    range: SourceRange::new(0, pos),
+                    content_range: SourceRange::new(2, pos),
+                });
+            }
+        }
         Self {
             input,
             bytes,
@@ -99,12 +162,41 @@ impl<'input> Lexer<'input> {
             last_end: pos,
             eof_emitted: false,
             last_significant: None,
+            comments,
         }
+    }
+
+    /// Returns a slice of the captured comment trivia if comment capture was enabled.
+    pub fn comments(&self) -> Option<&[CommentTrivia]> {
+        self.comments.as_deref()
+    }
+
+    /// Consumes the lexer and returns any collected comment trivia.
+    pub fn into_comments(self) -> Option<Vec<CommentTrivia>> {
+        self.comments
     }
 
     /// Returns the byte `n` positions ahead of the cursor, if any.
     fn peek_at(&self, n: usize) -> Option<u8> {
         self.bytes.get(self.pos + n).copied()
+    }
+
+    fn classify_line_comment(bytes: &[u8], start: usize, end: usize) -> (CommentTriviaKind, usize) {
+        if bytes.get(start + 2) == Some(&b'/') {
+            if bytes.get(start + 3) == Some(&b'/') {
+                (CommentTriviaKind::OrdinaryLine, (start + 2).min(end))
+            } else {
+                (CommentTriviaKind::OuterDoc, (start + 3).min(end))
+            }
+        } else if bytes.get(start + 2) == Some(&b'!') {
+            if bytes.get(start + 3) == Some(&b'!') {
+                (CommentTriviaKind::OrdinaryLine, (start + 2).min(end))
+            } else {
+                (CommentTriviaKind::InnerDoc, (start + 3).min(end))
+            }
+        } else {
+            (CommentTriviaKind::OrdinaryLine, (start + 2).min(end))
+        }
     }
 
     /// Skips spaces, tabs, form feeds, lone carriage returns, `//` line
@@ -123,12 +215,22 @@ impl<'input> Lexer<'input> {
     /// runs from the opening `/*` to the cursor.
     /// Scans a `//` line comment up to (not including) the terminating newline or EOF.
     fn scan_line_comment(&mut self) {
+        let start = self.pos;
         self.pos += 2;
         while let Some(c) = self.peek_at(0) {
             if c == b'\n' || (c == b'\r' && self.peek_at(1) == Some(b'\n')) {
                 break;
             }
             self.pos += 1;
+        }
+        let end = self.pos;
+        if let Some(ref mut comments) = self.comments {
+            let (kind, content_start) = Self::classify_line_comment(self.bytes, start, end);
+            comments.push(CommentTrivia {
+                kind,
+                range: SourceRange::new(start, end),
+                content_range: SourceRange::new(content_start, end),
+            });
         }
     }
 
@@ -140,6 +242,15 @@ impl<'input> Lexer<'input> {
             match self.peek_at(0) {
                 Some(b'*') if self.peek_at(1) == Some(b'/') => {
                     self.pos += 2;
+                    if let Some(ref mut comments) = self.comments {
+                        let content_start = (open + 2).min(self.pos);
+                        let content_end = self.pos.saturating_sub(2).max(content_start);
+                        comments.push(CommentTrivia {
+                            kind: CommentTriviaKind::OrdinaryBlock,
+                            range: SourceRange::new(open, self.pos),
+                            content_range: SourceRange::new(content_start, content_end),
+                        });
+                    }
                     return Ok(());
                 }
                 Some(_) => self.pos += 1,
@@ -1424,6 +1535,18 @@ impl Iterator for Lexer<'_> {
             }
         }
     }
+}
+
+/// Scans all comment trivia from `input` according to canonical Telos lexical grammar.
+///
+/// Comments occurring inside string literals, multiline strings, characters, or quoted
+/// symbol literals are correctly ignored as string content.
+pub fn scan_comment_trivia(input: &str) -> Result<Vec<CommentTrivia>, LexicalError> {
+    let mut lexer = Lexer::with_comment_capture(input);
+    while let Some(item) = lexer.next() {
+        item?;
+    }
+    Ok(lexer.into_comments().unwrap_or_default())
 }
 
 #[cfg(test)]

@@ -345,12 +345,14 @@ impl NativeSourceIndex {
     }
 
     fn index_unit(&mut self, parsed: Arc<ParsedModuleUnit>) -> Result<(), String> {
+        let is_doc = parsed.program.preamble.metadata.iter().any(|attribute| attribute.name == "documentation")
+            || parsed.text.trim_start().starts_with("//!");
         self.census.modules.push(UniverseModuleRow {
             module: parsed.id.clone(),
             kind: parsed.kind,
             source: parsed.source.clone(),
             parse_succeeded: true,
-            documented: parsed.program.preamble.metadata.iter().any(|attribute| attribute.name == "documentation"),
+            documented: is_doc,
         });
         self.index_program(&parsed.id, parsed.kind, parsed.source.clone(), &parsed.program)?;
         self.units.push(parsed);

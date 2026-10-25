@@ -1,3 +1,8 @@
+//! Hamilton quaternions with generic components.
+//!
+//! [`Quaternion<T>`] provides hypercomplex numbers with four components (`real`, `i`, `j`, `k`),
+//! supporting non-commutative multiplication and 3D spatial rotations.
+
 from .capabilities import Addable, Subtractable, Multipliable, Negatable, Zero, One
 from .algebra import Basis, I, J, K, BasisRealizable, RealEmbeddable
 from .complex import Complex

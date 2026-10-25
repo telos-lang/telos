@@ -12,6 +12,7 @@ pub mod metadata;
 pub mod module_world;
 pub mod module_world_v5;
 pub mod payload;
+pub mod presentation;
 pub mod query;
 pub mod section;
 pub mod semantic;
@@ -27,4 +28,8 @@ pub use header::{TELOSC_CONTAINER_SCHEMA_V2, TELOSC_MAGIC, TELOSC_MIN_READER_SCH
 pub use identity::{CanonicalCompatibilityIdentity, PackageIdentityAbi, TeloscPackageIdentity, package_identity_fingerprint};
 pub use limits::ValidationLimits;
 pub use payload::CompilerArtifactPayload;
+pub use presentation::{
+    DocumentationCoverageV1, DocumentationRetentionV1, PortableDocumentationOwnerV1, PortableDocumentationRecordV1,
+    PresentationSectionV1,
+};
 pub use section::{SECTION_DIRECTORY_ENTRY_SIZE, SectionDirectoryEntryV1, SectionFlags, SectionKind};

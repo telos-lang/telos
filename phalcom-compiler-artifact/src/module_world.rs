@@ -4,9 +4,11 @@ use crate::{ArtifactError, BinaryReader, BinaryWriter, CodecError, ValidationLim
 use phalcom_common::identity::BUILTIN_UNIVERSE;
 use phalcom_type_meta::Fingerprint128;
 use phalcom_type_meta::allocation::{AllocationBudget, AllocationError};
+use phalcom_type_meta::generic::StableAssociatedTypeRequirementRef;
 use phalcom_type_meta::identity::{
-    StableAssociatedStaticDomainDeclarationRef, StableCallableOwnerRef, StableCallableRef, StableDeclarationRef, StableDispatchSide, StableFieldRef,
-    StableImplRef, StableModuleRef, StableProjectRef, StableStaticConstantRef, StableStaticDomainDeclarationRef, StableTypeMemberRef, StableVariantRef,
+    StableAssociatedStaticDomainDeclarationRef, StableCallableOwnerRef, StableCallableRef, StableDataComponentRef, StableDeclarationRef,
+    StableDispatchSide, StableFieldRef, StableImplRef, StableModuleRef, StableProjectRef, StableStaticConstantRef,
+    StableStaticDomainDeclarationRef, StableTypeMemberRef, StableVariantFieldRef, StableVariantRef,
 };
 
 pub const MODULE_WORLD_SCHEMA_V1: u32 = 1;
@@ -291,6 +293,9 @@ stable_record!(StableFieldRef { owner: StableDeclarationRef, side: StableDispatc
 stable_record!(StableTypeMemberRef { owner: StableDeclarationRef, selector: Box<str> });
 stable_record!(StableAssociatedStaticDomainDeclarationRef { owner: StableDeclarationRef, name: Box<str> });
 stable_record!(StableStaticConstantRef { module: StableModuleRef, name: Box<str> });
+stable_record!(StableDataComponentRef { owner: StableDeclarationRef, index: u32 });
+stable_record!(StableVariantFieldRef { variant: StableVariantRef, index: u32 });
+stable_record!(StableAssociatedTypeRequirementRef { owner: StableDeclarationRef, index: u32 });
 impl Wire for StableStaticDomainDeclarationRef {
     fn write(&self, out: &mut BinaryWriter) -> Result<(), ArtifactError> {
         match self {

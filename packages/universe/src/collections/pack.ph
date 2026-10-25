@@ -1,5 +1,11 @@
+//! First-class type and value pack abstractions.
+//!
+//! [`Pack`] provides structural heterogeneous packs for positional, labeled,
+//! and complete argument lists or tuple projections.
+
 from universe.collections.tuple import CompleteTypePack
 
+/// Heterogeneous pack of elements.
 intrinsic data Pack<***Es>(***Es)
 
 type PositionalPack<T: Type> = Pack<*: T>

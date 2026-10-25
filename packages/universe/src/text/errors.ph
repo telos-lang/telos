@@ -1,3 +1,7 @@
+//! Parsing and encoding errors for text manipulation.
+//!
+//! Defines [`Utf8Error`], [`IntParseError`], [`FloatParseError`], and [`BoolParseError`].
+
 /// Error raised when a byte sequence does not contain valid UTF-8.
 class Utf8Error is Error {
   _validUpTo: Int

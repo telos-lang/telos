@@ -1,4 +1,11 @@
-@!documentation("Primitive scalar types and Unit: Number, Int, Float, Unit, String, Char, Bool, and Symbol.")
+//! Primitive scalar types and Unit.
+//!
+//! Provides foundational scalar primitives and value abstractions:
+//! - Numbers: [`Number`], [`Int`], [`Float`]
+//! - Characters and text: [`Char`], [`String`], [`StringIndex`]
+//! - Logic: [`Bool`]
+//! - Symbols: [`Symbol`]
+//! - Units and nil: [`Unit`], [`Nil`]
 
 expose .number
 expose .int

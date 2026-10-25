@@ -1,4 +1,8 @@
-@!documentation("Cryptographic primitives and secure host services. Exposes security-sensitive operations; does not expose deterministic PRNGs.")
+//! Cryptographic primitives and secure host services.
+//!
+//! Exposes security-sensitive operations such as OS-backed entropy
+//! ([`SecureRandom`]) and standard hash algorithms ([`SHA1`]).
+//! Does not expose deterministic pseudorandom generators.
 
 expose .random
 expose .sha1

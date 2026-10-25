@@ -1,3 +1,7 @@
+//! Source-owned native kernels for binary64 mathematical operations.
+//!
+//! Provides direct bindings to host floating-point transcendental functions.
+
 /// Source-owned native kernels for binary64 mathematical operations.
 native class FloatMathKernel is Object {
   @class native sqrt(_ value: Float) -> Float

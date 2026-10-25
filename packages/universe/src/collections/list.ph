@@ -1,6 +1,16 @@
+//! Ordered growable indexed sequence collection.
+//!
+//! [`List<T>`] provides a dynamically resizable array of elements with
+//! constant-time indexing and amortized constant-time append operations.
+
 from universe.collections.iteration import Iterator as CanonicalIterator, Iterable as CanonicalIterable
 from universe.text.builder import StringBuilder
 
+/// Dynamically sized ordered sequence of elements.
+///
+/// Elements are stored sequentially and accessed by zero-based integer index.
+///
+/// @typeparam T — Element type contained in this list.
 native class List<T> is Collection {
   @class
   native new() -> List<T>

@@ -1,14 +1,22 @@
-// Absolute Unix/POSIX time represented as signed nanoseconds from the epoch.
+//! Unix/POSIX epoch timestamps and wall-clock time sources.
+//!
+//! Defines [`Timestamp`] representing points in physical time as signed nanoseconds
+//! from 1970-01-01T00:00:00Z, and [`WallClock`] / [`SystemWallClock`] for sampling
+//! current system wall-clock time.
 
 from universe.time.duration import Duration
 
+/// Abstract wall-clock time source providing current physical timestamps.
 class WallClock {
+  /// Returns the current wall-clock [`Timestamp`].
   now -> Timestamp
 }
 
+/// Host system wall-clock providing real-time clock timestamps.
 class SystemWallClock is WallClock {
   @class mut _instance
 
+  /// Returns the shared singleton instance of [`SystemWallClock`].
   @class
   instance -> SystemWallClock {
     if (_instance == None) {
@@ -23,90 +31,134 @@ class SystemWallClock is WallClock {
   @class
   internal native primitive unixNanoseconds -> Int
 
+  /// Samples the current POSIX time as a [`Timestamp`].
   now -> Timestamp {
     Timestamp.nanoseconds(SystemWallClock.unixNanoseconds)
   }
 }
 
+/// Default system wall-clock instance.
 let mut wallClock = SystemWallClock.instance
 
+/// Absolute Unix/POSIX time represented as signed nanoseconds from the epoch (1970-01-01T00:00:00Z).
 data Timestamp private(_ unixNanoseconds: Int)
 
 impl Timestamp {
+  /// Returns the Unix epoch instant (1970-01-01T00:00:00Z).
   @class
   epoch -> Timestamp { Timestamp.nanoseconds(0) }
 
+  /// Creates a timestamp from signed nanoseconds since the Unix epoch.
+  ///
+  /// @param value — Signed nanoseconds since 1970-01-01T00:00:00Z.
+  /// @returns A [`Timestamp`].
   @class
   nanoseconds(_ value: Int) -> Timestamp {
     Timestamp(value)
   }
 
+  /// Creates a timestamp from signed microseconds since the Unix epoch.
+  ///
+  /// @param value — Signed microseconds since 1970-01-01T00:00:00Z.
+  /// @returns A [`Timestamp`].
   @class
   microseconds(_ value: Int) -> Timestamp {
     Timestamp(value * 1_000)
   }
 
+  /// Creates a timestamp from signed milliseconds since the Unix epoch.
+  ///
+  /// @param value — Signed milliseconds since 1970-01-01T00:00:00Z.
+  /// @returns A [`Timestamp`].
   @class
   milliseconds(_ value: Int) -> Timestamp {
     Timestamp(value * 1_000_000)
   }
 
+  /// Creates a timestamp from signed whole seconds since the Unix epoch.
+  ///
+  /// @param value — Signed seconds since 1970-01-01T00:00:00Z.
+  /// @returns A [`Timestamp`].
   @class
   seconds(_ value: Int) -> Timestamp {
     Timestamp(value * 1_000_000_000)
   }
 
+  /// Converts this timestamp to fractional microseconds since the epoch.
   microseconds -> Float { self.unixNanoseconds / 1_000 }
 
+  /// Converts this timestamp to fractional milliseconds since the epoch.
   milliseconds -> Float { self.unixNanoseconds / 1_000_000 }
 
+  /// Converts this timestamp to fractional seconds since the epoch.
   seconds -> Float { self.unixNanoseconds / 1_000_000_000 }
 
+  /// Returns the current system wall-clock timestamp.
   @class
   now -> Timestamp { wallClock.now }
 
+  /// Returns a new timestamp advanced by `duration`.
+  ///
+  /// @param duration — Amount of time to add.
+  /// @returns New advanced [`Timestamp`].
   plus(_ duration: Duration) -> Timestamp {
     Timestamp(self.unixNanoseconds + duration.nanoseconds)
   }
 
+  /// Returns a new timestamp shifted backward by `duration`.
+  ///
+  /// @param duration — Amount of time to subtract.
+  /// @returns New earlier [`Timestamp`].
   minus(_ duration: Duration) -> Timestamp {
     Timestamp(self.unixNanoseconds - duration.nanoseconds)
   }
 
+  /// Adds a duration to this timestamp.
   +(_ duration: Duration) -> Timestamp {
     self.plus(duration)
   }
 
+  /// Subtracts a duration from this timestamp.
   -(_ duration: Duration) -> Timestamp {
     self.minus(duration)
   }
 
+  /// Computes the elapsed duration between `earlier` and this timestamp.
+  ///
+  /// @param earlier — Previous timestamp.
+  /// @returns Elapsed [`Duration`].
   since(_ earlier: Timestamp) -> Duration {
     Duration.nanoseconds(self.unixNanoseconds - earlier.unixNanoseconds)
   }
 
+  /// Compares this timestamp with another by epoch nanoseconds.
   compare(_ other: Timestamp) -> Ordering {
     self.unixNanoseconds.compare(other.unixNanoseconds)
   }
 
+  /// Returns `true` if this timestamp is strictly earlier than `other`.
   <(_ other: Timestamp) -> Bool {
     self.compare(other) === Ordering::Less
   }
 
+  /// Returns `true` if this timestamp is earlier than or equal to `other`.
   <=(_ other: Timestamp) -> Bool {
     let order = self.compare(other)
     if order === Ordering::Less { true } else { order === Ordering::Equal }
   }
 
+  /// Returns `true` if this timestamp is strictly later than `other`.
   >(_ other: Timestamp) -> Bool {
     self.compare(other) === Ordering::Greater
   }
 
+  /// Returns `true` if this timestamp is later than or equal to `other`.
   >=(_ other: Timestamp) -> Bool {
     let order = self.compare(other)
     if order === Ordering::Greater { true } else { order === Ordering::Equal }
   }
 
+  /// Returns `true` if `other` is a [`Timestamp`] at the same physical instant.
   ==(_ other: Dynamic) -> Bool {
     if not other.is(Timestamp) {
       return false
@@ -114,8 +166,10 @@ impl Timestamp {
     self.unixNanoseconds == other.unixNanoseconds
   }
 
+  /// Computes a hash code based on epoch nanoseconds.
   hash -> Int { self.unixNanoseconds.hash }
 
+  /// Formats this timestamp in ISO 8601 UTC representation (`YYYY-MM-DDTHH:MM:SS[.fraction]Z`).
   toString -> String {
     let billion = 1_000_000_000
     let mut seconds = self.unixNanoseconds ~/ billion
