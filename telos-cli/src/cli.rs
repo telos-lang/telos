@@ -44,7 +44,7 @@ pub struct InputArgs {
     /// Exact package version.
     #[arg(long)]
     pub version: String,
-    /// Module namespace of the package; defaults to the name with `-` as `_`.
+    /// Module namespace of the package; generated from the name (normalized to an identifier) when omitted.
     #[arg(long)]
     pub namespace: Option<String>,
     /// Entry module relative to the package, dot-separated (for example `main`).

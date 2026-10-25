@@ -75,8 +75,13 @@ fn parse_artifact_spec(spec: &str, limits: &ValidationLimits) -> Result<Artifact
     })
 }
 
+/// An explicitly supplied `--namespace`, which must already be an identifier.
+fn explicit_namespace(namespace: &str) -> Result<ModuleComponent, CliError> {
+    ModuleComponent::from_identifier(namespace).map_err(|error| CliError::usage(format!("`{namespace}` is not a valid module namespace: {error}")))
+}
+
 fn namespace_of(name: &str) -> Result<ModuleComponent, CliError> {
-    ModuleComponent::from_identifier(&name.replace('-', "_")).map_err(|error| CliError::usage(format!("`{name}` has no valid module namespace: {error}")))
+    ModuleComponent::from_physical(name).map_err(|error| CliError::usage(format!("`{name}` has no valid module namespace: {error}")))
 }
 
 fn entry_path(entry: &str) -> Result<ModulePath, CliError> {
@@ -110,7 +115,7 @@ fn prepare(input: &InputArgs, action: BuildAction, target: RequestedTarget, outp
     let identity = |name: &str, version: &str, origin: PackageOrigin, namespace: Option<&str>| -> Result<ResolvedPackageIdentity, CliError> {
         Ok(ResolvedPackageIdentity {
             name: name.into(),
-            namespace: namespace.map_or_else(|| namespace_of(name), namespace_of)?,
+            namespace: namespace.map_or_else(|| namespace_of(name), explicit_namespace)?,
             version: version.into(),
             origin,
         })

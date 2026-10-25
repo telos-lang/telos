@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use thiserror::Error;
 
 /// File name of a package manifest.
-pub const MANIFEST_NAME: &str = "Archon.toml";
+pub const MANIFEST_NAME: &str = phalcom_modules::manifest::MANIFEST_FILE_NAME;
 
 /// Why no manifest could be located.
 #[derive(Debug, Error, PartialEq, Eq)]

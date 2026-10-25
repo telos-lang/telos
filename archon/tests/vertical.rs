@@ -1,7 +1,7 @@
 //! Archon end to end over a real Universe: discovery, targets, toolchain,
 //! path dependencies, plan construction, and execution through the compiler.
 //!
-//! No package here has a `project.toml`; the compiler is only ever given the
+//! No package here has a `Archon.toml`; the compiler is only ever given the
 //! plan Archon builds.
 
 use phalcom_compiler_artifact::limits::ValidationLimits;
@@ -163,7 +163,7 @@ fn calc_with_tests(root: &Path, cases: &str) -> PathBuf {
         root,
         "calc/Archon.toml",
         &format!(
-            "[package]\nname = \"calc\"\nnamespace = \"calc\"\nversion = \"0.1.0\"\n\n[lib]\nroot = \"calc\"\n\n[[test]]\nname = \"runtime\"\nentry = \"calc_tests.main\"\n\n[dev-dependencies]\ntestkit = {{ path = \"{testkit}\" }}\n"
+            "[package]\nname = \"calc\"\nnamespace = \"calc\"\nversion = \"0.1.0\"\n\n[lib]\nroot = \"calc\"\n\n[tests]\nnamespace = \"calc_tests\"\n\n[[test]]\nname = \"runtime\"\nentry = \"calc_tests.main\"\n\n[dev-dependencies]\ntestkit = {{ path = \"{testkit}\" }}\n"
         ),
     );
     write(root, "calc/src/package.ph", "expose .math\n");

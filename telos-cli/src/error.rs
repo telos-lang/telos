@@ -79,7 +79,8 @@ impl From<PlanExecutionError> for CliError {
             | PlanExecutionError::UniverseDigestMismatch
             | PlanExecutionError::SourceDependencyUnsupported { .. }
             | PlanExecutionError::BootstrapNotSupported
-            | PlanExecutionError::NoPackageArtifactRequested => Self::artifact(error.to_string()),
+            | PlanExecutionError::NoPackageArtifactRequested
+            | PlanExecutionError::NoExecutableRequested => Self::artifact(error.to_string()),
             PlanExecutionError::Build(inner) => inner.into(),
         }
     }

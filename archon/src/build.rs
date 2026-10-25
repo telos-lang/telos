@@ -5,7 +5,7 @@
 //! compiler a [`ResolvedBuildPlan`] in which every dependency is an artifact.
 //! The compiler never learns that a path or a manifest was involved.
 
-use crate::manifest::{DependencySpec, Manifest, ManifestError, TargetKind};
+use crate::manifest::{DependencySpec, Manifest, ManifestError, TargetKind, World};
 use crate::target::SelectedBuildTarget;
 use crate::toolchain::Toolchain;
 use phalcom_compiler_artifact::digest::ArtifactDigest;
@@ -22,8 +22,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use thiserror::Error;
 
-/// Directory below a package root that holds its sources.
-pub const SOURCE_DIRECTORY: &str = "src";
+pub use crate::manifest::SOURCE_DIRECTORY;
 
 /// Why a project graph could not be resolved or built.
 #[derive(Debug, Error)]
@@ -196,7 +195,7 @@ impl ProjectGraph {
                     let position = self.visit(&location.join(crate::discovery::MANIFEST_NAME), positions, stack, false)?;
                     if self.nodes[position].manifest.lib.is_none() {
                         return Err(BuildError::DependencyWithoutLibrary {
-                            package: manifest.package.name.clone(),
+                            package: manifest.package.name.to_string(),
                             alias: alias.to_string(),
                         });
                     }
@@ -204,9 +203,9 @@ impl ProjectGraph {
                 }
                 DependencySpec::Registry { package, .. } => {
                     return Err(BuildError::RegistryUnavailable {
-                        package: manifest.package.name.clone(),
+                        package: manifest.package.name.to_string(),
                         alias: alias.to_string(),
-                        registry_package: package.clone(),
+                        registry_package: package.to_string(),
                     });
                 }
             }
@@ -256,16 +255,6 @@ struct RootShape {
     edges: Vec<(ModuleComponent, usize, DependencyKind)>,
 }
 
-/// Source directory below the package root of a development target kind.
-fn overlay_directory(kind: TargetKind) -> &'static str {
-    match kind {
-        TargetKind::Test => "tests",
-        TargetKind::Example => "examples",
-        TargetKind::Bench => "benches",
-        TargetKind::Bin | TargetKind::Lib => unreachable!("only development targets are built as overlays"),
-    }
-}
-
 /// Graph positions the root of an overlay plan imports directly: the package under test, its dependencies, and its development dependencies.
 fn plan_dependencies(node: &GraphNode, root: usize) -> Vec<usize> {
     let own = node.manifest.lib.is_some().then_some(root);
@@ -274,7 +263,7 @@ fn plan_dependencies(node: &GraphNode, root: usize) -> Vec<usize> {
 
 fn identity(manifest: &Manifest, origin: PackageOrigin) -> ResolvedPackageIdentity {
     ResolvedPackageIdentity {
-        name: manifest.package.name.clone(),
+        name: manifest.package.name.as_str().to_owned(),
         namespace: manifest.package.namespace.clone(),
         version: manifest.package.version.to_string(),
         origin,
@@ -334,7 +323,7 @@ impl<'a> Builder<'a> {
 
     /// The plan for a development target of the root package.
     ///
-    /// The root of the plan is the overlay (`<ns>_tests`, ...) realized from
+    /// The root of the plan is the overlay (the declared `[tests]` world, ...) realized from
     /// its own source directory. The package under test is an ordinary
     /// artifact dependency imported under its namespace, so tests see the
     /// library surface only, next to the package's dependencies and its
@@ -347,7 +336,7 @@ impl<'a> Builder<'a> {
         if node.manifest.lib.is_some() {
             if node.dependencies.iter().chain(&node.dev_dependencies).any(|(alias, _)| alias == &package.namespace) {
                 return Err(BuildError::OverlayAliasConflict {
-                    package: package.name.clone(),
+                    package: package.name.to_string(),
                     alias: package.namespace.to_string(),
                 });
             }
@@ -355,7 +344,10 @@ impl<'a> Builder<'a> {
         }
         edges.extend(node.dependencies.iter().map(|(alias, dependency)| (alias.clone(), *dependency, DependencyKind::Normal)));
         edges.extend(node.dev_dependencies.iter().map(|(alias, dependency)| (alias.clone(), *dependency, DependencyKind::Dev)));
-        let directory = overlay_directory(target.id.kind);
+        let directory = node
+            .manifest
+            .source_directory(World::Development(target.id.kind.development_kind().expect("only development targets are built as overlays")))
+            .expect("a parsed manifest declares the world of each development target");
         let shape = RootShape {
             package: ResolvedPackageIdentity {
                 // The compiler requires a package name that is itself a valid
@@ -416,7 +408,7 @@ impl<'a> Builder<'a> {
                 input: ProjectInputAuthority::Artifact(ResolvedArtifactAuthority {
                     path: built.artifact.clone(),
                     digest: built.digest,
-                    authorized_name: dependency.manifest.package.name.clone(),
+                    authorized_name: dependency.manifest.package.name.as_str().to_owned(),
                     authorized_version: dependency.manifest.package.version.to_string(),
                 }),
                 dependencies: edges(dependency),
@@ -441,12 +433,12 @@ impl<'a> Builder<'a> {
     }
 
     fn artifact_path(&self, manifest: &Manifest) -> PathBuf {
-        self.output_dir.join(format!("{}-{}.telosc", manifest.package.name, manifest.package.version))
+        self.output_dir.join(format!("{}-{}.telosc", manifest.package.name.as_str(), manifest.package.version))
     }
 
     /// Freezes `position` to `destination` and returns the artifact record.
     fn freeze(&self, position: usize, action: BuildAction, target: &SelectedBuildTarget, destination: PathBuf, origin: PackageOrigin) -> Result<BuiltPackage, BuildError> {
-        let package = self.graph.nodes[position].manifest.package.name.clone();
+        let package = self.graph.nodes[position].manifest.package.name.to_string();
         let plan = ValidatedBuildPlan::new(self.plan(position, action, target, OutputRequest::FreezePackageArtifact { artifact: destination.clone() }, origin))?;
         let compile = |error| BuildError::Compile { package: package.clone(), error };
         let built = freeze_package_artifact(&plan, &self.toolchain.universe, &self.toolchain.limits).map_err(compile)?;
@@ -508,7 +500,7 @@ impl<'a> Builder<'a> {
         };
         self.output_dir
             .join("dev")
-            .join(format!("{}-{}", manifest.package.name, manifest.package.version))
+            .join(format!("{}-{}", manifest.package.name.as_str(), manifest.package.version))
             .join(format!("{kind}-{}.telosc", target.id.name))
     }
 
@@ -520,7 +512,7 @@ impl<'a> Builder<'a> {
     fn run_overlay(&mut self, request: &RootRequest) -> Result<RootOutcome, BuildError> {
         let root = self.graph.root();
         let node = &self.graph.nodes[root];
-        let package = node.manifest.package.name.clone();
+        let package = node.manifest.package.name.to_string();
         let mut needed = self.closure(root);
         for (_, dependency) in &node.dev_dependencies {
             needed.insert(*dependency);
@@ -566,7 +558,7 @@ impl<'a> Builder<'a> {
         }
         self.build_dependencies()?;
         let root = self.graph.root();
-        let package = self.graph.nodes[root].manifest.package.name.clone();
+        let package = self.graph.nodes[root].manifest.package.name.to_string();
         let dependency_artifacts = self.closure(root).iter().map(|position| self.built[position].artifact.clone()).collect();
         let artifact = match request.action {
             BuildAction::Check => {

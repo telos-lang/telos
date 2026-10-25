@@ -27,8 +27,8 @@ pub struct SelectedBuildTarget {
     /// The target as the compiler's request names it.
     pub requested: RequestedTarget,
     /// Root namespace of the module world the entry lives in: the package
-    /// namespace for production targets, the declared development world
-    /// (`<ns>_tests`, `<ns>_examples`, ...) for test/example/bench targets.
+    /// namespace for production targets, the namespace the `[tests]`,
+    /// `[examples]`, or `[benches]` table declares for development targets.
     pub entry_namespace: ModuleComponent,
     /// Entry module, relative to [`Self::entry_namespace`].
     pub entry: ModulePath,
@@ -82,7 +82,7 @@ fn declared_target(manifest: &Manifest, kind: TargetKind, target: &Target) -> Se
     };
     SelectedBuildTarget {
         id: TargetId {
-            package: manifest.package.name.clone(),
+            package: manifest.package.name.to_string(),
             kind,
             name: target.name.clone(),
         },
@@ -125,7 +125,7 @@ pub fn select_named_target(manifest: &Manifest, kind: TargetKind, name: &str) ->
         .find(|candidate| candidate.name == name)
         .map(|target| declared_target(manifest, kind, target))
         .ok_or_else(|| TargetError::UnknownTarget {
-            package: manifest.package.name.clone(),
+            package: manifest.package.name.to_string(),
             kind,
             name: name.into(),
         })
@@ -135,9 +135,9 @@ pub fn select_named_target(manifest: &Manifest, kind: TargetKind, name: &str) ->
 pub fn library_target(manifest: &Manifest) -> Option<SelectedBuildTarget> {
     manifest.lib.as_ref().map(|_| SelectedBuildTarget {
         id: TargetId {
-            package: manifest.package.name.clone(),
+            package: manifest.package.name.to_string(),
             kind: TargetKind::Lib,
-            name: manifest.package.name.clone(),
+            name: manifest.package.name.to_string(),
         },
         requested: RequestedTarget::Library,
         entry_namespace: manifest.package.namespace.clone(),
@@ -157,13 +157,13 @@ pub fn select_run_target(manifest: &Manifest, bin: Option<&str>) -> Result<Selec
             .bins
             .iter()
             .find(|candidate| candidate.name == name)
-            .ok_or_else(|| TargetError::UnknownBinary { package: package.clone(), name: name.into() })?,
+            .ok_or_else(|| TargetError::UnknownBinary { package: package.to_string(), name: name.into() })?,
         None => match manifest.bins.as_slice() {
-            [] => return Err(TargetError::NoBinary(package.clone())),
+            [] => return Err(TargetError::NoBinary(package.to_string())),
             [only] => only,
             several => {
                 return Err(TargetError::AmbiguousBinary {
-                    package: package.clone(),
+                    package: package.to_string(),
                     candidates: several.iter().map(|candidate| candidate.name.as_str()).collect::<Vec<_>>().join(", "),
                 });
             }
@@ -226,7 +226,7 @@ mod tests {
     #[test]
     fn same_name_in_different_kinds_is_distinct_identity() {
         let text = format!(
-            "{BIN_A}[[example]]\nname = \"a\"\nentry = \"atlas_examples.a\"\n[[test]]\nname = \"a\"\nentry = \"atlas_tests.a\"\n"
+            "{BIN_A}[examples]\nnamespace = \"atlas_examples\"\n[tests]\nnamespace = \"atlas_tests\"\n[[example]]\nname = \"a\"\nentry = \"atlas_examples.a\"\n[[test]]\nname = \"a\"\nentry = \"atlas_tests.a\"\n"
         );
         let manifest = manifest(&text);
         let bin = select_named_target(&manifest, TargetKind::Bin, "a").expect("bin");
