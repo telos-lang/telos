@@ -716,8 +716,8 @@ class Split {
   pattern -> Dynamic { _pattern }
 
   /// Collects all split segments into a List.
-  toList -> List<Dynamic> {
-    let mut list = List<Dynamic>.new()
+  toList -> List<Substring> {
+    let mut list = List<Substring>.new()
     let mut it = self.iterator
     while let Option::Some(item) = it.next {
       list.append(item)
@@ -825,8 +825,8 @@ class SplitWhitespace {
   source -> Substring { _source }
 
   /// Collects all words into a List.
-  toList -> List<Dynamic> {
-    let mut list = List<Dynamic>.new()
+  toList -> List<Substring> {
+    let mut list = List<Substring>.new()
     let mut it = self.iterator
     while let Option::Some(item) = it.next {
       list.append(item)
@@ -938,8 +938,8 @@ class Lines {
   keepingTerminators -> Bool { _keepTerminators }
 
   /// Collects all lines into a List.
-  toList -> List<Dynamic> {
-    let mut list = List<Dynamic>.new()
+  toList -> List<Substring> {
+    let mut list = List<Substring>.new()
     let mut it = self.iterator
     while let Option::Some(item) = it.next {
       list.append(item)

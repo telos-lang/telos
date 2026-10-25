@@ -326,9 +326,20 @@ trait Iterable
     return result
   }
 
-  toList {
-    let mut it = self.iterator
-    let mut result = List<Dynamic>.new()
+  toList -> List<Self::Item> { IterableSupport.collect(self) }
+}
+
+/// Typed helpers for [`Iterable`] defaults. A default method cannot name
+/// `Self::Item` in a local, so the typed result list is built here, where the
+/// iterable is an ordinary type parameter.
+class IterableSupport {
+  /// Collects every element of `source` into a list typed by its item.
+  @class
+  collect<I>(_ source: I) -> List< <I as Iterable>::Item>
+    where I |= Iterable
+  {
+    let mut it = source.iterator
+    let mut result = List< <I as Iterable>::Item>.new()
     let mut step = it.next
     while step.isSome {
       let mut val = step.match(some: |v| { v }, none: || { None })

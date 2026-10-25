@@ -193,7 +193,7 @@ native class List<T> is Collection {
   }
 
   removeAll(where predicate) {
-    let mut retained = List<Dynamic>.new()
+    let mut retained = List<T>.new()
     let mut count = 0
     let mut i = 0
     let mut n = self.size
