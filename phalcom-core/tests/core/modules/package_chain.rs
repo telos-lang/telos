@@ -33,11 +33,11 @@ fn full_universe(limits: &ValidationLimits, scratch: &Path) -> Arc<LoadedUnivers
 fn package(root: &Path, name: &str, dependencies: &[&str], files: &[(&str, &str)]) -> std::path::PathBuf {
     let directory = root.join(name);
     std::fs::create_dir_all(directory.join("src")).expect("create package source root");
-    let mut manifest = format!("[project]\nname = \"{name}\"\nnamespace = \"{name}\"\nversion = \"0.1.0\"\nentry = \"{name}.main\"\n\n[dependencies]\n");
+    let mut manifest = format!("[package]\nname = \"{name}\"\nnamespace = \"{name}\"\nversion = \"0.1.0\"\n[lib]\n[[bin]]\nname = \"{name}\"\nentry = \"{name}.main\"\n\n[dependencies]\n");
     for dependency in dependencies {
         manifest.push_str(&format!("{dependency} = {{ path = \"{}\" }}\n", root.join(dependency).display()));
     }
-    std::fs::write(directory.join("project.toml"), manifest).expect("write package manifest");
+    std::fs::write(directory.join("Archon.toml"), manifest).expect("write package manifest");
     for (file, text) in files {
         std::fs::write(directory.join("src").join(file), text).expect("write package source");
     }

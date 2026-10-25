@@ -230,8 +230,8 @@ async fn test_project_edit_rechecks_importer_without_polluting_unrelated_module(
     let source_root = root.join("src");
     fs::create_dir_all(&source_root).unwrap();
     fs::write(
-        root.join("project.toml"),
-        "[project]\nname = \"lsp-diagnostics\"\nnamespace = \"lsp_diagnostics\"\nversion = \"0.1.0\"\n",
+        root.join("Archon.toml"),
+        "[package]\nname = \"lsp-diagnostics\"\nnamespace = \"lsp_diagnostics\"\nversion = \"0.1.0\"\n[lib]\n",
     )
     .unwrap();
     fs::write(source_root.join("package.ph"), "").unwrap();

@@ -1,5 +1,10 @@
-[project]
+[package]
 name = "failure_app"
 namespace = "failure_app"
 version = "0.1.0"
+
+[lib]
+
+[[bin]]
+name = "failure_app"
 entry = "failure_app.main"

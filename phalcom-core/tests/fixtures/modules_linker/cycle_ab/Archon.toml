@@ -1,5 +1,10 @@
-[project]
+[package]
 name = "cycle_ab"
 namespace = "cycle_ab"
 version = "0.1.0"
+
+[lib]
+
+[[bin]]
+name = "cycle_ab"
 entry = "cycle_ab.a"

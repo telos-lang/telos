@@ -1,4 +1,10 @@
-[project]
+[package]
 name = "Unit Metadata"
 namespace = "unit_metadata"
+version = "0.1.0"
+
+[lib]
+
+[[bin]]
+name = "Unit Metadata"
 entry = "unit_metadata.main"

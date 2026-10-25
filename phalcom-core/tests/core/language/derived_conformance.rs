@@ -12,8 +12,8 @@ fn run_universe_iterator_project(source: &str) -> (phalcom_core::vm::VM, phalcom
     let temp = tempfile::tempdir().expect("temporary project");
     let root = temp.path();
     std::fs::write(
-        root.join("project.toml"),
-        "[project]\nname = \"universe_iterator_law\"\nnamespace = \"universe_iterator_law\"\nversion = \"0.1.0\"\nentry = \"universe_iterator_law.main\"\n",
+        root.join("Archon.toml"),
+        "[package]\nname = \"universe_iterator_law\"\nnamespace = \"universe_iterator_law\"\nversion = \"0.1.0\"\n[lib]\n[[bin]]\nname = \"universe_iterator_law\"\nentry = \"universe_iterator_law.main\"\n",
     )
     .expect("project manifest");
     let source_root = root.join("src");

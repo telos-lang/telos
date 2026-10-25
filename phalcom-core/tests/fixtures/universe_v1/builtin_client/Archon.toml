@@ -1,4 +1,10 @@
-[project]
+[package]
 name = "Builtin Client"
 namespace = "builtin_client"
+version = "0.1.0"
+
+[lib]
+
+[[bin]]
+name = "Builtin Client"
 entry = "builtin_client.main"

@@ -31,8 +31,8 @@ fn test_whole_module_reexport_end_to_end() {
     let proj_dir = root.join("app");
     fs::create_dir_all(proj_dir.join("src/sub")).unwrap();
     fs::write(
-        proj_dir.join("project.toml"),
-        "[project]\nname = \"app\"\nnamespace = \"app\"\nentry = \"app.main\"\n",
+        proj_dir.join("Archon.toml"),
+        "[package]\nname = \"app\"\nnamespace = \"app\"\nversion = \"0.1.0\"\n[lib]\n[[bin]]\nname = \"app\"\nentry = \"app.main\"\n",
     )
     .unwrap();
     fs::write(proj_dir.join("src/package.ph"), "expose .sub\n").unwrap();
@@ -57,8 +57,8 @@ fn test_export_callable_arguments_dispatch() {
     let proj_dir = root.join("app");
     fs::create_dir_all(proj_dir.join("src")).unwrap();
     fs::write(
-        proj_dir.join("project.toml"),
-        "[project]\nname = \"app\"\nnamespace = \"app\"\nentry = \"app.main\"\n",
+        proj_dir.join("Archon.toml"),
+        "[package]\nname = \"app\"\nnamespace = \"app\"\nversion = \"0.1.0\"\n[lib]\n[[bin]]\nname = \"app\"\nentry = \"app.main\"\n",
     )
     .unwrap();
     fs::write(proj_dir.join("src/package.ph"), "").unwrap();
@@ -79,8 +79,8 @@ fn test_export_name_shadows_module_methods() {
     let proj_dir = root.join("app");
     fs::create_dir_all(proj_dir.join("src")).unwrap();
     fs::write(
-        proj_dir.join("project.toml"),
-        "[project]\nname = \"app\"\nnamespace = \"app\"\nentry = \"app.main\"\n",
+        proj_dir.join("Archon.toml"),
+        "[package]\nname = \"app\"\nnamespace = \"app\"\nversion = \"0.1.0\"\n[lib]\n[[bin]]\nname = \"app\"\nentry = \"app.main\"\n",
     )
     .unwrap();
     fs::write(proj_dir.join("src/package.ph"), "").unwrap();

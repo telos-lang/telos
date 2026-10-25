@@ -840,8 +840,8 @@ fn cross_module_import_reconstructs_generic_data_product_shapes_from_source_decl
     let source = root.join("src");
     std::fs::create_dir_all(&source).expect("source directory");
     std::fs::write(
-        root.join("project.toml"),
-        "[project]\nname = \"shape_import\"\nnamespace = \"shape_import\"\nversion = \"0.1.0\"\nentry = \"shape_import.main\"\n",
+        root.join("Archon.toml"),
+        "[package]\nname = \"shape_import\"\nnamespace = \"shape_import\"\nversion = \"0.1.0\"\n[lib]\n[[bin]]\nname = \"shape_import\"\nentry = \"shape_import.main\"\n",
     )
     .expect("project manifest");
     std::fs::write(source.join("package.ph"), "expose .provider\nexpose .main\n").expect("package manifest");

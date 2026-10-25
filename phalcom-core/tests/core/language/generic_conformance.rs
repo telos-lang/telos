@@ -183,8 +183,8 @@ fn cross_module_bounded_generic_call_executes_selected_evidence() {
     let temp = tempfile::tempdir().expect("temporary project");
     let root = temp.path();
     fs::write(
-        root.join("project.toml"),
-        "[project]\nname = \"generic_conformance_modules\"\nnamespace = \"generic_conformance_modules\"\nversion = \"0.1.0\"\nentry = \"generic_conformance_modules.main\"\n",
+        root.join("Archon.toml"),
+        "[package]\nname = \"generic_conformance_modules\"\nnamespace = \"generic_conformance_modules\"\nversion = \"0.1.0\"\n[lib]\n[[bin]]\nname = \"generic_conformance_modules\"\nentry = \"generic_conformance_modules.main\"\n",
     )
     .expect("project manifest");
     let source = root.join("src");

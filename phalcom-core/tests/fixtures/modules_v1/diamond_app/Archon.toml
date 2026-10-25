@@ -1,5 +1,10 @@
-[project]
+[package]
 name = "diamond_app"
 namespace = "diamond_app"
 version = "0.1.0"
+
+[lib]
+
+[[bin]]
+name = "diamond_app"
 entry = "diamond_app.main"

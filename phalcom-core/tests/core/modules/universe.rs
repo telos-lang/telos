@@ -27,8 +27,8 @@ fn minimal_compile_project() -> TempDir {
     let source = temp.path().join("src");
     fs::create_dir_all(&source).expect("create source directory");
     fs::write(
-        temp.path().join("project.toml"),
-        "[project]\nname = \"minimal_compile\"\nnamespace = \"minimal_compile\"\nversion = \"0.1.0\"\nsource = \"src\"\nentry = \"minimal_compile.main\"\n",
+        temp.path().join("Archon.toml"),
+        "[package]\nname = \"minimal_compile\"\nnamespace = \"minimal_compile\"\nversion = \"0.1.0\"\n[lib]\n[[bin]]\nname = \"minimal_compile\"\nentry = \"minimal_compile.main\"\n",
     )
     .expect("project manifest");
     fs::write(source.join("package.ph"), "expose .main\n").expect("package source");
@@ -250,8 +250,8 @@ fn slice_and_buffer_generic_arguments_have_distinct_canonical_types() {
     let root = temporary.path();
     fs::create_dir_all(root.join("src")).expect("create temporary project source directory");
     fs::write(
-        root.join("project.toml"),
-        "[project]\nname = \"slice_buffer_type_test\"\nnamespace = \"slice_buffer_type_test\"\nversion = \"0.1.0\"\nentry = \"slice_buffer_type_test.main\"\n",
+        root.join("Archon.toml"),
+        "[package]\nname = \"slice_buffer_type_test\"\nnamespace = \"slice_buffer_type_test\"\nversion = \"0.1.0\"\n[lib]\n[[bin]]\nname = \"slice_buffer_type_test\"\nentry = \"slice_buffer_type_test.main\"\n",
     )
     .expect("write temporary project manifest");
     fs::write(root.join("src/package.ph"), "expose .main\n").expect("write temporary package manifest");
@@ -509,10 +509,10 @@ fn standalone_period_identity_is_canonical() {
 fn legacy_core_import_is_rejected() {
     let mut universe = ProjectUniverse::new();
     let tmp = TempDir::new().unwrap();
-    let manifest = tmp.path().join("project.toml");
+    let manifest = tmp.path().join("Archon.toml");
     fs::write(
         &manifest,
-        "[project]\nname = \"core_test\"\nnamespace = \"core_test\"\nentry = \"core_test.main\"\n",
+        "[package]\nname = \"core_test\"\nnamespace = \"core_test\"\nversion = \"0.1.0\"\n[lib]\n[[bin]]\nname = \"core_test\"\nentry = \"core_test.main\"\n",
     )
     .unwrap();
     fs::create_dir_all(tmp.path().join("src")).unwrap();
@@ -592,22 +592,23 @@ fn curated_prelude_exposes_public_names_and_hides_internal_classes() {
 #[test]
 fn project_manifest_validation_rejects_invalid_and_accepts_valid_namespace() {
     let tmp = TempDir::new().unwrap();
-    let manifest_path = tmp.path().join("project.toml");
+    let manifest_path = tmp.path().join("Archon.toml");
 
     // PROJ-02: Missing namespace rejected
-    fs::write(&manifest_path, "[project]\nname = \"My Project\"\n").unwrap();
-    let res = phalcom_modules::ProjectManifest::load_file(&manifest_path).and_then(|m| m.validate());
+    fs::write(&manifest_path, "[package]\nname = \"My Project\"\nversion = \"0.1.0\"\n[lib]\n").unwrap();
+    let res = phalcom_modules::Manifest::load_file(&manifest_path).map(|m| m.world_view(phalcom_modules::World::Production).expect("production world"));
     assert!(res.is_err(), "missing namespace must fail validation");
 
     // NAME-01: kebab-case or invalid namespace rejected
-    fs::write(&manifest_path, "[project]\nname = \"My Project\"\nnamespace = \"my-project\"\n").unwrap();
-    let res2 = phalcom_modules::ProjectManifest::load_file(&manifest_path).and_then(|m| m.validate());
+    fs::write(&manifest_path, "[package]\nname = \"My Project\"\nnamespace = \"my-project\"\nversion = \"0.1.0\"\n[lib]\n").unwrap();
+    let res2 = phalcom_modules::Manifest::load_file(&manifest_path).map(|m| m.world_view(phalcom_modules::World::Production).expect("production world"));
     assert!(res2.is_err(), "kebab namespace must fail validation");
 
     // Valid snake_case namespace accepted
-    fs::write(&manifest_path, "[project]\nname = \"My Project\"\nnamespace = \"my_project\"\n").unwrap();
-    let manifest = phalcom_modules::ProjectManifest::load_file(&manifest_path).and_then(|m| m.validate()).unwrap();
-    assert_eq!(manifest.name, "My Project");
+    fs::write(&manifest_path, "[package]\nname = \"My Project\"\nnamespace = \"my_project\"\nversion = \"0.1.0\"\n[lib]\n").unwrap();
+    let manifest = phalcom_modules::Manifest::load_file(&manifest_path).map(|m| m.world_view(phalcom_modules::World::Production).expect("production world")).unwrap();
+    assert_eq!(manifest.raw_name, "My Project");
+    assert_eq!(manifest.name, "my_project", "a spaced package name normalizes to an identifier");
     assert_eq!(manifest.namespace.as_str(), "my_project");
 }
 

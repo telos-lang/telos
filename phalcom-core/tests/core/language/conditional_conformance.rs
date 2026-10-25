@@ -494,8 +494,8 @@ fn cv59_cross_module_conditional_witness_executes() {
     let temp = tempfile::tempdir().expect("temporary project");
     let root = temp.path();
     std::fs::write(
-        root.join("project.toml"),
-        "[project]\nname = \"conditional_conformance_modules\"\nnamespace = \"conditional_conformance_modules\"\nversion = \"0.1.0\"\nentry = \"conditional_conformance_modules.main\"\n",
+        root.join("Archon.toml"),
+        "[package]\nname = \"conditional_conformance_modules\"\nnamespace = \"conditional_conformance_modules\"\nversion = \"0.1.0\"\n[lib]\n[[bin]]\nname = \"conditional_conformance_modules\"\nentry = \"conditional_conformance_modules.main\"\n",
     )
     .expect("project manifest");
     let source = root.join("src");

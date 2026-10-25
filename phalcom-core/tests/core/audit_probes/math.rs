@@ -31,9 +31,9 @@ fn compile_numerics_package(source: &str) -> (TempDir, phalcom_core::modules::co
     fs::write(&main, source).expect("numerics client source");
     let numerics = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../packages/numerics");
     fs::write(
-        temp.path().join("project.toml"),
+        temp.path().join("Archon.toml"),
         format!(
-            "[project]\nname = \"numerics-tests\"\nnamespace = \"numerics_tests\"\nsource = \"src\"\n\n[dependencies]\nnumerics = {{ path = {:?} }}\n",
+            "[package]\nname = \"numerics-tests\"\nnamespace = \"numerics_tests\"\nversion = \"0.1.0\"\n[lib]\n\n[dependencies]\nnumerics = {{ path = {:?} }}\n",
             numerics.to_str().unwrap()
         ),
     )

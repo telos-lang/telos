@@ -386,8 +386,8 @@ fn associated_type_vertical_executes_across_project_modules() {
     let source_directory = directory.path().join("src");
     std::fs::create_dir_all(&source_directory).expect("project source directory");
     std::fs::write(
-        directory.path().join("project.toml"),
-        "[project]\nname = \"c5_vertical\"\nnamespace = \"c5_vertical\"\nversion = \"0.1.0\"\nentry = \"c5_vertical.main\"\n",
+        directory.path().join("Archon.toml"),
+        "[package]\nname = \"c5_vertical\"\nnamespace = \"c5_vertical\"\nversion = \"0.1.0\"\n[lib]\n[[bin]]\nname = \"c5_vertical\"\nentry = \"c5_vertical.main\"\n",
     )
     .expect("project manifest");
     std::fs::write(source_directory.join("package.ph"), "expose .cell\nexpose .boxes\nexpose .main\n").expect("package exports");

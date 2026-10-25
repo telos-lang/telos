@@ -15,13 +15,13 @@ fn startup_ingests_manifest_and_scans_dependency_source_roots() {
     fs::create_dir_all(dependency.join("src")).expect("create dependency source root");
 
     fs::write(
-        app.join("project.toml"),
-        "[project]\nname = \"startup-app\"\nnamespace = \"startup_app\"\nversion = \"0.1.0\"\n[dependencies]\ndep = { path = \"../dependency\" }\n",
+        app.join("Archon.toml"),
+        "[package]\nname = \"startup-app\"\nnamespace = \"startup_app\"\nversion = \"0.1.0\"\n[lib]\n[dependencies]\ndep = { path = \"../dependency\" }\n",
     )
     .expect("write app manifest");
     fs::write(
-        dependency.join("project.toml"),
-        "[project]\nname = \"startup-dependency\"\nnamespace = \"startup_dependency\"\nversion = \"0.1.0\"\n",
+        dependency.join("Archon.toml"),
+        "[package]\nname = \"startup-dependency\"\nnamespace = \"startup_dependency\"\nversion = \"0.1.0\"\n[lib]\n",
     )
     .expect("write dependency manifest");
     fs::write(app.join("src/package.ph"), "").expect("write app package");

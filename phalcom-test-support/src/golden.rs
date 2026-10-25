@@ -125,7 +125,7 @@ mod tests {
     fn copied_workspace_is_isolated() {
         let golden = GoldenWorkspace::repository_fixture();
         let temp = golden.copy_to_temp().unwrap();
-        assert!(temp.path().join("project.toml").is_file());
+        assert!(temp.path().join("Archon.toml").is_file());
         assert_ne!(golden.root(), temp.path());
     }
 }

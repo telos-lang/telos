@@ -1,4 +1,10 @@
-[project]
+[package]
 name = "Semantic SCC"
 namespace = "semantic_scc"
+version = "0.1.0"
+
+[lib]
+
+[[bin]]
+name = "Semantic SCC"
 entry = "semantic_scc.main"

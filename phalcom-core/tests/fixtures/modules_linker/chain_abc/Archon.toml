@@ -1,5 +1,10 @@
-[project]
+[package]
 name = "chain_abc"
 namespace = "chain_abc"
 version = "0.1.0"
+
+[lib]
+
+[[bin]]
+name = "chain_abc"
 entry = "chain_abc.a"

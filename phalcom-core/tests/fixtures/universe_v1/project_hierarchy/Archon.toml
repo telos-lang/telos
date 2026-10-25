@@ -1,4 +1,10 @@
-[project]
+[package]
 name = "Geometry Toolkit"
 namespace = "geometry_toolkit"
+version = "0.1.0"
+
+[lib]
+
+[[bin]]
+name = "Geometry Toolkit"
 entry = "geometry_toolkit.main"

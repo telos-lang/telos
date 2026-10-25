@@ -1,5 +1,10 @@
-[project]
+[package]
 name = "logical_imports"
 namespace = "logical_imports"
 version = "0.1.0"
+
+[lib]
+
+[[bin]]
+name = "logical_imports"
 entry = "logical_imports.main"

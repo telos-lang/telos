@@ -64,8 +64,8 @@ fn run_compiled_source(source: &str) -> (VM, ObjRef) {
     let root = temporary.path();
     std::fs::create_dir_all(root.join("src")).expect("create temporary source directory");
     std::fs::write(
-        root.join("project.toml"),
-        "[project]\nname = \"pack_view_test\"\nnamespace = \"pack_view_test\"\nversion = \"0.1.0\"\nentry = \"pack_view_test.main\"\n",
+        root.join("Archon.toml"),
+        "[package]\nname = \"pack_view_test\"\nnamespace = \"pack_view_test\"\nversion = \"0.1.0\"\n[lib]\n[[bin]]\nname = \"pack_view_test\"\nentry = \"pack_view_test.main\"\n",
     )
     .expect("write temporary project manifest");
     std::fs::write(root.join("src/package.ph"), "expose .main\n").expect("write temporary package manifest");

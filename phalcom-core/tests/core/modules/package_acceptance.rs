@@ -76,7 +76,7 @@ fn slotmap_copy(scratch: &Path) -> PathBuf {
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../packages/slotmap");
     let target = scratch.join("slotmap");
     copy_source(&source.join("src"), &target.join("src"));
-    std::fs::copy(source.join("project.toml"), target.join("project.toml")).unwrap();
+    std::fs::copy(source.join("Archon.toml"), target.join("Archon.toml")).unwrap();
     target
 }
 
@@ -182,8 +182,8 @@ fn sha1_known_answer_vectors_execute_on_source_and_artifact_vms() {
     let project = scratch.path().join("sha1-vectors");
     std::fs::create_dir_all(project.join("src")).unwrap();
     std::fs::write(
-        project.join("project.toml"),
-        "[project]\nname = \"sha1_vectors\"\nnamespace = \"sha1_vectors\"\nversion = \"0.0.0\"\nentry = \"sha1_vectors.main\"\n",
+        project.join("Archon.toml"),
+        "[package]\nname = \"sha1_vectors\"\nnamespace = \"sha1_vectors\"\nversion = \"0.0.0\"\n[lib]\n[[bin]]\nname = \"sha1_vectors\"\nentry = \"sha1_vectors.main\"\n",
     )
     .unwrap();
     std::fs::write(project.join("src/package.ph"), "expose .main\n").unwrap();
@@ -363,7 +363,7 @@ fn parse_copy(scratch: &Path) -> PathBuf {
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../packages/parse");
     let target = scratch.join("parse");
     copy_source(&source.join("src"), &target.join("src"));
-    std::fs::copy(source.join("project.toml"), target.join("project.toml")).unwrap();
+    std::fs::copy(source.join("Archon.toml"), target.join("Archon.toml")).unwrap();
     target
 }
 

@@ -9,8 +9,8 @@ fn minimal_project() -> TempDir {
     let source = temp.path().join("src");
     fs::create_dir_all(&source).expect("create source directory");
     fs::write(
-        temp.path().join("project.toml"),
-        "[project]\nname = \"minimal_compile\"\nnamespace = \"minimal_compile\"\nversion = \"0.1.0\"\nsource = \"src\"\nentry = \"minimal_compile.main\"\n",
+        temp.path().join("Archon.toml"),
+        "[package]\nname = \"minimal_compile\"\nnamespace = \"minimal_compile\"\nversion = \"0.1.0\"\n[lib]\n[[bin]]\nname = \"minimal_compile\"\nentry = \"minimal_compile.main\"\n",
     )
     .expect("project manifest");
     fs::write(source.join("package.ph"), "expose .main\n").expect("package source");

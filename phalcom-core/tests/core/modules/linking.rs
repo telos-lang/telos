@@ -69,8 +69,8 @@ fn comp_02_selective_import_non_exported_fails_link() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     std::fs::write(
-        root.join("project.toml"),
-        "[project]\nname = \"test_pkg\"\nnamespace = \"test_pkg\"\nversion = \"0.1.0\"\nentry = \"test_pkg.importer\"\n",
+        root.join("Archon.toml"),
+        "[package]\nname = \"test_pkg\"\nnamespace = \"test_pkg\"\nversion = \"0.1.0\"\n[lib]\n[[bin]]\nname = \"test_pkg\"\nentry = \"test_pkg.importer\"\n",
     )
     .unwrap();
     let src_dir = root.join("src");
@@ -94,8 +94,8 @@ fn comp_03_module_import_uses_last_segment() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     std::fs::write(
-        root.join("project.toml"),
-        "[project]\nname = \"test_pkg\"\nnamespace = \"test_pkg\"\nversion = \"0.1.0\"\nentry = \"test_pkg.entry\"\n",
+        root.join("Archon.toml"),
+        "[package]\nname = \"test_pkg\"\nnamespace = \"test_pkg\"\nversion = \"0.1.0\"\n[lib]\n[[bin]]\nname = \"test_pkg\"\nentry = \"test_pkg.entry\"\n",
     )
     .unwrap();
     let src_dir = root.join("src");
@@ -128,8 +128,8 @@ fn comp_04_builtin_selective_import_real_export_compiles() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     std::fs::write(
-        root.join("project.toml"),
-        "[project]\nname = \"test_pkg\"\nnamespace = \"test_pkg\"\nversion = \"0.1.0\"\nentry = \"test_pkg.entry\"\n",
+        root.join("Archon.toml"),
+        "[package]\nname = \"test_pkg\"\nnamespace = \"test_pkg\"\nversion = \"0.1.0\"\n[lib]\n[[bin]]\nname = \"test_pkg\"\nentry = \"test_pkg.entry\"\n",
     )
     .unwrap();
     let src_dir = root.join("src");
@@ -162,8 +162,8 @@ fn comp_05_builtin_selective_import_non_exported_fails() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     std::fs::write(
-        root.join("project.toml"),
-        "[project]\nname = \"test_pkg\"\nnamespace = \"test_pkg\"\nversion = \"0.1.0\"\nentry = \"test_pkg.entry\"\n",
+        root.join("Archon.toml"),
+        "[package]\nname = \"test_pkg\"\nnamespace = \"test_pkg\"\nversion = \"0.1.0\"\n[lib]\n[[bin]]\nname = \"test_pkg\"\nentry = \"test_pkg.entry\"\n",
     )
     .unwrap();
     let src_dir = root.join("src");
@@ -226,8 +226,8 @@ fn semantic_type_cycle_finalizes_without_runtime_import_slots() {
     let src_dir = root.join("src");
     std::fs::create_dir_all(&src_dir).unwrap();
     std::fs::write(
-        root.join("project.toml"),
-        "[project]\nname = \"phase_links\"\nnamespace = \"phase_links\"\nversion = \"0.1.0\"\nentry = \"phase_links.main\"\n",
+        root.join("Archon.toml"),
+        "[package]\nname = \"phase_links\"\nnamespace = \"phase_links\"\nversion = \"0.1.0\"\n[lib]\n[[bin]]\nname = \"phase_links\"\nentry = \"phase_links.main\"\n",
     )
     .unwrap();
     std::fs::write(src_dir.join("package.ph"), "expose .a\nexpose .b\nexpose .main\n").unwrap();
@@ -314,8 +314,8 @@ fn whole_module_and_reexport_reads_keep_canonical_runtime_targets() {
     let src_dir = root.join("src");
     std::fs::create_dir_all(&src_dir).unwrap();
     std::fs::write(
-        root.join("project.toml"),
-        "[project]\nname = \"phase_reexports\"\nnamespace = \"phase_reexports\"\nversion = \"0.1.0\"\nentry = \"phase_reexports.main\"\n",
+        root.join("Archon.toml"),
+        "[package]\nname = \"phase_reexports\"\nnamespace = \"phase_reexports\"\nversion = \"0.1.0\"\n[lib]\n[[bin]]\nname = \"phase_reexports\"\nentry = \"phase_reexports.main\"\n",
     )
     .unwrap();
     std::fs::write(src_dir.join("package.ph"), "expose .source\nexpose .facade\nexpose .main\n").unwrap();
@@ -509,8 +509,8 @@ fn protocol_default_to_adapter_cycle_is_only_semantic_on_adapter_side() {
     let src_dir = root.join("src");
     std::fs::create_dir_all(&src_dir).unwrap();
     std::fs::write(
-        root.join("project.toml"),
-        "[project]\nname = \"phase_iteration\"\nnamespace = \"phase_iteration\"\nversion = \"0.1.0\"\nentry = \"phase_iteration.main\"\n",
+        root.join("Archon.toml"),
+        "[package]\nname = \"phase_iteration\"\nnamespace = \"phase_iteration\"\nversion = \"0.1.0\"\n[lib]\n[[bin]]\nname = \"phase_iteration\"\nentry = \"phase_iteration.main\"\n",
     )
     .unwrap();
     std::fs::write(src_dir.join("package.ph"), "expose .adapter\nexpose .main\nexpose .protocol\n").unwrap();
@@ -648,8 +648,8 @@ fn protocol_default_adapter_runtime_cycle_is_rejected() {
     let src_dir = root.join("src");
     std::fs::create_dir_all(&src_dir).unwrap();
     std::fs::write(
-        root.join("project.toml"),
-        "[project]\nname = \"phase_iteration_cycle\"\nnamespace = \"phase_iteration_cycle\"\nversion = \"0.1.0\"\nentry = \"phase_iteration_cycle.main\"\n",
+        root.join("Archon.toml"),
+        "[package]\nname = \"phase_iteration_cycle\"\nnamespace = \"phase_iteration_cycle\"\nversion = \"0.1.0\"\n[lib]\n[[bin]]\nname = \"phase_iteration_cycle\"\nentry = \"phase_iteration_cycle.main\"\n",
     )
     .unwrap();
     std::fs::write(src_dir.join("package.ph"), "expose .adapter\nexpose .main\nexpose .protocol\n").unwrap();
@@ -681,8 +681,8 @@ fn comp_07b_missing_logical_module_is_rejected() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     std::fs::write(
-        root.join("project.toml"),
-        "[project]\nname = \"test_pkg\"\nnamespace = \"test_pkg\"\nversion = \"0.1.0\"\nentry = \"test_pkg.entry\"\n",
+        root.join("Archon.toml"),
+        "[package]\nname = \"test_pkg\"\nnamespace = \"test_pkg\"\nversion = \"0.1.0\"\n[lib]\n[[bin]]\nname = \"test_pkg\"\nentry = \"test_pkg.entry\"\n",
     )
     .unwrap();
     let src_dir = root.join("src");
@@ -779,8 +779,8 @@ fn mat_01_export_slots_populated() {
     let source_dir = temp.path().join("src");
     std::fs::create_dir_all(&source_dir).expect("create project source directory");
     std::fs::write(
-        temp.path().join("project.toml"),
-        "[project]\nname = \"availability_probe\"\nnamespace = \"availability_probe\"\nversion = \"0.1.0\"\nsource = \"src\"\nentry = \"availability_probe.main\"\n",
+        temp.path().join("Archon.toml"),
+        "[package]\nname = \"availability_probe\"\nnamespace = \"availability_probe\"\nversion = \"0.1.0\"\n[lib]\n[[bin]]\nname = \"availability_probe\"\nentry = \"availability_probe.main\"\n",
     )
     .expect("write project manifest");
     std::fs::write(source_dir.join("package.ph"), "expose .main\n").expect("write package source");
@@ -946,8 +946,8 @@ fn mat_06_module_import_binding_resolves_to_module() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     std::fs::write(
-        root.join("project.toml"),
-        "[project]\nname = \"mod_import_test\"\nnamespace = \"mod_import_test\"\nversion = \"0.1.0\"\nentry = \"mod_import_test.importer\"\n",
+        root.join("Archon.toml"),
+        "[package]\nname = \"mod_import_test\"\nnamespace = \"mod_import_test\"\nversion = \"0.1.0\"\n[lib]\n[[bin]]\nname = \"mod_import_test\"\nentry = \"mod_import_test.importer\"\n",
     )
     .unwrap();
     let src_dir = root.join("src");
@@ -987,8 +987,8 @@ fn finalized_compile_modes_reject_mismatched_vm_before_mutation_and_execute_matc
     let directory = tempfile::tempdir().expect("mode fixture directory");
     let root = directory.path();
     std::fs::write(
-        root.join("project.toml"),
-        "[project]\nname = \"mode_probe\"\nnamespace = \"mode_probe\"\nversion = \"0.1.0\"\nentry = \"mode_probe.main\"\n",
+        root.join("Archon.toml"),
+        "[package]\nname = \"mode_probe\"\nnamespace = \"mode_probe\"\nversion = \"0.1.0\"\n[lib]\n[[bin]]\nname = \"mode_probe\"\nentry = \"mode_probe.main\"\n",
     )
     .unwrap();
     std::fs::create_dir(root.join("src")).unwrap();
@@ -1046,8 +1046,8 @@ fn contract_failure_uses_finalized_canonical_precondition_error_read() {
     let directory = tempfile::tempdir().expect("contract failure project directory");
     let root = directory.path();
     std::fs::write(
-        root.join("project.toml"),
-        "[project]\nname = \"contract_read_probe\"\nnamespace = \"contract_read_probe\"\nversion = \"0.1.0\"\nentry = \"contract_read_probe.main\"\n",
+        root.join("Archon.toml"),
+        "[package]\nname = \"contract_read_probe\"\nnamespace = \"contract_read_probe\"\nversion = \"0.1.0\"\n[lib]\n[[bin]]\nname = \"contract_read_probe\"\nentry = \"contract_read_probe.main\"\n",
     )
     .unwrap();
     std::fs::create_dir(root.join("src")).unwrap();
