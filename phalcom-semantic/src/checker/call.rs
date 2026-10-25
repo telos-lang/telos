@@ -1840,13 +1840,20 @@ fn apply_generic_callable_in_context(
     // Result::Error(Derived.new())`). The same early ordering is needed when
     // the selected result parameter is callable, so an unannotated closure
     // receives its parameter and return expectations before it is analyzed.
+    // An unannotated block argument needs the same ordering even when the
+    // result carries no callable payload (`Rule<Text, T>.new |cursor| ...`):
+    // otherwise its parameters bind untyped, and sends through them lose the
+    // conformance evidence their callees' `where` clauses require.
     let expected_result_seeded = if row_session.is_none() {
         let is_variant_constructor = target
             .target
             .as_ref()
             .is_some_and(|target| matches!(target, crate::identity::InvocationTargetId::VariantConstructor(_)));
         if let (Some(return_term), Some(expected_ty)) = (return_term.as_ref(), expected.ty())
-            && (is_variant_constructor || target.data_constructor_shape.is_some() || expected_type_contains_callable_payload(ctx.store, expected_ty))
+            && (is_variant_constructor
+                || target.data_constructor_shape.is_some()
+                || expected_type_contains_callable_payload(ctx.store, expected_ty)
+                || arguments_contain_contextual_block(args))
         {
             let lexically_equivalent = session_handle
                 .borrow()
@@ -3058,6 +3065,20 @@ fn apply_generic_callable_in_context(
             }
         }
     }
+}
+
+/// Whether any argument is a block literal with an unannotated parameter.
+///
+/// Such a block takes its parameter types from the callee's expectation, so
+/// the expected result must reach inference before the block is analyzed.
+fn arguments_contain_contextual_block(arguments: &[ApplicationArgument<'_>]) -> bool {
+    arguments.iter().any(|argument| match argument.expression() {
+        Some(Expr::Block(block)) => {
+            block.params.fixed.iter().any(|parameter| parameter.annotation.is_none())
+                || block.params.positional_rest.as_ref().is_some_and(|parameter| parameter.annotation.is_none())
+        }
+        _ => false,
+    })
 }
 
 fn expected_type_contains_callable_payload(store: &TypeStore, ty: TypeId) -> bool {
