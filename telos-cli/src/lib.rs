@@ -8,6 +8,7 @@
 //! builds in-process, so the compiler has exactly one entry contract.
 
 pub mod cli;
+pub mod doc;
 pub mod error;
 pub mod inspect;
 pub mod input;
@@ -53,5 +54,6 @@ fn dispatch(command: Command) -> Result<(), CliError> {
         Command::Repl => phalcom_repl::interactive::run().map_err(|error| CliError::io(error.to_string())),
         Command::Inspect(args) => inspect::inspect(&args),
         Command::Verify(args) => input::verify(&args),
+        Command::Doc(args) => doc::doc(&args),
     }
 }

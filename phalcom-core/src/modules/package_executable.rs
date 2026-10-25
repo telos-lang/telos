@@ -181,6 +181,51 @@ pub(crate) fn build_full_package_telosc_from_resolved_graph(
     })
 }
 
+/// Extracts the documentation and documentation diagnostics of a resolved
+/// package graph's root package.
+///
+/// Runs the same capture as a build and retains every documented declaration,
+/// but compiles no executable. The returned section is exactly what an
+/// artifact built with [`DocumentationRetentionV1::All`] would embed.
+pub(crate) fn document_package_from_resolved_graph(
+    graph: ResolvedPackageGraph,
+    universe: &LoadedUniverseArtifact,
+    limits: &ValidationLimits,
+) -> Result<super::package_documentation::PackageDocumentation, TeloscArtifactError> {
+    use super::package_documentation::{ArtifactPresentationPolicy, PackageDocDiagnostic, PackageDocumentation, line_column, load_artifact_presentation};
+    use phalcom_compiler_artifact::presentation::DocumentationRetentionV1;
+
+    let (image, _prefix) = capture_resolved_graph(&graph, universe, limits)?;
+    let built = build_package_telosc_with_options(
+        &image,
+        limits,
+        &PackageBuildOptions {
+            documentation: DocumentationRetentionV1::All,
+        },
+    )?;
+    let section = load_artifact_presentation(&built.bytes, ArtifactPresentationPolicy::Documentation, limits)?
+        .ok_or(TeloscArtifactError::Capability("documentation build produced no presentation section"))?;
+    let mut diagnostics = Vec::new();
+    for (module, module_diagnostics) in image.documentation.diagnostics() {
+        let text = image.sources.get(module).map(|unit| unit.text.as_ref()).unwrap_or("");
+        let path = module.path.components().iter().map(ToString::to_string).collect::<Vec<_>>().join(".");
+        let mut ordered = module_diagnostics.iter().collect::<Vec<_>>();
+        ordered.sort_by_key(|diagnostic| diagnostic.range.start);
+        for diagnostic in ordered {
+            let (line, column) = line_column(text, diagnostic.range.start);
+            diagnostics.push(PackageDocDiagnostic {
+                module: path.clone(),
+                code: diagnostic.code.as_str().to_owned(),
+                severity: format!("{:?}", diagnostic.severity).to_lowercase(),
+                message: diagnostic.message.to_string(),
+                line,
+                column,
+            });
+        }
+    }
+    Ok(PackageDocumentation { section, diagnostics })
+}
+
 /// Semantically checks a resolved package graph without building an artifact.
 ///
 /// Capture parses, links, and analyzes the root package over the admitted

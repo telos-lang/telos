@@ -27,6 +27,8 @@ pub enum Command {
     Inspect(InspectArgs),
     /// Validate a `.telosc` artifact without modifying anything.
     Verify(VerifyArgs),
+    /// Render or check the documentation of an artifact or of package sources.
+    Doc(DocArgs),
 }
 
 /// The explicit resolved world of a package to compile or check.
@@ -76,6 +78,18 @@ pub enum Emit {
     Artifact,
 }
 
+/// How much documentation a compiled artifact retains.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, ValueEnum)]
+pub enum Documentation {
+    /// Retain none; the artifact has no `PRESENTATION` section.
+    None,
+    /// Retain documentation of exported declarations and their members.
+    #[default]
+    Public,
+    /// Retain documentation of every documented declaration.
+    All,
+}
+
 /// Arguments of `telos compile`.
 #[derive(Debug, Args)]
 pub struct CompileArgs {
@@ -88,6 +102,54 @@ pub struct CompileArgs {
     /// Where to write the product.
     #[arg(long, short, value_name = "FILE")]
     pub output: PathBuf,
+    /// Documentation the artifact retains. Never changes executable code or
+    /// any semantic digest.
+    #[arg(long, value_enum, default_value = "public")]
+    pub documentation: Documentation,
+}
+
+/// Rendering of `telos doc`.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, ValueEnum)]
+pub enum DocFormat {
+    /// Plain text.
+    #[default]
+    Human,
+    /// Markdown.
+    Markdown,
+    /// Structured JSON.
+    Json,
+    /// A standalone HTML page.
+    Html,
+}
+
+/// Where `telos doc` reads documentation from.
+#[derive(Debug, Subcommand)]
+pub enum DocSource {
+    /// Read the documentation retained in a compiled `.telosc`, without any source.
+    Artifact {
+        /// The `.telosc` artifact.
+        artifact: PathBuf,
+    },
+    /// Extract all documentation from resolved package sources.
+    Source(InputArgs),
+}
+
+/// Arguments of `telos doc`.
+#[derive(Debug, Args)]
+pub struct DocArgs {
+    /// Output format.
+    #[arg(long, value_enum, default_value = "human", global = true)]
+    pub format: DocFormat,
+    /// Directory (receives `documentation.<ext>`) or file to write instead of standard output.
+    #[arg(long, short, value_name = "DIR|FILE", global = true)]
+    pub output: Option<PathBuf>,
+    /// Report documentation diagnostics (dangling documentation, unknown
+    /// parameters, unclosed code fences) and exit with status 1 if any exist.
+    #[arg(long, global = true)]
+    pub check: bool,
+    /// Where documentation comes from.
+    #[command(subcommand)]
+    pub source: DocSource,
 }
 
 /// Arguments of `telos run`.

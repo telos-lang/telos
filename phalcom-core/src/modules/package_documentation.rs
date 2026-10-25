@@ -81,3 +81,42 @@ pub fn load_artifact_documentation_index(
         .map(Some)
         .map_err(|message| ArtifactError::from(ValidationError::ReferentialIntegrity(message)).into())
 }
+
+/// One documentation diagnostic reported for package source.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PackageDocDiagnostic {
+    /// Dot-separated module path within the package.
+    pub module: String,
+    /// Stable diagnostic code, for example `telosdoc.dangling`.
+    pub code: String,
+    /// Lower-case severity: `error`, `warning`, `info`, or `hint`.
+    pub severity: String,
+    /// Human-readable message.
+    pub message: String,
+    /// One-based source line.
+    pub line: u32,
+    /// One-based source column, in characters.
+    pub column: u32,
+}
+
+/// Everything `telos doc` shows for a package built from source.
+#[derive(Clone, Debug)]
+pub struct PackageDocumentation {
+    /// Documentation of every documented declaration, exported or not.
+    pub section: PresentationSectionV1,
+    /// Documentation diagnostics, ordered by module and source position.
+    pub diagnostics: Vec<PackageDocDiagnostic>,
+}
+
+/// One-based `(line, column)` of byte offset `offset` in `text`.
+pub(crate) fn line_column(text: &str, offset: usize) -> (u32, u32) {
+    let offset = offset.min(text.len());
+    let mut end = offset;
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    let before = &text[..end];
+    let line = before.bytes().filter(|byte| *byte == b'\n').count() + 1;
+    let column = before.rsplit('\n').next().map_or(0, |tail| tail.chars().count()) + 1;
+    (u32::try_from(line).unwrap_or(u32::MAX), u32::try_from(column).unwrap_or(u32::MAX))
+}

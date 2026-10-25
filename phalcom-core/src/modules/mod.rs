@@ -40,7 +40,7 @@ pub use compile::{
 };
 pub use compile_session::ProgramCompilationSession;
 pub use package_image::{PackageCompilerImage, PackageCompilerImageError};
-pub use package_documentation::{ArtifactPresentationPolicy, load_artifact_documentation_index, load_artifact_presentation};
+pub use package_documentation::{ArtifactPresentationPolicy, PackageDocDiagnostic, PackageDocumentation, load_artifact_documentation_index, load_artifact_presentation};
 pub use package_artifact::{BuiltPackageTelosc, PackageBuildOptions, build_package_telosc, build_package_telosc_with_options, project_documentation_section};
 pub use package_executable::{
     LoadedPackageArtifact, build_full_package_telosc, build_full_package_telosc_with_options, load_package_telosc, load_package_telosc_from_bytes,
