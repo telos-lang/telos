@@ -56,8 +56,8 @@ fn class_indexer_match_publishes_callable_body_and_proven_resolution() {
     let module = ModuleId::resolved(ResolvedProjectId::from_raw(42), ModulePath::root());
     let source = r#"
 data Lookup {
-  @variant Found(_ value: Int)
-  @variant Missing
+  Found(_ value: Int)
+  Missing
 }
 
 class Table {

@@ -486,8 +486,8 @@ mod tests {
         use std::sync::Arc;
         let source: Arc<str> = Arc::from(
             r#"
-data Inner<U> { @variant Boxed(_ value: U) -> Inner<U> }
-data Outer<T> { @variant Wrap<A>(_ inner: Inner<A>) -> Outer<List<A>> }
+data Inner<U> { Boxed(_ value: U) -> Inner<U> }
+data Outer<T> { Wrap<A>(_ inner: Inner<A>) -> Outer<List<A>> }
 class Eval { eval<T>(_ value: Outer<T>) { match value { Outer::Wrap(Inner::Boxed(x)) => 1 } } }
 "#,
         );

@@ -2069,6 +2069,7 @@ pub fn callable_body_product_fingerprint(analysis: &CallableAnalysis, store: &Ty
 
     hash_match_resolutions(&analysis.match_resolutions, &mut hasher);
     hash_pattern_site_resolutions(&analysis.pattern_site_resolutions, &mut hasher);
+    analysis.local_proof_graph.hash(&mut hasher);
     hash_iteration_lanes(&analysis.for_iteration_lanes, &identity, &mut hasher);
     hash_positional_expansions(&analysis.positional_expansions, &identity, &mut hasher);
     hash_known_invalid_positional_expansions(&analysis.known_invalid_positional_expansions, &mut hasher);
@@ -2302,6 +2303,9 @@ fn hash_match_arm_resolution<R: Hash, S: Hash, K: Hash>(arm: &crate::match_seman
         b.binding.hash(hasher);
         b.name.hash(hasher);
         hash_type_knowledge(&b.knowledge, false, hasher);
+        // Frozen local types name rigids by proof ordinal, so this stays
+        // alpha-invariant while distinguishing independent from shared rigids.
+        b.local_type.hash(hasher);
         hash_range(b.source, hasher);
     }
     hash_branch_proof_environment(&arm.proof, hasher);
@@ -2343,6 +2347,9 @@ fn hash_pattern_site_resolution<R: Hash, S: Hash, K: Hash>(res: &crate::match_se
         b.binding.hash(hasher);
         b.name.hash(hasher);
         hash_type_knowledge(&b.knowledge, false, hasher);
+        // Frozen local types name rigids by proof ordinal, so this stays
+        // alpha-invariant while distinguishing independent from shared rigids.
+        b.local_type.hash(hasher);
         hash_range(b.source, hasher);
     }
     match res.usefulness {
@@ -2509,6 +2516,13 @@ fn hash_branch_proof_environment<R: Hash, K: Hash>(proof: &crate::match_semantic
             }
         }
     }
+    // Retained local (rigid-bearing) proof authority is part of the product.
+    proof.local_bindings.len().hash(hasher);
+    for (param, ty) in &proof.local_bindings {
+        param.hash(hasher);
+        ty.hash(hasher);
+    }
+    proof.local_equalities.hash(hasher);
 }
 
 fn hash_exhaustiveness_result(res: &crate::match_semantics::ExhaustivenessResult, hasher: &mut impl Hasher) {

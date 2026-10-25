@@ -218,8 +218,8 @@ mod tests {
     fn callable_proof_source_publication_round_trips_gadt_authority_and_budget_rollback() {
         let source: Arc<str> = Arc::from(
             r#"
-data Inner<U> { @variant Boxed(_ value: U) -> Inner<U> }
-data Expr<T> { @variant Wrap<U>(_ value: Inner<U>) -> Expr<List<U>> }
+data Inner<U> { Boxed(_ value: U) -> Inner<U> }
+data Expr<T> { Wrap<U>(_ value: Inner<U>) -> Expr<List<U>> }
 class Eval { eval<T>(_ value: Expr<T>) { match value { Expr::Wrap(Inner::Boxed(x)) => 1 Expr::Wrap(Inner::Boxed(y)) => 2 } } }
 "#,
         );
