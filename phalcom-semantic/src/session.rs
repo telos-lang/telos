@@ -743,6 +743,7 @@ pub struct SemanticWorkspaceSession {
     base_associated_surface_products: Vec<Arc<crate::associated::AssociatedSurface>>,
     base_type_member_declarations: BTreeMap<crate::types::type_member::TypeMemberDeclarationId, Arc<crate::db::product::TypeMemberDeclarationProduct>>,
     base_type_member_products: Vec<Arc<crate::db::product::TypeMemberDeclarationProduct>>,
+    canonical_pending_type_members: BTreeMap<crate::types::type_member::TypeMemberDeclarationId, (ModuleId, phalcom_ast::ast::TypeMemberDef)>,
     base_enum_requirements: EnumRequirementTable,
     base_enum_requirement_products: Vec<(DeclarationId, Arc<crate::db::product::EnumRequirementsProduct>)>,
     sources: BTreeMap<ModuleId, Arc<ParsedModuleUnit>>,
@@ -909,6 +910,7 @@ impl SemanticWorkspaceSession {
             base_associated_surface_products: Vec::new(),
             base_type_member_declarations,
             base_type_member_products: Vec::new(),
+            canonical_pending_type_members: BTreeMap::new(),
             base_enum_requirements: (*snapshot.enum_requirements).clone(),
             base_enum_requirement_products: Vec::new(),
             sources: BTreeMap::new(),
@@ -982,6 +984,7 @@ impl SemanticWorkspaceSession {
                 .map(|(key, value)| (key.clone(), Arc::clone(value)))
                 .collect(),
             base_type_member_products: Vec::new(),
+            canonical_pending_type_members: BTreeMap::new(),
             base_enum_requirements: (*seed.enum_requirements).clone(),
             base_enum_requirement_products: Vec::new(),
             sources: BTreeMap::new(),
@@ -1052,6 +1055,7 @@ impl SemanticWorkspaceSession {
             base_associated_surface_products: baseline.base_associated_surface_products.clone(),
             base_type_member_declarations: baseline.base_type_member_declarations.clone(),
             base_type_member_products: baseline.base_type_member_products.clone(),
+            canonical_pending_type_members: baseline.canonical_pending_type_members.clone(),
             base_enum_requirements: baseline.base_enum_requirements.clone(),
             base_enum_requirement_products: baseline.base_enum_requirement_products.clone(),
             sources: BTreeMap::new(),
@@ -3745,6 +3749,39 @@ impl SemanticWorkspaceSession {
             pending_aliases.remove(&declaration);
         }
         resolver.update_static_definitions(&static_definitions_table);
+
+        // The canonical baseline checks Universe type members before the
+        // canonical aliases are lowered, so a member whose signature names one
+        // of those aliases is admitted by its identity-only shell but has no
+        // product yet. Complete it on the first update, now that the aliases
+        // exist, through the same member query the baseline products use.
+        if previous_snapshot.is_none() {
+            for (id, (module_id, definition)) in &self.canonical_pending_type_members {
+                if type_member_declarations_table.contains_key(id) || member_definitions.contains_key(id) {
+                    continue;
+                }
+                let (product, member_diagnostics) = crate::checker::type_member_declaration::build_type_member_declaration(
+                    Arc::make_mut(&mut self.store),
+                    &id.owner,
+                    definition,
+                    &declarations,
+                    &resolver,
+                    module_id,
+                );
+                diags_by_module.entry(module_id.clone()).or_default().extend(member_diagnostics);
+                let Some(product) = product else { continue };
+                match query_type_member_declaration(&mut self.db, None, Arc::new(product)) {
+                    QueryOutcome::Ready(product) => {
+                        type_member_declarations_table.insert(id.clone(), product);
+                        resolver.update_associated_type_members(&associated_surfaces_table, &type_member_declarations_table);
+                    }
+                    QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                    QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+                    QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
+                    QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                }
+            }
+        }
 
         // Generic signatures and supertype templates. Retain the dependency
         // contribution for unchanged headers; only structurally changed or

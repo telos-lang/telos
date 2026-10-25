@@ -58,21 +58,46 @@ fn canonical_universe_intrinsic_type_members_match_evaluator_catalog() {
             .unwrap_or_else(|| panic!("{} is not attached to a canonical intrinsic owner", operation.name()));
         assert_eq!(lookup_intrinsic_type_operation(owner, &member_id.selector), Some(operation));
 
-        let (expected_parameters, expected_result) = operation.signature_kinds(&mut store);
-        let actual_parameters = product
-            .signature
-            .parameters
-            .iter()
-            .map(|parameter| match &parameter.domain {
-                phalcom_semantic::types::type_member::TypeMemberDomain::Kind(kind) => *kind,
-                phalcom_semantic::types::type_member::TypeMemberDomain::ValueType(_) => panic!("unexpected ValueType in intrinsic kind test"),
-            })
-            .collect::<Vec<_>>();
-        let phalcom_semantic::types::type_member::TypeMemberDomain::Kind(actual_result) = &product.signature.result_domain else {
-            panic!("expected Kind result domain");
-        };
-        assert_eq!(actual_parameters.as_slice(), expected_parameters.as_ref(), "{} parameters", operation.name());
-        assert_eq!(*actual_result, expected_result, "{} result", operation.name());
+        // UnorderedShape operations are value-typed by design: their domains
+        // name `FieldKey`/`FieldInfo`-style value types rather than kinds, so
+        // `signature_kinds` does not describe them.
+        match operation {
+            IntrinsicTypeOperation::UnorderedShapeLookup => {
+                assert_eq!(product.signature.parameters.len(), 1, "{} parameters", operation.name());
+                assert!(matches!(
+                    product.signature.parameters[0].domain,
+                    phalcom_semantic::types::type_member::TypeMemberDomain::ValueType(_)
+                ));
+                assert!(matches!(
+                    product.signature.result_domain,
+                    phalcom_semantic::types::type_member::TypeMemberDomain::ValueType(_)
+                ));
+            }
+            IntrinsicTypeOperation::UnorderedShapeView | IntrinsicTypeOperation::UnorderedShapeTail => {
+                assert!(product.signature.parameters.is_empty(), "{} parameters", operation.name());
+                assert!(matches!(
+                    product.signature.result_domain,
+                    phalcom_semantic::types::type_member::TypeMemberDomain::ValueType(_)
+                ));
+            }
+            _ => {
+                let (expected_parameters, expected_result) = operation.signature_kinds(&mut store);
+                let actual_parameters = product
+                    .signature
+                    .parameters
+                    .iter()
+                    .map(|parameter| match &parameter.domain {
+                        phalcom_semantic::types::type_member::TypeMemberDomain::Kind(kind) => *kind,
+                        phalcom_semantic::types::type_member::TypeMemberDomain::ValueType(_) => panic!("unexpected ValueType in intrinsic kind test"),
+                    })
+                    .collect::<Vec<_>>();
+                let phalcom_semantic::types::type_member::TypeMemberDomain::Kind(actual_result) = &product.signature.result_domain else {
+                    panic!("expected Kind result domain");
+                };
+                assert_eq!(actual_parameters.as_slice(), expected_parameters.as_ref(), "{} parameters", operation.name());
+                assert_eq!(*actual_result, expected_result, "{} result", operation.name());
+            }
+        }
     }
 
     // Conversely, every actual source declaration marked `intrinsic` on an
