@@ -1784,8 +1784,13 @@ fn analyze_checked_proof_predicate(ctx: &mut CheckingContext<'_>, annotation: &p
         return None;
     };
     let members: Vec<String> = reference.members.iter().map(|m| m.name.clone()).collect();
-    let declaration = ctx.resolver.resolve_type_name(&ctx.current_module, &reference.root, &members)?;
+    // Probe the origin untracked: every type application reaches this check,
+    // and only a proof predicate reads its declaration shell here. Recording
+    // the shell for any other origin would attach a dependency that a
+    // shell-less declaration, such as a static definition, can never satisfy.
+    let declaration = ctx.resolver.inner().resolve_type_name(&ctx.current_module, &reference.root, &members)?;
     let kind = is_proof_predicate_declaration(&declaration)?;
+    ctx.resolver.resolve_type_name(&ctx.current_module, &reference.root, &members)?;
 
     if ctx
         .resolver
