@@ -1,6 +1,14 @@
+//! Manual future completion and settlement handles.
+//!
+//! [`CompletionSource<T>`] manages a pending [`Future<T>`], allowing explicit
+//! asynchronous resolution or rejection by a producer.
+
 from .fiber import Future
 from universe.result import Result
 
+/// Producer-side controller for resolving or rejecting an asynchronous [`Future`].
+///
+/// @typeparam T — Value type produced upon resolution.
 class CompletionSource<T> {
   mut _future
 
