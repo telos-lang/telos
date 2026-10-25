@@ -1,0 +1,27 @@
+//! Compiler-facing toolchain contract: the [`ResolvedBuildPlan`].
+//!
+//! Archon decides which exact package world should exist; Telos realizes that
+//! already-resolved world. This module is the typed boundary between the two:
+//! it carries resolved authority (exact packages, exact Universe, explicit
+//! source-versus-artifact realization, one selected target) and contains no
+//! package resolution, registry access, manifest parsing, or cache policy.
+//!
+//! * [`plan`] defines the authority model.
+//! * [`validate`] checks a plan as an authority graph before any execution and
+//!   fails closed; nothing here ever falls back from an artifact to source.
+//!
+//! The in-plan graph index [`PlanProjectId`] is deliberately not a persistent
+//! identity. Anything durable is derived from [`NormalizedPlanGraph`], which
+//! is keyed by [`ResolvedPackageIdentity`] and is independent of plan
+//! numbering.
+
+pub mod plan;
+pub mod validate;
+
+pub use plan::{
+    BuildAction, BuildRequest, DependencyKind, NormalizedPlanEdge, NormalizedPlanGraph, NormalizedPlanNode, OutputRequest, PackageOrigin, PlanProjectId,
+    ProjectInputAuthority, RequestedTarget, ResolvedArtifactAuthority, ResolvedBuildPlan, ResolvedCompilationConfiguration, ResolvedDependencyEdge,
+    ResolvedPackageIdentity, ResolvedProjectNode, ResolvedSourceAuthority, ResolvedToolchainAuthority, ResolvedUniverseArtifact, SelectedTarget, TargetName,
+    UniverseAuthority,
+};
+pub use validate::{PlanValidationError, ValidatedBuildPlan};

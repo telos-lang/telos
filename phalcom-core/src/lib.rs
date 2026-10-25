@@ -29,6 +29,7 @@ pub mod product;
 pub mod reactor;
 pub mod resource;
 pub(crate) mod timezone;
+pub mod toolchain;
 pub mod typing;
 pub mod universe;
 pub mod value;
