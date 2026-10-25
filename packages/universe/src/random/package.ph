@@ -1,4 +1,8 @@
-@!documentation("Explicit deterministic generators, typed distributions, and OS-backed secure random bytes. Xoshiro256PlusPlus is reproducible but not cryptographically secure; use SecureRandom for secrets.")
+//! Deterministic generators, typed distributions, and OS-backed secure random bytes.
+//!
+//! Provides the [`Generator`] trait, the reproducible [`Xoshiro256PlusPlus`] PRNG,
+//! sampling distributions ([`Distribution`], [`UniformInt`], [`Bernoulli`]),
+//! and operating system entropy via [`SecureRandom`].
 
 from .generator import Generator
 from .xoshiro256pp import Xoshiro256PlusPlus
