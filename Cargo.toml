@@ -68,6 +68,22 @@ codegen-units = 256
 debug = false
 opt-level = 3
 
+# Every test process loads and validates the committed `artifacts/universe.telosc`
+# (26 MB). Unoptimized, the artifact codec and stable-identity crates make that
+# load take seconds; they change rarely, so optimizing them costs little rebuild
+# time and keeps per-process Universe bootstrap cheap.
+[profile.dev.package.phalcom-compiler-artifact]
+opt-level = 3
+
+[profile.dev.package.phalcom-type-meta]
+opt-level = 3
+
+[profile.test.package.phalcom-compiler-artifact]
+opt-level = 3
+
+[profile.test.package.phalcom-type-meta]
+opt-level = 3
+
 [profile.release]
 opt-level = 3          # Maximum optimizations (Default for release)
 lto = true             # Enable Link-Time Optimization across all crates

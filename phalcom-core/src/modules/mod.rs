@@ -26,6 +26,7 @@ pub mod reflection_cache;
 pub mod reflection_metadata;
 pub mod registry;
 pub mod semantic_lowering;
+pub mod universe_artifact_store;
 mod static_constant;
 
 pub use parity::{assert_compile_error_parity, assert_compiled_program_parity, assert_semantic_diagnostics_parity, compare_compiled_programs};

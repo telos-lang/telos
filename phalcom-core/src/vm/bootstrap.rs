@@ -52,7 +52,7 @@ impl VM {
         Self::new_kernel_with_output(Box::new(StdoutOutput))
     }
 
-    fn new_kernel_with_output(output: Box<dyn RuntimeOutput>) -> Self {
+    pub(crate) fn new_kernel_with_output(output: Box<dyn RuntimeOutput>) -> Self {
         crate::perf_span!(telos_observability::PerfPhase::VmKernel, || {
             let interner = crate::interner::Interner::with_capacity(100);
             let mut heap = crate::heap::Heap::new();
@@ -203,6 +203,37 @@ impl VM {
     }
 
     fn try_new_with_native_install_mode_and_output_capture(
+        native_install_mode: NativeInstallMode,
+        output: Box<dyn RuntimeOutput>,
+        capture: Option<&mut crate::artifact::capture::ExecutableImageCapture>,
+    ) -> Result<Self, crate::error::VmBootstrapError> {
+        // A configured disk artifact replaces source bootstrap for ordinary
+        // VMs. Executable capture is how that artifact is built, so it always
+        // takes the source path.
+        if capture.is_none()
+            && native_install_mode == NativeInstallMode::DescriptorOnly
+            && let Some(artifact) = crate::modules::universe_artifact_store::configured_universe_artifact()
+        {
+            return crate::artifact::materialize::bootstrap_vm_with_output(artifact, output);
+        }
+        Self::try_new_from_source_with_output_capture(native_install_mode, output, capture)
+    }
+
+    /// Creates a fully bootstrapped VM from the embedded Universe source,
+    /// ignoring any configured disk Universe artifact.
+    ///
+    /// Tests that exercise source bootstrap itself use this; ordinary callers
+    /// use [`VM::new`], which prefers a configured artifact.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the canonical Universe fails to build or bootstrap.
+    pub fn new_from_source() -> Self {
+        Self::try_new_from_source_with_output_capture(NativeInstallMode::DescriptorOnly, Box::new(StdoutOutput), None)
+            .unwrap_or_else(|error| panic!("{error}"))
+    }
+
+    fn try_new_from_source_with_output_capture(
         native_install_mode: NativeInstallMode,
         output: Box<dyn RuntimeOutput>,
         mut capture: Option<&mut crate::artifact::capture::ExecutableImageCapture>,
@@ -1353,20 +1384,25 @@ mod tests {
         let _counter_scope = UniverseBootstrapCounterScope::enter();
         let canonical = crate::modules::canonical_universe_program().expect("canonical Universe compiler product");
         let modules_per_vm = canonical.bootstrap_order().len();
+        let canonical_links_before = crate::modules::canonical_universe::CANONICAL_LINKS.load(Ordering::Relaxed);
+        let canonical_analyses_before = crate::modules::canonical_universe::CANONICAL_SEMANTIC_ANALYSES.load(Ordering::Relaxed);
         let compile_before = UNIVERSE_AST_COMPILATIONS.load(Ordering::Relaxed);
         let execute_before = UNIVERSE_INITIALIZER_EXECUTIONS.load(Ordering::Relaxed);
         let full_bootstraps_before = crate::instrumentation::full_vm_bootstrap_count();
         let module_compiles_before = crate::instrumentation::universe_module_compilation_count();
         let initializer_runs_before = crate::instrumentation::universe_initializer_execution_count();
 
-        let _a = VM::new();
-        let _b = VM::new();
-        let _c = VM::new();
+        let _a = VM::new_from_source();
+        let _b = VM::new_from_source();
+        let _c = VM::new_from_source();
 
         assert_eq!(crate::modules::canonical_universe::SOURCE_INDEX_BUILDS.load(Ordering::Relaxed), 1);
         assert_eq!(crate::modules::canonical_universe::NATIVE_CONTRACT_VERIFICATIONS.load(Ordering::Relaxed), 1);
-        assert_eq!(crate::modules::canonical_universe::CANONICAL_LINKS.load(Ordering::Relaxed), 0);
-        assert_eq!(crate::modules::canonical_universe::CANONICAL_SEMANTIC_ANALYSES.load(Ordering::Relaxed), 0);
+        assert_eq!(crate::modules::canonical_universe::CANONICAL_LINKS.load(Ordering::Relaxed), canonical_links_before);
+        assert_eq!(
+            crate::modules::canonical_universe::CANONICAL_SEMANTIC_ANALYSES.load(Ordering::Relaxed),
+            canonical_analyses_before
+        );
         assert_eq!(phalcom_semantic::canonical_image::canonical_universe_formal_image_build_count(), 1);
         assert_eq!(phalcom_semantic::canonical_image::canonical_universe_complete_update_count(), 1);
         assert_eq!(crate::modules::canonical_universe::CANONICAL_PROGRAM_PROJECTIONS.load(Ordering::Relaxed), 1);

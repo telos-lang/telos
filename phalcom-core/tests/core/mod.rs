@@ -31,6 +31,8 @@ mod modules_package_acceptance;
 mod modules_package_artifact;
 #[path = "modules/package_chain.rs"]
 mod modules_package_chain;
+#[path = "modules/universe_artifact_store.rs"]
+mod modules_universe_artifact_store;
 #[path = "modules/plan_parity.rs"]
 mod modules_plan_parity;
 #[path = "modules/package_info.rs"]

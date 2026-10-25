@@ -3713,6 +3713,13 @@ impl ProgramCompiler {
     /// Compiles an entry selection while projecting runtime requirements for
     /// the selected contract guard mode.
     pub fn compile_entry_selection_with_mode(entry: EntrySelection, compile_mode: CompileMode) -> Result<CompiledProgram, ProgramCompileError> {
+        // Debug-mode compiles against a configured disk Universe artifact need
+        // no canonical source; other modes keep the source-built authority.
+        if compile_mode == CompileMode::Debug
+            && let Some(artifact) = crate::modules::universe_artifact_store::configured_universe_artifact()
+        {
+            return artifact.compile_user_entry(entry);
+        }
         let analyzed = ProgramAnalyzer::analyze_entry_selection_with_mode(entry, compile_mode)?;
         Self::compile_analyzed(&analyzed)
     }

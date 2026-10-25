@@ -18,4 +18,9 @@ jobs = 8
 # core.ph bootstrap and compiler-deopt tests exceed macOS's default Rust test
 # worker stack. Keep the workspace gate representative without per-test wrappers.
 RUST_MIN_STACK = "33554432"
+# Every test process (and `cargo run`) bootstraps Universe from the committed
+# artifact instead of compiling Universe source. A stale artifact is rebuilt in
+# place under a lock; set PHALCOM_UNIVERSE_ARTIFACT_STRICT=1 to fail instead.
+# See phalcom-core/src/modules/universe_artifact_store.rs.
+PHALCOM_UNIVERSE_ARTIFACT = { value = "artifacts/universe.telosc", relative = true }
 #RUST_MIN_STACK = "8388608"

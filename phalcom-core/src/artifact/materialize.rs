@@ -27,10 +27,19 @@ fn internal(message: impl Into<String>) -> PhError {
 pub(crate) fn bootstrap_vm(
     artifact: &crate::modules::canonical_artifact::LoadedUniverseArtifact,
 ) -> Result<VM, VmBootstrapError> {
+    bootstrap_vm_with_output(artifact, Box::new(crate::vm::StdoutOutput))
+}
+
+/// Bootstraps a fresh VM from a validated Universe artifact, sending its
+/// runtime output to `output`.
+pub(crate) fn bootstrap_vm_with_output(
+    artifact: &crate::modules::canonical_artifact::LoadedUniverseArtifact,
+    output: Box<dyn crate::vm::RuntimeOutput>,
+) -> Result<VM, VmBootstrapError> {
     let executable = artifact
         .executable()
         .ok_or_else(|| VmBootstrapError::Invariant("Universe artifact has no validated executable image".into()))?;
-    let mut vm = VM::new_kernel();
+    let mut vm = VM::new_kernel_with_output(output);
     vm.materialize_universe_artifact_topology(&artifact.formal_image)
         .map_err(VmBootstrapError::Runtime)?;
     VM::install_native_runtime_on_artifact_topology(&mut vm, NativeInstallMode::DescriptorOnly)?;

@@ -64,6 +64,23 @@ impl SemanticProductRequest {
         }
     }
 
+    /// Complete products for workspace modules, without the editor-facing
+    /// index over canonical Universe source.
+    ///
+    /// Workspace modules are indexed exactly as under [`Self::full`], and
+    /// advisory analysis still runs; only canonical Universe source semantics
+    /// and presentation text are skipped. A fresh session otherwise re-indexes
+    /// every Universe module, which dominates single-module analyses such as
+    /// semantic test fixtures.
+    pub const fn workspace_full() -> Self {
+        Self {
+            source_semantics: SourceSemanticLevel::CompilerRequired,
+            presentation: PresentationLevel::None,
+            advisory: AdvisoryLevel::Full,
+            canonical_static_programs: false,
+        }
+    }
+
     /// Explicit canonical compiler-image product request.
     ///
     /// Excludes editor-only presentation text and advisory dataflow while
