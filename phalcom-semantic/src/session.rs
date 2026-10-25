@@ -3004,6 +3004,23 @@ impl SemanticWorkspaceSession {
             // alias worklist rather than by a parallel prelude form table.
             alias_recomputed_declarations.extend(alias_sources.keys().cloned());
         }
+        // Diagnostics of modules outside this update's inputs (the canonical
+        // Universe sources) are never carried forward; they are re-derived. A
+        // canonical alias that failed to lower is therefore lowered again on
+        // every update, so its diagnostic persists exactly as a cold analysis
+        // reports it.
+        alias_recomputed_declarations.extend(
+            alias_sources
+                .iter()
+                .filter(|(declaration, (module_id, _))| {
+                    !current_modules.contains(module_id)
+                        && static_definitions_table
+                            .get(declaration)
+                            .is_some_and(|product| !product.diagnostics.is_empty())
+                })
+                .map(|(declaration, _)| declaration.clone())
+                .collect::<Vec<_>>(),
+        );
         // Alias source edits are not identity edits, so the source shard delta
         // alone cannot seed retained alias consumers. Walk the compact retained
         // dependency graph in reverse to add exactly those consumers whose
@@ -3753,33 +3770,33 @@ impl SemanticWorkspaceSession {
         // The canonical baseline checks Universe type members before the
         // canonical aliases are lowered, so a member whose signature names one
         // of those aliases is admitted by its identity-only shell but has no
-        // product yet. Complete it on the first update, now that the aliases
-        // exist, through the same member query the baseline products use.
-        if previous_snapshot.is_none() {
-            for (id, (module_id, definition)) in &self.canonical_pending_type_members {
-                if type_member_declarations_table.contains_key(id) || member_definitions.contains_key(id) {
-                    continue;
+        // product yet. Complete it once the aliases exist, through the same
+        // member query the baseline products use. A member that still fails is
+        // retried on later updates: like a failed canonical alias, its
+        // diagnostics are re-derived rather than carried forward.
+        for (id, (module_id, definition)) in &self.canonical_pending_type_members {
+            if type_member_declarations_table.contains_key(id) || member_definitions.contains_key(id) {
+                continue;
+            }
+            let (product, member_diagnostics) = crate::checker::type_member_declaration::build_type_member_declaration(
+                Arc::make_mut(&mut self.store),
+                &id.owner,
+                definition,
+                &declarations,
+                &resolver,
+                module_id,
+            );
+            diags_by_module.entry(module_id.clone()).or_default().extend(member_diagnostics);
+            let Some(product) = product else { continue };
+            match query_type_member_declaration(&mut self.db, None, Arc::new(product)) {
+                QueryOutcome::Ready(product) => {
+                    type_member_declarations_table.insert(id.clone(), product);
+                    resolver.update_associated_type_members(&associated_surfaces_table, &type_member_declarations_table);
                 }
-                let (product, member_diagnostics) = crate::checker::type_member_declaration::build_type_member_declaration(
-                    Arc::make_mut(&mut self.store),
-                    &id.owner,
-                    definition,
-                    &declarations,
-                    &resolver,
-                    module_id,
-                );
-                diags_by_module.entry(module_id.clone()).or_default().extend(member_diagnostics);
-                let Some(product) = product else { continue };
-                match query_type_member_declaration(&mut self.db, None, Arc::new(product)) {
-                    QueryOutcome::Ready(product) => {
-                        type_member_declarations_table.insert(id.clone(), product);
-                        resolver.update_associated_type_members(&associated_surfaces_table, &type_member_declarations_table);
-                    }
-                    QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
-                    QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
-                    QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
-                    QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
-                }
+                QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
+                QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
             }
         }
 
