@@ -20,6 +20,7 @@ members = [
     "phalcom-compiler-artifact",
     "telos-observability",
     "telos-cli",
+    "archon",
 ]
 resolver = "2"
 default-members = [
@@ -40,6 +41,7 @@ default-members = [
     "phalcom-compiler-artifact",
     "telos-observability",
     "telos-cli",
+    "archon",
 ]
 
 [profile.dev]

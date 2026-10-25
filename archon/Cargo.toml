@@ -1,0 +1,26 @@
+[package]
+name = "archon"
+version = "0.1.0"
+edition = "2024"
+description = "Archon: the Telos package manager and build orchestrator."
+
+[lib]
+name = "archon"
+path = "src/lib.rs"
+
+[[bin]]
+name = "archon"
+path = "src/main.rs"
+
+[dependencies]
+clap = { version = "4.5.41", features = ["derive"] }
+semver = "1"
+serde = { workspace = true }
+thiserror = "2.0.12"
+toml = { workspace = true }
+phalcom-core = { path = "../phalcom-core" }
+phalcom-modules = { path = "../phalcom-modules" }
+phalcom-compiler-artifact = { path = "../phalcom-compiler-artifact" }
+
+[dev-dependencies]
+tempfile = "3"
