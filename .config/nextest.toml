@@ -16,5 +16,10 @@ filter = "package(phalcom-lsp)"
 test-group = "lsp-workers"
 
 [profile.default]
-# Surface genuinely slow tests instead of letting them hide in the gate.
-slow-timeout = { period = "60s" }
+# Each test is its own process and loads the ~26 MB Universe artifact, which
+# costs 300-600 MB RSS. Eight at once on an 8-core host swapped badly, so cap
+# concurrency at four.
+test-threads = 4
+# Surface genuinely slow tests instead of letting them hide in the gate, and
+# kill any test that runs past three periods so one runaway cannot hold a slot.
+slow-timeout = { period = "60s", terminate-after = 3 }
