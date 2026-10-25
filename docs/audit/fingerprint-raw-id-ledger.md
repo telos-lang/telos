@@ -421,16 +421,73 @@ condition for closing it: thread the store, then swap in `PortableIdentity`.
 - Hashes of `.raw()` on nested `ProductFingerprint`s: canonical dependency
   fingerprints, which are fine.
 
-## Not yet audited (next sweep)
+## L9: diagnostic and proof `Debug` text in persisted fingerprints (FIXED)
 
-- `hash_flow_graph_semantics`: `node.id` / `edge.id` are flow-graph arena IDs,
-  but they are body-local and produced in source order. Confirm before
-  classifying them. They reach `CallableBody` (`OpenWorld`).
-- `callable_body_product_fingerprint`: audited under L3. All `TypeId`-bearing
-  carriers are portable; `expression_id` / `binding_id` remain body-local
-  ordinals, still to be confirmed as source-order.
-- `static_eval/residual.rs:707-717` (`cid` / `fid`), `semantic_shard.rs`
-  (`source.id`), `trait_dispatch.rs:122-132`.
-- `hash_debug_without_source_ranges` over AST (`StaticDefinitionBodyRepr` arms):
-  the AST holds no arena IDs, but Debug text is not a durable contract. It
-  needs a policy decision, not a bug fix.
+Found during the 2026-10-25 sweep of the "not yet audited" list.
+
+- `trait_surface_input_fingerprint` (`TraitSurface`, `EligibleStructural`) and
+  `static_constant_product_fingerprint` (`StaticConstant`, `Unsupported`) hashed
+  `format!("{diagnostic:?}")`. `SemanticDiagnostic`'s `Debug` prints
+  `root_cause: Some(DiagnosticCauseId(n))`, a snapshot-local allocator id that
+  `hash_semantic_diagnostic` deliberately leaves out. It also prints the raw
+  `TypeId`s in `DiagnosticGuidance::{ChangeAnnotation, SupplyAssignableValue, ..}`.
+  **Fix:** a new `hash_portable_diagnostic` combines `hash_semantic_diagnostic`
+  with `hash_diagnostic_guidance` through `PortableIdentity`. It is the pattern
+  the checked-static-body walker already used, which now calls the helper too.
+  Coverage is equal to the `Debug` form, except that the cause id is reduced to
+  `is_some()`. Test: `portable_diagnostic_hash_ignores_cause_ids_and_type_slots`
+  (`db/fingerprint_case_tests.rs`). Its fixture guard checks that the raw text
+  differs, and reverting the helper to `Debug` fails the test.
+- `generic_conformance_proof_fingerprint` (`GenericConformance`, `OpenWorld`)
+  hashed `Debug` of `UnknownReason`, `BlockReason`, `DynamicBoundaryObligation`
+  and `BudgetReport`. None of these carries a raw id (`StableModuleKey`,
+  `QueryKey`, strings, enums), so this was a durable-contract problem, not a
+  portability one. It now uses the derived `Hash`, `hash_block_reason`,
+  `obligation.reason` and `hash_budget_report`, the same as
+  `static_constant_product_fingerprint`.
+
+## Audited 2026-10-25 (formerly "not yet audited")
+
+Static read at `25a8c9e9a`.
+
+- `hash_flow_graph_semantics`: **acceptable.** `FlowNodeId` / `FlowEdgeId` come
+  from a per-graph counter (`SourceFlowGraph::next_node_id`, starting at 0) and
+  are allocated by the checker walk, so the same source gives the same ids.
+  `FlowNodeKind::Statement(usize)` is a statement index. Node ranges are stored
+  but not hashed.
+- `ExpressionId` / `BindingId` in callable and static bodies: **acceptable.**
+  `ExpressionId { owner: BodyId, local }`. In production the owner is always
+  `BodyId(0)`: the `CheckContext` constructors set it and only probes copy it.
+  `local`, like `next_binding_id`, is a per-context counter starting at 0 and
+  advanced in walk order. Probes copy the counter, which is deterministic for
+  equal source.
+- `static_eval/residual.rs` `cid` / `fid`: **acceptable.** `DataComponentId { owner:
+  DeclarationId, index }` and `VariantFieldId { variant, index }` are declaration
+  ordinals. In the same function (`StaticResidualStore::content_fingerprint`),
+  `result_type: TypeId` is hashed raw, and `StaticValueStore::content_fingerprint`
+  hashes `ty.0` raw. Neither has a production caller (tests only). Both are
+  store-local equality helpers and **must not** reach a persisted fingerprint.
+  The persisted path is `StaticSemanticFingerprinter::residual` / `value`, which
+  has its own portable walk.
+- `semantic_shard.rs` `source.id`: **acceptable.** It is a `ModuleId`.
+  `structural_fingerprint` is a whitespace-split text hash used for in-session
+  shard retention, not persisted.
+- `trait_dispatch.rs` `bucket_fingerprint` and the `TraitDispatchIndex`
+  fingerprint: **acceptable.** Keys and contributions hold only `DeclarationId`,
+  `VariantId`, `ImplId`, `Selector`, `DispatchSide` and `TraitRequirementId`, in
+  `OrderedMap` order. `ConformanceSemanticView::fingerprint(store)` iterates
+  `ParentMap` layer by layer, so the hash depends on layering as well as content.
+  It currently has no caller. Do not persist it without flattening the order.
+- `hash_debug_without_source_ranges`: **resolved by removal.** `f3541cfdd`
+  replaced it with `hash_ast_structure` (`phalcom_ast::StructuralHash`, ranges
+  excluded), which settles the policy question in favour of structural hashing.
+
+**Remaining `Debug`-text hashes, all classified:**
+
+- `CheckedStaticPayloadId::PackExpansion(mode)` (`ExpansionMode`, fieldless)
+  and the iteration-lane `mode` (`StaticIterationMode`) are id-free.
+  `StaticIterationMode`'s only payload is the fieldless `OrderedProductOrigin`,
+  so the `Debug` text is their shape.
+- `session.rs::field_lifecycle_source_fingerprint` hashes `Debug` of the AST
+  field, ranges included. It is in-session only, so the cost is
+  over-invalidation, not unsoundness.
