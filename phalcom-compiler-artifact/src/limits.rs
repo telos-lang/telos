@@ -19,6 +19,8 @@ pub struct ValidationLimits {
     pub max_query_roots: usize,
     pub max_query_dependencies_per_root: usize,
     pub max_metadata_bytes: u64,
+    pub max_presentation_bytes: u64,
+    pub max_documentation_records: usize,
     pub max_recursion_depth: usize,
 }
 
@@ -39,7 +41,9 @@ impl Default for ValidationLimits {
             max_semantic_entries_per_family: 1_000_000,
             max_query_roots: 100_000,
             max_query_dependencies_per_root: 10_000,
-            max_metadata_bytes: 64 * 1024 * 1024, // 64 MiB
+            max_metadata_bytes: 64 * 1024 * 1024,     // 64 MiB
+            max_presentation_bytes: 64 * 1024 * 1024, // 64 MiB
+            max_documentation_records: 100_000,
             max_recursion_depth: 256,
         }
     }

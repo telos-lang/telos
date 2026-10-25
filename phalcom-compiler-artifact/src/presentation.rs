@@ -1,0 +1,554 @@
+//! Bounded `PRESENTATION` section definition and codec (`DOCS003.C4`).
+//!
+//! Presentation sections carry portable documentation images keyed by canonical
+//! stable identities (`PortableDocumentationOwnerV1`). The section format is bitwise
+//! deterministic: records are canonically ordered by owner on encode.
+
+use std::collections::BTreeSet;
+
+use crate::codec::{BinaryReader, BinaryWriter};
+use crate::error::{ArtifactError, ValidationError};
+use crate::limits::ValidationLimits;
+use crate::module_world::{Decode, Wire};
+use phalcom_type_meta::allocation::{AllocationBudget, AllocationError};
+use phalcom_type_meta::generic::StableAssociatedTypeRequirementRef;
+use phalcom_type_meta::identity::{
+    StableAssociatedStaticDomainDeclarationRef, StableCallableRef, StableDataComponentRef, StableDeclarationRef,
+    StableFieldRef, StableModuleRef, StableProjectRef, StableStaticDomainDeclarationRef, StableTypeMemberRef,
+    StableVariantFieldRef, StableVariantRef,
+};
+
+pub const PRESENTATION_SCHEMA_V1: u32 = 1;
+
+/// Documentation retention level chosen at package compilation.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
+#[repr(u8)]
+pub enum DocumentationRetentionV1 {
+    None = 0,
+    Public = 1,
+    All = 2,
+}
+
+impl DocumentationRetentionV1 {
+    pub fn from_u8(tag: u8) -> Result<Self, ArtifactError> {
+        match tag {
+            0 => Ok(Self::None),
+            1 => Ok(Self::Public),
+            2 => Ok(Self::All),
+            other => Err(ValidationError::ReferentialIntegrity(format!("unknown retention level {other}")).into()),
+        }
+    }
+}
+
+/// Documentation coverage statistics for an artifact.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Default)]
+pub struct DocumentationCoverageV1 {
+    pub documented_symbols: u32,
+    pub total_symbols: u32,
+}
+
+/// Portable owner key for documentation records.
+#[derive(Clone, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
+pub enum PortableDocumentationOwnerV1 {
+    Module(StableModuleRef),
+    Declaration(StableDeclarationRef),
+    Callable(StableCallableRef),
+    Field(StableFieldRef),
+    DataComponent(StableDataComponentRef),
+    Variant(StableVariantRef),
+    VariantField(StableVariantFieldRef),
+    StaticDomainDeclaration(StableStaticDomainDeclarationRef),
+    StaticCase(StableAssociatedStaticDomainDeclarationRef),
+    AssociatedType(StableAssociatedTypeRequirementRef),
+    TypeMember(StableTypeMemberRef),
+    Binding(StableModuleRef, Box<str>),
+    ModuleBinding(StableModuleRef, Box<str>),
+}
+
+impl Wire for PortableDocumentationOwnerV1 {
+    fn write(&self, out: &mut BinaryWriter) -> Result<(), ArtifactError> {
+        match self {
+            Self::Module(id) => {
+                out.write_u8(0);
+                id.write(out)?;
+            }
+            Self::Declaration(id) => {
+                out.write_u8(1);
+                id.write(out)?;
+            }
+            Self::Callable(id) => {
+                out.write_u8(2);
+                id.write(out)?;
+            }
+            Self::Field(id) => {
+                out.write_u8(3);
+                id.write(out)?;
+            }
+            Self::DataComponent(id) => {
+                out.write_u8(4);
+                id.write(out)?;
+            }
+            Self::Variant(id) => {
+                out.write_u8(5);
+                id.write(out)?;
+            }
+            Self::VariantField(id) => {
+                out.write_u8(6);
+                id.write(out)?;
+            }
+            Self::StaticDomainDeclaration(id) => {
+                out.write_u8(7);
+                id.write(out)?;
+            }
+            Self::StaticCase(id) => {
+                out.write_u8(8);
+                id.write(out)?;
+            }
+            Self::AssociatedType(id) => {
+                out.write_u8(9);
+                id.write(out)?;
+            }
+            Self::TypeMember(id) => {
+                out.write_u8(10);
+                id.write(out)?;
+            }
+            Self::Binding(module, name) => {
+                out.write_u8(11);
+                module.write(out)?;
+                name.write(out)?;
+            }
+            Self::ModuleBinding(module, name) => {
+                out.write_u8(12);
+                module.write(out)?;
+                name.write(out)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn read(input: &mut Decode<'_>) -> Result<Self, ArtifactError> {
+        input.nested(|input| match input.reader.read_u8()? {
+            0 => Ok(Self::Module(StableModuleRef::read(input)?)),
+            1 => Ok(Self::Declaration(StableDeclarationRef::read(input)?)),
+            2 => Ok(Self::Callable(StableCallableRef::read(input)?)),
+            3 => Ok(Self::Field(StableFieldRef::read(input)?)),
+            4 => Ok(Self::DataComponent(StableDataComponentRef::read(input)?)),
+            5 => Ok(Self::Variant(StableVariantRef::read(input)?)),
+            6 => Ok(Self::VariantField(StableVariantFieldRef::read(input)?)),
+            7 => Ok(Self::StaticDomainDeclaration(StableStaticDomainDeclarationRef::read(input)?)),
+            8 => Ok(Self::StaticCase(StableAssociatedStaticDomainDeclarationRef::read(input)?)),
+            9 => Ok(Self::AssociatedType(StableAssociatedTypeRequirementRef::read(input)?)),
+            10 => Ok(Self::TypeMember(StableTypeMemberRef::read(input)?)),
+            11 => Ok(Self::Binding(StableModuleRef::read(input)?, Box::<str>::read(input)?)),
+            12 => Ok(Self::ModuleBinding(StableModuleRef::read(input)?, Box::<str>::read(input)?)),
+            other => Err(ValidationError::ReferentialIntegrity(format!("unknown portable doc owner tag {other}")).into()),
+        })
+    }
+}
+
+impl PortableDocumentationOwnerV1 {
+    pub fn collect_project_refs(&self, out: &mut BTreeSet<StableProjectRef>) {
+        match self {
+            Self::Module(m) => {
+                out.insert(m.project.clone());
+            }
+            Self::Declaration(d) => {
+                out.insert(d.module.project.clone());
+            }
+            Self::Callable(c) => match &c.owner {
+                phalcom_type_meta::identity::StableCallableOwnerRef::Declaration(d) => {
+                    out.insert(d.module.project.clone());
+                }
+                phalcom_type_meta::identity::StableCallableOwnerRef::Variant(v) => {
+                    out.insert(v.owner.module.project.clone());
+                }
+                phalcom_type_meta::identity::StableCallableOwnerRef::Conformance(c) => {
+                    out.insert(c.module.project.clone());
+                }
+            },
+            Self::Field(f) => {
+                out.insert(f.owner.module.project.clone());
+            }
+            Self::DataComponent(dc) => {
+                out.insert(dc.owner.module.project.clone());
+            }
+            Self::Variant(v) => {
+                out.insert(v.owner.module.project.clone());
+            }
+            Self::VariantField(vf) => {
+                out.insert(vf.variant.owner.module.project.clone());
+            }
+            Self::StaticDomainDeclaration(sd) => match sd {
+                StableStaticDomainDeclarationRef::Nominal(d) => {
+                    out.insert(d.module.project.clone());
+                }
+                StableStaticDomainDeclarationRef::Associated(a) => {
+                    out.insert(a.owner.module.project.clone());
+                }
+            },
+            Self::StaticCase(sc) => {
+                out.insert(sc.owner.module.project.clone());
+            }
+            Self::AssociatedType(at) => {
+                out.insert(at.owner.module.project.clone());
+            }
+            Self::TypeMember(tm) => {
+                out.insert(tm.owner.module.project.clone());
+            }
+            Self::Binding(m, _) | Self::ModuleBinding(m, _) => {
+                out.insert(m.project.clone());
+            }
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[repr(u8)]
+pub enum PortableDocMemberSideV1 {
+    Instance = 0,
+    Class = 1,
+}
+
+impl Wire for PortableDocMemberSideV1 {
+    fn write(&self, out: &mut BinaryWriter) -> Result<(), ArtifactError> {
+        out.write_u8(*self as u8);
+        Ok(())
+    }
+
+    fn read(input: &mut Decode<'_>) -> Result<Self, ArtifactError> {
+        match input.reader.read_u8()? {
+            0 => Ok(Self::Instance),
+            1 => Ok(Self::Class),
+            other => Err(ValidationError::ReferentialIntegrity(format!("unknown doc member side tag {other}")).into()),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum PortableDocReferenceV1 {
+    LexicalDeclaration {
+        path: Box<str>,
+    },
+    Member {
+        owner: Option<Box<str>>,
+        side: PortableDocMemberSideV1,
+        selector: Box<str>,
+    },
+    ExternalUrl {
+        label: Box<str>,
+        url: Box<str>,
+    },
+}
+
+impl Wire for PortableDocReferenceV1 {
+    fn write(&self, out: &mut BinaryWriter) -> Result<(), ArtifactError> {
+        match self {
+            Self::LexicalDeclaration { path } => {
+                out.write_u8(0);
+                path.write(out)?;
+            }
+            Self::Member { owner, side, selector } => {
+                out.write_u8(1);
+                owner.write(out)?;
+                side.write(out)?;
+                selector.write(out)?;
+            }
+            Self::ExternalUrl { label, url } => {
+                out.write_u8(2);
+                label.write(out)?;
+                url.write(out)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn read(input: &mut Decode<'_>) -> Result<Self, ArtifactError> {
+        input.nested(|input| match input.reader.read_u8()? {
+            0 => Ok(Self::LexicalDeclaration {
+                path: Box::<str>::read(input)?,
+            }),
+            1 => Ok(Self::Member {
+                owner: Option::<Box<str>>::read(input)?,
+                side: PortableDocMemberSideV1::read(input)?,
+                selector: Box::<str>::read(input)?,
+            }),
+            2 => Ok(Self::ExternalUrl {
+                label: Box::<str>::read(input)?,
+                url: Box::<str>::read(input)?,
+            }),
+            other => Err(ValidationError::ReferentialIntegrity(format!("unknown doc reference tag {other}")).into()),
+        })
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[repr(u8)]
+pub enum PortableDocExampleModeV1 {
+    Check = 0,
+    Compile = 1,
+    Run = 2,
+    Skip = 3,
+}
+
+impl Wire for PortableDocExampleModeV1 {
+    fn write(&self, out: &mut BinaryWriter) -> Result<(), ArtifactError> {
+        out.write_u8(*self as u8);
+        Ok(())
+    }
+
+    fn read(input: &mut Decode<'_>) -> Result<Self, ArtifactError> {
+        match input.reader.read_u8()? {
+            0 => Ok(Self::Check),
+            1 => Ok(Self::Compile),
+            2 => Ok(Self::Run),
+            3 => Ok(Self::Skip),
+            other => Err(ValidationError::ReferentialIntegrity(format!("unknown doc example mode tag {other}")).into()),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PortableDocExampleV1 {
+    pub language: Box<str>,
+    pub mode: Option<PortableDocExampleModeV1>,
+    pub source: Box<str>,
+}
+
+impl Wire for PortableDocExampleV1 {
+    fn write(&self, out: &mut BinaryWriter) -> Result<(), ArtifactError> {
+        self.language.write(out)?;
+        self.mode.write(out)?;
+        self.source.write(out)?;
+        Ok(())
+    }
+
+    fn read(input: &mut Decode<'_>) -> Result<Self, ArtifactError> {
+        input.nested(|input| {
+            Ok(Self {
+                language: Box::<str>::read(input)?,
+                mode: Option::<PortableDocExampleModeV1>::read(input)?,
+                source: Box::<str>::read(input)?,
+            })
+        })
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum PortableDocDirectiveV1 {
+    Param {
+        authored_name: Box<str>,
+        description: Box<str>,
+    },
+    TypeParam {
+        authored_name: Box<str>,
+        description: Box<str>,
+    },
+    Returns {
+        description: Box<str>,
+    },
+    Raises {
+        target: PortableDocReferenceV1,
+        description: Box<str>,
+    },
+    See {
+        targets: Box<[PortableDocReferenceV1]>,
+    },
+}
+
+impl Wire for PortableDocDirectiveV1 {
+    fn write(&self, out: &mut BinaryWriter) -> Result<(), ArtifactError> {
+        match self {
+            Self::Param { authored_name, description } => {
+                out.write_u8(0);
+                authored_name.write(out)?;
+                description.write(out)?;
+            }
+            Self::TypeParam { authored_name, description } => {
+                out.write_u8(1);
+                authored_name.write(out)?;
+                description.write(out)?;
+            }
+            Self::Returns { description } => {
+                out.write_u8(2);
+                description.write(out)?;
+            }
+            Self::Raises { target, description } => {
+                out.write_u8(3);
+                target.write(out)?;
+                description.write(out)?;
+            }
+            Self::See { targets } => {
+                out.write_u8(4);
+                targets.write(out)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn read(input: &mut Decode<'_>) -> Result<Self, ArtifactError> {
+        input.nested(|input| match input.reader.read_u8()? {
+            0 => Ok(Self::Param {
+                authored_name: Box::<str>::read(input)?,
+                description: Box::<str>::read(input)?,
+            }),
+            1 => Ok(Self::TypeParam {
+                authored_name: Box::<str>::read(input)?,
+                description: Box::<str>::read(input)?,
+            }),
+            2 => Ok(Self::Returns {
+                description: Box::<str>::read(input)?,
+            }),
+            3 => Ok(Self::Raises {
+                target: PortableDocReferenceV1::read(input)?,
+                description: Box::<str>::read(input)?,
+            }),
+            4 => Ok(Self::See {
+                targets: Box::<[PortableDocReferenceV1]>::read(input)?,
+            }),
+            other => Err(ValidationError::ReferentialIntegrity(format!("unknown doc directive tag {other}")).into()),
+        })
+    }
+}
+
+/// A single portable documentation record attached to a stable semantic owner.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PortableDocumentationRecordV1 {
+    pub owner: PortableDocumentationOwnerV1,
+    pub summary: Option<Box<str>>,
+    pub body_markdown: Box<str>,
+    pub directives: Box<[PortableDocDirectiveV1]>,
+    pub references: Box<[PortableDocReferenceV1]>,
+    pub examples: Box<[PortableDocExampleV1]>,
+    pub source_relative_path: Option<Box<str>>,
+}
+
+impl Wire for PortableDocumentationRecordV1 {
+    fn write(&self, out: &mut BinaryWriter) -> Result<(), ArtifactError> {
+        self.owner.write(out)?;
+        self.summary.write(out)?;
+        self.body_markdown.write(out)?;
+        self.directives.write(out)?;
+        self.references.write(out)?;
+        self.examples.write(out)?;
+        self.source_relative_path.write(out)?;
+        Ok(())
+    }
+
+    fn read(input: &mut Decode<'_>) -> Result<Self, ArtifactError> {
+        input.nested(|input| {
+            Ok(Self {
+                owner: PortableDocumentationOwnerV1::read(input)?,
+                summary: Option::<Box<str>>::read(input)?,
+                body_markdown: Box::<str>::read(input)?,
+                directives: Box::<[PortableDocDirectiveV1]>::read(input)?,
+                references: Box::<[PortableDocReferenceV1]>::read(input)?,
+                examples: Box::<[PortableDocExampleV1]>::read(input)?,
+                source_relative_path: Option::<Box<str>>::read(input)?,
+            })
+        })
+    }
+}
+
+/// Canonical payload of the artifact's `PRESENTATION` section.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PresentationSectionV1 {
+    pub schema_version: u32,
+    pub retention: DocumentationRetentionV1,
+    pub coverage: DocumentationCoverageV1,
+    pub records: Vec<PortableDocumentationRecordV1>,
+}
+
+impl PresentationSectionV1 {
+    pub fn new(retention: DocumentationRetentionV1, coverage: DocumentationCoverageV1, records: Vec<PortableDocumentationRecordV1>) -> Self {
+        Self {
+            schema_version: PRESENTATION_SCHEMA_V1,
+            retention,
+            coverage,
+            records,
+        }
+    }
+
+    pub fn encode(&self) -> Result<Vec<u8>, ArtifactError> {
+        let mut out = BinaryWriter::new();
+        out.write_u32(PRESENTATION_SCHEMA_V1);
+        out.write_u8(self.retention as u8);
+        out.write_u32(self.coverage.documented_symbols);
+        out.write_u32(self.coverage.total_symbols);
+
+        // Sort records canonically by owner for bitwise reproducible artifacts (TLD-I1).
+        let mut records = self.records.clone();
+        records.sort_by(|a, b| a.owner.cmp(&b.owner));
+
+        out.write_u32(records.len() as u32);
+        for record in &records {
+            record.write(&mut out)?;
+        }
+
+        Ok(out.into_vec())
+    }
+
+    pub fn decode_with_allocation_budget(
+        bytes: &[u8],
+        limits: &ValidationLimits,
+        allocations: &mut AllocationBudget,
+    ) -> Result<Self, ArtifactError> {
+        let section_limit = usize::try_from(limits.max_decoded_section_bytes.min(limits.max_presentation_bytes))
+            .map_err(|_| ArtifactError::Allocation(AllocationError::Overflow))?;
+        let mut section_budget = allocations.child(section_limit);
+
+        let mut input = Decode {
+            reader: BinaryReader::new(bytes),
+            limits: *limits,
+            allocations: &mut section_budget,
+            items_left: limits.max_semantic_entries_per_family,
+            depth: 0,
+        };
+
+        let schema = input.reader.read_u32()?;
+        if schema != PRESENTATION_SCHEMA_V1 {
+            return Err(ValidationError::ReferentialIntegrity(format!(
+                "unsupported presentation section schema {schema}"
+            ))
+            .into());
+        }
+
+        let retention = DocumentationRetentionV1::from_u8(input.reader.read_u8()?)?;
+        let documented_symbols = input.reader.read_u32()?;
+        let total_symbols = input.reader.read_u32()?;
+        let coverage = DocumentationCoverageV1 {
+            documented_symbols,
+            total_symbols,
+        };
+
+        let record_count = input.reader.read_u32()? as usize;
+        if record_count > limits.max_documentation_records {
+            return Err(ValidationError::ReferentialIntegrity(format!(
+                "record count {record_count} exceeds limit {}",
+                limits.max_documentation_records
+            ))
+            .into());
+        }
+
+        let mut records = Vec::with_capacity(record_count);
+        for _ in 0..record_count {
+            records.push(PortableDocumentationRecordV1::read(&mut input)?);
+        }
+
+        if input.reader.remaining() != 0 {
+            return Err(ValidationError::ReferentialIntegrity("trailing unread bytes in presentation section".into()).into());
+        }
+
+        Ok(Self {
+            schema_version: schema,
+            retention,
+            coverage,
+            records,
+        })
+    }
+
+    pub fn collect_external_projects(&self, out: &mut BTreeSet<StableProjectRef>) {
+        for record in &self.records {
+            record.owner.collect_project_refs(out);
+        }
+    }
+}
