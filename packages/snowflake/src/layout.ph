@@ -14,9 +14,6 @@ impl SnowflakeLayout {
     SnowflakeLayout(epochMillis, nodeBits, sequenceBits)
   }
 
-  epochMillis -> Int { self._epochMillis }
-  nodeBits -> Int { self._nodeBits }
-  sequenceBits -> Int { self._sequenceBits }
   nodeMax -> Int { (1 << self._nodeBits) - 1 }
   sequenceMax -> Int { (1 << self._sequenceBits) - 1 }
   timeShift -> Int { self._nodeBits + self._sequenceBits }

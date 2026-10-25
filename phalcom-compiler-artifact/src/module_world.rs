@@ -1,6 +1,7 @@
 //! Portable, source-free module authority. Every enum tag is explicit wire ABI.
 use crate::digest::ArtifactHasher;
 use crate::{ArtifactError, BinaryReader, BinaryWriter, CodecError, ValidationLimits};
+use phalcom_common::identity::BUILTIN_UNIVERSE;
 use phalcom_type_meta::Fingerprint128;
 use phalcom_type_meta::allocation::{AllocationBudget, AllocationError};
 use phalcom_type_meta::identity::{
@@ -1146,11 +1147,7 @@ impl ModuleWorldV3 {
     }
 
     /// Decodes and validates the current module-world wire schema under a cumulative allocation budget.
-    pub fn decode_with_allocation_budget(
-        bytes: &[u8],
-        limits: &ValidationLimits,
-        transaction: &mut AllocationBudget,
-    ) -> Result<Self, ArtifactError> {
+    pub fn decode_with_allocation_budget(bytes: &[u8], limits: &ValidationLimits, transaction: &mut AllocationBudget) -> Result<Self, ArtifactError> {
         let section_limit = usize::try_from(limits.max_decoded_section_bytes).map_err(|_| allocation_error(AllocationError::Overflow))?;
         let mut section = transaction.child(section_limit);
         let world = {
@@ -1201,10 +1198,7 @@ impl ModuleWorldV3 {
                 .runtime_dependencies
                 .iter()
                 .all(|dependency| module.runtime_edges.iter().any(|edge| edge.dependency == *dependency))
-                && module
-                    .runtime_edges
-                    .iter()
-                    .all(|edge| module.runtime_dependencies.contains(&edge.dependency));
+                && module.runtime_edges.iter().all(|edge| module.runtime_dependencies.contains(&edge.dependency));
             if !dependencies_match {
                 return Err(invalid(format!("runtime dependencies and edges disagree for module {module_index}")));
             }
@@ -1220,7 +1214,9 @@ impl ModuleWorldV3 {
                             && witness.target == *read
                     })
                 {
-                    return Err(invalid(format!("runtime read in module {module_index} has neither an eager edge nor an exact availability witness")));
+                    return Err(invalid(format!(
+                        "runtime read in module {module_index} has neither an eager edge nor an exact availability witness"
+                    )));
                 }
             }
         }
@@ -1257,10 +1253,7 @@ impl ModuleWorldV3 {
     }
 
     /// Validates availability witnesses against the semantic runtime requirements and import phases.
-    pub fn validate_execution_authority(
-        &self,
-        authority: &crate::semantic::world::ModuleExecutionAuthorityV1,
-    ) -> Result<(), ArtifactError> {
+    pub fn validate_execution_authority(&self, authority: &crate::semantic::world::ModuleExecutionAuthorityV1) -> Result<(), ArtifactError> {
         for requirement in &authority.runtime_requirements {
             let importer = self
                 .world
@@ -1277,9 +1270,10 @@ impl ModuleWorldV3 {
             let importer_id = ArtifactModuleId(u32::try_from(importer).map_err(|_| invalid("module index exceeds u32"))?);
             let dependency_id = ArtifactModuleId(u32::try_from(dependency).map_err(|_| invalid("module index exceeds u32"))?);
             if !self.world.modules[importer].runtime_dependencies.contains(&dependency_id)
-                && !self.availability_witnesses.iter().any(|witness| {
-                    witness_matches_requirement(witness, requirement, &self.world.modules)
-                })
+                && !self
+                    .availability_witnesses
+                    .iter()
+                    .any(|witness| witness_matches_requirement(witness, requirement, &self.world.modules))
             {
                 return Err(invalid("runtime requirement has neither an eager edge nor an exact availability witness"));
             }
@@ -1294,7 +1288,9 @@ impl ModuleWorldV3 {
                 .iter()
                 .any(|requirement| witness_matches_requirement(witness, requirement, &self.world.modules));
             if !matches_requirement && !is_source_import_witness(witness, authority, &self.world.modules) {
-                return Err(invalid(format!("availability witness has no matching runtime requirement or runtime source import: {witness:?}")));
+                return Err(invalid(format!(
+                    "availability witness has no matching runtime requirement or runtime source import: {witness:?}"
+                )));
             }
         }
         Ok(())
@@ -1343,10 +1339,7 @@ fn witness_matches_requirement(
     true
 }
 
-fn stable_requirement_target(
-    target: &TargetV1,
-    modules: &[ModuleV2],
-) -> Option<crate::semantic::world::RuntimeRequirementTargetV1> {
+fn stable_requirement_target(target: &TargetV1, modules: &[ModuleV2]) -> Option<crate::semantic::world::RuntimeRequirementTargetV1> {
     use crate::semantic::world::RuntimeRequirementTargetV1 as Target;
     match target {
         TargetV1::Module { module } => Some(Target::Module {
@@ -1385,10 +1378,7 @@ pub(crate) fn runtime_reason_matches(left: &RuntimeReasonV1, right: &crate::sema
     )
 }
 
-pub(crate) fn availability_producer_matches(
-    left: &AvailabilityRequirementProducerV1,
-    right: &crate::semantic::world::RuntimeRequirementProducerV1,
-) -> bool {
+pub(crate) fn availability_producer_matches(left: &AvailabilityRequirementProducerV1, right: &crate::semantic::world::RuntimeRequirementProducerV1) -> bool {
     use crate::semantic::world::RuntimeRequirementProducerV1 as Producer;
     matches!(
         (left, right),
@@ -1534,11 +1524,7 @@ impl std::ops::Deref for ModuleWorldV4 {
 }
 
 impl ModuleWorldV4 {
-    pub fn new(
-        previous: ModuleWorldV3,
-        bootstrap_modules: Vec<ArtifactModuleId>,
-        bootstrap_availability: Vec<AvailabilityProofV1>,
-    ) -> Self {
+    pub fn new(previous: ModuleWorldV3, bootstrap_modules: Vec<ArtifactModuleId>, bootstrap_availability: Vec<AvailabilityProofV1>) -> Self {
         Self {
             previous,
             bootstrap_modules,
@@ -1557,11 +1543,7 @@ impl ModuleWorldV4 {
     /// Decodes and validates V4 under the caller's cumulative allocation
     /// transaction. Cross-section completeness checks remain the loader's
     /// responsibility because they require metadata and native catalogs.
-    pub fn decode_with_allocation_budget(
-        bytes: &[u8],
-        limits: &ValidationLimits,
-        transaction: &mut AllocationBudget,
-    ) -> Result<Self, ArtifactError> {
+    pub fn decode_with_allocation_budget(bytes: &[u8], limits: &ValidationLimits, transaction: &mut AllocationBudget) -> Result<Self, ArtifactError> {
         let section_limit = usize::try_from(limits.max_decoded_section_bytes).map_err(|_| allocation_error(AllocationError::Overflow))?;
         let mut section = transaction.child(section_limit);
         let world = {
@@ -1614,7 +1596,7 @@ impl ModuleWorldV4 {
             if self.bootstrap_modules[..index].contains(module) {
                 return Err(invalid("bootstrap schedule contains a duplicate module"));
             }
-            if !matches!(&row.identity.project, StableProjectRef::Builtin { namespace, .. } if namespace.as_ref() == "universe") {
+            if !matches!(&row.identity.project, StableProjectRef::Builtin { namespace, version } if BUILTIN_UNIVERSE.matches_identity(namespace, version)) {
                 return Err(invalid("bootstrap schedule contains a non-Universe module"));
             }
         }
@@ -1649,7 +1631,7 @@ impl ModuleWorldV4 {
             .modules
             .get(module.0 as usize)
             .ok_or_else(|| invalid("bootstrap availability proof references an out-of-bounds module"))?;
-        if !matches!(&row.identity.project, StableProjectRef::Builtin { namespace, .. } if namespace.as_ref() == "universe") {
+        if !matches!(&row.identity.project, StableProjectRef::Builtin { namespace, version } if BUILTIN_UNIVERSE.matches_identity(namespace, version)) {
             return Err(invalid("bootstrap availability proof targets a non-Universe module"));
         }
 
@@ -1669,13 +1651,17 @@ impl ModuleWorldV4 {
             _ => false,
         };
         if !valid {
-            return Err(invalid("bootstrap availability proof uses an unsupported authority/product/timing/target combination"));
+            return Err(invalid(
+                "bootstrap availability proof uses an unsupported authority/product/timing/target combination",
+            ));
         }
 
-        let requires_bootstrap_membership = proof.authority == Authority::FullyInitializedUniverse
-            && matches!(&proof.product, Product::RuntimeObject | Product::SourceInitializedValue);
+        let requires_bootstrap_membership =
+            proof.authority == Authority::FullyInitializedUniverse && matches!(&proof.product, Product::RuntimeObject | Product::SourceInitializedValue);
         if requires_bootstrap_membership && !self.bootstrap_modules.contains(&module) {
-            return Err(invalid("fully initialized Universe runtime/source proof targets a module outside the bootstrap schedule"));
+            return Err(invalid(
+                "fully initialized Universe runtime/source proof targets a module outside the bootstrap schedule",
+            ));
         }
         Ok(())
     }
@@ -1739,9 +1725,7 @@ fn availability_proof_key(proof: &AvailabilityProofV1) -> ((u8, u32, &str), u8, 
     )
 }
 
-fn availability_witness_key(
-    witness: &RuntimeAvailabilityWitnessV1,
-) -> (u32, u32, u64, u64, u8, Option<(u8, u32, &str)>, (u8, u32, &str), u8, u8, u8, u8, u8) {
+fn availability_witness_key(witness: &RuntimeAvailabilityWitnessV1) -> (u32, u32, u64, u64, u8, Option<(u8, u32, &str)>, (u8, u32, &str), u8, u8, u8, u8, u8) {
     let reason = match &witness.reason {
         RuntimeReasonV1::WholeModuleImport => 0,
         RuntimeReasonV1::SelectiveValueImport => 1,

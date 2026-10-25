@@ -19,3 +19,7 @@ semver = "1"
 
 [dev-dependencies]
 tempfile = "3.17"
+
+[build-dependencies]
+phalcom-common = { path = "../phalcom-common" }
+toml = { workspace = true }

@@ -181,9 +181,6 @@ impl UUID {
   urn -> String { "urn:uuid:" + self.toString }
   braced -> String { "{" + self.toString + "}" }
 
-  internal high -> Int { self._high }
-  internal low -> Int { self._low }
-
   ==(_ other: Dynamic) -> Bool {
     if other is not UUID { return false }
     self._high == other.high and self._low == other.low

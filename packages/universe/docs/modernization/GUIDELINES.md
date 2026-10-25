@@ -1,4 +1,11 @@
-# Shadow Universe modernization guidelines
+# Universe source modernization guidelines
+
+**Current authority update (2026-10-25):** These guidelines were written while
+`packages/universe/src/` was staged. It is now the canonical builtin source;
+the old source package has been retired. The instruction below to preserve the
+old production tree is superseded by `UNIV002.C6`. The behavior-preservation,
+specification, evidence, and escalation rules still apply to changes in the
+canonical package.
 
 ## Scope and authority
 

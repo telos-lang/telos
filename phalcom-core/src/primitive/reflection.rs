@@ -1432,7 +1432,6 @@ pub fn module_dependency_reason(vm: &mut VM, receiver: &Value, _args: &[Value]) 
     Ok(Value::symbol(reason))
 }
 
-
 #[cfg(test)]
 mod module_reflection_tests {
     use super::*;
@@ -1442,12 +1441,8 @@ mod module_reflection_tests {
         let mut vm = VM::new_kernel();
         let module = vm.create_module("standalone", "<test>");
 
-        let package_info = module_package_info(&mut vm, &Value::obj(module), &[])
-            .expect("standalone Module.packageInfo reflection must succeed");
+        let package_info = module_package_info(&mut vm, &Value::obj(module), &[]).expect("standalone Module.packageInfo reflection must succeed");
 
-        assert!(
-            package_info.is_none(),
-            "a genuinely standalone Module must not fabricate PackageInfo"
-        );
+        assert!(package_info.is_none(), "a genuinely standalone Module must not fabricate PackageInfo");
     }
 }

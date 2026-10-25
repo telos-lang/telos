@@ -1,28 +1,40 @@
 name: Artifact source-denial focused verification
 
 on:
-  push:
-    branches:
-      - feat/artifact-universe-consolidation
+  pull_request:
     paths:
       - ".github/workflows/artifact-source-denial-focused.yml"
-      - "phalcom-core/src/modules/canonical_artifact.rs"
-      - "phalcom-core/src/modules/compile.rs"
-      - "phalcom-core/src/modules/semantic_lowering.rs"
-      - "phalcom-core/src/modules/package_executable.rs"
-      - "phalcom-core/tests/core/modules/package_acceptance.rs"
-      - "phalcom-core/tests/core/modules/package_chain.rs"
-      - "phalcom-semantic/src/metadata/export.rs"
-      - "packages/uuid/tests/src/sha1-test.ph"
-      - "phalcom-core/tests/core/modules/canonical_artifact.rs"
-      - "phalcom-modules/src/builtin.rs"
-      - "phalcom-modules/src/resolver.rs"
-      - "phalcom-modules/src/session.rs"
-      - "phalcom-semantic/src/canonical_image.rs"
-      - "phalcom-semantic/src/artifact/export.rs"
-      - "phalcom-semantic/src/artifact/query_policy.rs"
-      - "phalcom-semantic/src/session.rs"
-      - "phalcom-semantic/src/prelude.rs"
+      - "tools/check-universe-source-authority.sh"
+      - "artifacts/universe.telosc"
+      - "packages/universe/**"
+      - "packages/uuid/**"
+      - "packages/snowflake/**"
+      - "phalcom-common/src/identity.rs"
+      - "phalcom-compiler-artifact/src/identity.rs"
+      - "phalcom-core/src/modules/**"
+      - "phalcom-core/tests/core/modules/**"
+      - "phalcom-modules/build.rs"
+      - "phalcom-modules/src/**"
+      - "phalcom-modules/tests/**"
+      - "phalcom-semantic/src/**"
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/artifact-source-denial-focused.yml"
+      - "tools/check-universe-source-authority.sh"
+      - "artifacts/universe.telosc"
+      - "packages/universe/**"
+      - "packages/uuid/**"
+      - "packages/snowflake/**"
+      - "phalcom-common/src/identity.rs"
+      - "phalcom-compiler-artifact/src/identity.rs"
+      - "phalcom-core/src/modules/**"
+      - "phalcom-core/tests/core/modules/**"
+      - "phalcom-modules/build.rs"
+      - "phalcom-modules/src/**"
+      - "phalcom-modules/tests/**"
+      - "phalcom-semantic/src/**"
 
 permissions:
   contents: read
@@ -49,6 +61,8 @@ jobs:
           toolchain: nightly-2026-07-10
           components: rustc-codegen-cranelift-preview
       - uses: Swatinem/rust-cache@v2
+      - name: Enforce canonical Universe source authority
+        run: tools/check-universe-source-authority.sh
       - name: Loaded artifact compiles with canonical source access denied
         run: >-
           cargo +nightly-2026-07-10

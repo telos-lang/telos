@@ -2,9 +2,11 @@
 
 use crate::error::ProjectError;
 use crate::identity::{
-    ImportRootTarget, ModuleComponent, ModulePath, ProjectIdNamespace, ProjectSourceIdentity, ResolvedProjectId, SyntheticProjectId, SyntheticProjectIdAllocator,
+    ImportRootTarget, ModuleComponent, ModulePath, ProjectIdNamespace, ProjectSourceIdentity, ResolvedProjectId, SyntheticProjectId,
+    SyntheticProjectIdAllocator,
 };
 use crate::manifest::{DependencyProvider, DependencySpec, DevelopmentKind, MANIFEST_FILE_NAME, Manifest, NullDependencyProvider, World};
+use phalcom_common::identity::BUILTIN_UNIVERSE;
 use phalcom_compiler_artifact::digest::ArtifactDigest;
 use phalcom_type_meta::fingerprint::Fingerprint128;
 use phalcom_type_meta::identity::StableProjectRef;
@@ -264,7 +266,7 @@ impl ProjectUniverse {
     /// Session identities never resolve through the persistent project graph.
     pub fn resolve_stable_project(&self, stable_project: &StableProjectRef) -> Option<crate::identity::ProjectIdentity> {
         match stable_project {
-            StableProjectRef::Builtin { namespace, version } if namespace.as_ref() == "universe" && version.as_ref() == "0.1.0" => {
+            StableProjectRef::Builtin { namespace, version } if BUILTIN_UNIVERSE.matches_identity(namespace, version) => {
                 Some(crate::identity::ProjectIdentity::Universe)
             }
             StableProjectRef::SourceArtifact {
@@ -305,7 +307,9 @@ impl ProjectUniverse {
     /// to be loaded again. Artifact projects retain their validated bindings.
     pub(crate) fn workspace_update_candidate(&self, immutable: impl Fn(ResolvedProjectId) -> bool) -> Self {
         let mut candidate = self.clone();
-        candidate.roots.retain(|_, id| immutable(*id) || !self.get_project(*id).is_some_and(|project| project.persistent_project));
+        candidate
+            .roots
+            .retain(|_, id| immutable(*id) || !self.get_project(*id).is_some_and(|project| project.persistent_project));
         candidate
     }
 
@@ -320,7 +324,10 @@ impl ProjectUniverse {
                     && current.dependencies == prior.dependencies
                     && current.import_roots == prior.import_roots
             })
-        }) && base.package_authorities.iter().all(|(owner, receipt)| self.package_authorities.get(owner) == Some(receipt))
+        }) && base
+            .package_authorities
+            .iter()
+            .all(|(owner, receipt)| self.package_authorities.get(owner) == Some(receipt))
     }
 
     /// Checks a package receipt without changing this project universe.
@@ -410,16 +417,24 @@ impl ProjectUniverse {
         let source_identity = ProjectSourceIdentity::from_path(artifact_locator);
         if let Some(&id) = self.roots.get(&source_identity) {
             let project = self.get_project(id).expect("registered root has a project");
-            if self.artifact_registrations.get(&source_identity).is_none_or(|(registered_name, registered_version)| registered_name != name || registered_version != version)
+            if self
+                .artifact_registrations
+                .get(&source_identity)
+                .is_none_or(|(registered_name, registered_version)| registered_name != name || registered_version != version)
                 || project.namespace != namespace
             {
-                return Err(ProjectError::InvalidResolvedGraph(format!("artifact locator {artifact_locator:?} is already bound to another package identity")));
+                return Err(ProjectError::InvalidResolvedGraph(format!(
+                    "artifact locator {artifact_locator:?} is already bound to another package identity"
+                )));
             }
             return Ok(id);
         }
         let id = self.allocate_project_id(Some((name, version)))?;
         let mut import_roots = BTreeMap::new();
-        import_roots.insert(ModuleComponent::from_identifier("universe").expect("valid identifier"), (ImportRootTarget::Universe, false));
+        import_roots.insert(
+            ModuleComponent::from_identifier("universe").expect("valid identifier"),
+            (ImportRootTarget::Universe, false),
+        );
         import_roots.insert(namespace.clone(), (ImportRootTarget::Resolved(id), true));
         self.projects.push(ResolvedProject {
             id,
@@ -434,7 +449,8 @@ impl ProjectUniverse {
             persistent_project: true,
             manifest: None,
         });
-        self.artifact_registrations.insert(source_identity.clone(), (name.to_owned(), version.to_owned()));
+        self.artifact_registrations
+            .insert(source_identity.clone(), (name.to_owned(), version.to_owned()));
         self.roots.insert(source_identity, id);
         Ok(id)
     }
@@ -492,7 +508,12 @@ impl ProjectUniverse {
     }
 
     /// Loads one world of the manifest at `manifest_path` and its dependency graph.
-    pub fn load_world_with_provider(&mut self, manifest_path: &Path, world: World, dep_provider: &dyn DependencyProvider) -> Result<ResolvedProjectId, ProjectError> {
+    pub fn load_world_with_provider(
+        &mut self,
+        manifest_path: &Path,
+        world: World,
+        dep_provider: &dyn DependencyProvider,
+    ) -> Result<ResolvedProjectId, ProjectError> {
         let canonical_manifest = manifest_path
             .canonicalize()
             .map_err(|e| ProjectError::InvalidProjectManifest(format!("Failed to canonicalize {}: {}", manifest_path.display(), e)))?;
@@ -519,9 +540,9 @@ impl ProjectUniverse {
             .to_path_buf();
 
         let manifest = Manifest::load_file(&canonical_manifest)?;
-        let validated = manifest.world_view(world).ok_or_else(|| {
-            ProjectError::InvalidProjectManifest(format!("{} declares no {world:?} world", canonical_manifest.display()))
-        })?;
+        let validated = manifest
+            .world_view(world)
+            .ok_or_else(|| ProjectError::InvalidProjectManifest(format!("{} declares no {world:?} world", canonical_manifest.display())))?;
 
         let source_root = package_dir.join(&validated.source);
         let source_root = source_root.canonicalize().map_err(|_| ProjectError::InvalidSourceRoot(source_root.clone()))?;
@@ -605,7 +626,11 @@ impl ProjectUniverse {
 
         // A workspace update can reload a mutable manifest while retaining its
         // graph slot. New projects still allocate monotonically after all slots.
-        let existing = self.projects.iter().find(|project| project.persistent_project && project.source_identity == source_identity).map(|project| project.id);
+        let existing = self
+            .projects
+            .iter()
+            .find(|project| project.persistent_project && project.source_identity == source_identity)
+            .map(|project| project.id);
         let next_id = match existing {
             Some(id) => id,
             None => self.allocate_project_id(validated.version.as_deref().map(|version| (validated.name.as_str(), version)))?,
@@ -634,7 +659,11 @@ impl ProjectUniverse {
         };
 
         if let Some(existing) = existing {
-            let slot = self.projects.iter().position(|project| project.id == existing).expect("existing project has a graph slot");
+            let slot = self
+                .projects
+                .iter()
+                .position(|project| project.id == existing)
+                .expect("existing project has a graph slot");
             self.projects[slot] = resolved_project;
         } else {
             self.projects.push(resolved_project);
@@ -715,7 +744,11 @@ impl ProjectUniverse {
             state[index] = 1;
             for (_, target) in &specs[index].dependencies {
                 match state[*target] {
-                    1 => return Err(ProjectError::ProjectDependencyCycle { chain: format!("{} → {}", specs[index].name, specs[*target].name) }),
+                    1 => {
+                        return Err(ProjectError::ProjectDependencyCycle {
+                            chain: format!("{} → {}", specs[index].name, specs[*target].name),
+                        });
+                    }
                     0 => visit(specs, *target, state)?,
                     _ => {}
                 }
@@ -803,8 +836,8 @@ impl ProjectUniverse {
         }
 
         let namespace = ModuleComponent::from_physical(name).map_err(|e| ProjectError::InvalidProjectManifest(format!("Invalid project identifier: {e}")))?;
-        let entry_comp = ModuleComponent::from_physical(entry_component)
-            .map_err(|e| ProjectError::InvalidProjectManifest(format!("Invalid entry identifier: {e}")))?;
+        let entry_comp =
+            ModuleComponent::from_physical(entry_component).map_err(|e| ProjectError::InvalidProjectManifest(format!("Invalid entry identifier: {e}")))?;
         let entry = Some(ModulePath::from_components(vec![entry_comp]));
 
         let next_id = self.next_ephemeral_id();
@@ -874,8 +907,8 @@ impl ProjectUniverse {
         });
 
         let entry_path = if let Some(entry_name) = entry {
-            let entry_comp = ModuleComponent::from_physical(entry_name)
-                .map_err(|e| ProjectError::InvalidProjectManifest(format!("Invalid entry identifier: {e}")))?;
+            let entry_comp =
+                ModuleComponent::from_physical(entry_name).map_err(|e| ProjectError::InvalidProjectManifest(format!("Invalid entry identifier: {e}")))?;
             Some(ModulePath::from_components(vec![entry_comp]))
         } else {
             None

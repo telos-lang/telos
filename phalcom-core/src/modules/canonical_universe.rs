@@ -6,11 +6,11 @@
 
 use crate::modules::{AnalyzedProgram, CompiledProgram, ProgramCompiler};
 use crate::native::{NativeSourceIndex, PRIMITIVES, verify_native_contracts};
+use phalcom_common::identity::BUILTIN_UNIVERSE;
 use phalcom_common::range::SourceRange;
 use phalcom_modules::{
     AvailabilityAuthority, AvailabilityContract, AvailabilityProof, ExecutableLinkedProgram, FilesystemSourceProvider, ImportSurface, ModuleComponent,
-    ModuleId, ModuleLinker,
-    ModulePath, ModuleResolver, ProjectUniverse, RuntimeRequirementProduct, RuntimeRequirementTarget, RuntimeRequirementTiming,
+    ModuleId, ModuleLinker, ModulePath, ModuleResolver, ProjectUniverse, RuntimeRequirementProduct, RuntimeRequirementTarget, RuntimeRequirementTiming,
 };
 use phalcom_semantic::identity::{CallableId, ExpressionId};
 use phalcom_semantic::match_semantics::ExhaustivenessResult;
@@ -302,12 +302,7 @@ fn build_canonical_universe_program() -> Result<CanonicalUniverseProgram, Canoni
 
     let runtime_modules = symbolic.modules.keys().cloned().collect();
     let mut requirements = semantic.generated_runtime_requirements.to_vec();
-    let metadata_requirements = crate::modules::compile::runtime_metadata_type_requirements(
-        &semantic,
-        &sources,
-        &runtime_modules,
-        &requirements,
-    );
+    let metadata_requirements = crate::modules::compile::runtime_metadata_type_requirements(&semantic, &sources, &runtime_modules, &requirements);
     requirements.extend(metadata_requirements);
     let native_floor_availability = native_floor_availability(&symbolic)?;
     let linked = Arc::new(
@@ -479,7 +474,7 @@ fn universe_module_id(key: phalcom_native_meta::UniverseKey) -> Result<ModuleId,
 
 fn runtime_module_from_stable_ref(reference: &phalcom_type_meta::identity::StableModuleRef) -> Option<ModuleId> {
     match &reference.project {
-        phalcom_type_meta::identity::StableProjectRef::Builtin { namespace, .. } if namespace.as_ref() == "universe" => {
+        phalcom_type_meta::identity::StableProjectRef::Builtin { namespace, version } if BUILTIN_UNIVERSE.matches_identity(namespace, version) => {
             let components = reference
                 .path
                 .iter()

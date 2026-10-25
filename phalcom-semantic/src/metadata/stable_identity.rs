@@ -1,6 +1,7 @@
 //! Conversions from semantic/module identities to durable metadata stable identities.
 
 use crate::identity::{CallableId, CallableOwnerId, DeclarationId, DispatchSide, FieldId};
+use phalcom_common::identity::BUILTIN_UNIVERSE;
 use phalcom_common::selector::Selector;
 use phalcom_modules::{ModuleId, ProjectIdentity, ProjectUniverse, ResolvedProjectId};
 use phalcom_type_meta::fingerprint::{Fingerprint128, FingerprintBuilder};
@@ -137,8 +138,8 @@ pub fn to_stable_project(proj: &ProjectIdentity) -> StableProjectRef {
     }
     match proj {
         ProjectIdentity::Universe => StableProjectRef::Builtin {
-            namespace: "universe".into(),
-            version: "0.1.0".into(),
+            namespace: BUILTIN_UNIVERSE.namespace.into(),
+            version: BUILTIN_UNIVERSE.version.into(),
         },
         ProjectIdentity::Resolved(_) => panic!("resolved project requires StableIdentityContext"),
         ProjectIdentity::Synthetic(syn_id) => StableProjectRef::Session {
@@ -370,7 +371,7 @@ pub fn to_stable_data_component(comp: &crate::identity::DataComponentId) -> phal
 /// legacy Universe-only codecs and fails closed for every other project kind.
 pub fn from_stable_project(project: &StableProjectRef) -> Result<ProjectIdentity, String> {
     match project {
-        StableProjectRef::Builtin { namespace, version } if namespace.as_ref() == "universe" && version.as_ref() == "0.1.0" => Ok(ProjectIdentity::Universe),
+        StableProjectRef::Builtin { namespace, version } if BUILTIN_UNIVERSE.matches_identity(namespace, version) => Ok(ProjectIdentity::Universe),
         _ => {
             let ambient = artifact_scope::current().ok_or_else(|| "stable project requires an exact StableOwnerCatalog binding".to_owned())?;
             if let Some((id, identity)) = &ambient.publishing
@@ -600,7 +601,8 @@ mod trusted_artifact_project_identity_tests {
         std::fs::write(
             root.join("Archon.toml"),
             "[package]\nname = \"dependency\"\nnamespace = \"dependency\"\nversion = \"1.0.0\"\n[lib]\n",
-        ).unwrap();
+        )
+        .unwrap();
         std::fs::write(root.join("src/package.ph"), "").unwrap();
         let mut projects = ProjectUniverse::new();
         let id = projects.load_root(root.join("Archon.toml")).unwrap();

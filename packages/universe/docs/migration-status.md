@@ -1,4 +1,15 @@
-# Universe shadow migration status
+# Universe source migration status — historical staging record
+
+**Current authority update (2026-10-25):** `packages/universe/src/` is the
+canonical builtin source, and `phalcom-modules/build.rs` generates the builtin
+catalog and embedded source lookup from it. The legacy
+`phalcom-core/core/universe/` package is retired. `ProjectIdentity::Universe`
+and source-free `artifacts/universe.telosc` remain the canonical identity and
+ordinary runtime authority. Sections below preserve the original shadow-tree
+increments and their evidence; their staged-era status statements do not
+describe the current authority. See `docs/specs/universe.md` and
+`docs/implementation/UNIV002-universe-source-modernization/STATUS.md` for the
+current contract.
 
 ## Current increment
 

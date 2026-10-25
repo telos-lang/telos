@@ -8,6 +8,12 @@ verification: FOCUSED_TESTED
 
 # UNIV002.C1.P2 handoff — next shadow Universe source slice
 
+> **Historical handoff:** This handoff records the staged-source boundary that
+> applied when P2 completed. Its instruction to keep
+> `phalcom-core/core/universe/` production-authoritative was superseded by the
+> source-authority cutover and the current `UNIV002.C6` retirement work. Use
+> the current plan and `docs/specs/universe.md` for present authority.
+
 ## Repository anchor
 
 - Worktree: `/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/collections`

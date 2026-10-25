@@ -22,8 +22,6 @@ impl<Domain, Format> TypedSnowflake<Domain, Format> {
     }
   }
 
-  value -> SnowflakeId { self._value }
-  layout -> SnowflakeLayout { self._layout }
   timeMillis -> Int { self._value.timeMillis(using: self._layout) }
   node -> Int { self._value.node(using: self._layout) }
   step -> Int { self._value.step(using: self._layout) }

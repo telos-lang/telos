@@ -7,7 +7,7 @@ use phalcom_modules::interface::InterfaceBuilder;
 use phalcom_modules::linker::ModuleLinker;
 use phalcom_modules::source::ModuleKind;
 use phalcom_semantic::analyze_single_module;
-use phalcom_semantic::checker::{CallableReferenceResolutionKind, FamilyApplicationResolution, FamilyApplicationSelection};
+use phalcom_semantic::checker::{AssociatedResolutionKind, CallableReferenceResolutionKind, FamilyApplicationResolution, FamilyApplicationSelection};
 use phalcom_semantic::db::QueryKey;
 use phalcom_semantic::identity::{CallableId, DeclarationId, DispatchSide, InvocationTargetId};
 use phalcom_semantic::session::SemanticWorkspaceSession;
@@ -123,6 +123,58 @@ let concrete = identity(1)
         .analyze();
     let diagnostics = fixture.analysis.snapshot.all_diagnostics().collect::<Vec<_>>();
     assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+}
+
+#[test]
+fn enum_singleton_resolution_survives_package_root_reexport() {
+    let source = "from .package import UUIDVersion\nlet wrapped: Option<UUIDVersion> = Some(UUIDVersion::Random)\nif not (wrapped === Some(UUIDVersion::Random)) { throw Error.new(\"singleton mismatch\") }\n";
+    let fixture = WorkspaceFixture::new()
+        .module("metadata", "data UUIDVersion { TimeBased Random }\nexport UUIDVersion\n")
+        .module("package", "from .metadata import UUIDVersion\nexport UUIDVersion\n")
+        .module("client", source)
+        .entry("client")
+        .analyze();
+
+    let diagnostics = fixture.analysis.snapshot.all_diagnostics().collect::<Vec<_>>();
+    assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+
+    let client_main = CallableId::new(
+        DeclarationId::new(fixture.module("client").clone(), "<main>".into()),
+        phalcom_common::selector::Selector::getter("<main>").expect("main selector"),
+        DispatchSide::Instance,
+    );
+    let client = fixture.analysis.snapshot.callable_analyses.get(&client_main).expect("client analysis");
+    let expressions = client
+        .expressions
+        .values()
+        .filter(|expression| source.get(expression.range.start..expression.range.end) == Some("UUIDVersion::Random"))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        expressions.len(),
+        2,
+        "all singleton lookup expressions must be analyzed; all expressions={:?}; associated={:?}",
+        client
+            .expressions
+            .values()
+            .map(|expression| (expression.id, expression.range, source.get(expression.range.start..expression.range.end)))
+            .collect::<Vec<_>>(),
+        client.associated_resolutions.iter().collect::<Vec<_>>()
+    );
+    for expression in expressions {
+        let resolution = client.associated_resolutions.get(&expression.id).expect("associated singleton resolution");
+        let AssociatedResolutionKind::ExactValue {
+            member: phalcom_semantic::AssociatedMemberId::Variant(variant),
+            ..
+        } = &resolution.kind
+        else {
+            panic!("expected exact enum singleton resolution, got {:?}", resolution.kind);
+        };
+        assert_eq!(variant.owner, fixture.decl("metadata", "UUIDVersion"));
+        assert_eq!(
+            variant.selector,
+            phalcom_common::selector::Selector::getter("Random").expect("variant selector")
+        );
+    }
 }
 
 #[test]

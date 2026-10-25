@@ -1,4 +1,10 @@
-# Shadow Universe modernization status
+# Universe source modernization status — historical staging record
+
+**Current authority update (2026-10-25):** `packages/universe/src/` is the
+canonical builtin source. The old `phalcom-core/core/universe/` source package
+is retired. The records below describe earlier source-quality increments and
+remain evidence for those revisions; staged-era production/shadow labels are
+not current authority.
 
 ## MOD1 inventory baseline
 

@@ -61,12 +61,8 @@ layout explicitly for custom decoding.
 
 ## Integration status
 
-This package uses the authored `packages/universe/src/` clock and byte APIs.
-The active compiler still embeds the older `phalcom-core/core/universe/src/`
-tree, whose `universe.collections.bytes` interface does not export `Bytes`.
-Consequently, the Telos conformance project in `tests/` is source-authored but
-cannot yet compile or run through the active runtime. Its sources parse, its
-interfaces build, and its selected imports link against the authored `Bytes`
-public interface, under `cargo test -p phalcom-modules --test snowflake_package`.
-That link check treats Universe modules as external interface dependencies;
-it does not type-check or execute their staged implementations.
+This package uses the canonical `packages/universe/src/` clock and byte APIs.
+Its conformance project is compiled through the ordinary package resolver and
+executed against both source-built and artifact-built Universe instances. The
+module acceptance test resolves and links the full canonical Universe
+dependency closure, including `Bytes` and its iteration dependencies.

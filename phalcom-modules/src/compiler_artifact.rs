@@ -11,6 +11,7 @@ use crate::{ModuleComponent, ModuleId, ModuleKind, ModulePath, ModuleTopology, P
 use phalcom_ast::ast::{
     ExportAlias, ExportItem, ImportAlias, ImportItem, ImportPath, ImportRoot, MetadataLiteral, ModuleImportDecl, PathSegment, ReExportDecl, SelectiveImportDecl,
 };
+use phalcom_common::identity::BUILTIN_UNIVERSE;
 use phalcom_common::range::SourceRange;
 use phalcom_compiler_artifact::digest::ArtifactDigest;
 use phalcom_compiler_artifact::identity::TeloscPackageIdentity;
@@ -503,8 +504,8 @@ pub fn project_module_world(world: &CanonicalExternalModuleWorld, limits: &Valid
             let identity = StableModuleRef {
                 project: match &id.project {
                     crate::ProjectIdentity::Universe => StableProjectRef::Builtin {
-                        namespace: "universe".into(),
-                        version: "0.1.0".into(),
+                        namespace: BUILTIN_UNIVERSE.namespace.into(),
+                        version: BUILTIN_UNIVERSE.version.into(),
                     },
                     crate::ProjectIdentity::Resolved(_) => {
                         return Err(invalid("v2 Universe projection cannot persist user project graph identities"));
@@ -1629,7 +1630,10 @@ fn load_module_world_inner_with_prefix(
         }
         ids.push(id);
     }
-    let ref_count = ids.len().checked_add(external_ids.len()).ok_or_else(|| allocation_error(AllocationError::Overflow))?;
+    let ref_count = ids
+        .len()
+        .checked_add(external_ids.len())
+        .ok_or_else(|| allocation_error(AllocationError::Overflow))?;
     let mut ref_ids = allocations.vector::<ModuleId>(ref_count).map_err(allocation_error)?;
     for id in ids.iter().chain(external_ids) {
         ref_ids.push(id.clone_with_allocation_budget(allocations).map_err(allocation_error)?);

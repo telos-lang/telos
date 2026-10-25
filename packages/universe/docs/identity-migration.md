@@ -1,4 +1,14 @@
-# Declaration identity migration ledger
+# Declaration identity migration ledger — historical staging record
+
+**Current authority update (2026-10-25):** The declaration rows and source
+scans below document the staged-tree migration and remain useful as historical
+ownership evidence. Current source authority is `packages/universe/src/`, with
+builtin identity `ProjectIdentity::Universe`; the obsolete
+`phalcom-core/core/universe/` source package is retired. The shared
+`BuiltinPackageDescriptor` in `phalcom-common` supplies the canonical package
+name, namespace, and version, and the build validates `packages/universe/Archon.toml`
+against it. Historical "legacy" and "shadow" columns do not describe the
+current source provider.
 
 The two source trees are alternative layouts of the same conceptual builtin project. Both manifests retain `name = "universe"` and `namespace = "universe"`; no second builtin project identity was introduced. Those manifest fields do not make standalone filesystem loading equivalent to the production builtin identity: loading the copied manifest through `ProjectUniverse` would be filesystem-backed with `Resolved` identity. Production continues to use the legacy source provider with `ProjectIdentity::Universe`. The Phase S3 scalar and foundational-type increments reorganize the shadow owners of `Int`, `Float`, `Option`, `Result`, and `Unit`; S4 moves the iterator protocols and adapters together to the cohesive shadow source module `universe.collections.iteration`; the S5 source-only relocations place `Backoff` in `universe.concurrency.backoff`, `CompletionSource` in `universe.concurrency.completion_source`, `Tracer` in `universe.diagnostics.tracer`, and `OffBehavior` in `universe.features.off_behavior`. The finer protocol/adapter ownership proposed by the target architecture remains deferred, as recorded in `docs/specs/universe.md` and `migration-status.md`. Production source/native/prelude mappings remain on legacy paths, and no compiler or runtime cutover has occurred.
 

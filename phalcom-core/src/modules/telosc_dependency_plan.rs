@@ -4,6 +4,7 @@
 //! A successful order still requires every portable type, static value, owner,
 //! query and module product to relocate into ONE receiving generation.
 
+use phalcom_common::identity::BUILTIN_UNIVERSE;
 use phalcom_compiler_artifact::{ArtifactError, ValidationError, ValidationLimits};
 use phalcom_type_meta::allocation::AllocationBudget;
 use phalcom_type_meta::identity::StableProjectRef;
@@ -50,10 +51,8 @@ fn plan_package_dependencies_inner(
             if previous.owner == node.owner {
                 return Err(invalid("duplicate exact package owner in artifact dependency set"));
             }
-            if let (
-                StableProjectRef::Package { package: a, version: av, .. },
-                StableProjectRef::Package { package: b, version: bv, .. },
-            ) = (previous.owner, node.owner)
+            if let (StableProjectRef::Package { package: a, version: av, .. }, StableProjectRef::Package { package: b, version: bv, .. }) =
+                (previous.owner, node.owner)
             {
                 if a == b && av == bv {
                     return Err(invalid("conflicting artifact fingerprints for one package name and version"));
@@ -70,8 +69,7 @@ fn plan_package_dependencies_inner(
                         return Err(invalid("package dependency is missing its exact artifact authority"));
                     }
                 }
-                StableProjectRef::Builtin { namespace, version }
-                    if namespace.as_ref() == "universe" && version.as_ref() == "0.1.0" => {}
+                StableProjectRef::Builtin { namespace, version } if BUILTIN_UNIVERSE.matches_identity(namespace, version) => {}
                 StableProjectRef::Session { .. } | StableProjectRef::SourceArtifact { .. } | StableProjectRef::Builtin { .. } => {
                     return Err(invalid("unsupported external project authority in artifact-only dependency plan"));
                 }
@@ -86,16 +84,10 @@ fn plan_package_dependencies_inner(
         let next = (0..nodes.len())
             .filter(|&candidate| !completed[candidate])
             .filter(|&candidate| {
-                nodes[candidate].external_projects.iter().all(|dependency| {
-                    match dependency {
-                        StableProjectRef::Package { .. } => nodes
-                            .iter()
-                            .enumerate()
-                            .any(|(index, node)| node.owner == dependency && completed[index]),
-                        StableProjectRef::Builtin { namespace, version }
-                            if namespace.as_ref() == "universe" && version.as_ref() == "0.1.0" => true,
-                        _ => false,
-                    }
+                nodes[candidate].external_projects.iter().all(|dependency| match dependency {
+                    StableProjectRef::Package { .. } => nodes.iter().enumerate().any(|(index, node)| node.owner == dependency && completed[index]),
+                    StableProjectRef::Builtin { namespace, version } if BUILTIN_UNIVERSE.matches_identity(namespace, version) => true,
+                    _ => false,
                 })
             })
             .min_by(|&a, &b| nodes[a].owner.cmp(nodes[b].owner));
@@ -127,17 +119,38 @@ mod tests {
         let a_deps = [b.clone()];
         let b_deps = [c.clone()];
         let nodes = [
-            PackageDependencyNode { owner: &a, external_projects: &a_deps },
-            PackageDependencyNode { owner: &b, external_projects: &b_deps },
-            PackageDependencyNode { owner: &c, external_projects: &[] },
+            PackageDependencyNode {
+                owner: &a,
+                external_projects: &a_deps,
+            },
+            PackageDependencyNode {
+                owner: &b,
+                external_projects: &b_deps,
+            },
+            PackageDependencyNode {
+                owner: &c,
+                external_projects: &[],
+            },
         ];
         let mut budget = AllocationBudget::new(64 * 1024);
-        assert_eq!(plan_package_dependencies(&nodes, &ValidationLimits::default(), &mut budget).unwrap(), vec![2, 1, 0]);
+        assert_eq!(
+            plan_package_dependencies(&nodes, &ValidationLimits::default(), &mut budget).unwrap(),
+            vec![2, 1, 0]
+        );
         let independent = [
-            PackageDependencyNode { owner: &b, external_projects: &[] },
-            PackageDependencyNode { owner: &a, external_projects: &[] },
+            PackageDependencyNode {
+                owner: &b,
+                external_projects: &[],
+            },
+            PackageDependencyNode {
+                owner: &a,
+                external_projects: &[],
+            },
         ];
-        assert_eq!(plan_package_dependencies(&independent, &ValidationLimits::default(), &mut budget).unwrap(), vec![1, 0]);
+        assert_eq!(
+            plan_package_dependencies(&independent, &ValidationLimits::default(), &mut budget).unwrap(),
+            vec![1, 0]
+        );
     }
 
     #[test]
@@ -148,21 +161,40 @@ mod tests {
         let b_deps = [a.clone()];
         let mut budget = AllocationBudget::new(64 * 1024);
         let limits = ValidationLimits::default();
-        let missing = [PackageDependencyNode { owner: &a, external_projects: &a_deps }];
+        let missing = [PackageDependencyNode {
+            owner: &a,
+            external_projects: &a_deps,
+        }];
         let before = budget.requested();
         assert!(plan_package_dependencies(&missing, &limits, &mut budget).is_err());
         assert_eq!(budget.requested(), before, "missing dependency may not spend transaction budget");
         let duplicate = [
-            PackageDependencyNode { owner: &a, external_projects: &[] },
-            PackageDependencyNode { owner: &a, external_projects: &[] },
+            PackageDependencyNode {
+                owner: &a,
+                external_projects: &[],
+            },
+            PackageDependencyNode {
+                owner: &a,
+                external_projects: &[],
+            },
         ];
         assert!(plan_package_dependencies(&duplicate, &limits, &mut budget).is_err());
         let cycle = [
-            PackageDependencyNode { owner: &a, external_projects: &a_deps },
-            PackageDependencyNode { owner: &b, external_projects: &b_deps },
+            PackageDependencyNode {
+                owner: &a,
+                external_projects: &a_deps,
+            },
+            PackageDependencyNode {
+                owner: &b,
+                external_projects: &b_deps,
+            },
         ];
         assert!(plan_package_dependencies(&cycle, &limits, &mut budget).is_err());
-        assert_eq!(budget.requested(), before, "cyclic dependency ordering must rollback charged scratch allocations");
+        assert_eq!(
+            budget.requested(),
+            before,
+            "cyclic dependency ordering must rollback charged scratch allocations"
+        );
     }
 
     #[test]
@@ -173,7 +205,10 @@ mod tests {
             source_fingerprint: Fingerprint128([9; 16]),
         };
         let deps = [source];
-        let nodes = [PackageDependencyNode { owner: &a, external_projects: &deps }];
+        let nodes = [PackageDependencyNode {
+            owner: &a,
+            external_projects: &deps,
+        }];
         let mut budget = AllocationBudget::new(64 * 1024);
         assert!(plan_package_dependencies(&nodes, &ValidationLimits::default(), &mut budget).is_err());
     }

@@ -29,7 +29,6 @@ impl<Tag> TaggedUUID<Tag> {
   @class
   v7() -> TaggedUUID<Tag> { TaggedUUID<Tag>(UUID.v7()) }
 
-  value -> UUID { self._value }
   toString -> String { self._value.toString }
 
   ==(_ other: Dynamic) -> Bool {
@@ -70,7 +69,6 @@ impl UUIDv7 {
   @class
   generate() -> UUIDv7 { UUIDv7(UUID.v7()) }
 
-  value -> UUID { self._value }
   timestamp -> Int { self._value.timestamp.unwrap }
   toString -> String { self._value.toString }
 

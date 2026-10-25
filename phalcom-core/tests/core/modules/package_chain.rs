@@ -12,6 +12,9 @@ use phalcom_core::modules::canonical_artifact::{
 };
 use phalcom_core::modules::canonical_universe::canonical_universe_program;
 use phalcom_core::modules::{build_full_package_telosc, load_package_telosc_from_bytes};
+use phalcom_core::modules::compile::{EntrySelection, ProgramCompiler};
+use phalcom_core::modules::semantic_lowering::LoweringSiteKind;
+use phalcom_core::vm::{BufferedOutput, VM};
 use std::path::Path;
 use std::sync::Arc;
 
@@ -42,6 +45,54 @@ fn package(root: &Path, name: &str, dependencies: &[&str], files: &[(&str, &str)
         std::fs::write(directory.join("src").join(file), text).expect("write package source");
     }
     directory
+}
+
+#[test]
+fn cross_project_uuid_version_singleton_reexport_has_consumer_lowering() {
+    let scratch = tempfile::tempdir().expect("scratch directory");
+    let root = scratch.path().join("packages");
+    let _enumdep = package(
+        &root,
+        "enumdep",
+        &[],
+        &[
+            ("package.ph", "expose .metadata\nfrom .metadata import UUIDVersion\nexport UUIDVersion\n"),
+            ("metadata.ph", include_str!("../../../../packages/uuid/src/metadata.ph")),
+            ("main.ph", ""),
+        ],
+    );
+    let consumer = package(
+        &root,
+        "consumer",
+        &["enumdep"],
+        &[
+            ("package.ph", "expose .main\n"),
+            (
+                "main.ph",
+                "from enumdep import UUIDVersion\nlet wrapped: Option<UUIDVersion> = Some(UUIDVersion::Random)\nif not (wrapped === Some(UUIDVersion::Random)) { throw Error.new(\"singleton mismatch\") }\n",
+            ),
+        ],
+    );
+
+    let compiled = ProgramCompiler::compile_entry_selection(EntrySelection::Project(consumer)).expect("compile cross-project enum singleton lookup");
+    let consumer_module = compiled.modules.get(&compiled.entry).expect("compiled consumer entry");
+    let source = consumer_module.source_text.as_deref().expect("consumer source retained for compilation");
+    let sites = consumer_module
+        .lowering
+        .associated
+        .keys()
+        .map(|site| (site.range, site.kind, source.get(site.range.start..site.range.end)))
+        .collect::<Vec<_>>();
+    let singleton_sites = sites
+        .iter()
+        .filter(|(range, kind, _)| {
+            *kind == LoweringSiteKind::AssociatedLookup && source.get(range.start..range.end) == Some("UUIDVersion::Random")
+        })
+        .count();
+    assert_eq!(singleton_sites, 2, "both nested enum singleton lookups need exact lowering: {sites:?}; source={source:?}");
+    VM::new_with_output(Box::new(BufferedOutput::new()))
+        .run_compiled(&compiled)
+        .expect("execute cross-project UUID enum singleton lookup");
 }
 
 #[test]

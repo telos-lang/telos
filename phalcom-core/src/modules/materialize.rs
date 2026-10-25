@@ -6,6 +6,7 @@ use crate::modules::compile::CompiledProgram;
 use crate::modules::linkage::{BindingRef, CompileBindings, RuntimeLinkedRead};
 use crate::modules::registry::ModuleRecord;
 use crate::vm::{RuntimeRoots, VM};
+use phalcom_common::identity::BUILTIN_UNIVERSE;
 use phalcom_modules::LinkedReadSpec;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -80,22 +81,16 @@ fn remap_for_requirement(requirement: &mut crate::modules::semantic_lowering::Fo
     }
 }
 
-
-fn remap_data_construction_type_recipe(
-    recipe: crate::typing::RuntimeTypeRecipe,
-    pool_id: crate::typing::MetadataPoolId,
-) -> crate::typing::RuntimeTypeRecipe {
+fn remap_data_construction_type_recipe(recipe: crate::typing::RuntimeTypeRecipe, pool_id: crate::typing::MetadataPoolId) -> crate::typing::RuntimeTypeRecipe {
     use crate::typing::{MetadataPoolId, RuntimeTypeRecipe, RuntimeTypeRef};
 
     match recipe {
-        RuntimeTypeRecipe::Closed(RuntimeTypeRef::Base {
-            pool: MetadataPoolId(0),
-            node,
-        }) => RuntimeTypeRecipe::Closed(RuntimeTypeRef::Base { pool: pool_id, node }),
-        RuntimeTypeRecipe::Template(RuntimeTypeRef::Base {
-            pool: MetadataPoolId(0),
-            node,
-        }) => RuntimeTypeRecipe::Template(RuntimeTypeRef::Base { pool: pool_id, node }),
+        RuntimeTypeRecipe::Closed(RuntimeTypeRef::Base { pool: MetadataPoolId(0), node }) => {
+            RuntimeTypeRecipe::Closed(RuntimeTypeRef::Base { pool: pool_id, node })
+        }
+        RuntimeTypeRecipe::Template(RuntimeTypeRef::Base { pool: MetadataPoolId(0), node }) => {
+            RuntimeTypeRecipe::Template(RuntimeTypeRef::Base { pool: pool_id, node })
+        }
         // Source-only exact-metadata placeholders are intentionally not
         // remapped. Source execution replaces them from exact_type; portable
         // projection must reject them if the P7 root census missed a type.
@@ -103,27 +98,18 @@ fn remap_data_construction_type_recipe(
     }
 }
 
-fn remap_data_construction(
-    construction: &mut Arc<crate::modules::semantic_lowering::DataConstructionLoweringSpec>,
-    pool_id: crate::typing::MetadataPoolId,
-) {
+fn remap_data_construction(construction: &mut Arc<crate::modules::semantic_lowering::DataConstructionLoweringSpec>, pool_id: crate::typing::MetadataPoolId) {
     let construction = Arc::make_mut(construction);
     construction.type_recipe = remap_data_construction_type_recipe(construction.type_recipe, pool_id);
 }
 
-fn remap_invocation_target(
-    target: &mut crate::modules::semantic_lowering::ExecutableInvocationTarget,
-    pool_id: crate::typing::MetadataPoolId,
-) {
+fn remap_invocation_target(target: &mut crate::modules::semantic_lowering::ExecutableInvocationTarget, pool_id: crate::typing::MetadataPoolId) {
     if let crate::modules::semantic_lowering::ExecutableInvocationTarget::DataConstructor { construction, .. } = target {
         remap_data_construction(construction, pool_id);
     }
 }
 
-fn remap_family_descriptor(
-    descriptor: &mut Arc<crate::modules::semantic_lowering::ExecutableFamilyDescriptor>,
-    pool_id: crate::typing::MetadataPoolId,
-) {
+fn remap_family_descriptor(descriptor: &mut Arc<crate::modules::semantic_lowering::ExecutableFamilyDescriptor>, pool_id: crate::typing::MetadataPoolId) {
     let descriptor = Arc::make_mut(descriptor);
     for entry in descriptor.entries.iter_mut() {
         match &mut entry.target {
@@ -137,10 +123,7 @@ fn remap_family_descriptor(
     }
 }
 
-fn remap_family_candidates(
-    candidates: &mut [crate::modules::semantic_lowering::ExecutableFamilyCandidate],
-    pool_id: crate::typing::MetadataPoolId,
-) {
+fn remap_family_candidates(candidates: &mut [crate::modules::semantic_lowering::ExecutableFamilyCandidate], pool_id: crate::typing::MetadataPoolId) {
     for candidate in candidates {
         if let Some(target) = &mut candidate.target {
             remap_invocation_target(target, pool_id);
@@ -148,10 +131,7 @@ fn remap_family_candidates(
     }
 }
 
-fn remap_associated_data_recipes(
-    spec: &mut crate::modules::semantic_lowering::AssociatedLoweringSpec,
-    pool_id: crate::typing::MetadataPoolId,
-) {
+fn remap_associated_data_recipes(spec: &mut crate::modules::semantic_lowering::AssociatedLoweringSpec, pool_id: crate::typing::MetadataPoolId) {
     use crate::modules::semantic_lowering::AssociatedLoweringSpec as A;
     match spec {
         A::ConstructData { construction, .. } | A::MakeDataConstructorThunk { construction, .. } => {
@@ -170,10 +150,7 @@ fn remap_associated_data_recipes(
     }
 }
 
-fn remap_callable_reference_data_recipes(
-    spec: &mut crate::modules::semantic_lowering::CallableReferenceLoweringSpec,
-    pool_id: crate::typing::MetadataPoolId,
-) {
+fn remap_callable_reference_data_recipes(spec: &mut crate::modules::semantic_lowering::CallableReferenceLoweringSpec, pool_id: crate::typing::MetadataPoolId) {
     use crate::modules::semantic_lowering::CallableReferenceLoweringSpec as C;
     match spec {
         C::MakeResolvedBoundMethod { target } => remap_invocation_target(target, pool_id),
@@ -183,10 +160,7 @@ fn remap_callable_reference_data_recipes(
     }
 }
 
-fn remap_family_application_data_recipes(
-    spec: &mut crate::modules::semantic_lowering::FamilyApplicationLoweringSpec,
-    pool_id: crate::typing::MetadataPoolId,
-) {
+fn remap_family_application_data_recipes(spec: &mut crate::modules::semantic_lowering::FamilyApplicationLoweringSpec, pool_id: crate::typing::MetadataPoolId) {
     use crate::modules::semantic_lowering::FamilyApplicationLoweringSpec as F;
     match spec {
         F::Static { target: Some(target), .. } => remap_invocation_target(target, pool_id),
@@ -449,22 +423,11 @@ impl VM {
     /// Materializes the immutable P2 Universe module topology without reading
     /// source or consulting a source provider. Initializers are attached later
     /// from validated executable recipes.
-    pub(crate) fn materialize_universe_artifact_topology(
-        &mut self,
-        image: &phalcom_semantic::canonical_image::CanonicalUniverseFormalImage,
-    ) -> PhResult<()> {
+    pub(crate) fn materialize_universe_artifact_topology(&mut self, image: &phalcom_semantic::canonical_image::CanonicalUniverseFormalImage) -> PhResult<()> {
         for (id, linked) in image.linked().modules.iter() {
             let display_name = id.to_string();
             let name_sym = self.interner.intern(&display_name);
-            let mut module = ModuleObject::new(
-                id.clone(),
-                linked.interface.kind,
-                display_name.clone(),
-                name_sym,
-                display_name,
-                None,
-                true,
-            );
+            let mut module = ModuleObject::new(id.clone(), linked.interface.kind, display_name.clone(), name_sym, display_name, None, true);
             module.metadata = Some(Arc::new(linked.interface.metadata.clone()));
             let object = self.heap.alloc(Object::Module(Box::new(module)));
             self.privileged_modules.insert(object);
@@ -499,10 +462,7 @@ impl VM {
                 let symbol = self.interner.intern(name);
                 let actual = self.heap.module_mut(object).declare(symbol)?;
                 if actual != expected as usize {
-                    return Err(RuntimeError::Internal(format!(
-                        "artifact global layout mismatch for {id}::{name}: {actual} != {expected}"
-                    ))
-                    .into());
+                    return Err(RuntimeError::Internal(format!("artifact global layout mismatch for {id}::{name}: {actual} != {expected}")).into());
                 }
             }
 
@@ -510,7 +470,9 @@ impl VM {
                 object
             } else {
                 let parent_id = phalcom_modules::ModuleId::universe(
-                    id.path.parent().ok_or_else(|| RuntimeError::Internal(format!("artifact module {id} has no parent")))?,
+                    id.path
+                        .parent()
+                        .ok_or_else(|| RuntimeError::Internal(format!("artifact module {id} has no parent")))?,
                 );
                 self.module_registry
                     .get(&parent_id)
@@ -531,10 +493,7 @@ impl VM {
 
     /// Relocates finalized artifact reads after canonical metadata is installed,
     /// so static constants resolve through the same authority as source bootstrap.
-    pub(crate) fn materialize_universe_artifact_linkage(
-        &mut self,
-        image: &phalcom_semantic::canonical_image::CanonicalUniverseFormalImage,
-    ) -> PhResult<()> {
+    pub(crate) fn materialize_universe_artifact_linkage(&mut self, image: &phalcom_semantic::canonical_image::CanonicalUniverseFormalImage) -> PhResult<()> {
         for (id, linked) in image.linked().modules.iter() {
             self.materialize_linked_authority_for_module(id, &linked.linked_reads, &linked.interface)?;
         }
@@ -841,8 +800,8 @@ impl VM {
                 let decl_ref = phalcom_type_meta::identity::StableDeclarationRef {
                     module: phalcom_type_meta::identity::StableModuleRef {
                         project: phalcom_type_meta::identity::StableProjectRef::Builtin {
-                            namespace: "universe".into(),
-                            version: "0.1.0".into(),
+                            namespace: BUILTIN_UNIVERSE.namespace.into(),
+                            version: BUILTIN_UNIVERSE.version.into(),
                         },
                         path: module_path,
                     },
@@ -899,7 +858,8 @@ impl VM {
                     &instance_methods
                 } else if declaration.class_callables.iter().any(|candidate| candidate == &callable.callable) {
                     &class_methods
-                } else if matches!(&callable.callable.owner, phalcom_type_meta::identity::StableCallableOwnerRef::Declaration(owner) if owner == &declaration.declaration) {
+                } else if matches!(&callable.callable.owner, phalcom_type_meta::identity::StableCallableOwnerRef::Declaration(owner) if owner == &declaration.declaration)
+                {
                     // Inherent `impl` members are owned by the declaration but
                     // are not listed among its primary callables.
                     match callable.callable.side {

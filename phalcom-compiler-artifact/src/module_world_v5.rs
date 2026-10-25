@@ -13,13 +13,14 @@
 //! [`ModuleWorldV5::try_into_v4`] (ruling `D-MW5-3`).
 
 use crate::module_world::{
-    ArtifactModuleId, AvailabilityAuthorityV1, AvailabilityProductV1, AvailabilityProofV1, AvailabilityRequirementProducerV1, AvailabilityTimingV1,
-    BindingV1, Decode, DeclarationV1, ExportV1, ImportV1, LinkedExportV1, MODULE_WORLD_SCHEMA_V2, MODULE_WORLD_SCHEMA_V3, MODULE_WORLD_SCHEMA_V4,
-    MetadataV1, ModuleKindV1, ModuleV2, ModuleWorldV2, ModuleWorldV3, ModuleWorldV4, PortableTopologyHasher, ReferenceKindV1, ReferenceV1, RuntimeAvailabilityWitnessV1,
+    ArtifactModuleId, AvailabilityAuthorityV1, AvailabilityProductV1, AvailabilityProofV1, AvailabilityRequirementProducerV1, AvailabilityTimingV1, BindingV1,
+    DeclarationV1, Decode, ExportV1, ImportV1, LinkedExportV1, MODULE_WORLD_SCHEMA_V2, MODULE_WORLD_SCHEMA_V3, MODULE_WORLD_SCHEMA_V4, MetadataV1,
+    ModuleKindV1, ModuleV2, ModuleWorldV2, ModuleWorldV3, ModuleWorldV4, PortableTopologyHasher, ReferenceKindV1, ReferenceV1, RuntimeAvailabilityWitnessV1,
     RuntimeEdgeV1, RuntimeReasonV1, SemanticEdgeKindV1, SemanticEdgeV1, SemanticNodeV1, SemanticRowV1, SpanV1, TargetV1, UnlinkedTargetV1, Wire,
     availability_authority_tag, availability_product_tag, availability_timing_tag, invalid, record, source_import_binding_count, tagged,
 };
 use crate::{ArtifactError, BinaryReader, BinaryWriter, CodecError, ValidationLimits};
+use phalcom_common::identity::BUILTIN_UNIVERSE;
 use phalcom_type_meta::allocation::{AllocationBudget, AllocationError};
 use phalcom_type_meta::identity::{StableDeclarationRef, StableModuleRef, StableProjectRef};
 
@@ -364,7 +365,9 @@ fn lift_target(target: &TargetV1) -> TargetV2 {
 
 fn lower_target(target: &TargetV2, base: Option<u32>) -> Option<TargetV1> {
     Some(match target {
-        TargetV2::Module { module } => TargetV1::Module { module: module.relocated(base)? },
+        TargetV2::Module { module } => TargetV1::Module {
+            module: module.relocated(base)?,
+        },
         TargetV2::Binding { module, name } => TargetV1::Binding {
             module: module.relocated(base)?,
             name: name.clone(),
@@ -384,7 +387,9 @@ fn lift_node(node: &SemanticNodeV1) -> SemanticNodeV2 {
 
 fn lower_node(node: &SemanticNodeV2, base: Option<u32>) -> Option<SemanticNodeV1> {
     Some(match node {
-        SemanticNodeV2::Module { module } => SemanticNodeV1::Module { module: module.relocated(base)? },
+        SemanticNodeV2::Module { module } => SemanticNodeV1::Module {
+            module: module.relocated(base)?,
+        },
         SemanticNodeV2::Declaration { module, name } => SemanticNodeV1::Declaration {
             module: module.relocated(base)?,
             name: name.clone(),
@@ -559,10 +564,7 @@ impl From<ModuleWorldV4> for ModuleWorldV5 {
             bootstrap_modules,
             bootstrap_availability,
         } = world;
-        let ModuleWorldV3 {
-            world,
-            availability_witnesses,
-        } = previous;
+        let ModuleWorldV3 { world, availability_witnesses } = previous;
         let ModuleWorldV2 {
             entry,
             initialization_order,
@@ -777,9 +779,7 @@ impl ModuleWorldV5 {
     // -----------------------------------------------------------------------
 
     fn hash_module_ref(&self, out: &mut PortableTopologyHasher, module: ModuleRefV1) -> Result<(), ArtifactError> {
-        let identity = self
-            .module_identity(module)
-            .ok_or_else(|| invalid("module link references missing module"))?;
+        let identity = self.module_identity(module).ok_or_else(|| invalid("module link references missing module"))?;
         out.module_identity(identity)
     }
 
@@ -1160,10 +1160,7 @@ impl ModuleWorldV5 {
                 .runtime_dependencies
                 .iter()
                 .all(|dependency| module.runtime_edges.iter().any(|edge| edge.dependency == *dependency))
-                && module
-                    .runtime_edges
-                    .iter()
-                    .all(|edge| module.runtime_dependencies.contains(&edge.dependency));
+                && module.runtime_edges.iter().all(|edge| module.runtime_dependencies.contains(&edge.dependency));
             if !dependencies_match {
                 return Err(invalid(format!("runtime dependencies and edges disagree for module {mod_idx} (MW5-V8)")));
             }
@@ -1203,9 +1200,7 @@ impl ModuleWorldV5 {
 
         // MW5-V5: minimal external table.
         if let Some(unused) = used.iter().position(|used| !used) {
-            return Err(invalid(format!(
-                "external module {unused} is not referenced by this module world (MW5-V5)"
-            )));
+            return Err(invalid(format!("external module {unused} is not referenced by this module world (MW5-V5)")));
         }
 
         self.validate_bootstrap(limits)?;
@@ -1297,9 +1292,7 @@ impl ModuleWorldV5 {
     fn validate_bootstrap(&self, limits: &ValidationLimits) -> Result<(), ArtifactError> {
         // MW5-V7
         if !self.external_modules.is_empty() && (!self.bootstrap_modules.is_empty() || !self.bootstrap_availability.is_empty()) {
-            return Err(invalid(
-                "a world with external modules must not carry a bootstrap contract (MW5-V7)",
-            ));
+            return Err(invalid("a world with external modules must not carry a bootstrap contract (MW5-V7)"));
         }
         if self.bootstrap_modules.len() > limits.max_modules {
             return Err(invalid("bootstrap module count exceeds limit"));
@@ -1307,7 +1300,7 @@ impl ModuleWorldV5 {
         if self.bootstrap_availability.len() > limits.max_semantic_entries_per_family {
             return Err(invalid("bootstrap availability proof count exceeds limit"));
         }
-        let is_universe = |identity: &StableModuleRef| matches!(&identity.project, StableProjectRef::Builtin { namespace, .. } if namespace.as_ref() == "universe");
+        let is_universe = |identity: &StableModuleRef| matches!(&identity.project, StableProjectRef::Builtin { namespace, version } if BUILTIN_UNIVERSE.matches_identity(namespace, version));
         for (index, module) in self.bootstrap_modules.iter().enumerate() {
             let row = self
                 .modules
@@ -1349,22 +1342,59 @@ impl ModuleWorldV5 {
             use AvailabilityTimingV1 as Timing;
             let valid = matches!(
                 (&proof.authority, &proof.product, &proof.available_at, &proof.target),
-                (Authority::SemanticIdentityCatalog, Product::CanonicalIdentity, Timing::BeforeSourceExecution, TargetV1::Module { .. })
-                    | (Authority::SemanticIdentityCatalog, Product::CanonicalIdentity, Timing::BeforeSourceExecution, TargetV1::Binding { .. })
-                    | (Authority::NativeModuleMaterialization, Product::RuntimeObject, Timing::BeforeSourceExecution, TargetV1::Module { .. })
-                    | (Authority::NativeBindingCatalog, Product::RuntimeObject, Timing::BeforeSourceExecution, TargetV1::Binding { .. })
-                    | (Authority::FullyInitializedUniverse, Product::RuntimeObject, Timing::AfterBootstrap, TargetV1::Module { .. })
-                    | (Authority::FullyInitializedUniverse, Product::SourceInitializedValue, Timing::AfterBootstrap, TargetV1::Module { .. })
-                    | (Authority::FullyInitializedUniverse, Product::SourceInitializedValue, Timing::AfterBootstrap, TargetV1::Binding { .. })
-                    | (Authority::FullyInitializedUniverse, Product::MetadataDescriptor, Timing::AfterBootstrap, TargetV1::Module { .. })
+                (
+                    Authority::SemanticIdentityCatalog,
+                    Product::CanonicalIdentity,
+                    Timing::BeforeSourceExecution,
+                    TargetV1::Module { .. }
+                ) | (
+                    Authority::SemanticIdentityCatalog,
+                    Product::CanonicalIdentity,
+                    Timing::BeforeSourceExecution,
+                    TargetV1::Binding { .. }
+                ) | (
+                    Authority::NativeModuleMaterialization,
+                    Product::RuntimeObject,
+                    Timing::BeforeSourceExecution,
+                    TargetV1::Module { .. }
+                ) | (
+                    Authority::NativeBindingCatalog,
+                    Product::RuntimeObject,
+                    Timing::BeforeSourceExecution,
+                    TargetV1::Binding { .. }
+                ) | (
+                    Authority::FullyInitializedUniverse,
+                    Product::RuntimeObject,
+                    Timing::AfterBootstrap,
+                    TargetV1::Module { .. }
+                ) | (
+                    Authority::FullyInitializedUniverse,
+                    Product::SourceInitializedValue,
+                    Timing::AfterBootstrap,
+                    TargetV1::Module { .. }
+                ) | (
+                    Authority::FullyInitializedUniverse,
+                    Product::SourceInitializedValue,
+                    Timing::AfterBootstrap,
+                    TargetV1::Binding { .. }
+                ) | (
+                    Authority::FullyInitializedUniverse,
+                    Product::MetadataDescriptor,
+                    Timing::AfterBootstrap,
+                    TargetV1::Module { .. }
+                )
             );
             if !valid {
-                return Err(invalid("bootstrap availability proof uses an unsupported authority/product/timing/target combination"));
+                return Err(invalid(
+                    "bootstrap availability proof uses an unsupported authority/product/timing/target combination",
+                ));
             }
             let requires_bootstrap_membership =
                 proof.authority == Authority::FullyInitializedUniverse && matches!(&proof.product, Product::RuntimeObject | Product::SourceInitializedValue);
             if requires_bootstrap_membership && !self.bootstrap_modules.contains(&module) {
-                return Err(invalid("fully initialized Universe runtime/source proof targets a module outside the bootstrap schedule"));
+                return Err(invalid(
+                    "fully initialized Universe runtime/source proof targets a module outside the bootstrap schedule",
+                ));
             }
         }
         Ok(())
@@ -1425,7 +1455,11 @@ impl ModuleWorldV5 {
         })
     }
 
-    fn witness_matches_requirement(&self, witness: &RuntimeAvailabilityWitnessV2, requirement: &crate::semantic::world::RuntimeDependencyRequirementV1) -> bool {
+    fn witness_matches_requirement(
+        &self,
+        witness: &RuntimeAvailabilityWitnessV2,
+        requirement: &crate::semantic::world::RuntimeDependencyRequirementV1,
+    ) -> bool {
         use crate::module_world::{availability_producer_matches, availability_product_matches, availability_timing_matches, runtime_reason_matches};
         let Some(importer) = self.modules.get(witness.importer.0 as usize) else {
             return false;

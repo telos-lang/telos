@@ -10,6 +10,7 @@ use crate::types::id::ScopedTypeId;
 use crate::types::parameter::{GenericParameterMode, SelfRole};
 use crate::types::type_lambda::*;
 use crate::types::type_member::{ConstTerm, TypeMemberArgument};
+use phalcom_common::identity::BUILTIN_UNIVERSE;
 use phalcom_common::selector::{Selector, SelectorBase};
 use phalcom_compiler_artifact::semantic::type_store::*;
 use phalcom_compiler_artifact::{ArtifactError, ValidationError, ValidationLimits};
@@ -1547,7 +1548,9 @@ impl TypeStore {
             .domain_order
             .iter()
             .map(|id| {
-                let value = self.static_domain(*id).ok_or_else(|| invalid("static domain is absent from the store lineage"))?;
+                let value = self
+                    .static_domain(*id)
+                    .ok_or_else(|| invalid("static domain is absent from the store lineage"))?;
                 Ok(match value {
                     StaticDomainData::ConstInt => StaticDomainV1::ConstInt,
                     StaticDomainData::Nominal { declaration } => StaticDomainV1::Nominal {
@@ -1667,7 +1670,11 @@ mod artifact_relocation_validation_tests {
         let limits = ValidationLimits::default();
         let source = TypeStore::new();
         let artifact_identity_projects_1 = phalcom_modules::ProjectUniverse::new();
-        let export = TypeExportContext::new_full(&source, crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_1)).expect("export context");
+        let export = TypeExportContext::new_full(
+            &source,
+            crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_1),
+        )
+        .expect("export context");
         let mut graph = export.project_graph(&source, &limits).expect("type graph");
         graph.types.push(graph.types[0].clone());
 
@@ -1846,7 +1853,9 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
 
     fn static_constructor(&self, constructor: AlgebraicStaticConstructorId) -> Result<&AlgebraicStaticConstructorData, ArtifactError> {
         if let Some(receiver) = self.receiver.as_deref() {
-            return receiver.static_constructor(constructor).ok_or_else(|| invalid("referenced static constructor not resolved"));
+            return receiver
+                .static_constructor(constructor)
+                .ok_or_else(|| invalid("referenced static constructor not resolved"));
         }
         self.decoded_constructors
             .get(constructor.index())
@@ -1855,37 +1864,49 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
     }
 
     fn finish_kind(&mut self, id: ArtifactKindId, data: KindData) -> KindId {
-        if let Some(receiver) = self.receiver.as_deref_mut() { return receiver.intern_kind(data); }
+        if let Some(receiver) = self.receiver.as_deref_mut() {
+            return receiver.intern_kind(data);
+        }
         self.decoded_kinds[id.0 as usize] = Some(data);
         KindId(id.0)
     }
 
     fn finish_parameter(&mut self, id: ArtifactTypeParameterId, data: TypeParameterData) -> TypeParameterId {
-        if let Some(receiver) = self.receiver.as_deref_mut() { return receiver.intern_type_parameter(data); }
+        if let Some(receiver) = self.receiver.as_deref_mut() {
+            return receiver.intern_type_parameter(data);
+        }
         self.decoded_parameters[id.0 as usize] = Some(data);
         TypeParameterId(id.0)
     }
 
     fn finish_row(&mut self, id: ArtifactRecordRowId, data: RecordRowData) -> RecordRowId {
-        if let Some(receiver) = self.receiver.as_deref_mut() { return receiver.intern_record_row(data); }
+        if let Some(receiver) = self.receiver.as_deref_mut() {
+            return receiver.intern_record_row(data);
+        }
         self.decoded_rows[id.0 as usize] = Some(data);
         RecordRowId(id.0)
     }
 
     fn finish_family(&mut self, id: ArtifactFamilyTypeId, data: FamilyType) -> FamilyTypeId {
-        if let Some(receiver) = self.receiver.as_deref_mut() { return receiver.intern_family_data(data); }
+        if let Some(receiver) = self.receiver.as_deref_mut() {
+            return receiver.intern_family_data(data);
+        }
         self.decoded_families[id.0 as usize] = Some(data);
         FamilyTypeId(id.0)
     }
 
     fn finish_variant(&mut self, id: ArtifactVariantTypeId, data: VariantId) -> VariantTypeId {
-        if let Some(receiver) = self.receiver.as_deref_mut() { return receiver.intern_variant_identity(data); }
+        if let Some(receiver) = self.receiver.as_deref_mut() {
+            return receiver.intern_variant_identity(data);
+        }
         self.decoded_variants[id.0 as usize] = Some(data);
         VariantTypeId(id.0)
     }
 
     fn finish_domain(&mut self, id: ArtifactStaticDomainId, data: StaticDomainData) -> StaticDomainId {
-        if let Some(receiver) = self.receiver.as_deref_mut() { return receiver.intern_static_domain(data); }
+        if let Some(receiver) = self.receiver.as_deref_mut() {
+            return receiver.intern_static_domain(data);
+        }
         self.decoded_domains[id.0 as usize] = Some(data);
         StaticDomainId(id.0)
     }
@@ -1899,21 +1920,27 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
     }
 
     fn finish_type(&mut self, id: ArtifactTypeId, data: TypeData, kind: KindId) -> TypeId {
-        if let Some(receiver) = self.receiver.as_deref_mut() { return receiver.intern_with_kind(data, kind); }
+        if let Some(receiver) = self.receiver.as_deref_mut() {
+            return receiver.intern_with_kind(data, kind);
+        }
         self.decoded_types[id.0 as usize] = Some(data);
         self.decoded_type_kinds[id.0 as usize] = Some(kind);
         TypeId(id.0)
     }
 
     fn finish_scoped(&mut self, id: ArtifactScopedTypeId, data: ScopedTypeData) -> ScopedTypeId {
-        if let Some(receiver) = self.receiver.as_deref_mut() { return receiver.arena_mut().intern_scoped(data); }
+        if let Some(receiver) = self.receiver.as_deref_mut() {
+            return receiver.arena_mut().intern_scoped(data);
+        }
         self.decoded_scoped[id.0 as usize] = Some(data);
         ScopedTypeId(id.0)
     }
 
     fn finish_lambda(&mut self, id: ArtifactTypeLambdaId, data: TypeLambdaData) -> TypeLambdaId {
         if let Some(receiver) = self.receiver.as_deref_mut() {
-            return receiver.arena_mut().intern_lambda_with_modes(data.parameter_kinds, data.parameter_modes, data.body, data.result_kind, None);
+            return receiver
+                .arena_mut()
+                .intern_lambda_with_modes(data.parameter_kinds, data.parameter_modes, data.body, data.result_kind, None);
         }
         self.decoded_lambdas[id.0 as usize] = Some(data);
         TypeLambdaId(id.0)
@@ -2595,7 +2622,11 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
         Ok(())
     }
 }
-fn declaration_in_with_allocation_budget(value: &StableDeclarationRef, allocations: &mut AllocationBudget, owner_catalog: Option<&crate::artifact::StableOwnerCatalog<'_>>) -> Result<DeclarationId, ArtifactError> {
+fn declaration_in_with_allocation_budget(
+    value: &StableDeclarationRef,
+    allocations: &mut AllocationBudget,
+    owner_catalog: Option<&crate::artifact::StableOwnerCatalog<'_>>,
+) -> Result<DeclarationId, ArtifactError> {
     if value.path.len() != 1 || value.path[0].is_empty() {
         return Err(invalid("invalid canonical declaration path"));
     }
@@ -2613,12 +2644,16 @@ fn module_in_with_allocation_budget(
         // module rows/external allowlist and the trusted project catalog.
         return catalog.module_parts_with_allocation_budget(&value.project, &value.path, allocations);
     }
-    if !matches!(&value.project, StableProjectRef::Builtin { namespace, version } if namespace.as_ref() == "universe" && version.as_ref() == "0.1.0") {
+    if !matches!(&value.project, StableProjectRef::Builtin { namespace, version } if BUILTIN_UNIVERSE.matches_identity(namespace, version)) {
         return Err(invalid("canonical type owner has incompatible project identity"));
     }
     crate::artifact::import::import_stable_module_with_allocation_budget(value, allocations)
 }
-fn callable_in_with_allocation_budget(value: &StableCallableRef, allocations: &mut AllocationBudget, owner_catalog: Option<&crate::artifact::StableOwnerCatalog<'_>>) -> Result<CallableId, ArtifactError> {
+fn callable_in_with_allocation_budget(
+    value: &StableCallableRef,
+    allocations: &mut AllocationBudget,
+    owner_catalog: Option<&crate::artifact::StableOwnerCatalog<'_>>,
+) -> Result<CallableId, ArtifactError> {
     let owner = match &value.owner {
         StableCallableOwnerRef::Declaration(owner) => CallableOwnerId::Declaration(declaration_in_with_allocation_budget(owner, allocations, owner_catalog)?),
         StableCallableOwnerRef::Variant(variant) => CallableOwnerId::Variant(VariantId::new(
@@ -2639,7 +2674,11 @@ fn callable_in_with_allocation_budget(value: &StableCallableRef, allocations: &m
         selector: crate::artifact::import::import_stable_selector_with_allocation_budget(&value.selector, allocations)?,
     })
 }
-fn owner_in_with_allocation_budget(value: &ParameterOwnerV1, allocations: &mut AllocationBudget, owner_catalog: Option<&crate::artifact::StableOwnerCatalog<'_>>) -> Result<TypeParameterOwner, ArtifactError> {
+fn owner_in_with_allocation_budget(
+    value: &ParameterOwnerV1,
+    allocations: &mut AllocationBudget,
+    owner_catalog: Option<&crate::artifact::StableOwnerCatalog<'_>>,
+) -> Result<TypeParameterOwner, ArtifactError> {
     Ok(match value {
         ParameterOwnerV1::Declaration { owner } => TypeParameterOwner::Declaration(declaration_in_with_allocation_budget(owner, allocations, owner_catalog)?),
         ParameterOwnerV1::Callable { owner } => TypeParameterOwner::Callable(callable_in_with_allocation_budget(owner, allocations, owner_catalog)?),
@@ -3280,7 +3319,9 @@ impl TypeStore {
         // Preserve the current-binder selection invariant independently of
         // artifact ordinals. Two wire slots that relocate to the same native
         // parameter are still a duplicate current binding.
-        let mut current_parameters = allocations.vector::<TypeParameterId>(graph.current_parameters.len()).map_err(ArtifactError::Allocation)?;
+        let mut current_parameters = allocations
+            .vector::<TypeParameterId>(graph.current_parameters.len())
+            .map_err(ArtifactError::Allocation)?;
         for wire_id in &graph.current_parameters {
             current_parameters.push(
                 import_parameters
@@ -3525,9 +3566,19 @@ mod artifact_owner_catalog_regressions {
         let declaration = DeclarationId::new(ModuleId::universe_root(), "SharedReceiver".into());
         let mut source = TypeStore::new();
         let source_type = source.nominal_type(declaration.clone());
-        assert_eq!(source.get(source_type), &TypeData::Nominal { declaration: declaration.clone() });
+        assert_eq!(
+            source.get(source_type),
+            &TypeData::Nominal {
+                declaration: declaration.clone()
+            }
+        );
         let project_identity_projects_1 = phalcom_modules::ProjectUniverse::new();
-        let graph = source.project_artifact(&limits, crate::metadata::stable_identity::StableIdentityContext::new(&project_identity_projects_1)).unwrap();
+        let graph = source
+            .project_artifact(
+                &limits,
+                crate::metadata::stable_identity::StableIdentityContext::new(&project_identity_projects_1),
+            )
+            .unwrap();
         let artifact_type = graph
             .types
             .iter()
@@ -3537,17 +3588,16 @@ mod artifact_owner_catalog_regressions {
 
         let mut receiver = TypeStore::new();
         let mut allocations = AllocationBudget::new(8 * 1024 * 1024);
-        let first = TypeStore::import_type_graph_into_store_with_owner_catalog_and_allocation_budget(
-            &mut receiver,
-            &graph,
-            None,
-            &limits,
-            &mut allocations,
-        )
-        .unwrap();
+        let first =
+            TypeStore::import_type_graph_into_store_with_owner_catalog_and_allocation_budget(&mut receiver, &graph, None, &limits, &mut allocations).unwrap();
         assert_eq!(first.store_id, receiver.id());
         let native = first.ty(artifact_type).unwrap();
-        assert_eq!(receiver.get(native), &TypeData::Nominal { declaration: declaration.clone() });
+        assert_eq!(
+            receiver.get(native),
+            &TypeData::Nominal {
+                declaration: declaration.clone()
+            }
+        );
         let counts = (
             receiver.type_count(),
             receiver.kind_count(),
@@ -3559,14 +3609,8 @@ mod artifact_owner_catalog_regressions {
             receiver.static_constructor_count(),
         );
 
-        let second = TypeStore::import_type_graph_into_store_with_owner_catalog_and_allocation_budget(
-            &mut receiver,
-            &graph,
-            None,
-            &limits,
-            &mut allocations,
-        )
-        .unwrap();
+        let second =
+            TypeStore::import_type_graph_into_store_with_owner_catalog_and_allocation_budget(&mut receiver, &graph, None, &limits, &mut allocations).unwrap();
         assert_eq!(second.store_id, receiver.id());
         assert_eq!(second.ty(artifact_type).unwrap(), native);
         assert_eq!(
@@ -3590,14 +3634,14 @@ mod artifact_owner_catalog_regressions {
         let owner = DeclarationId::new(ModuleId::universe_root(), "RollbackOwner".into());
         let mut source = TypeStore::new();
         source.nominal_type(owner.clone());
-        source.intern_type_parameter(TypeParameterData::new(
-            TypeParameterOwner::Declaration(owner),
-            0,
-            "T",
-            KindId::TYPE,
-        ));
+        source.intern_type_parameter(TypeParameterData::new(TypeParameterOwner::Declaration(owner), 0, "T", KindId::TYPE));
         let project_identity_projects_2 = phalcom_modules::ProjectUniverse::new();
-        let mut graph = source.project_artifact(&limits, crate::metadata::stable_identity::StableIdentityContext::new(&project_identity_projects_2)).unwrap();
+        let mut graph = source
+            .project_artifact(
+                &limits,
+                crate::metadata::stable_identity::StableIdentityContext::new(&project_identity_projects_2),
+            )
+            .unwrap();
         assert!(!graph.current_parameters.is_empty());
         graph.current_parameters.push(graph.current_parameters[0]);
 
@@ -3612,14 +3656,9 @@ mod artifact_owner_catalog_regressions {
             receiver.static_constructor_count(),
         );
         let mut allocations = AllocationBudget::new(8 * 1024 * 1024);
-        assert!(TypeStore::import_type_graph_into_store_with_owner_catalog_and_allocation_budget(
-            &mut receiver,
-            &graph,
-            None,
-            &limits,
-            &mut allocations,
-        )
-        .is_err());
+        assert!(
+            TypeStore::import_type_graph_into_store_with_owner_catalog_and_allocation_budget(&mut receiver, &graph, None, &limits, &mut allocations,).is_err()
+        );
         assert_eq!(
             before,
             (
@@ -3639,16 +3678,25 @@ mod artifact_owner_catalog_regressions {
     fn universe_owner_requires_explicit_module_authority_when_catalog_is_supplied() {
         let (mut wire, projects) = empty_owner_inputs();
         let stable = StableModuleRef {
-            project: StableProjectRef::Builtin { namespace: "universe".into(), version: "0.1.0".into() },
+            project: StableProjectRef::Builtin {
+                namespace: "universe".into(),
+                version: "0.1.0".into(),
+            },
             path: Box::new([]),
         };
         let catalog = StableOwnerCatalog::new(&wire, &projects).unwrap();
         let mut allocations = AllocationBudget::new(64 * 1024);
-        assert_eq!(module_in_with_allocation_budget(&stable, &mut allocations, None).unwrap().project, ProjectIdentity::Universe);
+        assert_eq!(
+            module_in_with_allocation_budget(&stable, &mut allocations, None).unwrap().project,
+            ProjectIdentity::Universe
+        );
         assert!(module_in_with_allocation_budget(&stable, &mut allocations, Some(&catalog)).is_err());
         wire.external_projects.push(stable.project.clone());
         let catalog = StableOwnerCatalog::new(&wire, &projects).unwrap();
-        assert_eq!(module_in_with_allocation_budget(&stable, &mut allocations, Some(&catalog)).unwrap().project, ProjectIdentity::Universe);
+        assert_eq!(
+            module_in_with_allocation_budget(&stable, &mut allocations, Some(&catalog)).unwrap().project,
+            ProjectIdentity::Universe
+        );
     }
 
     #[test]
@@ -3659,7 +3707,8 @@ mod artifact_owner_catalog_regressions {
         std::fs::write(
             root.join("Archon.toml"),
             "[package]\nname = \"library\"\nnamespace = \"library\"\nversion = \"1.0.0\"\n[lib]\n",
-        ).unwrap();
+        )
+        .unwrap();
         std::fs::write(root.join("src/package.ph"), "").unwrap();
         let mut projects = ProjectUniverse::new();
         let id = projects.load_root(root.join("Archon.toml")).unwrap();
@@ -3668,7 +3717,10 @@ mod artifact_owner_catalog_regressions {
             logical_uri: project.source_identity.0.to_string_lossy().into_owned().into_boxed_str(),
             source_fingerprint: Fingerprint128(project.revision_fingerprint().0),
         };
-        let stable = StableModuleRef { project: owner.clone(), path: Box::new([]) };
+        let stable = StableModuleRef {
+            project: owner.clone(),
+            path: Box::new([]),
+        };
         let (mut wire, _) = empty_owner_inputs();
         let mut allocations = AllocationBudget::new(64 * 1024);
 

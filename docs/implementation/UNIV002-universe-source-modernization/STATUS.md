@@ -7,6 +7,12 @@ verification: UNVERIFIED
 
 # UNIV002 status
 
+**Current authority update (2026-10-25):** `packages/universe/src/` is the
+canonical builtin source. The `phalcom-core/core/universe/` package is retired
+under C6. The implementation history below records earlier staged-source work;
+statements that call the package tree a shadow or preserve the legacy tree are
+historical and superseded.
+
 `UNIV002.C1.P1` and the first bounded `UNIV002.C1.P2` source pilot are complete.
 The pilot is `IMPLEMENTED / FOCUSED_TESTED` at parse/interface scope; semantic
 linking remains unverified and runtime parity is blocked. No data migration is
@@ -29,3 +35,4 @@ P4 handoff. They remain outside this program's source ownership.
 | `UNIV002.C3` | COMPLETE | IMPLEMENTED | FOCUSED_TESTED | Cryptographic foundations and standalone nanoid package complete (Crypto-Plan.md). |
 | `UNIV002.C4` | PROPOSED | NOT_STARTED | UNVERIFIED | Approved data migrations and runtime prerequisites. |
 | `UNIV002.C5` | PROPOSED | NOT_STARTED | UNVERIFIED | Final quality audit. |
+| `UNIV002.C6` | IN_PROGRESS | PARTIAL | UNVERIFIED | Canonical source identity and consumer changes are in progress; focused verification, artifact refresh, and remaining acceptance gates are pending. |

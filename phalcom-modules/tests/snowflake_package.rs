@@ -18,9 +18,7 @@ fn snowflake_package_sources_and_conformance_fixtures_parse_and_export() {
         .locate(project, &ModulePath::root())
         .expect("Snowflake root locates");
     assert_eq!(unit.kind, ModuleKind::Package);
-    let tests_id = universe
-        .load_root(root.join("tests"))
-        .expect("Snowflake conformance project loads");
+    let tests_id = universe.load_root(root.join("tests")).expect("Snowflake conformance project loads");
 
     for (dir, project_id) in [(root.join("src"), project_id), (root.join("tests/src"), tests_id)] {
         for entry in fs::read_dir(dir).expect("source directory") {
@@ -67,13 +65,6 @@ fn snowflake_package_and_fixtures_link_against_authored_bytes_interface() {
         ModuleComponent::from_identifier("collections").unwrap(),
         ModuleComponent::from_identifier("bytes").unwrap(),
     ]));
-    let bytes_path = root.join("../universe/src/collections/bytes.ph");
-    let bytes_source = fs::read_to_string(&bytes_path).expect("authored Bytes source");
-    let parsed = parse(&bytes_source, 0);
-    assert!(parsed.errors.is_empty(), "authored Bytes: {:?}", parsed.errors);
-    let bytes_interface = InterfaceBuilder::build(bytes_id.clone(), ModuleKind::Module, &parsed.program).expect("authored Bytes interface");
-    assert!(bytes_interface.exports.contains_key("Bytes"));
-
     let filesystem = FilesystemSourceProvider::new();
     let mut resolver = ModuleResolver::new(&universe, &filesystem);
     let mut pending = vec![bytes_id.clone()];
@@ -99,17 +90,7 @@ fn snowflake_package_and_fixtures_link_against_authored_bytes_interface() {
         if interfaces.contains_key(&id) {
             continue;
         }
-        let mut interface = if id == bytes_id {
-            bytes_interface.clone()
-        } else {
-            resolver.load_interface(&id).unwrap_or_else(|error| panic!("{id}: {error}"))
-        };
-        // This checks the consumer's linked imports against real Universe
-        // exports. The authored Bytes implementation itself depends on the
-        // staged collections.iteration tree, which the embedded catalog lacks.
-        if id.project.is_universe() {
-            interface.imports.clear();
-        }
+        let interface = resolver.load_interface(&id).unwrap_or_else(|error| panic!("{id}: {error}"));
         for import in &interface.imports {
             let path = import.path();
             let target = resolver
@@ -124,7 +105,7 @@ fn snowflake_package_and_fixtures_link_against_authored_bytes_interface() {
     let entry = ModuleId::resolved(tests_id, ModulePath::from_components(vec![ModuleComponent::from_identifier("main").unwrap()]));
     let linked = ModuleLinker::new(Arc::new(universe), interfaces)
         .link_semantic(entry.clone(), &resolved)
-        .expect("Snowflake imports and exports link against the authored Bytes interface");
+        .expect("Snowflake imports and exports link against the canonical Universe dependency closure");
     assert!(linked.modules.contains_key(&entry));
     assert!(linked.modules.contains_key(&bytes_id));
     for name in ["codec", "id"] {

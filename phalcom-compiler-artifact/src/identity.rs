@@ -6,6 +6,7 @@ use crate::error::ValidationError;
 use crate::header::TeloscHeaderV2;
 use crate::module_world::Wire;
 use crate::{ArtifactError, ValidationLimits};
+use phalcom_common::identity::BUILTIN_UNIVERSE;
 use phalcom_type_meta::allocation::{AllocationBudget, AllocationError};
 use phalcom_type_meta::fingerprint::Fingerprint128;
 use phalcom_type_meta::identity::StableProjectRef;
@@ -121,14 +122,14 @@ impl TeloscPackageIdentity {
 
     pub fn universe() -> Self {
         Self::Builtin {
-            namespace: "universe".into(),
-            version: "0.1.0".into(),
+            namespace: BUILTIN_UNIVERSE.namespace.into(),
+            version: BUILTIN_UNIVERSE.version.into(),
         }
     }
 
     pub fn is_universe(&self) -> bool {
         match self {
-            Self::Builtin { namespace, .. } => namespace.as_ref() == "universe",
+            Self::Builtin { namespace, .. } => namespace.as_ref() == BUILTIN_UNIVERSE.namespace,
             _ => false,
         }
     }
@@ -137,7 +138,7 @@ impl TeloscPackageIdentity {
         matches!(
             self,
             Self::Builtin { namespace, version }
-                if namespace.as_ref() == "universe" && version.as_ref() == "0.1.0"
+                if BUILTIN_UNIVERSE.matches_identity(namespace, version)
         )
     }
 

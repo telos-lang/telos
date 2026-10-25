@@ -5187,7 +5187,12 @@ fn synthesize_binding_binary_expr(ctx: &mut CheckingContext<'_>, binary: &Binary
 
 fn synthesize_ordinary_binary_expr(ctx: &mut CheckingContext<'_>, binary: &BinaryExpr, expected: &ExpectedType) -> TypedExpression {
     let left_typed = analyze_expression(ctx, &binary.left, &ExpectedType::None);
-    let right_typed = analyze_expression(ctx, &binary.right, &ExpectedType::None);
+    // A contextual enum constructor on the right needs the already-known left
+    // type to establish its exact owner. Probe the canonical candidates first
+    // so ordinary equality (including cross-type numeric equality) keeps its
+    // normal independent operand synthesis.
+    let right_expected = contextual_equality_operand_expectation(ctx, &binary.op, &left_typed, &binary.right);
+    let right_typed = analyze_expression(ctx, &binary.right, &right_expected);
     apply_binary_operation_from_typed(
         ctx,
         &binary.left,
@@ -5198,6 +5203,34 @@ fn synthesize_ordinary_binary_expr(ctx: &mut CheckingContext<'_>, binary: &Binar
         expected,
         binary.range,
     )
+}
+
+fn contextual_equality_operand_expectation(
+    ctx: &mut CheckingContext<'_>,
+    op: &BinaryOp,
+    left: &TypedExpression,
+    right: &Expr,
+) -> ExpectedType {
+    if !matches!(op, BinaryOp::Equal | BinaryOp::Same | BinaryOp::NotEqual) {
+        return ExpectedType::None;
+    }
+    let Some(left_type) = left.knowledge.ty() else {
+        return ExpectedType::None;
+    };
+    let Expr::UnqualifiedCall(call) = right else {
+        return ExpectedType::None;
+    };
+    let arguments = application_arguments(&call.args);
+    let StaticCallShape::Exact(slots) = static_call_shape(&arguments) else {
+        return ExpectedType::None;
+    };
+    let Ok(selector) = Selector::method(&call.name, slots) else {
+        return ExpectedType::None;
+    };
+    let expected = ExpectedType::proper_from(left_type, ExpectationOrigin::ExplicitCheck);
+    let owners = super::contextual_variant::expected_owners(ctx, &expected);
+    let (candidates, _) = super::contextual_variant::discover(ctx, &owners, |info| info.id.selector == selector);
+    if candidates.is_empty() { ExpectedType::None } else { expected }
 }
 
 fn synthesize_algebraic_binary_expr(

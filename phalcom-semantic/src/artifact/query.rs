@@ -8,6 +8,7 @@ use crate::db::key::QueryKey;
 use crate::db::product::{CallableSignatureProduct, DeclarationSurfaceProduct, SemanticProduct};
 use crate::db::{DependencyEdge, InputFingerprint, ProductFingerprint, QueryKind};
 use crate::snapshot::SemanticSnapshot;
+use phalcom_common::identity::BUILTIN_UNIVERSE;
 use phalcom_compiler_artifact::ArtifactError;
 use phalcom_compiler_artifact::error::QueryImageError;
 use phalcom_compiler_artifact::query::{
@@ -431,7 +432,7 @@ fn decode_owner<T: phalcom_type_meta::budgeted::BudgetDecode>(
 fn consume_stable_project(project: phalcom_type_meta::identity::StableProjectRef) -> Result<phalcom_modules::ProjectIdentity, CanonicalImageError> {
     use phalcom_type_meta::identity::StableProjectRef;
     Ok(match project {
-        StableProjectRef::Builtin { namespace, version } if namespace.as_ref() == "universe" && version.as_ref() == "0.1.0" => {
+        StableProjectRef::Builtin { namespace, version } if BUILTIN_UNIVERSE.matches_identity(namespace.as_ref(), version.as_ref()) => {
             phalcom_modules::ProjectIdentity::Universe
         }
         StableProjectRef::Session { .. } => return Err(incomplete("session-owned query roots require an exact StableOwnerCatalog binding")),
@@ -959,8 +960,7 @@ pub fn reconstruct_query_image_v4_with_project_catalog_and_allocation_budget(
     limits: &phalcom_compiler_artifact::ValidationLimits,
     transaction: &mut AllocationBudget,
 ) -> Result<(Arc<CanonicalSemanticQueryImage>, CanonicalDependencyFingerprints), CanonicalImageError> {
-    let catalog = crate::artifact::StableOwnerCatalog::new(module_world, modules.linked().universe.as_ref())
-        .map_err(CanonicalImageError::Artifact)?;
+    let catalog = crate::artifact::StableOwnerCatalog::new(module_world, modules.linked().universe.as_ref()).map_err(CanonicalImageError::Artifact)?;
     let _ambient_owners = crate::artifact::identity::ambient::AmbientOwnerScope::enter(module_world, modules.linked().universe.as_ref());
     reconstruct_query_image_v4_with_owner_catalog_and_allocation_budget(image, snapshot, world, modules, Some(&catalog), limits, transaction)
 }
@@ -1223,33 +1223,41 @@ fn clone_stable_declaration_with_budget(
 
 /// Current-schema owner resolution with a validated project/module catalog.
 fn consume_stable_module_authorized(
-    module: StableModuleRef, allocations: &mut AllocationBudget,
+    module: StableModuleRef,
+    allocations: &mut AllocationBudget,
     owner_catalog: Option<&crate::artifact::StableOwnerCatalog<'_>>,
 ) -> Result<phalcom_modules::ModuleId, CanonicalImageError> {
     match owner_catalog {
-        Some(catalog) => catalog.module_parts_with_allocation_budget(&module.project, &module.path, allocations)
+        Some(catalog) => catalog
+            .module_parts_with_allocation_budget(&module.project, &module.path, allocations)
             .map_err(CanonicalImageError::Artifact),
         None => consume_stable_module(module, allocations),
     }
 }
 
 fn consume_stable_declaration_authorized(
-    declaration: StableDeclarationRef, allocations: &mut AllocationBudget,
+    declaration: StableDeclarationRef,
+    allocations: &mut AllocationBudget,
     owner_catalog: Option<&crate::artifact::StableOwnerCatalog<'_>>,
 ) -> Result<crate::identity::DeclarationId, CanonicalImageError> {
     match owner_catalog {
-        Some(catalog) => catalog.declaration_with_allocation_budget(&declaration, allocations).map_err(CanonicalImageError::Artifact),
+        Some(catalog) => catalog
+            .declaration_with_allocation_budget(&declaration, allocations)
+            .map_err(CanonicalImageError::Artifact),
         None => consume_stable_declaration(declaration, allocations),
     }
 }
 
 fn consume_stable_field_authorized(
-    field: StableFieldRef, allocations: &mut AllocationBudget,
+    field: StableFieldRef,
+    allocations: &mut AllocationBudget,
     owner_catalog: Option<&crate::artifact::StableOwnerCatalog<'_>>,
 ) -> Result<crate::identity::FieldId, CanonicalImageError> {
     match owner_catalog {
         Some(catalog) => Ok(crate::identity::FieldId {
-            owner: catalog.declaration_with_allocation_budget(&field.owner, allocations).map_err(CanonicalImageError::Artifact)?,
+            owner: catalog
+                .declaration_with_allocation_budget(&field.owner, allocations)
+                .map_err(CanonicalImageError::Artifact)?,
             name: field.name,
             side: crate::metadata::stable_identity::from_stable_dispatch_side(field.side),
         }),
@@ -1258,16 +1266,23 @@ fn consume_stable_field_authorized(
 }
 
 fn resolve_query_callable_authorized(
-    callable: &StableCallableRef, allocations: &mut AllocationBudget,
+    callable: &StableCallableRef,
+    allocations: &mut AllocationBudget,
     owner_catalog: Option<&crate::artifact::StableOwnerCatalog<'_>>,
 ) -> Result<crate::identity::CallableId, CanonicalImageError> {
     match owner_catalog {
-        Some(catalog) => catalog.callable_with_allocation_budget(callable, allocations).map_err(CanonicalImageError::Artifact),
+        Some(catalog) => catalog
+            .callable_with_allocation_budget(callable, allocations)
+            .map_err(CanonicalImageError::Artifact),
         None => import_stable_callable_with_allocation_budget(callable, allocations).map_err(CanonicalImageError::Artifact),
     }
 }
 
-fn resolve_query_key_v3(key: &PortableQueryKeyV1, allocations: &mut AllocationBudget, owner_catalog: Option<&crate::artifact::StableOwnerCatalog<'_>>) -> Result<QueryKey, CanonicalImageError> {
+fn resolve_query_key_v3(
+    key: &PortableQueryKeyV1,
+    allocations: &mut AllocationBudget,
+    owner_catalog: Option<&crate::artifact::StableOwnerCatalog<'_>>,
+) -> Result<QueryKey, CanonicalImageError> {
     use PortableQueryKindV1 as K;
     use PortableQueryOwnerKeyV1 as O;
 
@@ -1350,7 +1365,11 @@ fn resolve_query_key_v3(key: &PortableQueryKeyV1, allocations: &mut AllocationBu
             QueryKey::TypeMemberDeclaration(crate::types::type_member::TypeMemberDeclarationId::new(owner, selector))
         }
         K::ModuleStaticBindingCatalog | K::ModuleStaticBindings => {
-            let module = consume_stable_module_authorized(clone_stable_module_with_budget(stable_module_owner(&key.owner)?, allocations)?, allocations, owner_catalog)?;
+            let module = consume_stable_module_authorized(
+                clone_stable_module_with_budget(stable_module_owner(&key.owner)?, allocations)?,
+                allocations,
+                owner_catalog,
+            )?;
             if key.kind == K::ModuleStaticBindingCatalog {
                 QueryKey::ModuleStaticBindingCatalog(module)
             } else {

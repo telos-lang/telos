@@ -1,6 +1,7 @@
 //! Durable package metadata, requirement, and artifact identity descriptors.
 
 use crate::manifest::ValidatedProjectManifest;
+use phalcom_common::identity::BUILTIN_UNIVERSE;
 use std::fmt;
 
 /// Structured authorship metadata.
@@ -211,10 +212,14 @@ impl PackageInfoDescriptor {
 
     /// Constructs the canonical `PackageInfoDescriptor` for the builtin `universe` package.
     pub fn builtin_universe(version: Option<&str>) -> Self {
+        assert!(
+            version.is_none_or(|version| version == BUILTIN_UNIVERSE.version),
+            "builtin Universe version must match the shared package descriptor"
+        );
         Self {
-            name: "universe".to_string(),
-            namespace: "universe".to_string().into_boxed_str(),
-            version: version.map(|v| v.to_string()).or_else(|| Some(env!("CARGO_PKG_VERSION").to_string())),
+            name: BUILTIN_UNIVERSE.name.to_string(),
+            namespace: BUILTIN_UNIVERSE.namespace.to_string().into_boxed_str(),
+            version: Some(BUILTIN_UNIVERSE.version.to_string()),
             authors: vec![],
             description: Some("Primordial language and object universe for Phalcom.".to_string()),
             license: Some("Apache-2.0 OR MIT".to_string()),
@@ -222,7 +227,7 @@ impl PackageInfoDescriptor {
             repository: Some("https://github.com/aureat/phalcom-lang".to_string()),
             requirements: vec![],
             default_entry: None,
-            identity: PackageArtifactIdentity::Builtin("universe".to_string().into_boxed_str()),
+            identity: PackageArtifactIdentity::Builtin(BUILTIN_UNIVERSE.namespace.to_string().into_boxed_str()),
         }
     }
 

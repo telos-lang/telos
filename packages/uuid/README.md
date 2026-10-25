@@ -59,15 +59,12 @@ standard, but UUIDv5 is not a general collision-resistant security primitive.
 
 ## Integration status
 
-The implementation and conformance sources live in `packages/uuid/`. The
-`universe.crypto.sha1` source is in `packages/universe/src/crypto/` and uses
-Telos byte and bitwise operations. The active runtime's embedded Universe
-(`phalcom-core/core/universe/src/`) has not yet been migrated to that source
-tree: at present a production project importing `universe.crypto.sha1` cannot
-link. The conformance project under `tests/` is therefore authored but awaits
-that Universe integration before it can be executed. Source parse/export checks
-can be run with `cargo test -p phalcom-modules --test uuid_package`.
-The runtime conformance fixtures for tagged and checked values remain staged
-until that Universe integration. A shared generic `Id<Tag, Value>` abstraction,
-runtime benchmarks, and a concurrency-coordinated monotonic generator have not
-been established by this source-staged package.
+The implementation and conformance sources live in `packages/uuid/`; the
+builtin SHA-1 and byte APIs come from the canonical `packages/universe/src/`
+tree. The conformance project exercises UUID parsing, representation,
+generation, typed values, and SHA-1 through the ordinary compiler against both
+source-built and artifact-built Universe instances. These tests cover package
+behavior; they do not promise an unboxed 16-byte runtime representation or
+cross-fiber synchronization for monotonic generators. A shared generic
+`Id<Tag, Value>` abstraction and runtime benchmarks have not been established
+by this package.

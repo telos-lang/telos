@@ -1,1 +1,0 @@
-class ZipLengthMismatchError is Error {}

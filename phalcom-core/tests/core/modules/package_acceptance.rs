@@ -23,6 +23,21 @@ fn sha1_entry(scratch: &Path) -> EntrySelection {
     EntrySelection::Project(scratch.join("sha1-vectors"))
 }
 
+fn package_conformance_project(scratch: &Path, package: &str) -> PathBuf {
+    let repo_package = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../packages/{package}"));
+    let project = scratch.join(format!("{package}-conformance"));
+    let dependency = project.join(package);
+    copy_source(&repo_package, &dependency);
+    copy_source(&repo_package.join("tests/src"), &project.join("src"));
+
+    let namespace = format!("{package}_conformance");
+    let manifest = format!(
+        "[package]\nname = \"{package}-conformance\"\nnamespace = \"{namespace}\"\nversion = \"0.0.0\"\n\n[lib]\n\n[[bin]]\nname = \"{package}-conformance\"\nentry = \"{namespace}.main\"\n\n[dependencies]\n{package} = {{ path = \"{package}\" }}\n"
+    );
+    std::fs::write(project.join("Archon.toml"), manifest).unwrap();
+    project
+}
+
 fn universe_path(scratch: &Path) -> PathBuf {
     let path = std::env::var_os("PHALCOM_TEST_FULL_TELOSC_PATH")
         .map(PathBuf::from)
@@ -57,6 +72,24 @@ fn successful_child(universe: &Path, scratch: &Path, mode: &str) -> Output {
         String::from_utf8_lossy(&output.stderr)
     );
     output
+}
+
+fn assert_package_conformance_runs_on_source_and_artifact_vms(package: &str) {
+    let scratch = tempfile::tempdir().unwrap();
+    let project = package_conformance_project(scratch.path(), package);
+    let expected = source_output(EntrySelection::Project(project.clone()));
+    let universe = universe_path(scratch.path());
+    let mode = format!("{package}-conformance");
+    let output = successful_child(&universe, scratch.path(), &mode);
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    let begin = format!("BEGIN_{mode}\n");
+    let end = format!("END_{mode}\n");
+    let actual = stdout.split_once(&begin).unwrap().1.split_once(&end).unwrap().0;
+    assert_eq!(
+        actual.as_bytes(),
+        expected,
+        "{package} conformance output differs between source and artifact Universe VMs"
+    );
 }
 
 fn copy_source(from: &Path, to: &Path) {
@@ -194,6 +227,16 @@ fn sha1_known_answer_vectors_execute_on_source_and_artifact_vms() {
     assert!(String::from_utf8_lossy(&output.stdout).contains("PASS uuid-sha1\n"));
 }
 
+#[test]
+fn uuid_package_conformance_runs_on_source_and_artifact_vms() {
+    assert_package_conformance_runs_on_source_and_artifact_vms("uuid");
+}
+
+#[test]
+fn snowflake_package_conformance_runs_on_source_and_artifact_vms() {
+    assert_package_conformance_runs_on_source_and_artifact_vms("snowflake");
+}
+
 fn replace_section(bytes: &[u8], kind: SectionKind, payload: Vec<u8>) -> Vec<u8> {
     let view = TeloscContainerView::parse(bytes, &ValidationLimits::default()).unwrap();
     let mut header = view.header().clone();
@@ -225,7 +268,8 @@ fn fresh_process_package_acceptance_runner() {
     let universe = load_universe_telosc(Path::new(&universe), &limits).expect("load artifact Universe");
     let scratch = PathBuf::from(std::env::var_os("PHALCOM_TEST_PACKAGE_ACCEPTANCE_ROOT").unwrap());
     let artifact = scratch.join("slotmap.telosc");
-    match std::env::var("PHALCOM_TEST_PACKAGE_ACCEPTANCE_MODE").unwrap().as_str() {
+    let mode = std::env::var("PHALCOM_TEST_PACKAGE_ACCEPTANCE_MODE").unwrap();
+    match mode.as_str() {
         "build" => {
             let built = build_full_package_telosc(scratch.join("slotmap"), &universe, &[], &limits).expect("build real SlotMap full package artifact");
             let loaded = load_package_telosc_from_bytes(&built.bytes, &universe, &[], &limits).expect("validate built package artifact");
@@ -331,6 +375,20 @@ fn fresh_process_package_acceptance_runner() {
                 .expect("artifact Universe VM")
                 .run_compiled(&compiled)
                 .expect("artifact-backed SHA-1 known answers");
+        }
+        "uuid-conformance" | "snowflake-conformance" => {
+            let project = scratch.join(&mode);
+            let entry = EntrySelection::Project(project);
+            let compiled = universe
+                .compile_user_entry(entry)
+                .expect("compile package conformance against artifact Universe");
+            println!("BEGIN_{mode}");
+            universe
+                .new_vm()
+                .expect("artifact Universe VM")
+                .run_compiled(&compiled)
+                .expect("execute package conformance against artifact Universe");
+            println!("END_{mode}");
         }
         "parse-build" => {
             let built = build_full_package_telosc(scratch.join("parse"), &universe, &[], &limits).expect("build real Parse full package artifact");
