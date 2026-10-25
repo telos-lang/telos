@@ -148,6 +148,38 @@ fn collect_source_files(root: &Path, files: &mut Vec<PathBuf>) {
     }
 }
 
+/// How one node of an already-resolved project graph is realized.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum ResolvedProjectRealization {
+    /// Compiled from this source tree.
+    Source {
+        /// Directory identifying the project (its source identity).
+        root_dir: PathBuf,
+        /// Directory holding `package.ph` and the module tree.
+        source_root: PathBuf,
+        /// Project-relative entry module, when the node has one.
+        entry: Option<ModulePath>,
+    },
+    /// Imported from an artifact that was already admitted into the universe.
+    Artifact,
+}
+
+/// One node of an already-resolved project graph handed to
+/// [`ProjectUniverse::register_resolved_project_graph`].
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ResolvedProjectSpec {
+    /// Package name.
+    pub name: String,
+    /// Exact package version.
+    pub version: String,
+    /// Canonical module namespace.
+    pub namespace: ModuleComponent,
+    /// Source or artifact realization.
+    pub realization: ResolvedProjectRealization,
+    /// Exact dependency edges as `(import alias, node position in the same spec list)`.
+    pub dependencies: Vec<(ModuleComponent, usize)>,
+}
+
 /// The set of all resolved projects participating in a compilation or analysis session.
 #[derive(Debug, Clone)]
 pub struct ProjectUniverse {
@@ -598,6 +630,148 @@ impl ProjectUniverse {
         self.roots.insert(source_identity, next_id);
 
         Ok(next_id)
+    }
+
+    /// Registers an already-resolved package graph without reading any manifest.
+    ///
+    /// The caller (the toolchain's build-plan executor) has already decided
+    /// every package, version, and dependency alias; this method only builds
+    /// the matching native graph. It never loads `project.toml`, resolves a
+    /// dependency, or chooses between source and artifact: each spec says which.
+    ///
+    /// Returns the native project id of every spec, in `specs` order. Spec
+    /// indices (including those in [`ResolvedProjectSpec::dependencies`]) are
+    /// positions in this call only and are never stored.
+    ///
+    /// Every node takes its package-identity id (see [`package_project_id`]),
+    /// the id it has when the same package is loaded as an artifact, so
+    /// numbering does not depend on the order or size of the spec list.
+    /// [`ResolvedProjectRealization::Artifact`] nodes must already be admitted
+    /// (their artifact imported) and are only looked up, never created. An
+    /// artifact node's own dependencies are closed inside its artifact, so its
+    /// edges are validated but not mirrored into the native graph.
+    ///
+    /// # Errors
+    ///
+    /// Fails, leaving the universe unchanged, on a dangling or cyclic edge, a
+    /// duplicate or reserved alias, two specs deriving one id, an id owned by a
+    /// different project, a source root that is not a directory with a
+    /// `package.ph`, or an artifact node that has not been admitted.
+    pub fn register_resolved_project_graph(&mut self, specs: &[ResolvedProjectSpec]) -> Result<Vec<ResolvedProjectId>, ProjectError> {
+        let invalid = |message: String| ProjectError::InvalidResolvedGraph(message);
+        let universe_root = ModuleComponent::from_identifier("universe").expect("valid identifier");
+
+        let mut ids = Vec::with_capacity(specs.len());
+        let mut claimed = BTreeMap::new();
+        for spec in specs {
+            let id = package_project_id(&spec.name, &spec.version);
+            if claimed.insert(id, &spec.name).is_some() {
+                return Err(ProjectError::PackageProjectIdCollision {
+                    package: spec.name.clone(),
+                    id,
+                });
+            }
+            ids.push(id);
+        }
+
+        for (index, spec) in specs.iter().enumerate() {
+            let mut aliases = HashSet::new();
+            for (alias, target) in &spec.dependencies {
+                if *target >= specs.len() {
+                    return Err(invalid(format!("package '{}' depends on absent node {target}", spec.name)));
+                }
+                if *alias == universe_root || *alias == spec.namespace {
+                    return Err(ProjectError::ImportRootCollision {
+                        alias: alias.to_string(),
+                        reason: format!("a reserved or own root of package '{}'", spec.name),
+                    });
+                }
+                if !aliases.insert(alias) {
+                    return Err(invalid(format!("package '{}' declares alias '{alias}' twice", spec.name)));
+                }
+            }
+            if let ResolvedProjectRealization::Artifact = spec.realization
+                && !self.projects.iter().any(|project| project.id == ids[index] && project.persistent_project)
+            {
+                return Err(invalid(format!("artifact package '{}' {} has not been admitted", spec.name, spec.version)));
+            }
+        }
+
+        // Depth-first cycle check over every edge, artifact edges included.
+        let mut state = vec![0u8; specs.len()]; // 0 new, 1 active, 2 done
+        fn visit(specs: &[ResolvedProjectSpec], index: usize, state: &mut [u8]) -> Result<(), ProjectError> {
+            state[index] = 1;
+            for (_, target) in &specs[index].dependencies {
+                match state[*target] {
+                    1 => return Err(ProjectError::ProjectDependencyCycle { chain: format!("{} → {}", specs[index].name, specs[*target].name) }),
+                    0 => visit(specs, *target, state)?,
+                    _ => {}
+                }
+            }
+            state[index] = 2;
+            Ok(())
+        }
+        for index in 0..specs.len() {
+            if state[index] == 0 {
+                visit(specs, index, &mut state)?;
+            }
+        }
+
+        // Build every new project before mutating, so failure leaves `self` unchanged.
+        let mut additions = Vec::new();
+        for (index, spec) in specs.iter().enumerate() {
+            let id = ids[index];
+            let ResolvedProjectRealization::Source { root_dir, source_root, entry } = &spec.realization else {
+                continue;
+            };
+            let root_dir = root_dir.canonicalize().map_err(|_| ProjectError::InvalidSourceRoot(root_dir.clone()))?;
+            let source_root = source_root.canonicalize().map_err(|_| ProjectError::InvalidSourceRoot(source_root.clone()))?;
+            if !source_root.is_dir() {
+                return Err(ProjectError::InvalidSourceRoot(source_root));
+            }
+            if !source_root.join("package.ph").is_file() {
+                return Err(ProjectError::MissingRootPackage(source_root));
+            }
+            let source_identity = ProjectSourceIdentity::from_path(&root_dir);
+            if let Some(existing) = self.projects.iter().find(|project| project.id == id) {
+                if existing.source_identity == source_identity && existing.persistent_project {
+                    continue;
+                }
+                return Err(ProjectError::PackageProjectIdCollision {
+                    package: spec.name.clone(),
+                    id,
+                });
+            }
+            let dependencies = spec
+                .dependencies
+                .iter()
+                .map(|(alias, target)| (alias.clone(), ids[*target]))
+                .collect::<BTreeMap<_, _>>();
+            let mut import_roots = BTreeMap::new();
+            import_roots.insert(universe_root.clone(), (ImportRootTarget::Universe, false));
+            import_roots.insert(spec.namespace.clone(), (ImportRootTarget::Resolved(id), true));
+            for (alias, target) in &dependencies {
+                import_roots.insert(alias.clone(), (ImportRootTarget::Resolved(*target), false));
+            }
+            additions.push(ResolvedProject {
+                id,
+                name: spec.name.clone(),
+                namespace: spec.namespace.clone(),
+                root_dir,
+                source_root,
+                entry: entry.clone(),
+                dependencies,
+                import_roots,
+                source_identity,
+                persistent_project: true,
+                manifest: None,
+            });
+        }
+        for project in additions {
+            self.roots.insert(project.source_identity.clone(), project.id);
+            self.projects.push(project);
+        }
+        Ok(ids)
     }
 
     /// Loads a legacy synthetic compatibility context without a `project.toml`.

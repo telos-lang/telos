@@ -45,6 +45,10 @@ pub enum ProjectError {
     /// Two distinct packages derived the same package-identity project id.
     #[error("Package project id collision: '{package}' derives {id}, already bound to another project")]
     PackageProjectIdCollision { package: String, id: crate::identity::ResolvedProjectId },
+
+    /// An already-resolved project graph handed to the universe is malformed.
+    #[error("Invalid resolved project graph: {0}")]
+    InvalidResolvedGraph(String),
 }
 
 // ── Source / Resolution Errors ─────────────────────────────────────────────

@@ -71,8 +71,8 @@ pub use package_info::{
     PackageArtifactIdentity, PackageAuthorDescriptor, PackageInfoDescriptor, PackageOrigin, PackageRequirementDescriptor, ResolvedProjectDependencyDescriptor,
 };
 pub use project::{
-    PackageAuthorityRegistrationError, ProjectUniverse, ResolvedProject, TrustedPackageResolver, ValidatedPackageAuthorityReceipt, discover_owning_project,
-    discover_standalone_package_root, package_project_id,
+    PackageAuthorityRegistrationError, ProjectUniverse, ResolvedProject, ResolvedProjectRealization, ResolvedProjectSpec, TrustedPackageResolver,
+    ValidatedPackageAuthorityReceipt, discover_owning_project, discover_standalone_package_root, package_project_id,
 };
 pub use query::{ModuleQueryFacade, query_fallback_scan_count, reset_query_fallback_scan_count};
 pub use resolver::{
