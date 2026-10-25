@@ -45,17 +45,24 @@ if [[ -z "$lane" || "$lane" == "-h" || "$lane" == "--help" ]]; then
 fi
 shift
 
+preflight_universe() {
+  cargo run -q -p telos-cli --bin telos -- universe ensure --state packages/universe/.telos --output artifacts/universe.telosc
+}
+
 case "$lane" in
   ast)
     cargo test -p phalcom-ast --test integration "$@"
     ;;
   core)
+    preflight_universe
     cargo test -p phalcom-core "$@"
     ;;
   core-integration)
+    preflight_universe
     cargo test -p phalcom-core --test core "$@"
     ;;
   lang)
+    preflight_universe
     label="${1:-}"; [[ -n "$label" ]] && shift
     if [[ -n "$label" ]]; then
       cargo test -p phalcom-core --test language-corpus "corpus::$label" "$@"
@@ -64,12 +71,15 @@ case "$lane" in
     fi
     ;;
   invariants)
+    preflight_universe
     cargo test -p phalcom-core --test core invariants "$@"
     ;;
   lsp)
+    preflight_universe
     cargo test -p phalcom-lsp "$@"
     ;;
   repl)
+    preflight_universe
     cargo test -p phalcom-repl --test repl_phase_b "$@"
     ;;
   workspace)

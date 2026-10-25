@@ -12,6 +12,7 @@ pub mod doc;
 pub mod error;
 pub mod inspect;
 pub mod input;
+pub mod universe;
 
 use clap::Parser as _;
 use cli::{Cli, Command};
@@ -48,6 +49,7 @@ pub fn execute(args: impl IntoIterator<Item = OsString>) -> u8 {
 
 fn dispatch(command: Command) -> Result<(), CliError> {
     match command {
+        Command::Universe(args) => universe::universe(&args),
         Command::Compile(args) => input::compile(&args),
         Command::Check(args) => input::check(&args),
         Command::Run(args) => input::run_package(&args),

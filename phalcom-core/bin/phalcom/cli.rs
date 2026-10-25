@@ -150,9 +150,18 @@ pub enum Commands {
 pub enum ArtifactCommand {
     /// Compile the canonical Universe into a full compiler + executable artifact
     Universe {
+        /// Optional path to `.telos` state directory
+        #[arg(long, value_name = "dir")]
+        state: Option<PathBuf>,
         /// Output path for `universe.telosc`
         #[arg(short, long, value_name = "path")]
         output: PathBuf,
+        /// Force a cold build
+        #[arg(long)]
+        fresh: bool,
+        /// Explain build disposition
+        #[arg(long)]
+        explain: bool,
     },
     /// Compile a package project into a full compiler + executable artifact
     Package {
@@ -188,16 +197,22 @@ pub enum ArtifactCommand {
 /// Executes one [`ArtifactCommand`].
 pub fn cmd_artifact(command: ArtifactCommand) -> Result<()> {
     use phalcom_compiler_artifact::limits::ValidationLimits;
-    use phalcom_core::modules::canonical_artifact::{build_full_universe_telosc, load_universe_telosc, write_full_universe_telosc};
+    use phalcom_core::modules::canonical_artifact::load_universe_telosc;
     use phalcom_core::modules::{build_full_package_telosc, load_package_telosc, write_full_package_telosc};
 
     let limits = ValidationLimits::default();
     match command {
-        ArtifactCommand::Universe { output } => {
-            let canonical = phalcom_core::modules::canonical_universe_program().map_err(|error| anyhow::anyhow!("{error}"))?;
-            let built = build_full_universe_telosc(canonical, &limits).map_err(|error| anyhow::anyhow!("{error}"))?;
-            write_full_universe_telosc(&output, &built).map_err(|error| anyhow::anyhow!("{error}"))?;
-            eprintln!("wrote {} ({} bytes)", output.display(), built.bytes.len());
+        ArtifactCommand::Universe { state, output, fresh, explain } => {
+            let state_dir = state
+                .or_else(phalcom_core::modules::universe_artifact_store::configured_universe_state_dir)
+                .unwrap_or_else(phalcom_core::modules::universe_artifact_store::configured_universe_state_path);
+            let report = phalcom_core::modules::universe_artifact_store::build_universe_artifact(
+                &state_dir,
+                &output,
+                fresh,
+                explain,
+            ).map_err(|error| anyhow::anyhow!("{error}"))?;
+            eprintln!("universe: {:?} (generation {})", report.disposition, report.generation);
         }
         ArtifactCommand::Package { project, universe, dependencies, output } => {
             let loaded = load_universe_telosc(&universe, &limits).map_err(|error| anyhow::anyhow!("{error}"))?;

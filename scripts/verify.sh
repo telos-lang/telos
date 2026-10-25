@@ -54,6 +54,9 @@ if rg -n "MemberAstRef::INVALID|native.*usize::MAX|usize::MAX.*native" phalcom-l
   exit 1
 fi
 
+step "preflight ensure canonical universe artifact"
+cargo run -p telos-cli --bin telos -- universe ensure --state packages/universe/.telos --output artifacts/universe.telosc
+
 if (( run_build )); then
   step "cargo build --workspace"
   cargo build --workspace

@@ -362,3 +362,172 @@ fn ic_19_schema_bump_discards_old_state() {
     let schema_text = fs::read_to_string(state_dir.join("SCHEMA")).unwrap();
     assert_eq!(schema_text.trim(), "1");
 }
+
+/// UIC-01: ensure twice, no edit -> second is Unchanged.
+#[test]
+fn uic_01_ensure_twice_no_edit_is_unchanged() {
+    let state_dir = phalcom_core::modules::universe_artifact_store::configured_universe_state_path();
+    let output = phalcom_core::modules::universe_artifact_store::configured_universe_artifact_path()
+        .expect("PHALCOM_UNIVERSE_ARTIFACT is set");
+
+    let report1 = phalcom_core::modules::universe_artifact_store::ensure_universe_artifact(
+        &state_dir,
+        &output,
+        false,
+    ).expect("first ensure succeeds");
+    assert!(
+        matches!(report1.disposition, Disposition::Cold(_) | Disposition::Unchanged),
+        "first ensure must be cold or unchanged"
+    );
+
+    let meta1 = fs::metadata(&output).unwrap();
+    let mtime1 = meta1.modified().unwrap();
+
+    let report2 = phalcom_core::modules::universe_artifact_store::ensure_universe_artifact(
+        &state_dir,
+        &output,
+        false,
+    ).expect("second ensure succeeds");
+    assert_eq!(report2.disposition, Disposition::Unchanged);
+    assert_eq!(report1.generation, report2.generation);
+    assert_eq!(report1.artifact_digest, report2.artifact_digest);
+    assert!(!report2.stats.artifact_written);
+
+    let meta2 = fs::metadata(&output).unwrap();
+    let mtime2 = meta2.modified().unwrap();
+    assert_eq!(mtime1, mtime2, "projection must not be touched on Unchanged");
+}
+
+/// UIC-06: 16 concurrent consumer processes on a stale artifact, non-strict -> exactly one build; all load one generation.
+#[test]
+fn uic_06_concurrent_consumers_stale_artifact() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let temp = tempfile::tempdir().unwrap();
+    let (pkg_root, state_dir, projection) = setup_test_package(temp.path());
+
+    let compile_count = Arc::new(AtomicUsize::new(0));
+    let barrier = Arc::new(std::sync::Barrier::new(16));
+    let mut handles = Vec::new();
+
+    for _ in 0..16 {
+        let b = Arc::clone(&barrier);
+        let c = Arc::clone(&compile_count);
+        let r = pkg_root.clone();
+        let s = state_dir.clone();
+        let p = projection.clone();
+
+        handles.push(std::thread::spawn(move || {
+            b.wait();
+            let builder = IncrementalBuilder::new();
+            let req = BuildRequest {
+                package_root: &r,
+                package_name: "my_package".to_string(),
+                package_namespace: None,
+                package_version: "0.1.0".to_string(),
+                profile: "debug".to_string(),
+                state_dir: &s,
+                projection: Some(&p),
+                dependencies: &[],
+                force_cold: false,
+                producer_override: None,
+            };
+            builder.build_with_compiler(&req, |request, staging| {
+                c.fetch_add(1, Ordering::SeqCst);
+                dummy_compiler(request, staging)
+            }).unwrap()
+        }));
+    }
+
+    let reports: Vec<_> = handles.into_iter().map(|h| h.join().unwrap()).collect();
+    assert_eq!(compile_count.load(Ordering::SeqCst), 1, "exactly one build must execute");
+
+    let first_gen = reports[0].generation;
+    for report in &reports {
+        assert_eq!(report.generation, first_gen, "all 16 consumers must resolve the same generation");
+    }
+
+    let cold_count = reports.iter().filter(|r| matches!(r.disposition, Disposition::Cold(_))).count();
+    let unchanged_count = reports.iter().filter(|r| matches!(r.disposition, Disposition::Unchanged)).count();
+    assert_eq!(cold_count, 1, "one thread must get cold disposition");
+    assert_eq!(unchanged_count, 15, "15 threads must get unchanged disposition");
+}
+
+/// UIC-07: failed update (introduce a type error) -> no publication; previous artifact loads.
+#[test]
+fn uic_07_failed_update_publishes_nothing() {
+    let temp = tempfile::tempdir().unwrap();
+    let (pkg_root, state_dir, projection) = setup_test_package(temp.path());
+
+    let builder = IncrementalBuilder::new();
+    let request = BuildRequest {
+        package_root: &pkg_root,
+        package_name: "my_package".to_string(),
+        package_namespace: None,
+        package_version: "0.1.0".to_string(),
+        profile: "debug".to_string(),
+        state_dir: &state_dir,
+        projection: Some(&projection),
+        dependencies: &[],
+        force_cold: false,
+        producer_override: None,
+    };
+
+    // Initial build succeeds
+    let _report1 = builder
+        .build_with_compiler(&request, dummy_compiler)
+        .expect("initial build succeeds");
+    let initial_bytes = fs::read(&projection).unwrap();
+
+    let state = PackageStateDir::open(&state_dir).unwrap();
+    let initial_current = state.read_current("debug").unwrap();
+
+    // Now introduce an edit and simulate compilation failure (type error)
+    fs::write(pkg_root.join("main.ph"), "class Main { type error syntax }").unwrap();
+
+    let failing_compiler = |_req: &BuildRequest<'_>, _staging: &Path| -> Result<Vec<u8>, String> {
+        Err("type error: invalid type expression".to_string())
+    };
+
+    let result = builder.build_with_compiler(&request, failing_compiler);
+    assert!(result.is_err(), "build must fail on compiler error");
+    assert!(matches!(result.unwrap_err(), BuildError::Compilation(_)));
+
+    // Verify current generation is unchanged
+    let current_after = state.read_current("debug").unwrap();
+    assert_eq!(initial_current, current_after, "current pointer must not move on failure");
+
+    // Verify projection file is unchanged
+    let current_bytes = fs::read(&projection).unwrap();
+    assert_eq!(initial_bytes, current_bytes, "previous artifact must remain on disk");
+}
+
+/// UIC-08: strict consumer on stale artifact -> fails with the `ensure` command in the message.
+#[test]
+fn uic_08_strict_consumer_fails_with_ensure_command() {
+    use phalcom_core::modules::universe_artifact_store::check_universe_artifact_freshness;
+
+    let temp = tempfile::tempdir().unwrap();
+    let state_dir = temp.path().join(".telos");
+    let fake_artifact = temp.path().join("universe.telosc");
+
+    // Case 1: missing artifact
+    let err = match check_universe_artifact_freshness(&fake_artifact, Some(&state_dir), true) {
+        Err(e) => e,
+        Ok(_) => panic!("strict check must fail on missing artifact"),
+    };
+    assert!(
+        err.contains("telos universe ensure"),
+        "error message must contain the ensure command hint: {err}"
+    );
+
+    // Case 2: stale artifact bytes
+    fs::write(&fake_artifact, b"stale bytes").unwrap();
+    let err2 = match check_universe_artifact_freshness(&fake_artifact, Some(&state_dir), true) {
+        Err(e) => e,
+        Ok(_) => panic!("strict check must fail on stale artifact"),
+    };
+    assert!(
+        err2.contains("telos universe ensure"),
+        "error message must contain the ensure command hint: {err2}"
+    );
+}

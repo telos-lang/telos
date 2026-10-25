@@ -289,6 +289,24 @@ impl IncrementalBuilder {
         let artifact_digest = ArtifactDigest::digest(&candidate_bytes);
         check_failpoint(FailPoint::AfterValidate)?;
 
+        // First-generation adoption / divergence check (D9)
+        if previous_manifest.is_none() {
+            if let Some(proj_path) = request.projection {
+                if proj_path.exists() {
+                    if let Ok(existing_bytes) = fs::read(proj_path) {
+                        if existing_bytes == candidate_bytes {
+                            // Adopted existing file; byte equality confirmed.
+                        } else {
+                            eprintln!(
+                                "[telos] note: candidate artifact diverges from existing {}",
+                                proj_path.display()
+                            );
+                        }
+                    }
+                }
+            }
+        }
+
         // 10. Publish artifact to objects/<ab>/<artifact-digest>
         state.publish_object(&artifact_digest, &candidate_bytes)?;
 
@@ -354,6 +372,56 @@ impl IncrementalBuilder {
     ) -> Result<(ArtifactDigest, BTreeMap<String, ArtifactDigest>, (usize, usize, usize)), BuildError> {
         let index_path = state.sources_index_path();
         let mut stat_index = SourceStatIndex::load(&index_path).unwrap_or_default();
+
+        if request.package_name == "universe" {
+            let provider = phalcom_modules::UniverseSourceProvider::new();
+            let mut module_fingerprints = BTreeMap::new();
+            let mut changed_count = 0;
+            let mut added_count = 0;
+
+            for node in provider.nodes() {
+                let path = phalcom_modules::ModulePath::from_components(
+                    node.path
+                        .iter()
+                        .map(|c| phalcom_modules::ModuleComponent::from_identifier(c).expect("canonical Universe component"))
+                        .collect::<Vec<_>>(),
+                );
+                let module = phalcom_modules::ModuleId::universe(path);
+                let module_name = module.to_string();
+                if let Ok(source) = provider.source_text(&module) {
+                    let mut hasher = ArtifactHasher::new_domain(DOMAIN_SOURCE);
+                    hasher.write(source.as_bytes());
+                    let computed = hasher.finalize();
+
+                    if let Some(prev) = stat_index.entries.get(&module_name) {
+                        if prev.digest != computed {
+                            changed_count += 1;
+                        }
+                    } else {
+                        added_count += 1;
+                    }
+                    stat_index.update(module_name.clone(), source.len() as u64, 0, 0, computed);
+                    module_fingerprints.insert(module_name, computed);
+                }
+            }
+
+            let deleted_count = stat_index
+                .entries
+                .keys()
+                .filter(|k| !module_fingerprints.contains_key(*k))
+                .count();
+
+            stat_index.entries.retain(|k, _| module_fingerprints.contains_key(k));
+            let _ = stat_index.save(&index_path);
+
+            let whole_source_digest = crate::modules::universe_artifact_store::universe_source_digest();
+            return Ok((
+                whole_source_digest,
+                module_fingerprints,
+                (changed_count, added_count, deleted_count),
+            ));
+        }
+
         let mut module_fingerprints = BTreeMap::new();
 
         let mut scanned_files = Vec::new();

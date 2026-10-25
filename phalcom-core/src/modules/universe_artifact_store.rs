@@ -34,14 +34,16 @@
 //! `committed_universe_artifact_is_current` integration test rebuilds the
 //! artifact from source and compares bytes to guard that case.
 
-use crate::modules::canonical_artifact::{LoadedUniverseArtifact, build_full_universe_telosc, load_universe_telosc, write_full_universe_telosc};
+use crate::incremental::engine::{BuildError, BuildReport, BuildRequest, IncrementalBuilder};
+use crate::incremental::state::PackageStateDir;
+use crate::modules::canonical_artifact::{LoadedUniverseArtifact, build_full_universe_telosc, load_universe_telosc};
 use phalcom_compiler_artifact::digest::{ArtifactDigest, ArtifactHasher, DOMAIN_SOURCE};
 use phalcom_compiler_artifact::limits::ValidationLimits;
 use phalcom_modules::{ModuleComponent, ModuleId, ModulePath, UniverseSourceProvider};
 use std::collections::BTreeMap;
-use std::fs::{File, OpenOptions};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
+use telos_producer_fingerprint::PRODUCER;
 
 /// Environment variable naming the shared `universe.telosc` file.
 ///
@@ -54,6 +56,24 @@ pub const UNIVERSE_ARTIFACT_ENV: &str = "PHALCOM_UNIVERSE_ARTIFACT";
 /// Any non-empty value other than `0` makes freshness failures panic with a
 /// regeneration hint instead of rebuilding the file.
 pub const UNIVERSE_ARTIFACT_STRICT_ENV: &str = "PHALCOM_UNIVERSE_ARTIFACT_STRICT";
+
+/// Environment variable naming the package-local `.telos` state directory for Universe.
+pub const UNIVERSE_STATE_ENV: &str = "PHALCOM_UNIVERSE_STATE";
+
+/// Returns the configured Universe `.telos` state directory.
+///
+/// Defaults to `packages/universe/.telos` when [`UNIVERSE_STATE_ENV`] is unset or empty.
+pub fn configured_universe_state_path() -> PathBuf {
+    std::env::var_os(UNIVERSE_STATE_ENV)
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("packages/universe/.telos"))
+}
+
+/// Returns the configured Universe `.telos` state directory, if [`UNIVERSE_STATE_ENV`] is explicitly set.
+pub fn configured_universe_state_dir() -> Option<PathBuf> {
+    std::env::var_os(UNIVERSE_STATE_ENV).filter(|v| !v.is_empty()).map(PathBuf::from)
+}
 
 static CONFIGURED_UNIVERSE_ARTIFACT: OnceLock<Option<Arc<LoadedUniverseArtifact>>> = OnceLock::new();
 
@@ -115,7 +135,55 @@ pub fn embedded_universe_source_digest() -> ArtifactDigest {
     universe_source_digest()
 }
 
-/// Rebuilds the canonical Universe artifact from embedded source and
+/// Builds the Universe artifact using the incremental engine.
+///
+/// When `force_cold` is false, runs `ensure` semantics (disposition `Unchanged` if fresh).
+pub fn build_universe_artifact(
+    state_dir: &Path,
+    output: &Path,
+    force_cold: bool,
+    explain: bool,
+) -> Result<BuildReport, BuildError> {
+    let universe_root = PathBuf::from(phalcom_modules::builtin::UNIVERSE_ROOT_PATH);
+    let request = BuildRequest {
+        package_root: &universe_root,
+        package_name: "universe".to_string(),
+        package_namespace: Some("universe".to_string()),
+        package_version: "0.1.0".to_string(),
+        profile: "debug".to_string(),
+        state_dir,
+        projection: Some(output),
+        dependencies: &[],
+        force_cold,
+        producer_override: None,
+    };
+    let builder = IncrementalBuilder::new();
+    let report = builder.build_with_compiler(&request, |_req, _staging| {
+        let limits = ValidationLimits::default();
+        let canonical = crate::modules::canonical_universe_program()
+            .map_err(|error| format!("canonical Universe build failed: {error}"))?;
+        let built = build_full_universe_telosc(canonical, &limits)
+            .map_err(|error| format!("Universe artifact build failed: {error}"))?;
+        Ok(built.bytes)
+    })?;
+
+    if explain {
+        eprintln!("universe: {:?} (generation {})", report.disposition, report.generation);
+    }
+
+    Ok(report)
+}
+
+/// Ensures the Universe artifact is up to date at `output`, building only if stale.
+pub fn ensure_universe_artifact(
+    state_dir: &Path,
+    output: &Path,
+    explain: bool,
+) -> Result<BuildReport, BuildError> {
+    build_universe_artifact(state_dir, output, false, explain)
+}
+
+/// Rebuilds the canonical Universe artifact via the incremental engine and
 /// atomically writes it to `path`, returning the written bytes.
 ///
 /// # Errors
@@ -123,30 +191,36 @@ pub fn embedded_universe_source_digest() -> ArtifactDigest {
 /// Returns a description of the failing canonical build, artifact build, or
 /// write step.
 pub fn regenerate_universe_artifact(path: &Path) -> Result<Vec<u8>, String> {
-    let limits = ValidationLimits::default();
-    let canonical = crate::modules::canonical_universe_program().map_err(|error| format!("canonical Universe build failed: {error}"))?;
-    let built = build_full_universe_telosc(canonical, &limits).map_err(|error| format!("Universe artifact build failed: {error}"))?;
-    if let Some(parent) = path.parent().filter(|parent| !parent.as_os_str().is_empty()) {
-        std::fs::create_dir_all(parent).map_err(|error| format!("create {}: {error}", parent.display()))?;
-    }
-    write_full_universe_telosc(path, &built).map_err(|error| format!("write {}: {error}", path.display()))?;
-    Ok(built.bytes)
+    let state_dir = configured_universe_state_path();
+    let _report = build_universe_artifact(&state_dir, path, true, false)
+        .map_err(|error| format!("cannot regenerate Universe artifact: {error}"))?;
+    std::fs::read(path).map_err(|error| format!("cannot read regenerated {}: {error}", path.display()))
 }
 
 fn strict_mode() -> bool {
     std::env::var_os(UNIVERSE_ARTIFACT_STRICT_ENV).is_some_and(|value| !value.is_empty() && value != "0")
 }
 
-fn regeneration_hint(path: &Path) -> String {
+fn regeneration_hint(path: &Path, state_dir: &Path) -> String {
     format!(
-        "regenerate it with `cargo run -p phalcom-core --bin phalcom -- artifact universe --output {}` and commit the result",
+        "refresh it with `telos universe ensure --state {} --output {}` and commit the result",
+        state_dir.display(),
         path.display()
     )
 }
 
 /// Loads `path` and reports why it cannot serve this binary, if it cannot.
-fn load_fresh(path: &Path, expected_source: ArtifactDigest) -> Result<Arc<LoadedUniverseArtifact>, String> {
-    let artifact = load_universe_telosc(path, &ValidationLimits::default()).map_err(|error| format!("cannot load {}: {error}", path.display()))?;
+///
+/// In addition to container validation and whole-package source digest comparison,
+/// when `state_dir` contains a current generation manifest for this artifact, checks
+/// that compiler producer fingerprints match the running binary.
+pub fn load_fresh(
+    path: &Path,
+    expected_source: ArtifactDigest,
+    state_dir: Option<&Path>,
+) -> Result<Arc<LoadedUniverseArtifact>, String> {
+    let artifact = load_universe_telosc(path, &ValidationLimits::default())
+        .map_err(|error| format!("cannot load {}: {error}", path.display()))?;
     if !artifact.has_portable_executable() {
         return Err(format!("{} has no portable executable section", path.display()));
     }
@@ -157,43 +231,77 @@ fn load_fresh(path: &Path, expected_source: ArtifactDigest) -> Result<Arc<Loaded
             path.display()
         ));
     }
+    if let Some(state_path) = state_dir {
+        if state_path.exists() {
+            if let Ok(state) = PackageStateDir::open(state_path) {
+                if let Some(current_id) = state.read_current("debug") {
+                    if let Ok(manifest) = state.read_manifest(&current_id) {
+                        if manifest.artifact_digest == artifact.artifact_digest() {
+                            if manifest.producer_fingerprints != PRODUCER {
+                                return Err(format!(
+                                    "compiler producer fingerprints changed for {} (rebuild required)",
+                                    path.display()
+                                ));
+                            }
+                        } else {
+                            return Err(format!(
+                                "{} digest does not match current state generation artifact in {}",
+                                path.display(),
+                                state_path.display()
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+    }
     Ok(artifact)
+}
+
+/// Checks whether `path` is fresh according to Universe sources and state directory.
+///
+/// In strict mode, returns a formatted error containing the `telos universe ensure` hint.
+pub fn check_universe_artifact_freshness(
+    path: &Path,
+    state_dir: Option<&Path>,
+    strict: bool,
+) -> Result<Arc<LoadedUniverseArtifact>, String> {
+    let expected_source = universe_source_digest();
+    let state_path = state_dir.map(PathBuf::from).unwrap_or_else(configured_universe_state_path);
+    match load_fresh(path, expected_source, Some(&state_path)) {
+        Ok(artifact) => Ok(artifact),
+        Err(stale) => {
+            if strict {
+                Err(format!(
+                    "{UNIVERSE_ARTIFACT_ENV} artifact is not usable: {stale}; {} ({UNIVERSE_ARTIFACT_STRICT_ENV} forbids regenerating it here)",
+                    regeneration_hint(path, &state_path),
+                ))
+            } else {
+                Err(stale)
+            }
+        }
+    }
 }
 
 fn resolve_configured_universe_artifact() -> Option<Arc<LoadedUniverseArtifact>> {
     let path = configured_universe_artifact_path()?;
+    let state_dir = configured_universe_state_path();
     let expected_source = universe_source_digest();
-    let stale = match load_fresh(&path, expected_source) {
+    let stale = match load_fresh(&path, expected_source, Some(&state_dir)) {
         Ok(artifact) => return Some(artifact),
         Err(reason) => reason,
     };
     if strict_mode() {
         panic!(
             "{UNIVERSE_ARTIFACT_ENV} artifact is not usable: {stale}; {} ({UNIVERSE_ARTIFACT_STRICT_ENV} forbids regenerating it here)",
-            regeneration_hint(&path)
+            regeneration_hint(&path, &state_dir)
         );
     }
 
-    // Serialize regeneration across processes. Whoever wins the lock rebuilds;
-    // everyone else re-checks after acquiring it and finds the fresh file.
-    let lock_path = path.with_extension("telosc.lock");
-    if let Some(parent) = lock_path.parent().filter(|parent| !parent.as_os_str().is_empty()) {
-        let _ = std::fs::create_dir_all(parent);
-    }
-    let lock = OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .write(true)
-        .open(&lock_path)
-        .unwrap_or_else(|error| panic!("cannot open Universe artifact lock {}: {error}", lock_path.display()));
-    File::lock(&lock).unwrap_or_else(|error| panic!("cannot lock {}: {error}", lock_path.display()));
-    if let Ok(artifact) = load_fresh(&path, expected_source) {
-        return Some(artifact);
-    }
-    eprintln!("[phalcom] {stale}; rebuilding {} from Universe source", path.display());
-    let bytes = regenerate_universe_artifact(&path).unwrap_or_else(|error| panic!("cannot regenerate {}: {error}", path.display()));
-    drop(lock);
-    let artifact = crate::modules::canonical_artifact::load_universe_telosc_from_bytes(&bytes, &ValidationLimits::default())
+    eprintln!("[phalcom] {stale}; refreshing {} via incremental engine", path.display());
+    ensure_universe_artifact(&state_dir, &path, false)
+        .unwrap_or_else(|error| panic!("cannot refresh Universe artifact {}: {error}", path.display()));
+    let artifact = load_universe_telosc(&path, &ValidationLimits::default())
         .unwrap_or_else(|error| panic!("regenerated {} does not load: {error}", path.display()));
     Some(artifact)
 }

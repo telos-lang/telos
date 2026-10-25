@@ -23,6 +23,8 @@ pub struct Cli {
 /// The driver's commands.
 #[derive(Debug, Subcommand)]
 pub enum Command {
+    /// Manage the canonical Universe artifact.
+    Universe(UniverseArgs),
     /// Compile a package from explicit resolved inputs and freeze its `.telosc`.
     Compile(CompileArgs),
     /// Semantically check a package from explicit resolved inputs.
@@ -230,4 +232,38 @@ pub struct VerifyArgs {
     /// Dependency artifacts for composition (repeatable, any order).
     #[arg(long = "with-artifact", value_name = "FILE")]
     pub with_artifact: Vec<PathBuf>,
+}
+
+/// Arguments of `telos universe`.
+#[derive(Debug, Args)]
+pub struct UniverseArgs {
+    /// Universe operation to perform.
+    #[command(subcommand)]
+    pub command: UniverseCommand,
+}
+
+/// Operations on the canonical Universe artifact.
+#[derive(Debug, Subcommand)]
+pub enum UniverseCommand {
+    /// Ensure the Universe artifact is up to date, building incrementally if needed.
+    Ensure(UniverseBuildArgs),
+    /// Build the Universe artifact.
+    Build(UniverseBuildArgs),
+}
+
+/// Arguments for `telos universe ensure` and `telos universe build`.
+#[derive(Debug, Args)]
+pub struct UniverseBuildArgs {
+    /// Path to `<package>/.telos/` state directory.
+    #[arg(long, value_name = "DIR")]
+    pub state: PathBuf,
+    /// Path to output `.telosc` artifact.
+    #[arg(long, short, value_name = "FILE")]
+    pub output: PathBuf,
+    /// Force a cold build from scratch.
+    #[arg(long)]
+    pub fresh: bool,
+    /// Render build explanation.
+    #[arg(long)]
+    pub explain: bool,
 }
