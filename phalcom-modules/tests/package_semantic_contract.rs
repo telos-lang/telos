@@ -37,7 +37,7 @@ fn test_universe_platform_children_are_packages() {
         "time",
         "process",
         "net",
-        "concurrent",
+        "concurrency",
         "testing",
     ] {
         let id = ModuleId::universe(path(&[child]));

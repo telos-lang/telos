@@ -130,7 +130,7 @@ fn bcat_08_root_alias_does_not_create_synthetic_declaration() {
     let mut root = provider.load_interface(&make_universe_id(&[])).expect("root interface");
     let root_id = root.id.clone();
     let aliases = [
-        ("Int", make_universe_id(&["scalar", "number"])),
+        ("Int", make_universe_id(&["scalar", "int"])),
         ("List", make_universe_id(&["collections", "list"])),
         ("Option", make_universe_id(&["option"])),
         ("Result", make_universe_id(&["result"])),
@@ -186,12 +186,12 @@ fn bcat_08_root_alias_does_not_create_synthetic_declaration() {
 fn bcat_09_non_root_source_declarations_are_not_implicitly_exported() {
     let provider = UniverseSourceProvider::new();
     let iface = provider
-        .load_interface(&make_universe_id(&["scalar", "number"]))
-        .expect("canonical number interface");
+        .load_interface(&make_universe_id(&["collections", "map"]))
+        .expect("canonical map interface");
 
-    assert!(iface.declarations.contains_key("Int"), "source declaration must remain discoverable");
+    assert!(iface.declarations.contains_key("MapIterator"), "source declaration must remain discoverable");
     assert!(
-        !iface.exports.contains_key("Int"),
-        "universe.scalar.number::Int is not public without an ordinary source export"
+        !iface.exports.contains_key("MapIterator"),
+        "universe.collections.map::MapIterator is not public without an ordinary source export"
     );
 }
