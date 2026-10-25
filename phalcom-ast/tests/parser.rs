@@ -1065,6 +1065,28 @@ fn parse_from_keyword_as_method_selector() {
 }
 
 #[test]
+fn parse_in_keyword_as_method_selector() {
+    let src = "class Q {\n  in(_ unit: Int) -> Int { unit }\n  observe<U>(_ unit: U) -> U { unit }\n}\nQ.new().in(3)\n";
+    let program = parse_source(src, 0).expect("`in` must parse as a declared method name and after `.`");
+    let Statement::Expr { expr: Expr::MethodCall(call), .. } = program.statements.last().expect("statement") else {
+        panic!("expected a method call statement, got {:#?}", program.statements.last());
+    };
+    assert_eq!(call.method, "in");
+}
+
+#[test]
+fn parse_in_keyword_as_generic_method_selector() {
+    let res = parse_source("class Q {\n  in<U>(_ unit: U) -> U { unit }\n}\n", 0);
+    assert!(res.is_ok(), "generic `in<U>(...)` method must parse: {:?}", res.err());
+}
+
+#[test]
+fn parse_in_keyword_selector_does_not_disturb_membership() {
+    let res = parse_source("for x in xs { x }\n1 in xs\n1 not in xs\n", 0);
+    assert!(res.is_ok(), "`in` as loop/membership operator must keep parsing: {:?}", res.err());
+}
+
+#[test]
 fn parse_rejects_field_spelling_as_method_name() {
     let err = parse_display("class Foo {\n  _helper(_ value) { value }\n}\n");
     assert!(err.contains("method name"), "unexpected error message: {err}");

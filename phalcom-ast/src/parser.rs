@@ -6605,6 +6605,9 @@ impl<'source> Parser<'source> {
             // selector for existing APIs such as `Map.from(...)`.
             Token::From => "from".to_string(),
             Token::Match => "match".to_string(),
+            // `in` is the membership/iteration keyword elsewhere, but is also
+            // the natural unit-observation selector (`quantity.in(unit)`).
+            Token::In => "in".to_string(),
             Token::Native => "native".to_string(),
             Token::Internal => "internal".to_string(),
             Token::Private => "private".to_string(),
@@ -8975,6 +8978,9 @@ impl<'source> Parser<'source> {
             // message-send position (`Map.from(...)`).
             Token::From => "from".to_string(),
             Token::Match => "match".to_string(),
+            // `in` stays a keyword in expression position (`x in xs`) but is a
+            // valid selector after `.` (`quantity.in(unit)`).
+            Token::In => "in".to_string(),
             Token::Plus => "+".to_string(),
             Token::Minus => "-".to_string(),
             Token::Asterisk => "*".to_string(),
