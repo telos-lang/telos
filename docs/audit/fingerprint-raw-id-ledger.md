@@ -207,7 +207,7 @@ portably"). Plan and slice list: [`fingerprint-l3-plan.md`](fingerprint-l3-plan.
 - **Replacement:** `StaticSemanticFingerprinter::ty`. The caller of
   `static_constant_product_fingerprint` already has a `TypeStore`. **Scope:** small.
 
-## L6: `hash_project_universe_semantics` hashes `ResolvedProjectId` graph slots (guarded at the durable boundary; numbering ruling pending)
+## L6: `hash_project_universe_semantics` hashes `ResolvedProjectId` graph slots (guarded at the durable boundary; namespaces typed per ruling Y)
 
 - **File / symbol:** `fingerprint.rs::hash_project_universe_semantics`, which
   hashes `project.id`, the dependency `target` and the import-root `target`.
@@ -295,6 +295,48 @@ turns that convention into a checked invariant.
 ephemeral namespaces; B's predicate is its enforcement half) and Z (digest by
 meaning). The audit supports Y: no sequential id leaks past the boundary today,
 so Z's blast radius is not justified yet.
+
+### L6 ruling (2026-10-25): Y, namespaces typed
+
+Ruled by the user: **Y**. (1) Synthetic and unversioned projects are never
+persisted. (2) A source project's stable key is its *logical URI*, never a
+filesystem path. (3) Ids stay 32-bit (31 bits of digest).
+
+Landed:
+
+- `ProjectIdNamespace::{Stable, Ephemeral}`, `ResolvedProjectId::namespace()`,
+  `ResolvedProjectId::ephemeral(slot)` (panics before a slot can reach the stable
+  half). The three sequential allocation sites now share
+  `ProjectUniverse::next_ephemeral_id`.
+- `stable_project_id(&StableProjectRef)`: a pure function of the identity.
+  `Package` hashes `(name, version)` (identical to `package_project_id`, pinned
+  by an independent FNV oracle test, so no existing id or artifact byte moves);
+  `SourceArtifact` hashes the logical URI only (not the source fingerprint, so
+  an edit does not renumber; domain-separated from packages by a leading `0xFF`).
+  Scheme-less strings, absolute and relative paths, Windows drives and `file:`
+  URIs are rejected as physical locations. Builtin and Session have no id.
+- `is_package_identity` / `sequentially_numbered_projects` became
+  `namespace()` / `ephemeral_projects()`; B's guard is unchanged in behaviour.
+
+**Deliberately not done, with the reason.**
+
+- *No producer was migrated onto `SourceArtifact` ids.* A published package
+  artifact rejects `SourceArtifact` external projects today
+  (`package_artifact.rs::collect_external_projects`,
+  `TeloscPackageIdentity::try_from`), so the derivation has no durable consumer.
+  It is the contract for when one exists.
+- *`to_stable_project_with_context` still builds `SourceArtifact.logical_uri`
+  from `project.source_identity` (the canonical filesystem path).* That
+  contradicts ruling 2 for any future durable use. Source projects have no
+  logical URI of their own yet; defining one (and where it is declared) is the
+  next design question, gated on the same consumer.
+- *`allocate_project_id` still gates manifest projects on
+  `use_package_identity_ids`.* A versioned manifest is stable only when the
+  session opts in. Flipping that default is option A; the typed namespaces now
+  make the flip checkable but it was not requested.
+- 31-bit digests can collide across unrelated identities. In-universe collisions
+  are detected (`PackageProjectIdCollision`); `stable_project_id` documents that
+  callers admitting identities must check.
 
 ## L7: module static binding index hashes raw slots on purpose (documented)
 
