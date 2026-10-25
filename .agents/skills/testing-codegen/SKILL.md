@@ -2,6 +2,7 @@
 name: testing-codegen
 description: Guide for testing workflows and code generation commands in Biome. Use when running snapshot tests for lint rules, managing insta snapshots, or regenerating analyzer/parser/formatter code after changes.
 compatibility: Designed for coding agents working on the Biome codebase (github.com/biomejs/biome).
+disable-model-invocation: true
 ---
 
 ## Purpose

@@ -2,6 +2,7 @@
 name: formatter-development
 description: Guide for implementing formatting rules using Biome's IR-based formatter infrastructure. Use when implementing formatting for new syntax nodes, handling comments in formatted output, writing or debugging formatter snapshot tests, diagnosing idempotency failures, or comparing Biome's formatting against Prettier for JavaScript, CSS, JSON, HTML, Markdown, or other languages.
 compatibility: Designed for coding agents working on the Biome codebase (github.com/biomejs/biome).
+disable-model-invocation: true
 ---
 
 ## Purpose

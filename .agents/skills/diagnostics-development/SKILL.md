@@ -2,6 +2,7 @@
 name: diagnostics-development
 description: Guide for creating high-quality, user-friendly diagnostics in Biome. Use when creating diagnostics for lint rules, adding helpful advice to error messages, implementing code frame displays, or improving diagnostic quality.
 compatibility: Designed for coding agents working on the Biome codebase (github.com/biomejs/biome).
+disable-model-invocation: true
 ---
 
 ## Purpose

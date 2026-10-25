@@ -4,6 +4,7 @@ type: technique
 description: >
   Techniques for patching code to overcome fuzzing obstacles.
   Use when checksums, global state, or other barriers block fuzzer progress.
+disable-model-invocation: true
 ---
 
 # Overcoming Fuzzing Obstacles

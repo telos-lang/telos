@@ -2,6 +2,7 @@
 name: pull-request
 description: Guide for creating proper pull requests for the Biome project. Use when opening a PR, writing a PR description, choosing the correct target branch, or filling out the PR template. Trigger when creating PRs, writing PR summaries, or preparing code for review.
 compatibility: Designed for coding agents working on the Biome codebase (github.com/biomejs/biome).
+disable-model-invocation: true
 ---
 
 ## Purpose

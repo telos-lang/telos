@@ -2,6 +2,7 @@
 name: lint-rule-development
 description: Step-by-step guide for creating and implementing lint rules in Biome's analyzer. Use when implementing rules like noVar, useConst, or any custom lint/assist rule, adding code actions to fix diagnostics, implementing semantic analysis for binding references, or adding configurable options to rules.
 compatibility: Designed for coding agents working on the Biome codebase (github.com/biomejs/biome).
+disable-model-invocation: true
 ---
 
 ## Purpose

@@ -4,6 +4,7 @@ type: technique
 description: >
   Fuzzing dictionaries guide fuzzers with domain-specific tokens.
   Use when fuzzing parsers, protocols, or format-specific code.
+disable-model-invocation: true
 ---
 
 # Fuzzing Dictionary

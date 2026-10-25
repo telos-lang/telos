@@ -12,6 +12,7 @@ metadata:
   author: apollographql
   version: "1.1.0"
 allowed-tools: Read Write Edit Glob Grep
+disable-model-invocation: true
 ---
 
 # Skill Creator Guide
