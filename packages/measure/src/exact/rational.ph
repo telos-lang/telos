@@ -208,8 +208,7 @@ impl Rational {
   }
 
   toString -> String {
-    if self.denominator == 1 { "\(self.numerator)" }
-    else { "\(self.numerator)/\(self.denominator)" }
+    if self.denominator == 1 { "\(self.numerator)" } else { "\(self.numerator)/\(self.denominator)" }
   }
 
   // Named decimal powers used by standard prefixes.
