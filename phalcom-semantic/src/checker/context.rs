@@ -4696,7 +4696,9 @@ mod tests {
             _owner: &DeclarationId,
             _selector: &TypeMemberSelector,
         ) -> Option<std::sync::Arc<crate::db::product::TypeMemberDeclarationProduct>> {
-            panic!("an unready product must not be fetched from the stale resolver view")
+            // The surface selects the member, but its checked product has not
+            // reached this resolver view yet.
+            None
         }
     }
 

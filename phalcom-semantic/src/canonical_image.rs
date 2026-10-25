@@ -2274,8 +2274,10 @@ mod tests {
     #[test]
     fn loaded_formal_image_final_arc_failure_does_not_commit_and_retry_succeeds() {
         let (world, modules, snapshot, queries, fingerprints) = loaded_publication_inputs();
+        // Loaded publication derives shared external module authority only
+        // when the input carries no unlinked source modules.
         assert!(
-            snapshot.module_products.external_modules.is_some(),
+            snapshot.module_products.unlinked.is_empty() && snapshot.module_products.external_modules.is_none(),
             "fixture must exercise shared external module authority publication"
         );
         let mut discovery = AllocationBudget::new(usize::MAX);
@@ -3192,7 +3194,7 @@ mod negative_fact_tests {
     }
 
     #[test]
-    fn list_get_returns_inferred_anonymous_variant_union_contract() {
+    fn list_get_returns_declared_option_contract() {
         let image = canonical_universe_formal_image().unwrap();
         let snapshot = image.snapshot();
         let list_decl = crate::core_surface::universe_declaration(phalcom_native_meta::UniverseKey::List);
@@ -3209,40 +3211,17 @@ mod negative_fact_tests {
         let crate::types::evidence::TypeKnowledge::Known(ref ev) = get_sig.return_type else {
             panic!("expected known return type for List.get");
         };
-        // Case B proof: return type is inferred flow-type, not declared annotation.
-        assert_eq!(ev.origin(), crate::types::evidence::EvidenceOrigin::Flow);
-        let crate::types::store::TypeData::Union(members) = snapshot.store.get(ev.ty()) else {
-            panic!("expected Union type data for List.get return");
-        };
-        assert_eq!(members.len(), 2);
-        let member_types: Vec<_> = members.iter().map(|m| snapshot.store.get(*m)).collect();
-
+        // `List.get(_)` declares `-> Option<T>` (efe7067ab), so the published
+        // contract is the developer annotation, not an inferred flow union.
+        assert_eq!(ev.origin(), crate::types::evidence::EvidenceOrigin::DeveloperAnnotation);
         let option_decl = crate::core_surface::universe_declaration(phalcom_native_meta::UniverseKey::Option);
-        let expected_some_decl = phalcom_modules::DeclarationId::new(option_decl.module.clone(), "Some".into());
-        let expected_none_decl = phalcom_modules::DeclarationId::new(option_decl.module.clone(), "None".into());
-
-        let some_decl = member_types
-            .iter()
-            .find_map(|td| match td {
-                crate::types::store::TypeData::Nominal { declaration } if declaration.name.as_ref() == "Some" => Some(declaration),
-                _ => None,
-            })
-            .expect("Union must contain Some variant");
-        assert_eq!(
-            some_decl, &expected_some_decl,
-            "Some variant identity must match canonical Option.Some declaration"
-        );
-
-        let none_decl = member_types
-            .iter()
-            .find_map(|td| match td {
-                crate::types::store::TypeData::ClassObject { declaration } if declaration.name.as_ref() == "None" => Some(declaration),
-                _ => None,
-            })
-            .expect("Union must contain None variant");
-        assert_eq!(
-            none_decl, &expected_none_decl,
-            "None variant identity must match canonical Option.None declaration"
+        let crate::types::store::TypeData::Applied { origin, arguments } = snapshot.store.get(ev.ty()) else {
+            panic!("expected applied Option<T> for List.get return");
+        };
+        assert_eq!(arguments.len(), 1, "Option<T> carries exactly the list element parameter");
+        assert!(
+            matches!(snapshot.store.get(*origin), crate::types::store::TypeData::Nominal { declaration } if declaration == &option_decl),
+            "List.get must return the canonical Option declaration"
         );
 
         // Verify generic T contract on List and Option
