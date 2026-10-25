@@ -9,7 +9,7 @@ use crate::interface::UnlinkedModuleInterface;
 use crate::project::ProjectUniverse;
 use crate::source::ModuleKind;
 use crate::stabilization::ResolverGeneration;
-use std::collections::hash_map::DefaultHasher;
+use phalcom_type_meta::stable_hash::StableHasher;
 use std::collections::{BTreeMap, BTreeSet};
 use std::hash::{Hash, Hasher};
 
@@ -323,7 +323,7 @@ fn compute_topology_fingerprint(
     nodes: &ModuleAuthorityMap<ModuleId, TopologyNode>,
     exposed_children: &ModuleAuthorityMap<ModuleId, ModuleAuthoritySet<ModuleComponent>>,
 ) -> TopologyFingerprint {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
 
     let projects = universe.projects();
     projects.len().hash(&mut hasher);

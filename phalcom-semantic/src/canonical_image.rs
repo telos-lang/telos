@@ -2173,7 +2173,7 @@ mod tests {
                 stable_identity_schema: phalcom_compiler_artifact::header::STABLE_IDENTITY_SCHEMA_V1,
                 module_semantic_abi: phalcom_compiler_artifact::header::MODULE_SEMANTIC_ABI_V2,
                 semantic_artifact_abi: phalcom_compiler_artifact::header::SEMANTIC_ARTIFACT_ABI_V3,
-                query_fingerprint_abi: phalcom_compiler_artifact::header::QUERY_FINGERPRINT_ABI_V3,
+                query_fingerprint_abi: phalcom_compiler_artifact::header::QUERY_FINGERPRINT_ABI_CURRENT,
                 native_surface_schema_version: 1,
                 native_catalog_fingerprint: [0; 16],
                 type_metadata_schema_version: 1,

@@ -4,7 +4,8 @@ use crate::identity::{CallableId, CallableOwnerId, DeclarationId, DispatchSide, 
 use crate::source::ParsedModuleUnit;
 use phalcom_ast::ast::{BehaviorMember, ClassMember, MemberBody, Statement, TypeAliasDef};
 use phalcom_modules::declaration::{DeclarationBlueprint, DeclarationKind};
-use std::collections::{BTreeMap, hash_map::DefaultHasher};
+use phalcom_type_meta::stable_hash::StableHasher;
+use std::collections::BTreeMap;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
@@ -176,7 +177,7 @@ impl ModuleSemanticStructureShard {
             text.replace_range(open + 1..close, "");
         }
 
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = StableHasher::new();
         source.id.hash(&mut hasher);
         for word in text.split_whitespace() {
             word.hash(&mut hasher);
@@ -378,14 +379,14 @@ fn impl_header_fingerprint(source: &ParsedModuleUnit, impl_def: &phalcom_ast::as
         .filter_map(|member| member.behavior().map(|behavior| behavior.range().start))
         .min()
         .unwrap_or(impl_def.range.end);
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     source.id.hash(&mut hasher);
     source.text.get(impl_def.range.start..header_end).hash(&mut hasher);
     hasher.finish()
 }
 
 fn combine_fingerprints(context: u64, member: u64) -> u64 {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     context.hash(&mut hasher);
     member.hash(&mut hasher);
     hasher.finish()
@@ -414,7 +415,7 @@ fn declaration_header_fingerprint(source: &ParsedModuleUnit, range: phalcom_comm
 }
 
 fn hierarchy_fingerprint(source: &ParsedModuleUnit, range: Option<phalcom_common::range::SourceRange>) -> u64 {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     source.id.hash(&mut hasher);
     range.and_then(|range| source.text.get(range.start..range.end)).hash(&mut hasher);
     hasher.finish()
@@ -430,7 +431,7 @@ fn behavior_signature_fingerprint(source: &ParsedModuleUnit, behavior: &Behavior
 }
 
 fn hash_range(source: &ParsedModuleUnit, range: phalcom_common::range::SourceRange) -> u64 {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     source.id.hash(&mut hasher);
     source.text.get(range.start..range.end).hash(&mut hasher);
     hasher.finish()
@@ -442,7 +443,7 @@ fn hash_range_without_bodies(
     mut body_ranges: Vec<phalcom_common::range::SourceRange>,
 ) -> u64 {
     let Some(raw_slice) = source.text.get(range.start..range.end) else {
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = StableHasher::new();
         source.id.hash(&mut hasher);
         return hasher.finish();
     };
@@ -459,7 +460,7 @@ fn hash_range_without_bodies(
         };
         text.replace_range(open + 1..close, "");
     }
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     source.id.hash(&mut hasher);
     for word in text.split_whitespace() {
         word.hash(&mut hasher);

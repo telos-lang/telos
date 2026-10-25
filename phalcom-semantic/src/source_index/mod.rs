@@ -5,7 +5,7 @@
 //! not depend on LSP identity or protocol types.
 
 use std::collections::BTreeMap;
-use std::collections::hash_map::DefaultHasher;
+use phalcom_type_meta::stable_hash::StableHasher;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
@@ -725,7 +725,7 @@ impl ModuleSourceIndex {
     /// formal attachments. Range movement remains part of source input while
     /// target and binding identity remain explicit in the hash.
     pub fn fingerprint(&self) -> ProductFingerprint {
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = StableHasher::new();
         self.structure.module.hash(&mut hasher);
         for site in self.structure.sites.values() {
             site.id.hash(&mut hasher);
@@ -762,7 +762,7 @@ impl ModuleSourceIndex {
 
     pub fn fingerprints(&self) -> SourceIndexFingerprints {
         let presentation = self.fingerprint();
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = StableHasher::new();
         self.structure.module.hash(&mut hasher);
         for binding in self.structure.bindings.values() {
             binding.name.hash(&mut hasher);
@@ -985,8 +985,8 @@ impl SourceSemanticIndex {
     }
 
     pub fn fingerprints(&self) -> SourceIndexFingerprints {
-        let mut semantic = DefaultHasher::new();
-        let mut presentation = DefaultHasher::new();
+        let mut semantic = StableHasher::new();
+        let mut presentation = StableHasher::new();
         if let Some(modules) = &self.modules {
             for (module, shard) in modules {
                 module.hash(&mut semantic);

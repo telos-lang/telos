@@ -7,7 +7,7 @@ use crate::interface::{InterfaceBuilder, PackagePathSurface, UnlinkedModuleInter
 use crate::project::ProjectUniverse;
 use crate::source::{ModuleKind, ParsedModuleUnit, SourceProvider, SourceUnit};
 use phalcom_ast::ast::{ImportPath, ImportRoot};
-use std::collections::hash_map::DefaultHasher;
+use phalcom_type_meta::stable_hash::StableHasher;
 use std::collections::{BTreeSet, HashMap};
 use std::hash::{Hash, Hasher};
 use std::path::PathBuf;
@@ -77,7 +77,7 @@ impl ImportResolutionProduct {
         target: Result<ModuleId, ModuleResolutionError>,
         dependencies: ResolutionTopologyDependencies,
     ) -> Self {
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = StableHasher::new();
         site.importer.hash(&mut hasher);
         site.local.0.hash(&mut hasher);
         written_path.written.hash(&mut hasher);

@@ -33,16 +33,17 @@ use phalcom_modules::linker::{LinkedProgram, LinkedReadSpec};
 use phalcom_modules::manifest::{DependencySpec, ValidatedProjectManifest};
 use phalcom_modules::project::ProjectUniverse;
 use phalcom_modules::source::ModuleKind;
-use std::collections::{BTreeMap, hash_map::DefaultHasher};
+use phalcom_type_meta::stable_hash::StableHasher;
+use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
-pub(crate) fn finish_input(hasher: DefaultHasher) -> InputFingerprint {
+pub(crate) fn finish_input(hasher: StableHasher) -> InputFingerprint {
     InputFingerprint::new(hasher.finish())
 }
 
-pub(crate) fn finish_product(hasher: DefaultHasher) -> ProductFingerprint {
+pub(crate) fn finish_product(hasher: StableHasher) -> ProductFingerprint {
     ProductFingerprint::new(hasher.finish())
 }
 
@@ -203,7 +204,7 @@ pub fn declaration_surface_source_input_fingerprint(
     declaration: &DeclarationId,
     class_def: &phalcom_ast::ast::ClassDef,
 ) -> InputFingerprint {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     declaration.hash(&mut hasher);
     class_def.members.len().hash(&mut hasher);
 
@@ -297,7 +298,7 @@ pub fn declaration_surface_enum_input_fingerprint(
     declaration: &DeclarationId,
     enum_def: &phalcom_ast::ast::EnumDef,
 ) -> InputFingerprint {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     declaration.hash(&mut hasher);
     hash_optional_source_region(&unit.text, Some(enum_def.range), &mut hasher);
     InputFingerprint::new(hasher.finish())
@@ -393,7 +394,7 @@ fn hash_sorted_slice_without_allocation<T: Ord + Hash>(values: &[T], hasher: &mu
 }
 
 pub(crate) fn inherent_body_context_fingerprint(context: &crate::impls::InherentBodyContext) -> u64 {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     context.source_target_head.hash(&mut hasher);
     match &context.generic_signature {
         Some(signature) => {
@@ -423,7 +424,7 @@ pub(crate) fn inherent_body_context_fingerprint(context: &crate::impls::Inherent
 
 /// Fingerprints body-generation authority without relying on source syntax.
 pub(crate) fn callable_definition_body_provenance_fingerprint(provenance: &crate::impls::CallableDefinitionBodyProvenance) -> u64 {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     match provenance {
         crate::impls::CallableDefinitionBodyProvenance::SourceBody => 0u8.hash(&mut hasher),
         crate::impls::CallableDefinitionBodyProvenance::GeneratedDelegation { target_field } => {
@@ -1068,7 +1069,7 @@ pub(crate) fn hash_generic_conformance_evidence(
                 Some(proofs) => {
                     1u8.hash(hasher);
                     unordered(proofs.iter().map(|(key, proof)| {
-                        let mut entry = DefaultHasher::new();
+                        let mut entry = StableHasher::new();
                         identity.generic_conformance_key(key).hash(&mut entry);
                         hash_generic_conformance_evidence(proof, identity, &mut entry);
                         entry.finish()
@@ -1156,7 +1157,7 @@ pub(crate) fn generic_conformance_evidence_fingerprint(
     store: &TypeStore,
 ) -> ProductFingerprint {
     let identity = PortableIdentity::new(store);
-    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    let mut hasher = phalcom_type_meta::stable_hash::StableHasher::new();
     hash_generic_conformance_evidence(evidence, &identity, &mut hasher);
     ProductFingerprint::new(hasher.finish())
 }
@@ -1366,7 +1367,7 @@ fn hash_semantic_diagnostic(diagnostic: &SemanticDiagnostic, hasher: &mut impl H
 /// Adds diagnostic content to a query's source-sensitive input identity while
 /// keeping it out of the semantic product fingerprint and its dependents.
 pub fn input_fingerprint_with_diagnostics(input: InputFingerprint, diagnostics: &[SemanticDiagnostic]) -> InputFingerprint {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     input.raw().hash(&mut hasher);
     diagnostics.len().hash(&mut hasher);
     for diagnostic in diagnostics {
@@ -1574,7 +1575,7 @@ fn hash_linked_program(program: &LinkedProgram, hasher: &mut impl Hasher) {
 
 /// Computes input fingerprint for a parsed module query.
 pub fn parsed_module_input_fingerprint(module: &ModuleId, kind: ModuleKind, source: &str) -> InputFingerprint {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     module.hash(&mut hasher);
     hash_module_kind(kind, &mut hasher);
     source.as_bytes().hash(&mut hasher);
@@ -1603,21 +1604,21 @@ pub fn linked_interface_product_fingerprint(interface: &LinkedModuleInterface) -
 
 /// Computes the direct semantic input identity of declaration type metadata.
 pub fn declaration_shell_input_fingerprint<T: DeclarationShellFingerprintInput>(info: &T) -> InputFingerprint {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     info.hash_declaration_shell(&mut hasher);
     finish_input(hasher)
 }
 
 /// Computes the semantic product identity of declaration type metadata.
 pub fn declaration_shell_product_fingerprint<T: DeclarationShellFingerprintInput>(info: &T) -> ProductFingerprint {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     info.hash_declaration_shell(&mut hasher);
     finish_product(hasher)
 }
 
 /// Computes the provenance-sensitive input identity of a declaration surface.
 pub fn declaration_surface_input_fingerprint(surface: &DeclarationSurface) -> InputFingerprint {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     hash_declaration_surface(surface, true, &mut hasher);
     finish_input(hasher)
 }
@@ -1629,7 +1630,7 @@ pub fn declaration_surface_input_fingerprint(surface: &DeclarationSurface) -> In
 /// They deliberately do not participate in the declaration-surface product fingerprint, so
 /// diagnostic-only refreshes do not invalidate semantic consumers.
 pub fn declaration_surface_query_input_fingerprint(surface: &DeclarationSurface, diagnostics: &[SemanticDiagnostic]) -> InputFingerprint {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     hash_declaration_surface(surface, true, &mut hasher);
     diagnostics.len().hash(&mut hasher);
     for diagnostic in diagnostics {
@@ -1640,21 +1641,21 @@ pub fn declaration_surface_query_input_fingerprint(surface: &DeclarationSurface,
 
 /// Computes semantic product fingerprint for a declaration surface.
 pub fn declaration_surface_product_fingerprint(surface: &DeclarationSurface) -> ProductFingerprint {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     hash_declaration_surface(surface, false, &mut hasher);
     finish_product(hasher)
 }
 
 /// Computes the source-sensitive input identity of a callable semantic signature.
 pub fn callable_signature_input_fingerprint(signature: &CallableSemanticSignature) -> InputFingerprint {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     hash_callable_semantic_signature(signature, true, &mut hasher);
     finish_input(hasher)
 }
 
 /// Computes semantic product fingerprint for a callable semantic signature.
 pub fn callable_signature_product_fingerprint(signature: &CallableSemanticSignature) -> ProductFingerprint {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     hash_callable_semantic_signature(signature, false, &mut hasher);
     finish_product(hasher)
 }
@@ -1664,12 +1665,12 @@ fn callable_definition_fingerprint_value(definition: &crate::impls::EffectiveCal
     let origin_tag = match &definition.origin {
         crate::impls::CallableDefinitionOrigin::PrimaryDeclaration => 0_u64,
         crate::impls::CallableDefinitionOrigin::InherentImpl(impl_id) => {
-            let mut hasher = DefaultHasher::new();
+            let mut hasher = StableHasher::new();
             impl_id.hash(&mut hasher);
             hasher.finish()
         }
         crate::impls::CallableDefinitionOrigin::ConformanceWitness(impl_id) => {
-            let mut hasher = DefaultHasher::new();
+            let mut hasher = StableHasher::new();
             impl_id.hash(&mut hasher);
             hasher.finish().rotate_left(7)
         }
@@ -1696,21 +1697,21 @@ pub fn callable_definition_product_fingerprint(definition: &crate::impls::Effect
 
 /// Computes the source-sensitive input identity of a canonical field signature.
 pub fn field_signature_input_fingerprint(signature: &FieldSemanticSignature) -> InputFingerprint {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     hash_field_semantic_signature(signature, true, &mut hasher);
     finish_input(hasher)
 }
 
 /// Computes the range-free semantic product identity of a canonical field signature.
 pub fn field_signature_product_fingerprint(signature: &FieldSemanticSignature) -> ProductFingerprint {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     hash_field_semantic_signature(signature, false, &mut hasher);
     finish_product(hasher)
 }
 
 /// Computes the input identity of one owner's published constructor paths.
 pub fn constructor_initialization_owner_input_fingerprint(product: &crate::db::product::ConstructorInitializationOwnerProduct) -> InputFingerprint {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     product.owner.hash(&mut hasher);
     product.paths.hash(&mut hasher);
     finish_input(hasher)
@@ -1718,7 +1719,7 @@ pub fn constructor_initialization_owner_input_fingerprint(product: &crate::db::p
 
 /// Computes the semantic identity of one owner's published constructor paths.
 pub fn constructor_initialization_owner_product_fingerprint(product: &crate::db::product::ConstructorInitializationOwnerProduct) -> ProductFingerprint {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     product.owner.hash(&mut hasher);
     product.paths.hash(&mut hasher);
     finish_product(hasher)
@@ -1736,7 +1737,7 @@ pub fn hierarchy_edge_input_fingerprint(
     superclass_syntax: Option<&str>,
     resolved_super_decl: &Option<DeclarationId>,
 ) -> InputFingerprint {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     class_decl.hash(&mut hasher);
     superclass_syntax.map(str::as_bytes).hash(&mut hasher);
     resolved_super_decl.hash(&mut hasher);
@@ -1755,7 +1756,7 @@ pub fn hierarchy_edge_product_fingerprint(
     super_decl: Option<&DeclarationId>,
     superclass_syntax: Option<&str>,
 ) -> ProductFingerprint {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     class_decl.hash(&mut hasher);
     super_decl.hash(&mut hasher);
     superclass_syntax.map(str::as_bytes).hash(&mut hasher);
@@ -1766,7 +1767,7 @@ pub fn hierarchy_edge_product_fingerprint(
 /// header product deliberately excludes member bodies; member contract shape
 /// belongs to the separate TraitSurface product.
 pub fn trait_header_input_fingerprint(header: &crate::traits::TraitHeader) -> InputFingerprint {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     header.declaration.hash(&mut hasher);
     header.source.module.hash(&mut hasher);
     header.source.range.hash(&mut hasher);
@@ -1782,7 +1783,7 @@ pub fn trait_header_input_fingerprint(header: &crate::traits::TraitHeader) -> In
 
 /// Computes semantic identity for a trait header without source coordinates.
 pub fn trait_header_product_fingerprint(header: &crate::traits::TraitHeader) -> ProductFingerprint {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     header.declaration.hash(&mut hasher);
     match &header.generic_signature {
         Some(signature) => {
@@ -1798,7 +1799,7 @@ pub fn trait_header_product_fingerprint(header: &crate::traits::TraitHeader) -> 
 /// Source spans and diagnostics may refresh the product, but default statement
 /// contents are absent by construction and therefore cannot enter this hash.
 pub fn trait_surface_input_fingerprint(surface: &crate::traits::TraitSurface) -> InputFingerprint {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     hash_trait_surface(surface, true, &mut hasher);
     surface.diagnostics.len().hash(&mut hasher);
     for diagnostic in surface.diagnostics.iter() {
@@ -1810,7 +1811,7 @@ pub fn trait_surface_input_fingerprint(surface: &crate::traits::TraitSurface) ->
 /// Computes semantic product identity for a complete trait surface. Full
 /// default bodies are intentionally not present in this product.
 pub fn trait_surface_product_fingerprint(surface: &crate::traits::TraitSurface) -> ProductFingerprint {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     hash_trait_surface(surface, false, &mut hasher);
     finish_product(hasher)
 }
@@ -1863,7 +1864,7 @@ pub fn callable_body_input_fingerprint_with_owner_generics(
     store: &TypeStore,
     owner_generic_signature: Option<&GenericSignature>,
 ) -> InputFingerprint {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     callable.hash(&mut hasher);
     store.id().hash(&mut hasher);
     match owner_generic_signature {
@@ -1888,7 +1889,7 @@ pub fn callable_body_input_fingerprint_with_fields(
     store: &TypeStore,
     lifecycle: &crate::checker::field_lifecycle::FieldLifecycleTable,
 ) -> InputFingerprint {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     callable_body_input_fingerprint(callable, body, body_range, store).0.hash(&mut hasher);
     for (field, fact) in lifecycle
         .fields
@@ -1941,7 +1942,7 @@ pub fn callable_body_input_fingerprint_with_formal_inputs(
         conformance_semantics: _conformance_semantics,
         has_module_value_environment,
     } = inputs;
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     let base = callable_body_input_fingerprint_with_owner_generics(callable, body, body_range, store, owner_generic_signature);
     base.0.hash(&mut hasher);
     let has_body_relative_contract = instance_self_override.is_some() || trait_surface.is_some() || has_module_value_environment;
@@ -1985,7 +1986,7 @@ pub fn callable_body_input_fingerprint_with_formal_inputs(
 /// resolution. Callable bodies are intentionally excluded so body-only edits
 /// can still reuse callers when their semantic products remain unchanged.
 pub fn source_resolution_input_fingerprint(interfaces: &BTreeMap<ModuleId, Arc<UnlinkedModuleInterface>>) -> InputFingerprint {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     interfaces.len().hash(&mut hasher);
     for (module, interface) in interfaces {
         module.hash(&mut hasher);
@@ -1997,7 +1998,7 @@ pub fn source_resolution_input_fingerprint(interfaces: &BTreeMap<ModuleId, Arc<U
 /// Computes product fingerprint for a callable body analysis result.
 pub fn callable_body_product_fingerprint(analysis: &CallableAnalysis, store: &TypeStore) -> ProductFingerprint {
     let identity = PortableIdentity::new(store);
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     analysis.callable.hash(&mut hasher);
 
     analysis.expressions.len().hash(&mut hasher);
@@ -2015,7 +2016,7 @@ pub fn callable_body_product_fingerprint(analysis: &CallableAnalysis, store: &Ty
                 true,
                 candidates.len(),
                 candidates.iter().map(|candidate| {
-                    let mut candidate_hasher = DefaultHasher::new();
+                    let mut candidate_hasher = StableHasher::new();
                     candidate.exact_trait_ref.hash(&mut candidate_hasher);
                     candidate.requirement.hash(&mut candidate_hasher);
                     candidate.source_impl.hash(&mut candidate_hasher);
@@ -2255,7 +2256,7 @@ fn hash_requirement_selection(selection: &crate::impls::RequirementSelectionTemp
             fallback
                 .as_deref()
                 .map(|selection| {
-                    let mut nested = DefaultHasher::new();
+                    let mut nested = StableHasher::new();
                     hash_requirement_selection(selection, &mut nested);
                     nested.finish()
                 })
@@ -2581,7 +2582,7 @@ fn hash_coverage_witness(w: &crate::match_semantics::CoverageWitness, hasher: &m
 
 /// Computes product fingerprint for resolved imports.
 pub fn resolved_imports_product_fingerprint(product: &crate::module_product::ResolvedImportsProduct) -> ProductFingerprint {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     product.module.hash(&mut hasher);
     product.imports.len().hash(&mut hasher);
     for (path, target) in &product.imports {
@@ -2598,7 +2599,7 @@ pub fn resolved_imports_product_fingerprint(product: &crate::module_product::Res
 
 /// Computes product fingerprint for module diagnostics.
 pub fn module_diagnostics_product_fingerprint(module: &ModuleId, diagnostics: &[SemanticDiagnostic]) -> ProductFingerprint {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     module.hash(&mut hasher);
     diagnostics.len().hash(&mut hasher);
     for diagnostic in diagnostics {
@@ -2614,7 +2615,7 @@ pub fn semantic_component_input_fingerprint(
     interfaces: &std::collections::BTreeMap<ModuleId, UnlinkedModuleInterface>,
     resolved: &std::collections::BTreeMap<(ModuleId, String), ModuleId>,
 ) -> InputFingerprint {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     entry.hash(&mut hasher);
     hash_project_universe_input(universe, &mut hasher);
     interfaces.len().hash(&mut hasher);
@@ -2633,7 +2634,7 @@ pub fn semantic_component_input_fingerprint(
 
 /// Computes semantic product fingerprint for a linked component.
 pub fn semantic_component_product_fingerprint(program: &LinkedProgram) -> ProductFingerprint {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     hash_linked_program(program, &mut hasher);
     finish_product(hasher)
 }
@@ -2648,7 +2649,7 @@ pub fn source_structure_product_fingerprint(product: &crate::source_index::Modul
 }
 
 pub fn source_formal_attachment_fingerprint(product: &crate::source_index::CallableSourceAttachment) -> ProductFingerprint {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     product.callable.hash(&mut hasher);
     for (binding, site) in &product.formal_bindings {
         binding.hash(&mut hasher);
@@ -2679,7 +2680,7 @@ pub fn advisory_module_product_fingerprint(product: &crate::advisory::AdvisoryMo
 }
 
 pub fn data_declaration_input_fingerprint(product: &crate::db::product::DataDeclarationProduct) -> InputFingerprint {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     product.info.owner.hash(&mut hasher);
     product.info.root_form.hash(&mut hasher);
     product.info.shape.hash(&mut hasher);
@@ -2704,7 +2705,7 @@ pub fn data_declaration_input_fingerprint(product: &crate::db::product::DataDecl
 }
 
 pub fn data_declaration_product_fingerprint(product: &crate::db::product::DataDeclarationProduct) -> ProductFingerprint {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     product.info.owner.hash(&mut hasher);
     product.info.shape.hash(&mut hasher);
     match &product.info.generic_signature {
@@ -2728,7 +2729,7 @@ pub fn data_declaration_product_fingerprint(product: &crate::db::product::DataDe
 }
 
 pub fn enum_declaration_input_fingerprint(product: &crate::db::product::EnumDeclarationProduct) -> InputFingerprint {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     product.info.owner.hash(&mut hasher);
     product.info.root_form.hash(&mut hasher);
     product.info.static_data.hash(&mut hasher);
@@ -2762,7 +2763,7 @@ pub fn enum_declaration_input_fingerprint(product: &crate::db::product::EnumDecl
 }
 
 pub fn enum_declaration_product_fingerprint(product: &crate::db::product::EnumDeclarationProduct) -> ProductFingerprint {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     product.info.owner.hash(&mut hasher);
     product.info.static_data.hash(&mut hasher);
     product.info.variants.hash(&mut hasher);
@@ -2795,13 +2796,13 @@ pub fn enum_declaration_product_fingerprint(product: &crate::db::product::EnumDe
 }
 
 pub fn enum_requirements_input_fingerprint(owner: &DeclarationId) -> InputFingerprint {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     owner.hash(&mut hasher);
     finish_input(hasher)
 }
 
 pub fn enum_requirements_product_fingerprint(product: &crate::db::product::EnumRequirementsProduct) -> ProductFingerprint {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     for req in product.requirements.iter() {
         req.id.hash(&mut hasher);
     }
@@ -2813,7 +2814,7 @@ pub fn enum_requirements_product_fingerprint(product: &crate::db::product::EnumR
 }
 
 pub fn associated_surface_input_fingerprint(surface: &crate::associated::AssociatedSurface) -> InputFingerprint {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     surface.owner.hash(&mut hasher);
     for (base, family) in &surface.families {
         base.hash(&mut hasher);
@@ -2825,7 +2826,7 @@ pub fn associated_surface_input_fingerprint(surface: &crate::associated::Associa
 }
 
 pub fn associated_surface_product_fingerprint(surface: &crate::associated::AssociatedSurface) -> ProductFingerprint {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     surface.owner.hash(&mut hasher);
     for (base, family) in &surface.families {
         base.hash(&mut hasher);
@@ -2841,7 +2842,7 @@ pub fn type_member_declaration_input_fingerprint(
     unit: Option<&phalcom_modules::source::ParsedModuleUnit>,
     product: &crate::db::product::TypeMemberDeclarationProduct,
 ) -> InputFingerprint {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     product.id.hash(&mut hasher);
     if let Some(unit) = unit {
         hash_optional_source_region(&unit.text, Some(product.source_range), &mut hasher);
@@ -2854,7 +2855,7 @@ pub fn type_member_declaration_input_fingerprint(
 
 /// Fingerprints checked member semantics independently of source locations.
 pub fn type_member_declaration_product_fingerprint(product: &crate::db::product::TypeMemberDeclarationProduct) -> ProductFingerprint {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     product.id.hash(&mut hasher);
     product.signature.hash(&mut hasher);
     finish_product(hasher)
@@ -2862,7 +2863,7 @@ pub fn type_member_declaration_product_fingerprint(product: &crate::db::product:
 
 /// Structural case membership changes independently of payload annotations.
 pub fn static_domain_case_catalog_input_fingerprint(product: &crate::static_case::StaticDomainCaseCatalogProduct) -> InputFingerprint {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     product.domain.hash(&mut hasher);
     for case in product.cases.iter() {
         case.id.hash(&mut hasher);
@@ -2873,7 +2874,7 @@ pub fn static_domain_case_catalog_input_fingerprint(product: &crate::static_case
 }
 
 pub fn static_domain_case_catalog_product_fingerprint(product: &crate::static_case::StaticDomainCaseCatalogProduct) -> ProductFingerprint {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     product.domain.hash(&mut hasher);
     for case in product.cases.iter() {
         case.id.hash(&mut hasher);
@@ -2886,7 +2887,7 @@ pub fn static_case_signature_input_fingerprint(
     unit: &phalcom_modules::source::ParsedModuleUnit,
     product: &crate::static_case::StaticCaseSignatureProduct,
 ) -> InputFingerprint {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     product.id.hash(&mut hasher);
     hash_optional_source_region(&unit.text, Some(product.source_range), &mut hasher);
     product.parameter_kinds.hash(&mut hasher);
@@ -2894,7 +2895,7 @@ pub fn static_case_signature_input_fingerprint(
 }
 
 pub fn static_case_signature_product_fingerprint(product: &crate::static_case::StaticCaseSignatureProduct) -> ProductFingerprint {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     product.id.hash(&mut hasher);
     product.parameter_kinds.hash(&mut hasher);
     finish_product(hasher)
@@ -2906,7 +2907,7 @@ pub fn associated_static_domain_declaration_input_fingerprint(
     product: &crate::db::product::AssociatedStaticDomainDeclarationProduct,
     store: &crate::types::store::TypeStore,
 ) -> InputFingerprint {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     product.id.hash(&mut hasher);
     hash_optional_source_region(&unit.text, Some(product.source_range), &mut hasher);
     hash_associated_static_domain_facts(product, store, &mut hasher);
@@ -2918,7 +2919,7 @@ pub fn associated_static_domain_declaration_product_fingerprint(
     product: &crate::db::product::AssociatedStaticDomainDeclarationProduct,
     store: &crate::types::store::TypeStore,
 ) -> ProductFingerprint {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     product.id.hash(&mut hasher);
     hash_associated_static_domain_facts(product, store, &mut hasher);
     finish_product(hasher)
@@ -2941,7 +2942,7 @@ fn hash_associated_static_domain_facts(
 }
 
 pub fn resolved_import_input_fingerprint(product: &phalcom_modules::resolver::ImportResolutionProduct) -> InputFingerprint {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     product.site.importer.hash(&mut hasher);
     product.site.local.0.hash(&mut hasher);
     product.fingerprint.raw().hash(&mut hasher);
@@ -2949,7 +2950,7 @@ pub fn resolved_import_input_fingerprint(product: &phalcom_modules::resolver::Im
 }
 
 pub fn resolved_import_product_fingerprint(product: &phalcom_modules::resolver::ImportResolutionProduct) -> ProductFingerprint {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     match &product.target {
         Ok(target) => {
             0u8.hash(&mut hasher);
@@ -2995,7 +2996,7 @@ fn hash_resolution_failure_category(error: &phalcom_modules::error::ModuleResolu
 }
 
 pub fn linked_name_input_fingerprint(product: &crate::db::product::LinkedNameProduct) -> InputFingerprint {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     product.module.hash(&mut hasher);
     product.name.hash(&mut hasher);
     finish_input(hasher)
@@ -3009,7 +3010,7 @@ pub(crate) fn linked_name_input_fingerprint_with_module(
     product: &crate::db::product::LinkedNameProduct,
     linked_module: Option<&phalcom_modules::linker::LinkedModule>,
 ) -> InputFingerprint {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     product.module.hash(&mut hasher);
     product.name.hash(&mut hasher);
     if let Some(linked_module) = linked_module {
@@ -3022,7 +3023,7 @@ pub(crate) fn linked_name_input_fingerprint_with_module(
 }
 
 pub fn linked_name_product_fingerprint(product: &crate::db::product::LinkedNameProduct) -> ProductFingerprint {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     product.module.hash(&mut hasher);
     product.name.hash(&mut hasher);
     match &product.fact {
@@ -3046,7 +3047,7 @@ pub fn linked_name_product_fingerprint(product: &crate::db::product::LinkedNameP
 }
 
 pub fn public_export_input_fingerprint(product: &crate::db::product::PublicExportProduct) -> InputFingerprint {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     product.module.hash(&mut hasher);
     product.name.hash(&mut hasher);
     finish_input(hasher)
@@ -3058,7 +3059,7 @@ pub(crate) fn public_export_input_fingerprint_with_interface(
     product: &crate::db::product::PublicExportProduct,
     linked_interface: Option<&LinkedModuleInterface>,
 ) -> InputFingerprint {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     product.module.hash(&mut hasher);
     product.name.hash(&mut hasher);
     if let Some(linked_interface) = linked_interface {
@@ -3068,7 +3069,7 @@ pub(crate) fn public_export_input_fingerprint_with_interface(
 }
 
 pub fn public_export_product_fingerprint(product: &crate::db::product::PublicExportProduct) -> ProductFingerprint {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     product.module.hash(&mut hasher);
     product.name.hash(&mut hasher);
     match &product.fact {
@@ -3083,14 +3084,14 @@ pub fn public_export_product_fingerprint(product: &crate::db::product::PublicExp
 }
 
 pub fn static_definition_input_fingerprint(product: &crate::static_definition::StaticDefinitionProduct) -> InputFingerprint {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     product.definition.id.hash(&mut hasher);
     format!("{:?}{:?}", product.definition.signature, product.definition.body).hash(&mut hasher);
     finish_input(hasher)
 }
 
 pub fn static_definition_product_fingerprint(product: &crate::static_definition::StaticDefinitionProduct) -> ProductFingerprint {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     let def = &product.definition;
     def.id.hash(&mut hasher);
     def.signature.result_domain.hash(&mut hasher);
@@ -3206,7 +3207,7 @@ fn hash_module_static_binding_index(index: &crate::module_bindings::ModuleStatic
 /// Fingerprints the source-facing name mapping and checked facts used to seed
 /// ordinary module bindings in static-body analysis.
 pub fn module_static_binding_input_fingerprint(index: &crate::module_bindings::ModuleStaticBindingIndex) -> InputFingerprint {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     hash_module_static_binding_index(index, &mut hasher);
     finish_input(hasher)
 }
@@ -3214,7 +3215,7 @@ pub fn module_static_binding_input_fingerprint(index: &crate::module_bindings::M
 /// Fingerprints stable identities, phase categories, and checked binding
 /// states published to semantic consumers.
 pub fn module_static_binding_product_fingerprint(index: &crate::module_bindings::ModuleStaticBindingIndex) -> ProductFingerprint {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     hash_module_static_binding_index(index, &mut hasher);
     finish_product(hasher)
 }
@@ -3225,7 +3226,7 @@ pub fn checked_static_body_source_input_fingerprint(
     definition: &crate::static_definition::StaticDefinition,
     module_binding_fingerprint: Option<ProductFingerprint>,
 ) -> InputFingerprint {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     definition.id.hash(&mut hasher);
     format!("{:?}{:?}", definition.signature, definition.body).hash(&mut hasher);
     module_binding_fingerprint.hash(&mut hasher);
@@ -3239,7 +3240,7 @@ pub fn checked_static_body_input_fingerprint(body: &crate::static_definition::Ch
 /// Fingerprints the complete checked-body product, including ordinary checker
 /// resolutions, evaluator layout, dependencies, and diagnostics.
 pub fn checked_static_body_product_fingerprint(body: &crate::static_definition::CheckedStaticBody) -> ProductFingerprint {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     format!("{body:?}").hash(&mut hasher);
     finish_product(hasher)
 }
@@ -3251,7 +3252,7 @@ pub fn static_constant_input_fingerprint(
     annotation: Option<&phalcom_ast::ast::TypeAnnotation>,
     expected_type: Option<crate::types::id::TypeId>,
 ) -> InputFingerprint {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     id.hash(&mut hasher);
     format!("{initializer:?}").hash(&mut hasher);
     format!("{annotation:?}").hash(&mut hasher);
@@ -3267,7 +3268,7 @@ pub fn static_constant_product_fingerprint(
     types: &crate::types::store::TypeStore,
     projects: &phalcom_modules::ProjectUniverse,
 ) -> Result<ProductFingerprint, String> {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     if !matches!(product.outcome, crate::static_eval::StaticEvalOutcome::Symbolic(_)) {
         product.id.hash(&mut hasher);
     }
@@ -3342,10 +3343,10 @@ mod tests {
     #[test]
     fn streamed_option_sequence_hash_matches_vec_hash() {
         for values in [None, Some(Vec::new()), Some(vec![3_u64, 19, 28])] {
-            let mut expected = DefaultHasher::new();
+            let mut expected = StableHasher::new();
             values.hash(&mut expected);
 
-            let mut actual = DefaultHasher::new();
+            let mut actual = StableHasher::new();
             match values.as_deref() {
                 None => hash_option_u64_sequence(false, 0, std::iter::empty::<u64>(), &mut actual),
                 Some(values) => hash_option_u64_sequence(true, values.len(), values.iter().copied(), &mut actual),
@@ -3359,12 +3360,12 @@ mod tests {
         for values in [&[][..], &[1_u8, 2, 3], &[3_u8, 1, 2, 1, 3]] {
             let mut expected = values.to_vec();
             expected.sort();
-            let mut expected_hasher = DefaultHasher::new();
+            let mut expected_hasher = StableHasher::new();
             for value in &expected {
                 value.hash(&mut expected_hasher);
             }
 
-            let mut actual_hasher = DefaultHasher::new();
+            let mut actual_hasher = StableHasher::new();
             hash_sorted_slice_without_allocation(values, &mut actual_hasher);
             assert_eq!(actual_hasher.finish(), expected_hasher.finish(), "values={values:?}");
         }
@@ -3378,10 +3379,10 @@ mod tests {
         ] {
             let entries = crate::checker::analysis_map::AnalysisMap::from_source(source);
             let expected_entries = entries.iter().collect::<Vec<_>>();
-            let mut expected = DefaultHasher::new();
+            let mut expected = StableHasher::new();
             expected_entries.hash(&mut expected);
 
-            let mut actual = DefaultHasher::new();
+            let mut actual = StableHasher::new();
             entries.hash(&mut actual);
             assert_eq!(actual.finish(), expected.finish());
         }
@@ -3400,7 +3401,7 @@ mod tests {
         ];
         let mut hashes = std::collections::BTreeSet::new();
         for variant in variants {
-            let mut hasher = DefaultHasher::new();
+            let mut hasher = StableHasher::new();
             hash_return_contract_validation(variant, &mut hasher);
             let h = hasher.finish();
             assert!(hashes.insert(h), "hash collision for {variant:?}");
@@ -3422,7 +3423,7 @@ mod tests {
         ];
         let mut hashes = std::collections::BTreeSet::new();
         for variant in &variants {
-            let mut hasher = DefaultHasher::new();
+            let mut hasher = StableHasher::new();
             hash_field_validity(variant, &mut hasher);
             let h = hasher.finish();
             assert!(hashes.insert(h), "hash collision for {variant:?}");
@@ -3454,7 +3455,7 @@ mod tests {
                     },
                 )
                 .unwrap();
-            let mut hasher = DefaultHasher::new();
+            let mut hasher = StableHasher::new();
             hash_flow_summary(&summary, &mut hasher);
             hasher.finish()
         };

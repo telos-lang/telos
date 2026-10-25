@@ -203,7 +203,7 @@ impl ModuleStaticBindingCatalog {
     }
 
     pub fn input_fingerprint(&self) -> InputFingerprint {
-        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        let mut hasher = phalcom_type_meta::stable_hash::StableHasher::new();
         self.module.hash(&mut hasher);
         for (name, seed) in self.visible_bindings() {
             name.hash(&mut hasher);
@@ -217,7 +217,7 @@ impl ModuleStaticBindingCatalog {
     /// Computes the source-compatible fingerprint while budgeting its exact
     /// temporary formatted-range buffer.
     pub(crate) fn input_fingerprint_with_allocation_budget(&self, allocations: &mut AllocationBudget) -> Result<InputFingerprint, AllocationError> {
-        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        let mut hasher = phalcom_type_meta::stable_hash::StableHasher::new();
         self.module.hash(&mut hasher);
         for (name, seed) in self.visible_bindings() {
             name.hash(&mut hasher);

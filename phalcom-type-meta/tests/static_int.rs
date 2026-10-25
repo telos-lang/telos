@@ -1,6 +1,6 @@
 use num_bigint::BigInt;
 use phalcom_type_meta::{StaticInt, TypeNode};
-use std::collections::hash_map::DefaultHasher;
+use phalcom_type_meta::stable_hash::StableHasher;
 use std::hash::{Hash, Hasher};
 use std::ops::Neg;
 use std::sync::Arc;
@@ -40,7 +40,7 @@ fn static_int_small_and_large_inputs_share_mathematical_equality_hash_and_order(
         let small = StaticInt::Small(value);
         let large = StaticInt::Large(Arc::new(BigInt::from(value)));
         let hash = |integer: &StaticInt| {
-            let mut hasher = DefaultHasher::new();
+            let mut hasher = StableHasher::new();
             integer.hash(&mut hasher);
             hasher.finish()
         };

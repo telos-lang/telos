@@ -67,7 +67,7 @@ use phalcom_modules::graph::{SemanticEdge, SemanticEdgeKind, SemanticNodeId};
 use phalcom_modules::interface::{InterfaceBuilder, LinkedExportTarget};
 use phalcom_modules::linker::{LinkedProgram, SymbolId};
 use phalcom_modules::{WorkspaceModuleSession, WorkspaceModuleSessionError, WorkspaceModuleUpdate, WorkspaceSourceBatchMutation, WorkspaceSourceMutation};
-use std::collections::hash_map::DefaultHasher;
+use phalcom_type_meta::stable_hash::StableHasher;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt;
 use std::hash::{Hash, Hasher};
@@ -10571,7 +10571,7 @@ fn declaration_signature_source_fingerprints<'a>(
     resolver: &dyn TypeResolver,
 ) -> BTreeMap<TypeSignatureDependencyNode, u64> {
     fn hash_text(text: &str) -> u64 {
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = StableHasher::new();
         text.hash(&mut hasher);
         hasher.finish()
     }
@@ -11476,7 +11476,7 @@ fn strip_constructor_field_prefix(name: &str) -> String {
 }
 
 fn constructor_field_input_fingerprint(fields: &[(&phalcom_ast::ast::FieldDef, FieldId)], source_text: &str) -> crate::db::ProductFingerprint {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     for (field, field_id) in fields {
         field_id.hash(&mut hasher);
         field.range.hash(&mut hasher);
@@ -11566,7 +11566,7 @@ fn generated_constructor_signatures(
 }
 
 fn compute_module_fingerprint(unit: &ParsedModuleUnit) -> u64 {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     unit.id.hash(&mut hasher);
     unit.text.hash(&mut hasher);
     hasher.finish()
@@ -11577,7 +11577,7 @@ fn callable_type_annotations(member: &phalcom_ast::ast::ClassMember) -> Vec<&pha
 }
 
 fn field_lifecycle_source_fingerprint(unit: &ParsedModuleUnit) -> u64 {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     unit.id.hash(&mut hasher);
     for statement in &unit.program.statements {
         let Statement::Class(class_def) = statement else { continue };
@@ -13759,7 +13759,7 @@ fn publish_conformance_witness_plans(
                 observed_fingerprint,
             });
         }
-        let mut plan_identity_hasher = DefaultHasher::new();
+        let mut plan_identity_hasher = StableHasher::new();
         impl_id.hash(&mut plan_identity_hasher);
         let input_fingerprint = crate::db::InputFingerprint::new(plan_identity_hasher.finish());
         db.publish_ready(

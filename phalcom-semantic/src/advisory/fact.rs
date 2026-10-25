@@ -1,7 +1,7 @@
 //! Advisory fact metadata and bounded provenance.
 
 use std::cmp::Ordering;
-use std::collections::hash_map::DefaultHasher;
+use phalcom_type_meta::stable_hash::StableHasher;
 use std::hash::{Hash, Hasher};
 
 use crate::advisory::{AdvisoryOrigin, ValueShape};
@@ -51,7 +51,7 @@ pub struct AdvisoryFact {
 impl AdvisoryFact {
     /// Computes a deterministic semantic fingerprint for this advisory fact.
     pub fn fingerprint(&self) -> ProductFingerprint {
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = StableHasher::new();
         self.shape.hash(&mut hasher);
         self.literal.hash(&mut hasher);
         self.confidence.hash(&mut hasher);

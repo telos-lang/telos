@@ -15,7 +15,7 @@
 
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::collections::hash_map::DefaultHasher;
+use phalcom_type_meta::stable_hash::StableHasher;
 use std::hash::{Hash, Hasher};
 
 use crate::db::ProductFingerprint;
@@ -53,7 +53,7 @@ use crate::types::type_member::{ProjectionSubject, TypeLevelProjection, TypeMemb
 /// Hashes an ordered sequence of already-computed digests, length first.
 pub(crate) fn sequence(digests: impl IntoIterator<Item = u64>) -> u64 {
     let digests: Vec<u64> = digests.into_iter().collect();
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     digests.len().hash(&mut hasher);
     for digest in digests {
         digest.hash(&mut hasher);
@@ -73,7 +73,7 @@ pub(crate) fn unordered(digests: impl IntoIterator<Item = u64>) -> u64 {
 
 /// Digests a keyed entry from its portable key and the digest of its value.
 pub(crate) fn keyed(key: &impl Hash, value: u64) -> u64 {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     key.hash(&mut hasher);
     value.hash(&mut hasher);
     hasher.finish()
@@ -81,7 +81,7 @@ pub(crate) fn keyed(key: &impl Hash, value: u64) -> u64 {
 
 /// Digests an optional value, distinguishing absence from every present value.
 fn optional(value: Option<u64>) -> u64 {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     match value {
         Some(digest) => {
             1u8.hash(&mut hasher);
@@ -94,7 +94,7 @@ fn optional(value: Option<u64>) -> u64 {
 
 /// Digests a value by its stable `Hash` representation.
 fn hashed(value: &impl Hash) -> u64 {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     value.hash(&mut hasher);
     hasher.finish()
 }
@@ -102,7 +102,7 @@ fn hashed(value: &impl Hash) -> u64 {
 /// Digests an anonymous record remainder whose key and value types are
 /// `T`-indexed arena ids, using `digest` to canonicalize each one.
 fn anonymous_record_remainder<T: Copy>(remainder: &AnonymousRecordRemainder<T>, digest: impl Fn(T) -> u64) -> u64 {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     match remainder {
         AnonymousRecordRemainder::Unconstrained { key_type } => {
             0u8.hash(&mut hasher);
@@ -119,7 +119,7 @@ fn anonymous_record_remainder<T: Copy>(remainder: &AnonymousRecordRemainder<T>, 
 
 /// Digests a pack remainder in the scoped (lambda-body) arena.
 fn scoped_pack_remainder(remainder: &ScopedPackRemainder, digest: impl Fn(ScopedTypeId) -> u64) -> u64 {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     match remainder {
         ScopedPackRemainder::None => 0u8.hash(&mut hasher),
         ScopedPackRemainder::Unconstrained => 1u8.hash(&mut hasher),
@@ -177,7 +177,7 @@ impl<'store> PortableIdentity<'store> {
 
     /// Digests one type node, recursing into its children.
     fn type_data(&self, data: &TypeData) -> u64 {
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = StableHasher::new();
         match data {
             TypeData::Never => 0u8.hash(&mut hasher),
             TypeData::Unit => 1u8.hash(&mut hasher),
@@ -222,7 +222,7 @@ impl<'store> PortableIdentity<'store> {
             TypeData::LabeledTypePack(elements) => {
                 11u8.hash(&mut hasher);
                 sequence(elements.iter().map(|element| {
-                    let mut entry = DefaultHasher::new();
+                    let mut entry = StableHasher::new();
                     element.label.hash(&mut entry);
                     self.ty(element.element).hash(&mut entry);
                     entry.finish()
@@ -315,7 +315,7 @@ impl<'store> PortableIdentity<'store> {
             positional_remainder,
             labeled_remainder,
         } = tuple;
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = StableHasher::new();
         sequence(elements.iter().map(|element| self.tuple_element(element))).hash(&mut hasher);
         self.anonymous_tuple_remainder(positional_remainder).hash(&mut hasher);
         self.anonymous_tuple_remainder(labeled_remainder).hash(&mut hasher);
@@ -325,7 +325,7 @@ impl<'store> PortableIdentity<'store> {
     /// Digests one tuple or pack element: its optional label and its type.
     fn tuple_element(&self, element: &TupleTypeElement) -> u64 {
         let TupleTypeElement { label, ty } = element;
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = StableHasher::new();
         label.hash(&mut hasher);
         self.ty(*ty).hash(&mut hasher);
         hasher.finish()
@@ -333,7 +333,7 @@ impl<'store> PortableIdentity<'store> {
 
     /// Digests an anonymous tuple remainder.
     fn anonymous_tuple_remainder(&self, remainder: &AnonymousTupleRemainder) -> u64 {
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = StableHasher::new();
         match remainder {
             AnonymousTupleRemainder::None => 0u8.hash(&mut hasher),
             AnonymousTupleRemainder::Unconstrained => 1u8.hash(&mut hasher),
@@ -352,7 +352,7 @@ impl<'store> PortableIdentity<'store> {
             positional_remainder,
             labeled_remainder,
         } = pack;
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = StableHasher::new();
         sequence(elements.iter().map(|element| self.tuple_element(element))).hash(&mut hasher);
         self.anonymous_tuple_remainder(positional_remainder).hash(&mut hasher);
         self.anonymous_tuple_remainder(labeled_remainder).hash(&mut hasher);
@@ -362,10 +362,10 @@ impl<'store> PortableIdentity<'store> {
     /// Digests a callable type: ordered parameters and the return type.
     fn callable_type(&self, callable: &CallableType) -> u64 {
         let CallableType { parameters, return_type } = callable;
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = StableHasher::new();
         sequence(parameters.iter().map(|parameter| {
             let CallableParameterType { label, ty, rest } = parameter;
-            let mut entry = DefaultHasher::new();
+            let mut entry = StableHasher::new();
             label.hash(&mut entry);
             self.ty(*ty).hash(&mut entry);
             rest.hash(&mut entry);
@@ -381,7 +381,7 @@ impl<'store> PortableIdentity<'store> {
     fn static_domain(&self, id: StaticDomainId) -> u64 {
         match self.store.static_domain(id) {
             Some(domain) => {
-                let mut hasher = DefaultHasher::new();
+                let mut hasher = StableHasher::new();
                 match domain {
                     StaticDomainData::ConstInt => 0u8.hash(&mut hasher),
                     StaticDomainData::Nominal { declaration } => {
@@ -410,7 +410,7 @@ impl<'store> PortableIdentity<'store> {
                     case_name,
                     parameter_kinds,
                 } = constructor;
-                let mut hasher = DefaultHasher::new();
+                let mut hasher = StableHasher::new();
                 self.static_domain(*domain).hash(&mut hasher);
                 declaration.hash(&mut hasher);
                 case_name.hash(&mut hasher);
@@ -428,7 +428,7 @@ impl<'store> PortableIdentity<'store> {
             constructor,
             arguments,
         } = term;
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = StableHasher::new();
         self.static_domain(*domain).hash(&mut hasher);
         self.static_constructor(*constructor).hash(&mut hasher);
         self.static_arguments(arguments).hash(&mut hasher);
@@ -442,7 +442,7 @@ impl<'store> PortableIdentity<'store> {
 
     /// Digests one static argument by its category and canonical content.
     fn static_argument(&self, argument: &StaticArgument) -> u64 {
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = StableHasher::new();
         match argument {
             StaticArgument::Term(ty) => {
                 0u8.hash(&mut hasher);
@@ -460,7 +460,7 @@ impl<'store> PortableIdentity<'store> {
     /// Digests a record row: its canonically ordered fields and its tail.
     fn record_row(&self, id: RecordRowId) -> u64 {
         let RecordRowData { fields, tail } = self.store.record_row(id);
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = StableHasher::new();
         sequence(fields.iter().map(|field| self.record_field(field))).hash(&mut hasher);
         self.record_row_tail(tail).hash(&mut hasher);
         hasher.finish()
@@ -469,7 +469,7 @@ impl<'store> PortableIdentity<'store> {
     /// Digests one record field, keyed by its canonical field key.
     fn record_field(&self, field: &RecordRowField) -> u64 {
         let RecordRowField { key, ty, presence } = field;
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = StableHasher::new();
         key.hash(&mut hasher);
         self.ty(*ty).hash(&mut hasher);
         presence.hash(&mut hasher);
@@ -478,7 +478,7 @@ impl<'store> PortableIdentity<'store> {
 
     /// Digests a record row tail.
     fn record_row_tail(&self, tail: &RecordRowTail) -> u64 {
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = StableHasher::new();
         match tail {
             RecordRowTail::Closed => 0u8.hash(&mut hasher),
             RecordRowTail::Anonymous(remainder) => {
@@ -499,7 +499,7 @@ impl<'store> PortableIdentity<'store> {
 
     /// Digests a kind by its structure.
     fn kind(&self, id: KindId) -> u64 {
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = StableHasher::new();
         match self.store.get_kind(id) {
             KindData::Type => 0u8.hash(&mut hasher),
             KindData::RecordRow => 1u8.hash(&mut hasher),
@@ -533,7 +533,7 @@ impl<'store> PortableIdentity<'store> {
                     mode,
                     source: _,
                 } = parameter;
-                let mut hasher = DefaultHasher::new();
+                let mut hasher = StableHasher::new();
                 owner.hash(&mut hasher);
                 index.hash(&mut hasher);
                 if !self.abstract_parameter_names {
@@ -557,7 +557,7 @@ impl<'store> PortableIdentity<'store> {
     /// Digests one family member.
     fn family_member(&self, member: &FamilyMemberType) -> u64 {
         let FamilyMemberType { operation, member_kind, ty } = member;
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = StableHasher::new();
         operation.hash(&mut hasher);
         member_kind.hash(&mut hasher);
         self.ty(*ty).hash(&mut hasher);
@@ -572,7 +572,7 @@ impl<'store> PortableIdentity<'store> {
             body,
             result_kind,
         } = self.store.arena().get_lambda(id);
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = StableHasher::new();
         sequence(parameter_kinds.iter().map(|kind| self.kind(*kind))).hash(&mut hasher);
         parameter_modes.hash(&mut hasher);
         self.scoped(*body).hash(&mut hasher);
@@ -582,7 +582,7 @@ impl<'store> PortableIdentity<'store> {
 
     /// Digests a scoped type node inside a lambda body.
     fn scoped(&self, id: ScopedTypeId) -> u64 {
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = StableHasher::new();
         match self.store.arena().get_scoped(id) {
             ScopedTypeData::Bound { depth, index } => {
                 0u8.hash(&mut hasher);
@@ -683,7 +683,7 @@ impl<'store> PortableIdentity<'store> {
     /// Digests a scoped tuple element.
     fn scoped_tuple_element(&self, element: &ScopedTupleElement) -> u64 {
         let ScopedTupleElement { label, ty } = element;
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = StableHasher::new();
         label.hash(&mut hasher);
         self.scoped(*ty).hash(&mut hasher);
         hasher.finish()
@@ -692,7 +692,7 @@ impl<'store> PortableIdentity<'store> {
     /// Digests a scoped record field.
     fn scoped_record_field(&self, field: &ScopedRecordField) -> u64 {
         let ScopedRecordField { key, ty, presence } = field;
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = StableHasher::new();
         key.hash(&mut hasher);
         self.scoped(*ty).hash(&mut hasher);
         presence.hash(&mut hasher);
@@ -702,7 +702,7 @@ impl<'store> PortableIdentity<'store> {
     /// Digests an open scoped record.
     fn scoped_open_record(&self, record: &ScopedOpenRecord) -> u64 {
         let ScopedOpenRecord { fields, tail } = record;
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = StableHasher::new();
         sequence(fields.iter().map(|field| self.scoped_record_field(field))).hash(&mut hasher);
         match tail {
             ScopedRecordTail::Bound { depth, index } => {
@@ -725,7 +725,7 @@ impl<'store> PortableIdentity<'store> {
     /// Digests a scoped record row.
     fn scoped_record_row(&self, row: &ScopedRecordRow) -> u64 {
         let ScopedRecordRow { fields, tail } = row;
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = StableHasher::new();
         sequence(fields.iter().map(|field| self.scoped_record_field(field))).hash(&mut hasher);
         match tail {
             ScopedRecordRowTail::Closed => 0u8.hash(&mut hasher),
@@ -753,10 +753,10 @@ impl<'store> PortableIdentity<'store> {
     /// Digests a scoped callable type.
     fn scoped_callable(&self, callable: &ScopedCallableType) -> u64 {
         let ScopedCallableType { parameters, return_type } = callable;
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = StableHasher::new();
         sequence(parameters.iter().map(|parameter| {
             let ScopedCallableParameter { label, ty, rest } = parameter;
-            let mut entry = DefaultHasher::new();
+            let mut entry = StableHasher::new();
             label.hash(&mut entry);
             self.scoped(*ty).hash(&mut entry);
             rest.hash(&mut entry);
@@ -774,7 +774,7 @@ impl<'store> PortableIdentity<'store> {
             positional_remainder,
             labeled_remainder,
         } = pack;
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = StableHasher::new();
         sequence(elements.iter().map(|element| self.scoped_tuple_element(element))).hash(&mut hasher);
         scoped_pack_remainder(positional_remainder, |ty| self.scoped(ty)).hash(&mut hasher);
         scoped_pack_remainder(labeled_remainder, |ty| self.scoped(ty)).hash(&mut hasher);
@@ -784,7 +784,7 @@ impl<'store> PortableIdentity<'store> {
     /// Digests a scoped labeled pack element.
     fn scoped_labeled_pack_element(&self, element: &ScopedLabeledTypePackElement) -> u64 {
         let ScopedLabeledTypePackElement { label, element } = element;
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = StableHasher::new();
         label.hash(&mut hasher);
         self.scoped(*element).hash(&mut hasher);
         hasher.finish()
@@ -799,7 +799,7 @@ impl<'store> PortableIdentity<'store> {
     /// Digests a trait reference: its declaration and canonical arguments.
     pub(crate) fn trait_ref(&self, trait_ref: &TraitRef) -> u64 {
         let TraitRef { declaration, arguments } = trait_ref;
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = StableHasher::new();
         declaration.hash(&mut hasher);
         sequence(arguments.iter().map(|argument| self.ty(*argument))).hash(&mut hasher);
         hasher.finish()
@@ -813,7 +813,7 @@ impl<'store> PortableIdentity<'store> {
             arguments,
             source_declaration,
         } = projection;
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = StableHasher::new();
         match subject {
             ProjectionSubject::Type(ty) => {
                 0u8.hash(&mut hasher);
@@ -827,14 +827,14 @@ impl<'store> PortableIdentity<'store> {
         selector.hash(&mut hasher);
         sequence(arguments.iter().map(|argument| match argument {
             TypeMemberArgument::Type(ty) => {
-                let mut entry = DefaultHasher::new();
+                let mut entry = StableHasher::new();
                 0u8.hash(&mut entry);
                 self.ty(*ty).hash(&mut entry);
                 entry.finish()
             }
             TypeMemberArgument::Const(value) => hashed(&(1u8, value)),
             TypeMemberArgument::RecordRow(row) => {
-                let mut entry = DefaultHasher::new();
+                let mut entry = StableHasher::new();
                 2u8.hash(&mut entry);
                 self.record_row(*row).hash(&mut entry);
                 entry.finish()
@@ -849,7 +849,7 @@ impl<'store> PortableIdentity<'store> {
     /// variable. Inference variables should not reach a plan; hashing the raw
     /// id keeps any that do from matching by accident.
     fn type_term(&self, term: &TypeTerm) -> u64 {
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = StableHasher::new();
         match term {
             TypeTerm::Canonical(ty) => {
                 0u8.hash(&mut hasher);
@@ -880,7 +880,7 @@ impl<'store> PortableIdentity<'store> {
             constraint_shapes,
             constraints,
         } = signature;
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = StableHasher::new();
         owner.hash(&mut hasher);
         sequence(parameters.iter().map(|parameter| self.type_parameter(*parameter))).hash(&mut hasher);
         sequence(parameter_kinds.iter().map(|kind| self.kind(*kind))).hash(&mut hasher);
@@ -894,7 +894,7 @@ impl<'store> PortableIdentity<'store> {
 
     /// Digests one generic constraint.
     pub(crate) fn generic_constraint(&self, constraint: &GenericConstraint) -> u64 {
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = StableHasher::new();
         match constraint {
             GenericConstraint::Subtype { lower, upper } => {
                 0u8.hash(&mut hasher);
@@ -918,7 +918,7 @@ impl<'store> PortableIdentity<'store> {
     /// Digests a declared type fact. The declaration basis is part of the fact.
     fn declared_type_fact(&self, fact: &DeclaredTypeFact) -> u64 {
         let DeclaredTypeFact { state, basis } = fact;
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = StableHasher::new();
         match state {
             DeclaredTypeState::Known(term) => {
                 0u8.hash(&mut hasher);
@@ -940,7 +940,7 @@ impl<'store> PortableIdentity<'store> {
     /// Digests type knowledge. Evidence provenance is excluded: it names
     /// source ranges and descriptions rather than the type relation.
     fn type_knowledge(&self, knowledge: &TypeKnowledge) -> u64 {
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = StableHasher::new();
         match knowledge {
             TypeKnowledge::Known(evidence) => {
                 0u8.hash(&mut hasher);
@@ -962,7 +962,7 @@ impl<'store> PortableIdentity<'store> {
 
     /// Digests a parameter contract.
     fn parameter_contract(&self, contract: &ParameterContract) -> u64 {
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = StableHasher::new();
         match contract {
             ParameterContract::Fixed(fact) => {
                 0u8.hash(&mut hasher);
@@ -1003,7 +1003,7 @@ impl<'store> PortableIdentity<'store> {
             contract,
             source: _,
         } = parameter;
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = StableHasher::new();
         id.hash(&mut hasher);
         local_name.hash(&mut hasher);
         external_label.hash(&mut hasher);
@@ -1033,7 +1033,7 @@ impl<'store> PortableIdentity<'store> {
             flow,
             lifecycle,
         } = signature;
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = StableHasher::new();
         callable.hash(&mut hasher);
         owner.hash(&mut hasher);
         side.hash(&mut hasher);
@@ -1061,7 +1061,7 @@ impl<'store> PortableIdentity<'store> {
             visibility,
             default_callable,
         } = view;
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = StableHasher::new();
         requirement.hash(&mut hasher);
         callable.hash(&mut hasher);
         self.callable_signature(signature).hash(&mut hasher);
@@ -1079,9 +1079,9 @@ impl<'store> PortableIdentity<'store> {
             row_bindings,
             self_binding,
         } = environment;
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = StableHasher::new();
         unordered(bindings.iter().map(|(parameter, ty)| {
-            let mut entry = DefaultHasher::new();
+            let mut entry = StableHasher::new();
             self.type_parameter(*parameter).hash(&mut entry);
             self.ty(*ty).hash(&mut entry);
             entry.finish()
@@ -1089,7 +1089,7 @@ impl<'store> PortableIdentity<'store> {
         .hash(&mut hasher);
         unordered(dynamic_bindings.iter().map(|parameter| self.type_parameter(*parameter))).hash(&mut hasher);
         unordered(row_bindings.iter().map(|(parameter, row)| {
-            let mut entry = DefaultHasher::new();
+            let mut entry = StableHasher::new();
             self.type_parameter(*parameter).hash(&mut entry);
             self.record_row(*row).hash(&mut entry);
             entry.finish()
@@ -1115,7 +1115,7 @@ impl<'store> PortableIdentity<'store> {
             generic_signature,
             constraints,
         } = domain;
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = StableHasher::new();
         impl_id.hash(&mut hasher);
         target.hash(&mut hasher);
         self.ty(*head_type).hash(&mut hasher);
@@ -1136,12 +1136,12 @@ impl<'store> PortableIdentity<'store> {
             environment,
             conformance_provenance,
         } = specialization;
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = StableHasher::new();
         impl_id.hash(&mut hasher);
         self.ty(*receiver).hash(&mut hasher);
         self.ty(*owner_view).hash(&mut hasher);
         unordered(bindings.iter().map(|(parameter, ty)| {
-            let mut entry = DefaultHasher::new();
+            let mut entry = StableHasher::new();
             self.type_parameter(*parameter).hash(&mut entry);
             self.ty(*ty).hash(&mut entry);
             entry.finish()
@@ -1150,7 +1150,7 @@ impl<'store> PortableIdentity<'store> {
         self.type_environment(environment).hash(&mut hasher);
         optional(conformance_provenance.as_ref().map(|bindings| {
             sequence(bindings.iter().map(|binding| {
-                let mut entry = DefaultHasher::new();
+                let mut entry = StableHasher::new();
                 self.generic_conformance_key(&binding.callee_conformance).hash(&mut entry);
                 conformance_source_kind(&binding.source).hash(&mut entry);
                 entry.finish()
@@ -1162,7 +1162,7 @@ impl<'store> PortableIdentity<'store> {
 
     /// Digests a generic conformance key: its subject term and trait reference.
     pub(crate) fn generic_conformance_key(&self, key: &crate::generic_evidence::GenericConformanceKey) -> u64 {
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = StableHasher::new();
         self.type_term(&key.subject).hash(&mut hasher);
         self.trait_ref(&key.trait_ref).hash(&mut hasher);
         hasher.finish()
@@ -1179,7 +1179,7 @@ impl<'store> PortableIdentity<'store> {
             applicability,
             conditional_domain,
         } = witness;
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = StableHasher::new();
         callable.hash(&mut hasher);
         self.callable_signature(signature).hash(&mut hasher);
         visibility.hash(&mut hasher);
@@ -1192,7 +1192,7 @@ impl<'store> PortableIdentity<'store> {
 
     /// Digests a requirement selection template.
     pub(crate) fn requirement_selection(&self, selection: &RequirementSelectionTemplate) -> u64 {
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = StableHasher::new();
         match selection {
             RequirementSelectionTemplate::ConformanceCallable { callable } => {
                 0u8.hash(&mut hasher);
@@ -1229,7 +1229,7 @@ impl<'store> PortableIdentity<'store> {
 
     /// Digests a conformance completeness state.
     fn completeness(&self, completeness: &ConformanceCompleteness) -> u64 {
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = StableHasher::new();
         match completeness {
             ConformanceCompleteness::Complete => 0u8.hash(&mut hasher),
             ConformanceCompleteness::Incomplete { failures } => {
@@ -1263,7 +1263,7 @@ impl<'store> PortableIdentity<'store> {
 
     /// Digests one conformance failure.
     fn conformance_failure(&self, failure: &ConformanceFailure) -> u64 {
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = StableHasher::new();
         match failure {
             ConformanceFailure::Behavioral(requirement) => {
                 0u8.hash(&mut hasher);
@@ -1280,7 +1280,7 @@ impl<'store> PortableIdentity<'store> {
 
     /// Digests a block reason.
     fn block_reason(&self, reason: &BlockReason) -> u64 {
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = StableHasher::new();
         match reason {
             BlockReason::UnknownType(unknown) => {
                 0u8.hash(&mut hasher);
@@ -1322,7 +1322,7 @@ impl<'store> PortableIdentity<'store> {
 
     /// Digests a witness plan's associated-type binding value.
     pub(crate) fn associated_binding_value(&self, value: &AssociatedTypeBindingValue) -> u64 {
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = StableHasher::new();
         match value {
             AssociatedTypeBindingValue::Type(ty) => {
                 0u8.hash(&mut hasher);
@@ -1341,7 +1341,7 @@ impl<'store> PortableIdentity<'store> {
             source_impl,
             source: _,
         } = binding;
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = StableHasher::new();
         requirement.hash(&mut hasher);
         self.associated_binding_value(value_template).hash(&mut hasher);
         source_impl.hash(&mut hasher);
@@ -1352,7 +1352,7 @@ impl<'store> PortableIdentity<'store> {
 /// Stands in for a store entry that does not exist. Hashing the raw id keeps
 /// the mismatch visible instead of silently equal.
 fn unresolved(kind: &str, raw: u32) -> u64 {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     0xDEAD_u32.hash(&mut hasher);
     kind.hash(&mut hasher);
     raw.hash(&mut hasher);
@@ -1361,7 +1361,7 @@ fn unresolved(kind: &str, raw: u32) -> u64 {
 
 /// Digests a return-contract validation state.
 fn return_validation_digest(validation: &ReturnContractValidation) -> u64 {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     match validation {
         ReturnContractValidation::NotApplicable => 0u8.hash(&mut hasher),
         ReturnContractValidation::Unchecked => 1u8.hash(&mut hasher),
@@ -1379,7 +1379,7 @@ fn return_validation_digest(validation: &ReturnContractValidation) -> u64 {
 /// Digests a budget report.
 fn budget_report(report: &BudgetReport) -> u64 {
     let BudgetReport { kind, limit, used } = report;
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     kind.hash(&mut hasher);
     limit.hash(&mut hasher);
     used.hash(&mut hasher);
@@ -1395,7 +1395,7 @@ fn associated_type_failure(failure: &AssociatedTypeBindingFailure) -> u64 {
         source: _,
         requirement,
     } = failure;
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     kind.hash(&mut hasher);
     name.hash(&mut hasher);
     reason.hash(&mut hasher);
@@ -1406,7 +1406,7 @@ fn associated_type_failure(failure: &AssociatedTypeBindingFailure) -> u64 {
 /// Digests the kind of conformance source behind a provenance binding.
 fn conformance_source_kind(source: &crate::checker::analysis::GenericCallConformanceSource) -> u64 {
     use crate::checker::analysis::GenericCallConformanceSource;
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     match source {
         GenericCallConformanceSource::Exact { .. } => 0u8.hash(&mut hasher),
         GenericCallConformanceSource::Forwarded { .. } => 1u8.hash(&mut hasher),
@@ -1436,21 +1436,21 @@ pub(crate) fn witness_plan_identity(plan: &ConformanceWitnessPlan, store: &TypeS
         completeness,
         diagnostics: _,
     } = plan;
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     impl_id.hash(&mut hasher);
     source_module.hash(&mut hasher);
     identity.ty(*target_template).hash(&mut hasher);
     identity.trait_ref(trait_ref_template).hash(&mut hasher);
     optional(generic_signature.as_ref().map(|signature| identity.generic_signature(signature))).hash(&mut hasher);
     unordered(requirement_views.iter().map(|(requirement, view)| {
-        let mut entry = DefaultHasher::new();
+        let mut entry = StableHasher::new();
         requirement.hash(&mut entry);
         identity.requirement_view(view).hash(&mut entry);
         entry.finish()
     }))
     .hash(&mut hasher);
     unordered(requirements.iter().map(|(requirement, selection)| {
-        let mut entry = DefaultHasher::new();
+        let mut entry = StableHasher::new();
         requirement.hash(&mut entry);
         identity.requirement_selection(selection).hash(&mut entry);
         entry.finish()
@@ -1477,10 +1477,10 @@ fn associated_plan_identity(plan: &ConformanceAssociatedTypePlan, identity: &Por
         diagnostics: _,
         fingerprint: _,
     } = plan;
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     impl_id.hash(&mut hasher);
     unordered(bindings.iter().map(|(requirement, binding)| {
-        let mut entry = DefaultHasher::new();
+        let mut entry = StableHasher::new();
         requirement.hash(&mut entry);
         identity.associated_binding(binding).hash(&mut entry);
         entry.finish()
@@ -1510,7 +1510,7 @@ pub(crate) fn derived_rule_identity(rule: &DerivedConformanceRule, store: &TypeS
         fingerprint: _,
         source: _,
     } = rule;
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     identity.type_parameter(*target_parameter).hash(&mut hasher);
     identity.ty(*target_template).hash(&mut hasher);
     identity.trait_ref(trait_ref).hash(&mut hasher);
@@ -1553,7 +1553,7 @@ pub(crate) fn conformance_evidence_identity(
     store: &TypeStore,
 ) -> ProductFingerprint {
     let identity = PortableIdentity::new(store);
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     source_plan.hash(&mut hasher);
     identity.ty(target).hash(&mut hasher);
     identity.trait_ref(trait_ref).hash(&mut hasher);
@@ -1571,7 +1571,7 @@ pub(crate) fn conformance_evidence_identity(
     )
     .hash(&mut hasher);
     unordered(associated_types.iter().map(|(requirement, binding)| {
-        let mut entry = DefaultHasher::new();
+        let mut entry = StableHasher::new();
         requirement.hash(&mut entry);
         identity.associated_binding_value(&binding.value).hash(&mut entry);
         binding.source_impl.hash(&mut entry);

@@ -325,7 +325,7 @@ pub fn number_hash(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<V
         Ok(crate::primitive::hash_code(bits))
     } else if let Some(id) = receiver.as_obj() {
         if let Some(b) = vm.heap.as_large_int(id) {
-            let mut state = std::collections::hash_map::DefaultHasher::new();
+            let mut state = phalcom_type_meta::stable_hash::StableHasher::new();
             std::hash::Hash::hash(b, &mut state);
             use std::hash::Hasher;
             Ok(crate::primitive::hash_code(state.finish()))

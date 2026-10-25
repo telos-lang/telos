@@ -604,12 +604,12 @@ fn callable_definition_fingerprint(definition: &crate::impls::EffectiveCallableD
     let origin_tag = match &definition.origin {
         crate::impls::CallableDefinitionOrigin::PrimaryDeclaration => 0_u64,
         crate::impls::CallableDefinitionOrigin::InherentImpl(impl_id) => {
-            let mut hasher = std::collections::hash_map::DefaultHasher::new();
+            let mut hasher = phalcom_type_meta::stable_hash::StableHasher::new();
             impl_id.hash(&mut hasher);
             hasher.finish()
         }
         crate::impls::CallableDefinitionOrigin::ConformanceWitness(impl_id) => {
-            let mut hasher = std::collections::hash_map::DefaultHasher::new();
+            let mut hasher = phalcom_type_meta::stable_hash::StableHasher::new();
             impl_id.hash(&mut hasher);
             hasher.finish().rotate_left(7)
         }

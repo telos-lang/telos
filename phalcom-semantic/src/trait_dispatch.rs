@@ -118,7 +118,7 @@ impl ConformanceSemanticView<'_> {
     }
 
     pub fn fingerprint(&self) -> ProductFingerprint {
-        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        let mut hasher = phalcom_type_meta::stable_hash::StableHasher::new();
         self.trait_dispatch.fingerprint().raw().hash(&mut hasher);
         for (impl_id, plan) in self.witness_plans {
             impl_id.hash(&mut hasher);
@@ -172,7 +172,7 @@ impl TraitDispatchIndex {
             })
             .collect::<BTreeMap<_, _>>();
         let buckets = crate::ordered_map::OrderedMap::from(buckets);
-        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        let mut hasher = phalcom_type_meta::stable_hash::StableHasher::new();
         hash_ordered_buckets(&buckets, &mut hasher);
         Self {
             buckets,
@@ -267,7 +267,7 @@ impl TraitDispatchIndex {
             crate::ordered_map::FrozenOrderedMapError::Allocation(error) => FrozenTraitDispatchIndexError::Allocation(error),
             crate::ordered_map::FrozenOrderedMapError::DuplicateKey => FrozenTraitDispatchIndexError::DuplicateBucket,
         })?;
-        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        let mut hasher = phalcom_type_meta::stable_hash::StableHasher::new();
         hash_ordered_buckets(&buckets, &mut hasher);
         Ok(Self {
             buckets,
@@ -291,7 +291,7 @@ impl TraitDispatchIndex {
     }
 
     pub fn bucket_fingerprint(&self, key: &TraitDispatchBucketKey) -> ProductFingerprint {
-        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        let mut hasher = phalcom_type_meta::stable_hash::StableHasher::new();
         key.hash(&mut hasher);
         if let Some(entries) = self.buckets.get(key) {
             entries.hash(&mut hasher);
@@ -751,7 +751,7 @@ fn selection_convergence_key(selection: &RequirementSelectionTemplate, evidence_
 }
 
 pub(crate) fn inherent_specialization_fingerprint(applicability: &crate::impls::InherentImplSpecialization) -> ProductFingerprint {
-    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    let mut hasher = phalcom_type_meta::stable_hash::StableHasher::new();
     applicability.impl_id.hash(&mut hasher);
     applicability.receiver.hash(&mut hasher);
     applicability.owner_view.hash(&mut hasher);

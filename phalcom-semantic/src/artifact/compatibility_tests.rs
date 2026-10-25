@@ -1,7 +1,7 @@
 use phalcom_compiler_artifact::ArtifactError;
 use phalcom_compiler_artifact::digest::ArtifactDigest;
 use phalcom_compiler_artifact::header::{
-    MODULE_SEMANTIC_ABI_V2, QUERY_FINGERPRINT_ABI_V3, SEMANTIC_ARTIFACT_ABI_V3, TELOSC_CONTAINER_SCHEMA_V2, TELOSC_MIN_READER_SCHEMA_V2, TeloscCapabilities,
+    MODULE_SEMANTIC_ABI_V2, QUERY_FINGERPRINT_ABI_CURRENT, SEMANTIC_ARTIFACT_ABI_V3, TELOSC_CONTAINER_SCHEMA_V2, TELOSC_MIN_READER_SCHEMA_V2, TeloscCapabilities,
     TeloscHeaderV2,
 };
 use phalcom_compiler_artifact::identity::TeloscPackageIdentity;
@@ -102,7 +102,7 @@ fn sample_image() -> CompilerArtifactImage {
         stable_identity_schema: 1,
         module_semantic_abi: MODULE_SEMANTIC_ABI_V2,
         semantic_artifact_abi: SEMANTIC_ARTIFACT_ABI_V3,
-        query_fingerprint_abi: QUERY_FINGERPRINT_ABI_V3,
+        query_fingerprint_abi: QUERY_FINGERPRINT_ABI_CURRENT,
         native_surface_schema_version: 1,
         native_catalog_fingerprint: [7; 16],
         type_metadata_schema_version: TYPE_METADATA_SCHEMA_VERSION,

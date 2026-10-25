@@ -8,7 +8,7 @@ use crate::metadata::{MetadataTarget, ModuleMetadata};
 use crate::source::ModuleKind;
 use phalcom_ast::ast::{ImportPath, ImportRoot, MetadataLiteral};
 use phalcom_common::range::SourceRange;
-use std::collections::hash_map::DefaultHasher;
+use phalcom_type_meta::stable_hash::StableHasher;
 use std::hash::{Hash, Hasher};
 
 /// Deterministic semantic product fingerprint for an unlinked module interface.
@@ -284,35 +284,35 @@ pub fn hash_linked_interface(interface: &LinkedModuleInterface, include_ranges: 
 
 /// Computes the semantic product fingerprint for an unlinked module interface.
 pub fn interface_fingerprint(interface: &UnlinkedModuleInterface) -> InterfaceFingerprint {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     hash_unlinked_interface(interface, false, &mut hasher);
     InterfaceFingerprint::new(hasher.finish())
 }
 
 /// Computes the source/provenance-sensitive input fingerprint for an unlinked module interface.
 pub fn unlinked_interface_input_fingerprint(interface: &UnlinkedModuleInterface) -> InterfaceFingerprint {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     hash_unlinked_interface(interface, true, &mut hasher);
     InterfaceFingerprint::new(hasher.finish())
 }
 
 /// Computes the semantic product fingerprint for a linked module interface.
 pub fn linked_interface_fingerprint(interface: &LinkedModuleInterface) -> LinkedInterfaceFingerprint {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     hash_linked_interface(interface, false, &mut hasher);
     LinkedInterfaceFingerprint::new(hasher.finish())
 }
 
 /// Computes the source/provenance-sensitive input fingerprint for a linked module interface.
 pub fn linked_interface_input_fingerprint(interface: &LinkedModuleInterface) -> LinkedInterfaceFingerprint {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     hash_linked_interface(interface, true, &mut hasher);
     LinkedInterfaceFingerprint::new(hasher.finish())
 }
 
 /// Computes the private linkage dependency fingerprint for a linked module.
 pub fn linked_dependency_fingerprint(module: &crate::linker::LinkedModule) -> LinkedDependencyFingerprint {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     module.interface.module.hash(&mut hasher);
 
     module.bindings.local_globals.len().hash(&mut hasher);

@@ -1512,7 +1512,7 @@ fn foreign_native_catalog_fingerprint_is_rejected_before_section_materialization
         ArtifactDigest,
         container::TeloscContainerBuilder,
         header::{
-            MODULE_SEMANTIC_ABI_V3, QUERY_FINGERPRINT_ABI_V3, SEMANTIC_ARTIFACT_ABI_V3, STABLE_IDENTITY_SCHEMA_V1, TELOSC_CONTAINER_SCHEMA_V2,
+            MODULE_SEMANTIC_ABI_V3, QUERY_FINGERPRINT_ABI_CURRENT, SEMANTIC_ARTIFACT_ABI_V3, STABLE_IDENTITY_SCHEMA_V1, TELOSC_CONTAINER_SCHEMA_V2,
             TELOSC_MIN_READER_SCHEMA_V2, TeloscCapabilities, TeloscHeaderV2,
         },
         identity::TeloscPackageIdentity,
@@ -1529,7 +1529,7 @@ fn foreign_native_catalog_fingerprint_is_rejected_before_section_materialization
         stable_identity_schema: STABLE_IDENTITY_SCHEMA_V1,
         module_semantic_abi: MODULE_SEMANTIC_ABI_V3,
         semantic_artifact_abi: SEMANTIC_ARTIFACT_ABI_V3,
-        query_fingerprint_abi: QUERY_FINGERPRINT_ABI_V3,
+        query_fingerprint_abi: QUERY_FINGERPRINT_ABI_CURRENT,
         native_surface_schema_version: phalcom_native_meta::NATIVE_SURFACE_SCHEMA_VERSION,
         native_catalog_fingerprint: foreign_catalog,
         type_metadata_schema_version: phalcom_type_meta::TYPE_METADATA_SCHEMA_VERSION,

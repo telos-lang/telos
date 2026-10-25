@@ -20,6 +20,15 @@ pub const QUERY_FINGERPRINT_ABI_V2: u32 = 2;
 /// Query fingerprint ABI v3 includes physical product families in portable
 /// structural evidence, including nominal and alias declaration-shell rows.
 pub const QUERY_FINGERPRINT_ABI_V3: u32 = 3;
+/// Query fingerprint ABI v4 computes every query fingerprint with the pinned
+/// `phalcom_type_meta::stable_hash::StableHasher` (SipHash-1-3, zero key,
+/// little-endian integers, 64-bit lengths) instead of the standard library's
+/// unspecified `DefaultHasher`. Digests are bit-identical to v3 on 64-bit
+/// little-endian hosts; the bump records that identity is now pinned and
+/// platform-independent.
+pub const QUERY_FINGERPRINT_ABI_V4: u32 = 4;
+/// The query fingerprint ABI this toolchain produces and accepts.
+pub const QUERY_FINGERPRINT_ABI_CURRENT: u32 = QUERY_FINGERPRINT_ABI_V4;
 pub const SEMANTIC_ARTIFACT_ABI_V2: u32 = 2;
 pub const SEMANTIC_ARTIFACT_ABI_V3: u32 = 3;
 pub const STABLE_IDENTITY_SCHEMA_V1: u32 = 1;

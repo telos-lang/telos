@@ -25,7 +25,7 @@ use phalcom_ast::ast::{ClassDef, Statement};
 use phalcom_common::range::SourceRange;
 use phalcom_modules::interface::{InterfaceBuilder, LinkedModuleInterface, UnlinkedModuleInterface};
 use phalcom_modules::linker::LinkedProgram;
-use std::collections::hash_map::DefaultHasher;
+use phalcom_type_meta::stable_hash::StableHasher;
 use std::collections::{BTreeMap, BTreeSet};
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
@@ -117,7 +117,7 @@ fn signature_projection_input_fingerprint(
     let Some(projections) = projections else {
         return fingerprint;
     };
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     fingerprint.hash(&mut hasher);
     projections.owner().hash(&mut hasher);
     for fact in projections.facts() {
@@ -595,9 +595,9 @@ pub fn query_advisory_module(
 }
 
 fn attachment_fingerprint(attachment: &CallableSourceAttachment) -> u64 {
-    use std::collections::hash_map::DefaultHasher;
+    use phalcom_type_meta::stable_hash::StableHasher;
     use std::hash::{Hash, Hasher};
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     attachment.callable.hash(&mut hasher);
     attachment.expression_sites.hash(&mut hasher);
     attachment.formal_bindings.hash(&mut hasher);
@@ -2366,7 +2366,7 @@ pub(crate) fn refresh_trait_dispatch_bucket_root(
         return QueryOutcome::Ready(());
     }
 
-    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    let mut hasher = phalcom_type_meta::stable_hash::StableHasher::new();
     bucket_key.hash(&mut hasher);
     let input_fingerprint = InputFingerprint::new(hasher.finish());
     if let Err(error) = db.publish_ready(
@@ -2387,7 +2387,7 @@ fn generic_conformance_input_fingerprint(
     view: &crate::trait_dispatch::ConformanceSemanticView<'_>,
     store: &mut TypeStore,
 ) -> InputFingerprint {
-    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    let mut hasher = phalcom_type_meta::stable_hash::StableHasher::new();
     key.hash(&mut hasher);
 
     match view.trait_surfaces.get(&key.trait_ref.declaration) {
@@ -2443,7 +2443,7 @@ fn generic_conformance_proof_fingerprint(
 ) -> ProductFingerprint {
     use crate::generic_evidence::GenericConformanceProof as Proof;
     let identity = crate::conformance_identity::PortableIdentity::new(store);
-    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    let mut hasher = phalcom_type_meta::stable_hash::StableHasher::new();
     identity.generic_conformance_key(key).hash(&mut hasher);
     match proof {
         Proof::Proven(evidence) => {
@@ -2636,7 +2636,7 @@ pub fn query_declaration_surface(db: &mut SemanticDb, query: DeclarationSurfaceQ
         )
     } else {
         let data_def = data_def.expect("data declaration checked above");
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = StableHasher::new();
         2_u8.hash(&mut hasher);
         decl_id.hash(&mut hasher);
         data_def.range.start.hash(&mut hasher);
@@ -3720,7 +3720,7 @@ pub fn query_attribute_argument(
             has_module_value_environment: inputs.module_values.is_some(),
         },
     );
-    let mut input_hasher = DefaultHasher::new();
+    let mut input_hasher = StableHasher::new();
     id.hash(&mut input_hasher);
     attribute_context.hash(&mut input_hasher);
     body_input.hash(&mut input_hasher);
@@ -3782,7 +3782,7 @@ pub fn query_attribute_argument(
         attribute_context,
     );
     let product_fingerprint = crate::db::fingerprint::callable_body_product_fingerprint(&analysis, store);
-    let mut full_product_hasher = DefaultHasher::new();
+    let mut full_product_hasher = StableHasher::new();
     id.hash(&mut full_product_hasher);
     product_fingerprint.hash(&mut full_product_hasher);
     let product_fingerprint = ProductFingerprint::new(full_product_hasher.finish());
