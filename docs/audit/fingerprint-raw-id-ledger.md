@@ -207,7 +207,7 @@ portably"). Plan and slice list: [`fingerprint-l3-plan.md`](fingerprint-l3-plan.
 - **Replacement:** `StaticSemanticFingerprinter::ty`. The caller of
   `static_constant_product_fingerprint` already has a `TypeStore`. **Scope:** small.
 
-## L6: `hash_project_universe_semantics` hashes `ResolvedProjectId` graph slots (conditional HIGH)
+## L6: `hash_project_universe_semantics` hashes `ResolvedProjectId` graph slots (guarded at the durable boundary; numbering ruling pending)
 
 - **File / symbol:** `fingerprint.rs::hash_project_universe_semantics`, which
   hashes `project.id`, the dependency `target` and the import-root `target`.
@@ -239,6 +239,62 @@ portably"). Plan and slice list: [`fingerprint-l3-plan.md`](fingerprint-l3-plan.
   diagnostics). **Collision:** HIGH (`project.rs`).
 - **Tests:** load two synthetic roots in order A,B and in order B,A, and assert
   the same per-project interface fingerprint.
+
+### L6 status (2026-10-25): step B landed, numbering ruling pending
+
+Commits on `agent/fp-l6`: `9ca8a4215` (guard), `53781cce9` (id-order hashing).
+
+**What B enforces.** `ResolvedProjectId` has two namespaces, split on the top
+bit: package-identity (`package_project_id`, top bit set) and session-sequential
+(top bit clear). `ProjectUniverse::is_durable_numbered()` is true iff every
+project is in the first. `export_query_image`, `export_query_image_v4_scoped` and
+`export_semantic_world_scoped` (every other export entry delegates to one of
+them) return `ValidationError::NonDurableProjectNumbering` otherwise, in release
+builds. In-session fingerprints never reach an export and are unaffected.
+
+**Durable entry points** (the only production builders are the first two):
+
+| Entry point | Universe it exports from | Numbering | Guarded |
+|---|---|---|---|
+| `build_universe_telosc` (`canonical_artifact.rs`), via `build_full_universe_telosc` / `regenerate_universe_artifact` | `snapshot.module_products.universe` (canonical Universe program) | no `Resolved` projects; `committed_universe_artifact_is_current` passes under the guard | yes (`export_semantic_world_v4_with_runtime_requirements`, `export_query_image_v4`) |
+| `build_package_telosc` (`package_artifact.rs`) | `PackageCompilerImage.projects` | opted in: `package_image.rs` `capture_from_base` (`use_package_identity_ids`) and `capture_from_resolved_root` | yes (`..._v4_scoped`) |
+| `build_full_package_telosc_from_resolved_graph` / `check_package_from_resolved_graph` (`package_executable.rs`, `toolchain/execute.rs`) | `register_resolved_project_graph` (forces package ids) | opted in | yes, via `build_package_telosc` |
+| `admit_package_set` (`package_executable.rs`) | admitted artifact set | opted in | not an exporter; import side |
+| `compile.rs` `load_standalone_package` / `load_synthetic_root` | user compile sessions | sequential | no export reaches them (`compile.rs` never calls a builder) |
+| artifact tests (`compatibility_tests.rs` ~2325, ~2490) | hand-built | opted in | yes, still green |
+
+Answer to the handoff's open question: **no production path reaches a durable
+export on a sequentially numbered universe.** Every producer already opts in; B
+turns that convention into a checked invariant.
+
+**Evidence from the audit.**
+
+- `hash_project_universe_semantics` / `hash_project_universe_input` feed only
+  `SemanticComponent` and linked-program fingerprints, which are `Unsupported`
+  for persistence. The persisted leak is not here: `LinkedInterface` (eligible)
+  hashes `interface.module`, so every persisted row inherits the project id
+  through `ModuleId`/`DeclarationId`/`ImplId`. This is why a boundary check on
+  the universe, not a change to this one function, is the right level.
+- **Found and fixed (`53781cce9`):** both hashers walked `projects()` in
+  registration order, so package-numbered universes registered A,B and B,A
+  fingerprinted differently. They now walk in id order. Package numbering alone
+  was not sufficient for order independence.
+- Collateral: 10 `phalcom-core` tests fail with the guard in place and fail
+  identically at base `6484aa416` (2 lib: `temporary_current_loaded_publication_allocation_census`,
+  `retained_random_fixture_replacement_publishes_current_source`; 8 `core`:
+  `numerics_modules_compile_and_run_as_one_public_client`, `mat_01_export_slots_populated`,
+  `source_backed_and_artifact_backed_compiler_program_parity`,
+  `universe_math_exports_exact_families_and_rejects_non_matching_numeric_arguments`,
+  `test_module_reflection_contract`, `boot_01_bootstrap_measurement_separates_catalog_closure_and_execution`,
+  `telogue_project_compiles_from_declared_entry`, `parse_runtime_fixtures_pass`).
+  None involve the guard. The `artifact-allocation` test target does not compile
+  (stale against `ModuleWorldV5`), also independent of this work.
+- Artifact bytes are unchanged; `universe.telosc` needed no regeneration.
+
+**Not done (awaiting ruling):** options A (flip the default), Y (typed stable vs
+ephemeral namespaces; B's predicate is its enforcement half) and Z (digest by
+meaning). The audit supports Y: no sequential id leaks past the boundary today,
+so Z's blast radius is not justified yet.
 
 ## L7: module static binding index hashes raw slots on purpose (documented)
 
