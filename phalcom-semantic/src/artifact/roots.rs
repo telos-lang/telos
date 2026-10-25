@@ -2476,10 +2476,11 @@ mod tests {
             derived_target_template,
             rule_trait,
             GenericSignature::new(parameter_owner, vec![parameter].into_boxed_slice()),
-            ConformanceAssociatedTypePlan::empty(derived_impl, &TypeStore::new()),
+            ConformanceAssociatedTypePlan::empty(derived_impl, &store),
             BTreeMap::new(),
             BTreeMap::new(),
             crate::diagnostic::SemanticSourceSpan::new(module, SourceRange { start: 7, end: 9 }),
+            &store,
         ));
         let derived = GenericConformanceEvidence::Derived(Arc::new(DerivedConformanceEvidence {
             origin: DerivedConformanceOrigin::GuardedRule {

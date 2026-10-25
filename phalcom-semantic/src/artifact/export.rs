@@ -17,6 +17,7 @@ use crate::types::evidence::{DynamicReason, EvidenceOrigin, EvidenceStatus, Type
 use crate::types::parameter::{GenericConstraint, GenericParameterMode, GenericSignature, SelfRole, TypeParameterOwner, TypeTerm};
 use crate::types::relation::MapTypeHierarchy;
 use crate::types::store::artifact::TypeExportContext;
+use crate::types::store::TypeStore;
 use crate::types::variance::Variance;
 use phalcom_common::modifier::Visibility;
 use phalcom_compiler_artifact::semantic::aggregates::*;
@@ -1283,6 +1284,7 @@ fn export_semantic_diagnostic(
 
 struct CallableConformanceEvidenceExport<'borrow, 'identity> {
     types: &'borrow TypeExportContext<'identity>,
+    store: &'borrow TypeStore,
     ordinals: Option<&'borrow CallableAnalysisOrdinalMap>,
     portable_explanations: Option<&'borrow BTreeMap<crate::identity::CallableId, BTreeMap<crate::identity::ExplanationId, u32>>>,
     portable_causes: Option<&'borrow BTreeMap<crate::identity::DiagnosticCauseId, u32>>,
@@ -1655,7 +1657,7 @@ impl CallableConformanceEvidenceExport<'_, '_> {
         depth: usize,
     ) -> Result<phalcom_compiler_artifact::semantic::world::CallableTraitDispatchSelectionV1, ArtifactError> {
         use phalcom_compiler_artifact::semantic::world as wire;
-        let expected_fingerprint = crate::db::fingerprint::generic_conformance_evidence_fingerprint(&selection.evidence);
+        let expected_fingerprint = crate::db::fingerprint::generic_conformance_evidence_fingerprint(&selection.evidence, self.store);
         if selection.evidence_fingerprint != expected_fingerprint {
             return Err(referential("trait dispatch selection carries a stale evidence fingerprint"));
         }
@@ -2309,6 +2311,7 @@ fn export_callable_analysis_record(
     analysis: &crate::checker::analysis::CallableAnalysis,
     binding_source_authorities: &std::collections::BTreeMap<crate::identity::BindingId, CallableBindingSourceAuthority>,
     types: &TypeExportContext<'_>,
+    store: &TypeStore,
     limits: &ValidationLimits,
 ) -> Result<CallableAnalysisRecordV1, ArtifactError> {
     if analysis.callable != *callable_id {
@@ -2381,6 +2384,7 @@ fn export_callable_analysis_record(
     };
     let mut conformance_export = CallableConformanceEvidenceExport {
         types,
+        store,
         ordinals: Some(&ordinals),
         portable_explanations: None,
         portable_causes: None,
@@ -3008,7 +3012,7 @@ fn export_callable_trait_dispatch_candidate(
     use crate::trait_dispatch::TraitDispatchConvergenceKey as Native;
     use phalcom_compiler_artifact::semantic::world as wire;
 
-    let expected_fingerprint = crate::db::fingerprint::generic_conformance_evidence_fingerprint(&candidate.evidence);
+    let expected_fingerprint = crate::db::fingerprint::generic_conformance_evidence_fingerprint(&candidate.evidence, conformance_export.store);
     if candidate.evidence_fingerprint != expected_fingerprint {
         return Err(referential("trait dispatch candidate carries a stale evidence fingerprint"));
     }
@@ -4443,6 +4447,7 @@ pub fn export_semantic_world_scoped(
         };
         let mut conformance_export = CallableConformanceEvidenceExport {
             types,
+            store: &snapshot.store,
             ordinals: None,
             portable_explanations: Some(&portable_explanations),
             portable_causes: Some(&portable_causes),
@@ -4510,11 +4515,12 @@ pub fn export_semantic_world_scoped(
         if rule.associated_type_plan.impl_id != rule.impl_id {
             return Err(referential("derived conformance rule identity disagrees with its owner"));
         }
-        if rule.fingerprint != crate::derived_conformance::derived_conformance_rule_fingerprint(rule) {
+        if rule.fingerprint != crate::derived_conformance::derived_conformance_rule_fingerprint(rule, &snapshot.store) {
             return Err(referential("derived conformance rule fingerprint is stale"));
         }
         let mut conformance_export = CallableConformanceEvidenceExport {
             types,
+            store: &snapshot.store,
             ordinals: None,
             portable_explanations: Some(&portable_explanations),
             portable_causes: Some(&portable_causes),
@@ -4591,6 +4597,7 @@ pub fn export_semantic_world_scoped(
             analysis,
             &binding_source_authorities,
             types,
+            &snapshot.store,
             limits,
         )?);
     }
@@ -6563,7 +6570,7 @@ mod callable_analysis_status_tests {
         super::super::roots::register_callable_analysis_roots(&mut types, &analysis, &store).unwrap();
         types.close_graph(&store, &ValidationLimits::default()).unwrap();
         let identity = types.identity_context();
-        let record = export_callable_analysis_record(&callable, &analysis, &binding_source_authorities, &types, &ValidationLimits::default()).unwrap();
+        let record = export_callable_analysis_record(&callable, &analysis, &binding_source_authorities, &types, &store, &ValidationLimits::default()).unwrap();
         assert_eq!(record.status, PortableStatus::Blocked);
         assert_eq!(
             &record.body_source_owner,
@@ -6649,7 +6656,7 @@ mod callable_analysis_status_tests {
             phalcom_compiler_artifact::semantic::world::CallableConformanceEvidenceNodeV1::CompilerDerived { .. }
         ));
         let wrong_key = other_callable;
-        assert!(export_callable_analysis_record(&wrong_key, &analysis, &binding_source_authorities, &types, &ValidationLimits::default()).is_err());
+        assert!(export_callable_analysis_record(&wrong_key, &analysis, &binding_source_authorities, &types, &store, &ValidationLimits::default()).is_err());
     }
 
     pub(super) fn empty_callable_analysis(callable: crate::identity::CallableId) -> crate::checker::analysis::CallableAnalysis {
@@ -6766,7 +6773,7 @@ mod callable_analysis_status_tests {
         let mut types = TypeExportContext::new(&store, crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_5));
         crate::artifact::roots::register_callable_analysis_roots(&mut types, &source, &store).unwrap();
         types.close_graph(&store, &limits).unwrap();
-        let portable_record = export_callable_analysis_record(&callable, &source, &BTreeMap::new(), &types, &limits).unwrap();
+        let portable_record = export_callable_analysis_record(&callable, &source, &BTreeMap::new(), &types, &store, &limits).unwrap();
         assert_eq!(portable_record.diagnostic_cause_count, 1);
         assert_eq!(portable_record.diagnostics[0].root_cause, Some(0));
         let record =
@@ -6794,13 +6801,13 @@ mod callable_analysis_status_tests {
         assert_eq!(imported.semantic_dependencies, source.semantic_dependencies);
         assert_eq!(
             imported.dependency_fingerprint,
-            crate::db::fingerprint::callable_body_product_fingerprint(imported)
+            crate::db::fingerprint::callable_body_product_fingerprint(imported, &store)
         );
         let artifact_identity_projects_6 = phalcom_modules::ProjectUniverse::new();
         let mut imported_types = TypeExportContext::new(&imported_store, crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_6));
         crate::artifact::roots::register_callable_analysis_roots(&mut imported_types, imported, &imported_store).unwrap();
         imported_types.close_graph(&imported_store, &limits).unwrap();
-        let reexported = export_callable_analysis_record(&callable, imported, &BTreeMap::new(), &imported_types, &limits).unwrap();
+        let reexported = export_callable_analysis_record(&callable, imported, &BTreeMap::new(), &imported_types, &store, &limits).unwrap();
         assert_eq!(
             portable_record, reexported,
             "complete portable authority must survive fresh-store and local-ID relocation"
@@ -6843,8 +6850,8 @@ mod callable_analysis_status_tests {
         let mut types = TypeExportContext::new(&store, crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_7));
         crate::artifact::roots::register_callable_analysis_roots(&mut types, &denoted, &store).unwrap();
         types.close_graph(&store, &ValidationLimits::default()).unwrap();
-        let empty_record = export_callable_analysis_record(&callable, &source, &BTreeMap::new(), &types, &ValidationLimits::default()).unwrap();
-        let denoted_record = export_callable_analysis_record(&callable, &denoted, &BTreeMap::new(), &types, &ValidationLimits::default()).unwrap();
+        let empty_record = export_callable_analysis_record(&callable, &source, &BTreeMap::new(), &types, &store, &ValidationLimits::default()).unwrap();
+        let denoted_record = export_callable_analysis_record(&callable, &denoted, &BTreeMap::new(), &types, &store, &ValidationLimits::default()).unwrap();
 
         assert_ne!(
             empty_record, denoted_record,
@@ -6938,7 +6945,7 @@ mod callable_analysis_status_tests {
         crate::artifact::roots::register_callable_analysis_roots(&mut types, &source, &store).unwrap();
         types.close_graph(&store, &ValidationLimits::default()).unwrap();
         let record = phalcom_compiler_artifact::semantic::world::CallableAnalysisRecordV2::from_v1_with_observed_import_phases(
-            export_callable_analysis_record(&callable, &source, &BTreeMap::new(), &types, &ValidationLimits::default())
+            export_callable_analysis_record(&callable, &source, &BTreeMap::new(), &types, &store, &ValidationLimits::default())
                 .expect("checked family applications must have portable owner rows"),
             Vec::new(),
         );
@@ -7113,7 +7120,7 @@ mod callable_analysis_status_tests {
         crate::artifact::roots::register_callable_analysis_roots(&mut types, &source, &store).unwrap();
         types.close_graph(&store, &ValidationLimits::default()).unwrap();
         let mut record = phalcom_compiler_artifact::semantic::world::CallableAnalysisRecordV2::from_v1_with_observed_import_phases(
-            export_callable_analysis_record(&callable, &source, &BTreeMap::new(), &types, &ValidationLimits::default())
+            export_callable_analysis_record(&callable, &source, &BTreeMap::new(), &types, &store, &ValidationLimits::default())
                 .expect("both executable and known-invalid expansion authority must be transported"),
             Vec::new(),
         );
@@ -7280,7 +7287,7 @@ mod callable_analysis_status_tests {
             requirement: requirement.clone(),
             callable: Some(callable.clone()),
             signature,
-            evidence_fingerprint: crate::db::fingerprint::generic_conformance_evidence_fingerprint(&evidence),
+            evidence_fingerprint: crate::db::fingerprint::generic_conformance_evidence_fingerprint(&evidence, &store),
             evidence,
             selection: crate::impls::RequirementSelectionTemplate::ConformanceCallable { callable: callable.clone() },
             requirement_targets: Default::default(),
@@ -7291,11 +7298,11 @@ mod callable_analysis_status_tests {
         crate::artifact::roots::register_callable_analysis_roots(&mut types, &enriched, &store).unwrap();
         types.close_graph(&store, &ValidationLimits::default()).unwrap();
         let source_record = phalcom_compiler_artifact::semantic::world::CallableAnalysisRecordV2::from_v1_with_observed_import_phases(
-            export_callable_analysis_record(&callable, &source, &BTreeMap::new(), &types, &ValidationLimits::default()).unwrap(),
+            export_callable_analysis_record(&callable, &source, &BTreeMap::new(), &types, &store, &ValidationLimits::default()).unwrap(),
             Vec::new(),
         );
         let enriched_record = phalcom_compiler_artifact::semantic::world::CallableAnalysisRecordV2::from_v1_with_observed_import_phases(
-            export_callable_analysis_record(&callable, &enriched, &BTreeMap::new(), &types, &ValidationLimits::default()).unwrap(),
+            export_callable_analysis_record(&callable, &enriched, &BTreeMap::new(), &types, &store, &ValidationLimits::default()).unwrap(),
             Vec::new(),
         );
 
@@ -7327,7 +7334,7 @@ mod callable_analysis_status_tests {
         assert_eq!(selection.requirement, requirement);
         assert_eq!(
             selection.evidence_fingerprint,
-            crate::db::fingerprint::generic_conformance_evidence_fingerprint(&selection.evidence)
+            crate::db::fingerprint::generic_conformance_evidence_fingerprint(&selection.evidence, &store)
         );
     }
 }

@@ -1054,12 +1054,12 @@ class Probe {
             .is_unknown()
     );
     let with_edge = second.snapshot.callable_analyses[&left].as_ref();
-    let edge_fingerprint = phalcom_semantic::db::fingerprint::callable_body_product_fingerprint(with_edge);
+    let edge_fingerprint = phalcom_semantic::db::fingerprint::callable_body_product_fingerprint(with_edge, &phalcom_semantic::types::store::TypeStore::new());
     let mut without_edge = with_edge.clone();
     without_edge.exits.normal_returns[0].direct_result_dependency = None;
     assert_ne!(
         edge_fingerprint,
-        phalcom_semantic::db::fingerprint::callable_body_product_fingerprint(&without_edge),
+        phalcom_semantic::db::fingerprint::callable_body_product_fingerprint(&without_edge, &phalcom_semantic::types::store::TypeStore::new()),
         "the direct result identity must participate in the body product fingerprint"
     );
 

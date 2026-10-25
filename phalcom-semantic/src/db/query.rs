@@ -2420,21 +2420,23 @@ fn generic_conformance_input_fingerprint(
 fn generic_conformance_proof_fingerprint(
     key: &crate::generic_evidence::GenericConformanceKey,
     proof: &crate::generic_evidence::GenericConformanceProof,
+    store: &TypeStore,
 ) -> ProductFingerprint {
     use crate::generic_evidence::GenericConformanceProof as Proof;
+    let identity = crate::conformance_identity::PortableIdentity::new(store);
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    key.hash(&mut hasher);
+    identity.generic_conformance_key(key).hash(&mut hasher);
     match proof {
         Proof::Proven(evidence) => {
             0u8.hash(&mut hasher);
-            crate::db::fingerprint::hash_generic_conformance_evidence(evidence, &mut hasher);
+            crate::db::fingerprint::hash_generic_conformance_evidence(evidence, &identity, &mut hasher);
         }
         Proof::Missing => 1u8.hash(&mut hasher),
         Proof::Ambiguous(evidences) => {
             2u8.hash(&mut hasher);
             evidences.len().hash(&mut hasher);
             for evidence in evidences.iter() {
-                crate::db::fingerprint::hash_generic_conformance_evidence(evidence, &mut hasher);
+                crate::db::fingerprint::hash_generic_conformance_evidence(evidence, &identity, &mut hasher);
             }
         }
         Proof::Incomplete(impl_id) => {
@@ -2495,7 +2497,7 @@ pub(crate) fn refresh_generic_conformance_root(
     )
     .with_derived_rules(Some(view.derived_conformance_rules));
     let proof = crate::generic_evidence::prove_conformance_with_context(key, &mut proof_context);
-    let proof_fingerprint = generic_conformance_proof_fingerprint(key, &proof);
+    let proof_fingerprint = generic_conformance_proof_fingerprint(key, &proof, store);
 
     if db.validate_reuse(&query_key, input_fingerprint) && db.ready_product_fingerprint(&query_key) == Some(proof_fingerprint) {
         return QueryOutcome::Ready(());
@@ -3760,7 +3762,7 @@ pub fn query_attribute_argument(
         },
         attribute_context,
     );
-    let product_fingerprint = crate::db::fingerprint::callable_body_product_fingerprint(&analysis);
+    let product_fingerprint = crate::db::fingerprint::callable_body_product_fingerprint(&analysis, store);
     let mut full_product_hasher = DefaultHasher::new();
     id.hash(&mut full_product_hasher);
     product_fingerprint.hash(&mut full_product_hasher);
@@ -4005,7 +4007,7 @@ fn query_callable_body_with_requirement(
             analysis.semantic_dependencies = Arc::from(dependencies.into_boxed_slice());
         }
     }
-    let product_fingerprint = crate::db::fingerprint::callable_body_product_fingerprint(&analysis);
+    let product_fingerprint = crate::db::fingerprint::callable_body_product_fingerprint(&analysis, store);
     analysis.dependency_fingerprint = product_fingerprint;
     let arc_analysis = Arc::new(analysis);
 

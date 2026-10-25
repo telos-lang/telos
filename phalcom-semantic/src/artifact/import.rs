@@ -231,16 +231,6 @@ fn record_callable_import_allocation_diagnostic_stage(
     *previous_ledger = ledger;
 }
 
-#[cfg(feature = "allocation-diagnostics")]
-pub(crate) fn record_callable_import_observed_allocation_diagnostic(index: usize, previous_observed: usize) {
-    let observed = phalcom_type_meta::allocation::current_observed_bytes().unwrap_or(previous_observed);
-    CALLABLE_IMPORT_ALLOCATION_DIAGNOSTIC_OBSERVED[index].fetch_add(observed.saturating_sub(previous_observed), Ordering::Relaxed);
-}
-
-#[cfg(not(feature = "allocation-diagnostics"))]
-#[inline(always)]
-pub(crate) fn record_callable_import_observed_allocation_diagnostic(_index: usize, _previous_observed: usize) {}
-
 #[cfg(not(feature = "allocation-diagnostics"))]
 #[inline(always)]
 fn record_callable_import_allocation_diagnostic_stage(
@@ -2119,6 +2109,7 @@ impl<'a> CallableEvidenceImporter<'a> {
             &requirements,
             &associated_types,
             &trait_header_contract,
+            self.store,
         );
         record_callable_import_allocation_diagnostic_stage(35, self.allocations, &mut diagnostic_previous_observed, &mut diagnostic_previous_ledger);
         let evidence = crate::impls::ConformanceEvidence::from_frozen_parts(
@@ -2133,7 +2124,7 @@ impl<'a> CallableEvidenceImporter<'a> {
             trait_header_conformance_proofs,
             fingerprint,
         );
-        validate_relocated_conformance_evidence_fingerprint(&evidence, source_plan_fingerprint)?;
+        validate_relocated_conformance_evidence_fingerprint(&evidence, source_plan_fingerprint, self.store)?;
         let evidence = self.allocations.arc(evidence).map_err(allocation_error)?;
         record_callable_import_allocation_diagnostic_stage(36, self.allocations, &mut diagnostic_previous_observed, &mut diagnostic_previous_ledger);
         Ok(crate::generic_evidence::GenericConformanceEvidence::Exact(evidence))
@@ -2252,6 +2243,7 @@ fn import_analysis_map<K: Ord, V>(
 fn validate_relocated_conformance_evidence_fingerprint(
     evidence: &crate::impls::ConformanceEvidence,
     source_plan_fingerprint: crate::db::ProductFingerprint,
+    store: &TypeStore,
 ) -> Result<(), ArtifactError> {
     let reconstructed = crate::impls::conformance_evidence_fingerprint(
         source_plan_fingerprint,
@@ -2262,6 +2254,7 @@ fn validate_relocated_conformance_evidence_fingerprint(
         &evidence.requirements,
         &evidence.associated_types,
         &evidence.trait_header_contract,
+        store,
     );
     if evidence.fingerprint != reconstructed {
         return Err(referential("reconstructed Exact conformance evidence fingerprint is stale after relocation"));
@@ -2558,7 +2551,7 @@ pub(crate) fn import_callable_expression_dispatch_authority(
                     }),
                     PortableTraitDispatch::Evidenced { selection } => {
                         let evidence = importer.evidence(&record.conformance_evidence, selection.evidence, 0)?;
-                        let evidence_fingerprint = crate::db::fingerprint::generic_conformance_evidence_fingerprint(&evidence);
+                        let evidence_fingerprint = crate::db::fingerprint::generic_conformance_evidence_fingerprint(&evidence, importer.store);
                         let mut targets = importer
                             .allocations
                             .vector::<(crate::traits::TraitRequirementId, crate::impls::RequirementSelectionTemplate)>(selection.requirement_targets.len())
@@ -2642,7 +2635,7 @@ fn import_callable_trait_dispatch_candidate(
     use phalcom_compiler_artifact::semantic::world::CallableTraitDispatchConvergenceV1 as Portable;
 
     let evidence = importer.evidence(evidence_nodes, candidate.evidence, 0)?;
-    let evidence_fingerprint = crate::db::fingerprint::generic_conformance_evidence_fingerprint(&evidence);
+    let evidence_fingerprint = crate::db::fingerprint::generic_conformance_evidence_fingerprint(&evidence, importer.store);
     let mut targets = importer.allocations.vector(candidate.requirement_targets.len()).map_err(allocation_error)?;
     for target in &candidate.requirement_targets {
         targets.push((
@@ -3262,6 +3255,7 @@ fn import_callable_derived_conformance_rule(
         requirement_views,
         requirements,
         import_source_span_with_allocation_budget(&rule.source, importer.allocations)?,
+        importer.store,
     ))
 }
 
@@ -5181,7 +5175,7 @@ fn import_callable_trait_selection(
     importer: &mut CallableEvidenceImporter<'_>,
 ) -> Result<crate::trait_dispatch::TraitDispatchSelection, ArtifactError> {
     let evidence = importer.evidence(evidence_nodes, selection.evidence, 0)?;
-    let evidence_fingerprint = crate::db::fingerprint::generic_conformance_evidence_fingerprint(&evidence);
+    let evidence_fingerprint = crate::db::fingerprint::generic_conformance_evidence_fingerprint(&evidence, importer.store);
     let mut targets = importer.allocations.vector(selection.requirement_targets.len()).map_err(allocation_error)?;
     for target in &selection.requirement_targets {
         targets.push((
@@ -6075,7 +6069,7 @@ pub(super) fn import_callable_analysis_records(
             status: import_callable_analysis_status(&record.status),
         };
         record_callable_import_allocation_diagnostic_stage(13, &child, &mut diagnostic_previous_observed, &mut diagnostic_previous_ledger);
-        analysis.dependency_fingerprint = crate::db::fingerprint::callable_body_product_fingerprint(&analysis);
+        analysis.dependency_fingerprint = crate::db::fingerprint::callable_body_product_fingerprint(&analysis, store);
         record_callable_import_allocation_diagnostic_stage(14, &child, &mut diagnostic_previous_observed, &mut diagnostic_previous_ledger);
         rows.push((callable, child.arc(analysis).map_err(allocation_error)?));
     }
@@ -8909,10 +8903,10 @@ mod tests {
         assert_eq!(evidence.exact_target, relocated_type);
         assert_eq!(evidence.exact_trait_ref.arguments.as_ref(), &[relocated_type]);
         let source_plan_fingerprint = source_plan_fingerprints.iter().find(|(impl_id, _)| impl_id == &source_impl).unwrap().1;
-        validate_relocated_conformance_evidence_fingerprint(evidence, source_plan_fingerprint).unwrap();
+        validate_relocated_conformance_evidence_fingerprint(evidence, source_plan_fingerprint, &store).unwrap();
         let mut stale_evidence = evidence.as_ref().clone();
         stale_evidence.fingerprint = crate::db::ProductFingerprint::new(stale_evidence.fingerprint.raw().wrapping_add(1));
-        let error = validate_relocated_conformance_evidence_fingerprint(&stale_evidence, source_plan_fingerprint)
+        let error = validate_relocated_conformance_evidence_fingerprint(&stale_evidence, source_plan_fingerprint, &store)
             .expect_err("a stale post-relocation Exact fingerprint must be rejected");
         assert!(error.to_string().contains("fingerprint is stale after relocation"));
         let crate::checker::analysis::GenericCallConformanceSource::Derived { evidence: derived } = &restored[0].1.conformances[3].source else {
@@ -9489,7 +9483,7 @@ mod tests {
         assert_eq!(analysis.sequence_literals.values().next().unwrap().element_type, relocated_type);
         assert_eq!(
             analysis.dependency_fingerprint,
-            crate::db::fingerprint::callable_body_product_fingerprint(analysis)
+            crate::db::fingerprint::callable_body_product_fingerprint(analysis, &store)
         );
         let projection =
             crate::presentation::FormalSemanticProjection::from_callable_analysis_table_with_binding_ranges_and_allocation_budget(&table, &ranges, &mut budget)

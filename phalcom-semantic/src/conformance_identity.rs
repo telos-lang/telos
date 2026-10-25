@@ -21,12 +21,15 @@ use std::hash::{Hash, Hasher};
 use crate::db::ProductFingerprint;
 use crate::declaration_type::{DeclaredTypeFact, DeclaredTypeState};
 
+use crate::checker::analysis_map::AnalysisMap;
+use crate::derived_conformance::DerivedConformanceRule;
+use crate::impls::ExactAssociatedTypeBinding;
 use crate::impls::{
     AssociatedTypeBindingFailure, AssociatedTypeBindingTemplate, AssociatedTypeBindingValue, ConformanceAssociatedTypePlan, ConformanceCompleteness,
     ConformanceFailure, ConformanceWitnessPlan, EffectiveInherentWitness, InherentImplDomain, InherentImplSpecialization, RequirementSelectionTemplate,
 };
 use crate::signature::{CallableParameterSemantic, CallableSemanticSignature, ParameterContract, RestValueContract, ReturnContractValidation};
-use crate::traits::{InstantiatedTraitRequirement, TraitRef};
+use crate::traits::{AssociatedTypeRequirementId, InstantiatedTraitRequirement, TraitRef, TraitRequirementId};
 use crate::types::environment::TypeEnvironment;
 use crate::types::evidence::TypeKnowledge;
 use crate::types::family::FamilyTypeId;
@@ -48,7 +51,7 @@ use crate::types::type_lambda::{
 use crate::types::type_member::{ProjectionSubject, TypeLevelProjection, TypeMemberArgument};
 
 /// Hashes an ordered sequence of already-computed digests, length first.
-fn sequence(digests: impl IntoIterator<Item = u64>) -> u64 {
+pub(crate) fn sequence(digests: impl IntoIterator<Item = u64>) -> u64 {
     let digests: Vec<u64> = digests.into_iter().collect();
     let mut hasher = DefaultHasher::new();
     digests.len().hash(&mut hasher);
@@ -62,10 +65,18 @@ fn sequence(digests: impl IntoIterator<Item = u64>) -> u64 {
 ///
 /// Used for collections whose storage order follows arena ids, such as type
 /// unions and map-shaped environments, which renumber across generations.
-fn unordered(digests: impl IntoIterator<Item = u64>) -> u64 {
+pub(crate) fn unordered(digests: impl IntoIterator<Item = u64>) -> u64 {
     let mut digests: Vec<u64> = digests.into_iter().collect();
     digests.sort_unstable();
     sequence(digests)
+}
+
+/// Digests a keyed entry from its portable key and the digest of its value.
+pub(crate) fn keyed(key: &impl Hash, value: u64) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    key.hash(&mut hasher);
+    value.hash(&mut hasher);
+    hasher.finish()
 }
 
 /// Digests an optional value, distinguishing absence from every present value.
@@ -127,6 +138,8 @@ fn scoped_pack_remainder(remainder: &ScopedPackRemainder, digest: impl Fn(Scoped
 pub(crate) struct PortableIdentity<'store> {
     store: &'store TypeStore,
     types: RefCell<HashMap<TypeId, u64>>,
+    /// Whether type parameter names are left out of their digests.
+    abstract_parameter_names: bool,
 }
 
 impl<'store> PortableIdentity<'store> {
@@ -135,16 +148,29 @@ impl<'store> PortableIdentity<'store> {
         Self {
             store,
             types: RefCell::new(HashMap::new()),
+            abstract_parameter_names: false,
+        }
+    }
+
+    /// Creates a digest source that ignores type parameter names, so renaming
+    /// a parameter does not change any digest taken through it.
+    pub(crate) fn alpha_equivalent(store: &'store TypeStore) -> Self {
+        Self {
+            abstract_parameter_names: true,
+            ..Self::new(store)
         }
     }
 
     /// Digests one canonical type by structure.
-    fn ty(&self, id: TypeId) -> u64 {
+    pub(crate) fn ty(&self, id: TypeId) -> u64 {
         let cached = self.types.borrow().get(&id).copied();
         if let Some(digest) = cached {
             return digest;
         }
-        let digest = self.type_data(self.store.get(id));
+        let digest = match self.store.try_get(id) {
+            Some(data) => self.type_data(data),
+            None => unresolved("type", id.0),
+        };
         self.types.borrow_mut().insert(id, digest);
         digest
     }
@@ -495,7 +521,7 @@ impl<'store> PortableIdentity<'store> {
 
     /// Digests a type parameter by owner, position, name, kind, variance, and
     /// mode. The declaration span is excluded.
-    fn type_parameter(&self, id: TypeParameterId) -> u64 {
+    pub(crate) fn type_parameter(&self, id: TypeParameterId) -> u64 {
         match self.store.try_type_parameter(id) {
             Some(parameter) => {
                 let TypeParameterData {
@@ -510,7 +536,9 @@ impl<'store> PortableIdentity<'store> {
                 let mut hasher = DefaultHasher::new();
                 owner.hash(&mut hasher);
                 index.hash(&mut hasher);
-                name.hash(&mut hasher);
+                if !self.abstract_parameter_names {
+                    name.hash(&mut hasher);
+                }
                 self.kind(*kind).hash(&mut hasher);
                 variance.hash(&mut hasher);
                 mode.hash(&mut hasher);
@@ -769,7 +797,7 @@ impl<'store> PortableIdentity<'store> {
     }
 
     /// Digests a trait reference: its declaration and canonical arguments.
-    fn trait_ref(&self, trait_ref: &TraitRef) -> u64 {
+    pub(crate) fn trait_ref(&self, trait_ref: &TraitRef) -> u64 {
         let TraitRef { declaration, arguments } = trait_ref;
         let mut hasher = DefaultHasher::new();
         declaration.hash(&mut hasher);
@@ -865,7 +893,7 @@ impl<'store> PortableIdentity<'store> {
     }
 
     /// Digests one generic constraint.
-    fn generic_constraint(&self, constraint: &GenericConstraint) -> u64 {
+    pub(crate) fn generic_constraint(&self, constraint: &GenericConstraint) -> u64 {
         let mut hasher = DefaultHasher::new();
         match constraint {
             GenericConstraint::Subtype { lower, upper } => {
@@ -1025,7 +1053,7 @@ impl<'store> PortableIdentity<'store> {
     }
 
     /// Digests an instantiated trait requirement view.
-    fn requirement_view(&self, view: &InstantiatedTraitRequirement) -> u64 {
+    pub(crate) fn requirement_view(&self, view: &InstantiatedTraitRequirement) -> u64 {
         let InstantiatedTraitRequirement {
             requirement,
             callable,
@@ -1044,7 +1072,7 @@ impl<'store> PortableIdentity<'store> {
 
     /// Digests a type environment. Its maps are keyed by arena ids, so each
     /// entry is digested by content and the entries are combined as a multiset.
-    fn type_environment(&self, environment: &TypeEnvironment) -> u64 {
+    pub(crate) fn type_environment(&self, environment: &TypeEnvironment) -> u64 {
         let TypeEnvironment {
             bindings,
             dynamic_bindings,
@@ -1069,6 +1097,13 @@ impl<'store> PortableIdentity<'store> {
         .hash(&mut hasher);
         optional(self_binding.map(|ty| self.ty(ty))).hash(&mut hasher);
         hasher.finish()
+    }
+
+    /// Digests a type substitution. Its entries are keyed by parameter arena
+    /// ids, so each entry is digested by content and the entries are combined
+    /// as a multiset.
+    pub(crate) fn type_substitution(&self, bindings: &AnalysisMap<TypeParameterId, TypeId>) -> u64 {
+        unordered(bindings.iter().map(|(parameter, ty)| keyed(&self.type_parameter(*parameter), self.ty(*ty))))
     }
 
     /// Digests an inherent impl domain. Its constraints are a conjunction.
@@ -1126,7 +1161,7 @@ impl<'store> PortableIdentity<'store> {
     }
 
     /// Digests a generic conformance key: its subject term and trait reference.
-    fn generic_conformance_key(&self, key: &crate::generic_evidence::GenericConformanceKey) -> u64 {
+    pub(crate) fn generic_conformance_key(&self, key: &crate::generic_evidence::GenericConformanceKey) -> u64 {
         let mut hasher = DefaultHasher::new();
         self.type_term(&key.subject).hash(&mut hasher);
         self.trait_ref(&key.trait_ref).hash(&mut hasher);
@@ -1156,7 +1191,7 @@ impl<'store> PortableIdentity<'store> {
     }
 
     /// Digests a requirement selection template.
-    fn requirement_selection(&self, selection: &RequirementSelectionTemplate) -> u64 {
+    pub(crate) fn requirement_selection(&self, selection: &RequirementSelectionTemplate) -> u64 {
         let mut hasher = DefaultHasher::new();
         match selection {
             RequirementSelectionTemplate::ConformanceCallable { callable } => {
@@ -1286,7 +1321,7 @@ impl<'store> PortableIdentity<'store> {
     }
 
     /// Digests a witness plan's associated-type binding value.
-    fn associated_binding_value(&self, value: &AssociatedTypeBindingValue) -> u64 {
+    pub(crate) fn associated_binding_value(&self, value: &AssociatedTypeBindingValue) -> u64 {
         let mut hasher = DefaultHasher::new();
         match value {
             AssociatedTypeBindingValue::Type(ty) => {
@@ -1299,7 +1334,7 @@ impl<'store> PortableIdentity<'store> {
     }
 
     /// Digests one associated-type binding template, excluding its source span.
-    fn associated_binding(&self, binding: &AssociatedTypeBindingTemplate) -> u64 {
+    pub(crate) fn associated_binding(&self, binding: &AssociatedTypeBindingTemplate) -> u64 {
         let AssociatedTypeBindingTemplate {
             requirement,
             value_template,
@@ -1453,4 +1488,96 @@ fn associated_plan_identity(plan: &ConformanceAssociatedTypePlan, identity: &Por
     .hash(&mut hasher);
     sequence(failures.iter().map(associated_type_failure)).hash(&mut hasher);
     hasher.finish()
+}
+
+/// Portable semantic fingerprint of one guarded derived conformance rule.
+///
+/// Parameter names are abstracted, so alpha-equivalent rules agree. The impl
+/// and source module stay out of the digest: the rule index already keys each
+/// rule by its impl, and the dispatch fingerprint carries that key.
+pub(crate) fn derived_rule_identity(rule: &DerivedConformanceRule, store: &TypeStore) -> ProductFingerprint {
+    let identity = PortableIdentity::alpha_equivalent(store);
+    let DerivedConformanceRule {
+        impl_id: _,
+        source_module: _,
+        target_parameter,
+        target_template,
+        trait_ref,
+        generic_signature,
+        associated_type_plan,
+        requirement_views,
+        requirements,
+        fingerprint: _,
+        source: _,
+    } = rule;
+    let mut hasher = DefaultHasher::new();
+    identity.type_parameter(*target_parameter).hash(&mut hasher);
+    identity.ty(*target_template).hash(&mut hasher);
+    identity.trait_ref(trait_ref).hash(&mut hasher);
+    unordered(generic_signature.constraints.iter().map(|constraint| identity.generic_constraint(constraint))).hash(&mut hasher);
+    unordered(
+        requirement_views
+            .iter()
+            .map(|(requirement, view)| keyed(requirement, identity.requirement_view(view))),
+    )
+    .hash(&mut hasher);
+    unordered(
+        requirements
+            .iter()
+            .map(|(requirement, selection)| keyed(requirement, identity.requirement_selection(selection))),
+    )
+    .hash(&mut hasher);
+    unordered(
+        associated_type_plan
+            .bindings
+            .iter()
+            .map(|(requirement, binding)| keyed(requirement, identity.associated_binding(binding))),
+    )
+    .hash(&mut hasher);
+    ProductFingerprint::new(hasher.finish())
+}
+
+/// Portable semantic fingerprint of one exact conformance evidence record.
+///
+/// The source plan identity already covers the impl contract. The remaining
+/// inputs are digested by the structure of the ids they reference.
+pub(crate) fn conformance_evidence_identity(
+    source_plan: ProductFingerprint,
+    target: TypeId,
+    trait_ref: &TraitRef,
+    environment: &TypeEnvironment,
+    requirement_views: &AnalysisMap<TraitRequirementId, InstantiatedTraitRequirement>,
+    requirements: &AnalysisMap<TraitRequirementId, RequirementSelectionTemplate>,
+    associated_types: &AnalysisMap<AssociatedTypeRequirementId, ExactAssociatedTypeBinding>,
+    trait_header_contract: &[GenericConstraint],
+    store: &TypeStore,
+) -> ProductFingerprint {
+    let identity = PortableIdentity::new(store);
+    let mut hasher = DefaultHasher::new();
+    source_plan.hash(&mut hasher);
+    identity.ty(target).hash(&mut hasher);
+    identity.trait_ref(trait_ref).hash(&mut hasher);
+    identity.type_environment(environment).hash(&mut hasher);
+    unordered(
+        requirement_views
+            .iter()
+            .map(|(requirement, view)| keyed(requirement, identity.requirement_view(view))),
+    )
+    .hash(&mut hasher);
+    unordered(
+        requirements
+            .iter()
+            .map(|(requirement, selection)| keyed(requirement, identity.requirement_selection(selection))),
+    )
+    .hash(&mut hasher);
+    unordered(associated_types.iter().map(|(requirement, binding)| {
+        let mut entry = DefaultHasher::new();
+        requirement.hash(&mut entry);
+        identity.associated_binding_value(&binding.value).hash(&mut entry);
+        binding.source_impl.hash(&mut entry);
+        entry.finish()
+    }))
+    .hash(&mut hasher);
+    unordered(trait_header_contract.iter().map(|constraint| identity.generic_constraint(constraint))).hash(&mut hasher);
+    ProductFingerprint::new(hasher.finish())
 }

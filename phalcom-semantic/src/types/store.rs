@@ -1302,6 +1302,19 @@ impl TypeStore {
         }
     }
 
+    /// Returns the entry for `id`, or `None` when this store does not hold it.
+    pub fn try_get(&self, id: TypeId) -> Option<&TypeData> {
+        let index = id.index();
+        if let Some(frozen) = &self.frozen {
+            if index < frozen.types.len() {
+                return frozen.types.get(index);
+            }
+            self.types.get(index - frozen.types.len())
+        } else {
+            self.types.get(index)
+        }
+    }
+
     pub fn nominal_form(&mut self, declaration: DeclarationId, kind: KindId) -> TypeId {
         self.intern_with_kind(TypeData::Nominal { declaration }, kind)
     }

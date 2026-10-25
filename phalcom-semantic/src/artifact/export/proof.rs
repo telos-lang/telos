@@ -209,7 +209,7 @@ mod tests {
         };
         assert_eq!(project(&first), project(&renamed));
         assert_ne!(project(&first), project(&shared));
-        let fingerprint = crate::db::fingerprint::callable_body_product_fingerprint;
+        let fingerprint = |analysis| crate::db::fingerprint::callable_body_product_fingerprint(analysis, &store);
         assert_eq!(fingerprint(&first), fingerprint(&renamed));
         assert_ne!(fingerprint(&first), fingerprint(&shared));
     }
@@ -253,7 +253,7 @@ class Eval { eval<T>(_ value: Expr<T>) { match value { Expr::Wrap(Inner::Boxed(x
         let limits = ValidationLimits::default();
         let artifact_identity_projects_2 = phalcom_modules::ProjectUniverse::new();
         let full_types = TypeExportContext::new_full(&snapshot.store, crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_2)).unwrap();
-        let full_record = export_callable_analysis_record(&callable.callable, callable, &authorities, &full_types, &limits).unwrap();
+        let full_record = export_callable_analysis_record(&callable.callable, callable, &authorities, &full_types, &snapshot.store, &limits).unwrap();
         let full_graph = full_types.project_graph(&snapshot.store, &limits).unwrap();
         let contracts = export_structural_primary_contracts(
             &full_types,
@@ -270,7 +270,7 @@ class Eval { eval<T>(_ value: Expr<T>) { match value { Expr::Wrap(Inner::Boxed(x
         let mut types = TypeExportContext::new(&snapshot.store, crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_3));
         crate::artifact::roots::register_callable_analysis_roots(&mut types, callable, &snapshot.store).unwrap();
         types.close_graph(&snapshot.store, &limits).unwrap();
-        let record = export_callable_analysis_record(&callable.callable, callable, &authorities, &types, &limits).unwrap();
+        let record = export_callable_analysis_record(&callable.callable, callable, &authorities, &types, &snapshot.store, &limits).unwrap();
         record.validate_proof_graph(&limits).unwrap();
         let graph = types.project_graph(&snapshot.store, &limits).unwrap();
         let (_fresh_store, relocation) = crate::types::TypeStore::import_type_graph(&graph, &limits).unwrap();

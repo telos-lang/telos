@@ -5839,6 +5839,7 @@ impl SemanticWorkspaceSession {
                                     requirement_views,
                                     rule_requirements,
                                     rule_head.source.clone(),
+                                    context.store,
                                 );
                                 derived_conformance_rules.insert(rule);
                             }
@@ -13394,7 +13395,7 @@ fn refresh_inferred_callable_results(inputs: InferredCallableRefreshInputs<'_>) 
                             conformance_semantics: None,
                         },
                     );
-                    analysis.dependency_fingerprint = crate::db::fingerprint::callable_body_product_fingerprint(&analysis);
+                    analysis.dependency_fingerprint = crate::db::fingerprint::callable_body_product_fingerprint(&analysis, store);
                     let stable_previous = previous_callable_analyses
                         .and_then(|analyses| analyses.get(&callable))
                         .or_else(|| callable_analyses.get(&callable));

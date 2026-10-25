@@ -1152,8 +1152,8 @@ mod callable_analysis_table_tests {
         changed_resolution.arms[0].proof.local_bindings = [(TypeParameterId(0), LocalType::Canonical(TypeId(2)))].into();
         changed.match_resolutions = Arc::new([(expression, changed_resolution)].into());
         assert_ne!(
-            crate::db::fingerprint::callable_body_product_fingerprint(&original),
-            crate::db::fingerprint::callable_body_product_fingerprint(&changed),
+            crate::db::fingerprint::callable_body_product_fingerprint(&original, &crate::types::store::TypeStore::new()),
+            crate::db::fingerprint::callable_body_product_fingerprint(&changed, &crate::types::store::TypeStore::new()),
             "retained local proof authority must participate in the callable fingerprint"
         );
     }

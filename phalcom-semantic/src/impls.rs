@@ -31,9 +31,8 @@ use crate::types::substitution::TypeSubstitution;
 use phalcom_ast::ast::{BehaviorMember, ImplDef, ImplMember, TypeAnnotationExpr};
 use phalcom_native_meta::UniverseKey;
 use phalcom_type_meta::allocation::{AllocationBudget, AllocationError};
-use std::collections::hash_map::DefaultHasher;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::hash::{Hash, Hasher};
+use std::hash::Hash;
 
 /// Computes the conditional inherent members selected for one canonical
 /// receiver form. This is the shared semantic query used by non-checker
@@ -2463,27 +2462,19 @@ pub(crate) fn conformance_evidence_fingerprint(
     requirements: &AnalysisMap<crate::traits::TraitRequirementId, RequirementSelectionTemplate>,
     associated_types: &AnalysisMap<crate::traits::AssociatedTypeRequirementId, ExactAssociatedTypeBinding>,
     trait_header_contract: &[GenericConstraint],
+    store: &TypeStore,
 ) -> ProductFingerprint {
-    let mut hasher = DefaultHasher::new();
-    source_plan.hash(&mut hasher);
-    target.hash(&mut hasher);
-    trait_ref.hash(&mut hasher);
-    environment.bindings.hash(&mut hasher);
-    environment.row_bindings.hash(&mut hasher);
-    environment.self_binding.hash(&mut hasher);
-    let requirement_views_observed_before = phalcom_type_meta::allocation::current_observed_bytes().unwrap_or(0);
-    crate::db::fingerprint::hash_debug_without_allocation(requirement_views, &mut hasher);
-    crate::artifact::import::record_callable_import_observed_allocation_diagnostic(37, requirement_views_observed_before);
-    let requirements_observed_before = phalcom_type_meta::allocation::current_observed_bytes().unwrap_or(0);
-    crate::db::fingerprint::hash_debug_without_allocation(requirements, &mut hasher);
-    crate::artifact::import::record_callable_import_observed_allocation_diagnostic(38, requirements_observed_before);
-    for (requirement, binding) in associated_types {
-        requirement.hash(&mut hasher);
-        binding.value.hash(&mut hasher);
-        binding.source_impl.hash(&mut hasher);
-    }
-    trait_header_contract.hash(&mut hasher);
-    ProductFingerprint::new(hasher.finish())
+    crate::conformance_identity::conformance_evidence_identity(
+        source_plan,
+        target,
+        trait_ref,
+        environment,
+        requirement_views,
+        requirements,
+        associated_types,
+        trait_header_contract,
+        store,
+    )
 }
 
 fn normalize_exact_contract_term(
@@ -2788,6 +2779,7 @@ pub fn resolve_conformance_evidence_with_surfaces(
         &requirements,
         &associated_types,
         &trait_header_contract,
+        store,
     );
     ConformanceResolution::Proven(Arc::new(ConformanceEvidence {
         source_impl: head.impl_id.clone(),

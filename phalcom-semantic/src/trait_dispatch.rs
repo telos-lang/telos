@@ -668,7 +668,7 @@ fn candidate_from_proof(
         _ => requirement.signature.clone(),
     };
     let requirement_targets = selections.clone();
-    let evidence_fingerprint = evidence_fingerprint(&evidence);
+    let evidence_fingerprint = evidence_fingerprint(&evidence, store);
     let convergence = selection_convergence_key(&selection, evidence_fingerprint);
     Some(TraitEvidencedMemberCandidate {
         exact_target,
@@ -710,8 +710,8 @@ pub(crate) fn selection_from_proven_requirement(
     })
 }
 
-fn evidence_fingerprint(evidence: &GenericConformanceEvidence) -> ProductFingerprint {
-    crate::db::fingerprint::generic_conformance_evidence_fingerprint(evidence)
+fn evidence_fingerprint(evidence: &GenericConformanceEvidence, store: &TypeStore) -> ProductFingerprint {
+    crate::db::fingerprint::generic_conformance_evidence_fingerprint(evidence, store)
 }
 
 pub fn selected_callable(selection: &RequirementSelectionTemplate) -> Option<CallableId> {

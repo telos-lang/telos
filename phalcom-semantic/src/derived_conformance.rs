@@ -6,10 +6,9 @@ use crate::impls::{ConformanceAssociatedTypePlan, RequirementSelectionTemplate};
 use crate::traits::{InstantiatedTraitRequirement, TraitRef, TraitRequirementId};
 use crate::types::id::TypeParameterId;
 use crate::types::parameter::GenericSignature;
+use crate::types::store::TypeStore;
 use phalcom_type_meta::allocation::{AllocationBudget, AllocationError};
 use std::collections::BTreeMap;
-use std::collections::hash_map::DefaultHasher;
-use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
 /// Resolved head of a guarded generic-target conformance `impl<I> Trait for I where ...`.
@@ -52,6 +51,7 @@ impl DerivedConformanceRule {
         requirement_views: BTreeMap<TraitRequirementId, InstantiatedTraitRequirement>,
         requirements: BTreeMap<TraitRequirementId, RequirementSelectionTemplate>,
         source: SemanticSourceSpan,
+        store: &TypeStore,
     ) -> Self {
         Self::from_frozen_parts(
             impl_id,
@@ -64,6 +64,7 @@ impl DerivedConformanceRule {
             requirement_views.into(),
             requirements.into(),
             source,
+            store,
         )
     }
 
@@ -79,6 +80,7 @@ impl DerivedConformanceRule {
         requirement_views: AnalysisMap<TraitRequirementId, InstantiatedTraitRequirement>,
         requirements: AnalysisMap<TraitRequirementId, RequirementSelectionTemplate>,
         source: SemanticSourceSpan,
+        store: &TypeStore,
     ) -> Self {
         let mut rule = Self {
             impl_id,
@@ -93,7 +95,7 @@ impl DerivedConformanceRule {
             fingerprint: ProductFingerprint::default(),
             source,
         };
-        rule.fingerprint = derived_conformance_rule_fingerprint(&rule);
+        rule.fingerprint = derived_conformance_rule_fingerprint(&rule, store);
         rule
     }
 }
@@ -355,73 +357,30 @@ impl DerivedConformanceRuleIndex {
 }
 
 /// Computes the canonical semantic fingerprint for a derived conformance rule.
-/// Parameter names and source ranges are deliberately abstracted to ensure
-/// alpha-equivalent rules have identical fingerprints.
-pub fn derived_conformance_rule_fingerprint(rule: &DerivedConformanceRule) -> ProductFingerprint {
-    let mut hasher = DefaultHasher::new();
-    rule.trait_ref.declaration.hash(&mut hasher);
-    rule.trait_ref.arguments.hash(&mut hasher);
-    rule.generic_signature.constraints.len().hash(&mut hasher);
-    let mut emitted = 0;
-    while emitted < rule.generic_signature.constraints.len() {
-        let next = rule
-            .generic_signature
-            .constraints
-            .iter()
-            .find(|candidate| rule.generic_signature.constraints.iter().filter(|other| *other < *candidate).count() == emitted);
-        let Some(next) = next else { break };
-        let duplicates = rule.generic_signature.constraints.iter().filter(|candidate| *candidate == next).count();
-        for _ in 0..duplicates {
-            next.hash(&mut hasher);
-        }
-        emitted += duplicates;
-    }
-    for (req, sel) in &rule.requirements {
-        req.hash(&mut hasher);
-        match sel {
-            RequirementSelectionTemplate::ConformanceCallable { callable } => {
-                0u8.hash(&mut hasher);
-                callable.hash(&mut hasher);
-            }
-            RequirementSelectionTemplate::TraitDefault { callable } => {
-                1u8.hash(&mut hasher);
-                callable.hash(&mut hasher);
-            }
-            RequirementSelectionTemplate::InherentCallable { callable, .. } => {
-                2u8.hash(&mut hasher);
-                callable.hash(&mut hasher);
-            }
-            RequirementSelectionTemplate::ConditionalInherent { candidate, .. } => {
-                3u8.hash(&mut hasher);
-                candidate.callable.hash(&mut hasher);
-            }
-            RequirementSelectionTemplate::DataComponent { component, .. } => {
-                4u8.hash(&mut hasher);
-                component.hash(&mut hasher);
-            }
-        }
-    }
-    for (req, binding) in &rule.associated_type_plan.bindings {
-        req.hash(&mut hasher);
-        binding.value_template.hash(&mut hasher);
-    }
-    ProductFingerprint::new(hasher.finish())
+///
+/// Type ids are digested by the structure they denote, and parameter names
+/// and source ranges are abstracted, so alpha-equivalent rules built in
+/// different stores have identical fingerprints.
+pub fn derived_conformance_rule_fingerprint(rule: &DerivedConformanceRule, store: &TypeStore) -> ProductFingerprint {
+    crate::conformance_identity::derived_rule_identity(rule, store)
 }
 
 #[cfg(test)]
 mod parent_tests {
     use super::*;
     use crate::identity::ImplLocalId;
+    use crate::types::id::KindId;
     use crate::types::parameter::TypeParameterOwner;
-    use crate::types::store::TypeStore;
+    use crate::types::store::{TypeData, TypeStore};
 
     fn rule(module: ModuleId, ordinal: u32, trait_declaration: DeclarationId) -> DerivedConformanceRule {
+        let store = TypeStore::new();
         let impl_id = ImplId::new(module.clone(), ImplLocalId(ordinal));
         DerivedConformanceRule::new(
             impl_id.clone(),
             module.clone(),
             TypeParameterId(0),
-            TypeId(0),
+            store.unit(),
             TraitRef::new(trait_declaration, Vec::new()),
             GenericSignature {
                 owner: TypeParameterOwner::Impl(impl_id.clone()),
@@ -433,10 +392,11 @@ mod parent_tests {
                 constraint_shapes: Box::new([]),
                 constraints: Box::new([]),
             },
-            ConformanceAssociatedTypePlan::empty(impl_id, &TypeStore::new()),
+            ConformanceAssociatedTypePlan::empty(impl_id, &store),
             BTreeMap::new(),
             BTreeMap::new(),
             SemanticSourceSpan::new(module, phalcom_common::range::SourceRange::default()),
+            &store,
         )
     }
 
@@ -498,18 +458,21 @@ mod parent_tests {
             constraints: Box::new([]),
         };
         let source_module = module.clone();
+        let store = TypeStore::new();
+        let target_template = store.unit();
         let source = SemanticSourceSpan::new(module.clone(), phalcom_common::range::SourceRange::default());
         let source_rule = DerivedConformanceRule::new(
             impl_id.clone(),
             source_module.clone(),
             TypeParameterId(0),
-            TypeId(3),
+            target_template,
             TraitRef::new(trait_declaration, Box::<[TypeId]>::default()),
             generic_signature.clone(),
-            ConformanceAssociatedTypePlan::empty(impl_id.clone(), &TypeStore::new()),
+            ConformanceAssociatedTypePlan::empty(impl_id.clone(), &store),
             BTreeMap::new(),
             BTreeMap::from([(requirement.clone(), selection.clone())]),
             source.clone(),
+            &store,
         );
 
         let mut budget = AllocationBudget::new(2048);
@@ -520,16 +483,90 @@ mod parent_tests {
             impl_id,
             source_module,
             TypeParameterId(0),
-            TypeId(3),
+            target_template,
             source_rule.trait_ref.clone(),
             generic_signature,
             source_rule.associated_type_plan.clone(),
             AnalysisMap::new(),
             frozen_requirements,
             source,
+            &store,
         );
 
         assert_eq!(source_rule, frozen_rule);
         assert_eq!(source_rule.fingerprint, frozen_rule.fingerprint);
+    }
+
+    /// Builds one guarded rule whose trait argument and target are nominal
+    /// types interned into `store`, so their arena ids depend on the store.
+    fn renumbering_rule(store: &mut TypeStore, argument_name: &str) -> DerivedConformanceRule {
+        let module = ModuleId::universe_root();
+        let impl_id = ImplId::new(module.clone(), ImplLocalId(7));
+        let trait_declaration = DeclarationId::new(module.clone(), "RenumberedTrait".into());
+        let argument = store.intern_with_kind(
+            TypeData::Nominal {
+                declaration: DeclarationId::new(module.clone(), argument_name.into()),
+            },
+            KindId::TYPE,
+        );
+        let target_template = store.intern_with_kind(
+            TypeData::Nominal {
+                declaration: DeclarationId::new(module.clone(), "RenumberedTarget".into()),
+            },
+            KindId::TYPE,
+        );
+        DerivedConformanceRule::new(
+            impl_id.clone(),
+            module.clone(),
+            TypeParameterId(0),
+            target_template,
+            TraitRef::new(trait_declaration, vec![argument].into_boxed_slice()),
+            GenericSignature {
+                owner: TypeParameterOwner::Impl(impl_id.clone()),
+                parameters: Box::new([]),
+                parameter_kinds: Box::new([]),
+                parameter_kind_shapes: Box::new([]),
+                parameter_variances: Box::new([]),
+                parameter_modes: Box::new([]),
+                constraint_shapes: Box::new([]),
+                constraints: Box::new([]),
+            },
+            ConformanceAssociatedTypePlan::empty(impl_id, store),
+            BTreeMap::new(),
+            BTreeMap::new(),
+            SemanticSourceSpan::new(module, phalcom_common::range::SourceRange::default()),
+            store,
+        )
+    }
+
+    #[test]
+    fn derived_rule_fingerprint_is_invariant_under_arena_renumbering() {
+        let mut compact = TypeStore::new();
+        let compact_rule = renumbering_rule(&mut compact, "RenumberedArgument");
+
+        // Interning unrelated types first moves every id the rule refers to.
+        let mut shifted = TypeStore::new();
+        for filler in ["RenumberedFillerOne", "RenumberedFillerTwo"] {
+            shifted.intern_with_kind(
+                TypeData::Nominal {
+                    declaration: DeclarationId::new(ModuleId::universe_root(), filler.into()),
+                },
+                KindId::TYPE,
+            );
+        }
+        let shifted_rule = renumbering_rule(&mut shifted, "RenumberedArgument");
+
+        assert_ne!(compact_rule.trait_ref.arguments, shifted_rule.trait_ref.arguments);
+        assert_ne!(compact_rule.target_template, shifted_rule.target_template);
+        assert_eq!(compact_rule.fingerprint, shifted_rule.fingerprint);
+    }
+
+    #[test]
+    fn derived_rule_fingerprint_separates_semantically_different_rules() {
+        let mut store = TypeStore::new();
+        let baseline = renumbering_rule(&mut store, "RenumberedArgument");
+        let other_argument = renumbering_rule(&mut store, "OtherArgument");
+
+        assert_ne!(baseline.fingerprint, other_argument.fingerprint);
     }
 }
