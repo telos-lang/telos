@@ -27,6 +27,7 @@ pub mod derived_conformance;
 pub mod diagnostic;
 pub mod diagnostic_presentation;
 pub mod dispatch;
+pub mod documentation;
 pub mod editor;
 pub mod effects;
 pub mod enum_requirements;

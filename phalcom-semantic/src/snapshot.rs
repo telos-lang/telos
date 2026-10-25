@@ -340,6 +340,8 @@ pub struct SemanticSnapshot {
     /// Read-only compiler-generated source documents used solely for semantic
     /// provenance and editor presentation. They are never analysis inputs.
     pub presentation_sources: Arc<BTreeMap<ModuleId, Arc<str>>>,
+    /// Immutable compiler-owned documentation index attached to canonical semantic identities.
+    pub documentation: Arc<crate::documentation::DocumentationIndex>,
     pub surfaces: Arc<crate::parent_map::ParentMap<DeclarationId, DeclarationSurface>>,
     pub dispatch: Arc<SurfaceDispatchResolver>,
     pub callable_signatures: Arc<CallableSignatureTable>,
@@ -488,6 +490,7 @@ impl SemanticSnapshot {
             store,
             sources,
             presentation_sources: Arc::new(BTreeMap::new()),
+            documentation: Arc::new(crate::documentation::DocumentationIndex::new()),
             surfaces,
             dispatch,
             callable_signatures,
@@ -557,6 +560,7 @@ impl SemanticSnapshot {
             store,
             sources,
             presentation_sources: Arc::new(BTreeMap::new()),
+            documentation: Arc::new(crate::documentation::DocumentationIndex::new()),
             surfaces,
             dispatch,
             callable_signatures,
@@ -838,6 +842,22 @@ impl SemanticSnapshot {
     /// Returns exact compiler-owned presentation text for one virtual source.
     pub fn presentation_source(&self, module: &ModuleId) -> Option<&str> {
         self.presentation_sources.get(module).map(AsRef::as_ref)
+    }
+
+    /// Attaches an immutable compiler-owned documentation index.
+    pub fn with_documentation(mut self, documentation: Arc<crate::documentation::DocumentationIndex>) -> Self {
+        self.documentation = documentation;
+        self
+    }
+
+    /// Returns the snapshot's immutable documentation index.
+    pub fn documentation(&self) -> &Arc<crate::documentation::DocumentationIndex> {
+        &self.documentation
+    }
+
+    /// Returns the documentation record for a specific canonical semantic owner, if any.
+    pub fn documentation_of(&self, owner: &crate::documentation::DocumentationOwnerId) -> Option<&crate::documentation::DocumentationRecord> {
+        self.documentation.get(owner)
     }
 
     /// Attaches one immutable compiler-owned source semantic index.

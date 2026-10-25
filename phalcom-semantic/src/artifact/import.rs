@@ -7651,6 +7651,7 @@ fn validate_and_import_semantic_world_inner(
         store: Arc::clone(&type_store),
         sources: snap_sources,
         presentation_sources: snap_presentation_sources,
+        documentation: Arc::new(crate::documentation::DocumentationIndex::new()),
         surfaces,
         dispatch: snap_dispatch,
         callable_signatures: snap_callable_signatures,
