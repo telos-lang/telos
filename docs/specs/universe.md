@@ -39,7 +39,7 @@ owned by [Runtime Typing Reflection](typing/runtime-reflection.md).
 
 This specification defines the approved post-migration canonical architecture. The module and declaration examples below describe the **TARGET** identity after the shadow migration is integrated unless explicitly marked **ACTIVE**. They do not claim that the current production compiler or VM already loads every target path.
 
-At repository revision `a1621a7cec577952612685508a4c87c90aea86cd` on `feat/telos-collections`, the production compiler and VM still use the legacy source tree under `phalcom-core/core/universe/`. `packages/universe/` is an unregistered shadow tree. `ProjectIdentity::Universe` is the conceptual builtin identity of either source layout, but loading `packages/universe/project.toml` through the ordinary filesystem project loader yields a resolved filesystem project; the manifest does not activate the shadow tree as the builtin.
+At repository revision `a1621a7cec577952612685508a4c87c90aea86cd` on `feat/telos-collections`, the production compiler and VM still use the legacy source tree under `phalcom-core/core/universe/`. `packages/universe/` is an unregistered shadow tree. `ProjectIdentity::Universe` is the conceptual builtin identity of either source layout, but loading `packages/universe/Archon.toml` through the ordinary filesystem project loader yields a resolved filesystem project; the manifest does not activate the shadow tree as the builtin.
 
 | Declaration | ACTIVE production owner | TARGET canonical owner after integration |
 |---|---|---|

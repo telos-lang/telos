@@ -7,7 +7,7 @@ The `modules` crate (`phalcom-modules/src/lib.rs`) is the project and module-gra
 
 ## Main responsibilities
 
-- **Project discovery** — find and load `project.toml` manifests, resolve transitive dependencies
+- **Project discovery** — find and load `Archon.toml` manifests, resolve transitive dependencies
 - **Module identity** — assign canonical identities to projects, modules, and source units
 - **Source loading** — abstract source retrieval via `SourceProvider`, track module kinds
 - **Manifest parsing** — validate project metadata, dependency specs, and entry points
@@ -38,7 +38,7 @@ The crate root re-exports the major types (see [lib.rs](../../../phalcom-modules
 
 2. **Identity-driven**: Every module, project, and source unit has a canonical stable identity (`ModuleId`, `ResolvedProjectId`, `SourceId`), enabling caching and incremental analysis.
 
-3. **Manifest-as-law**: Project structure comes from `project.toml`. Namespace, dependencies, entry points, and source root are determined by validated manifest, not file system convention.
+3. **Manifest-as-law**: Project structure comes from `Archon.toml`. Namespace, dependencies, entry points, and source root are determined by validated manifest, not file system convention.
 
 4. **Package exposure**: External imports are validated hierarchically against `exposed_children` sets. Not every module path is legal just because a project exists.
 

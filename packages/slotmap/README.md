@@ -142,7 +142,7 @@ the clear.
 
 ```text
 slotmap/
-├── project.toml
+├── Archon.toml
 ├── README.md
 ├── src/
 │   ├── package.ph
@@ -154,7 +154,6 @@ slotmap/
 │   └── typed-domains.ph
 └── tests/
     └── runtime/
-        ├── project.toml
         └── src/
             ├── package.ph
             ├── support.ph
@@ -166,7 +165,7 @@ slotmap/
 ## Verification status
 
 The package is written against the current Phalcom/Telos repository conventions
-observed on `main`: `project.toml`, `.ph` modules, `src/package.ph`, bare data
+observed on `main`: `Archon.toml`, `.ph` modules, `src/package.ph`, bare data
 cases, `@constructor call`, `List` indexed mutation, and canonical `Iterable` /
 `Iterator` conformances.
 

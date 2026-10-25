@@ -2516,7 +2516,7 @@ The precise Telos module layout can follow repository conventions, but the publi
 
 ```text
 packages/parse/
-├── project.toml
+├── Archon.toml
 │
 ├── src/
 │   ├── parse.ph

@@ -3,7 +3,7 @@
 > Raw: [module topology source snapshot](../raw/modules/2026-09-08-module-topology.md)
 > Updated: 2026-09-08
 
-The `modules` crate resolves projects via `project.toml` manifests into a `ProjectUniverse`. See [project.rs](../../../phalcom-modules/src/project.rs) and [manifest.rs](../../../phalcom-modules/src/manifest.rs).
+The `modules` crate resolves projects via `Archon.toml` manifests into a `ProjectUniverse`. See [project.rs](../../../phalcom-modules/src/project.rs) and [manifest.rs](../../../phalcom-modules/src/manifest.rs).
 
 ## ResolvedProject
 
@@ -29,14 +29,14 @@ pub struct ResolvedProject {
 
 - `id` — unique graph-node identity assigned by the universe
 - `name` / `raw_name` — project name for display
-- `namespace` — canonical snake_case namespace (from `project.toml`)
-- `root_dir` — directory containing `project.toml`
+- `namespace` — canonical snake_case namespace (from `Archon.toml`)
+- `root_dir` — package directory for the production world; the world's source directory for a development world
 - `source_root` — directory containing source (e.g., `root_dir/src`)
 - `entry` / `default_entry` — optional entry module paths
 - `dependencies` — resolved dependency aliases and their project IDs
 - `import_roots` — precomputed lookup table for absolute imports
 - `persistent_project` — `false` for synthetic standalone contexts
-- `manifest` — the validated manifest, if from `project.toml`
+- `manifest` — the validated manifest, if from `Archon.toml`
 
 ## ProjectUniverse
 
@@ -69,25 +69,26 @@ The universe is typically populated by:
 
 ## Project resolution algorithm
 
-Given a `project.toml` path:
+Given an `Archon.toml` path, a package directory or a development-world directory (resolved by `locate_project`):
 
-1. **Parse and validate**: Read TOML, parse into `ProjectManifest`, validate via `validate()`
+1. **Parse and validate**: Read TOML, parse and validate into a `Manifest`, then project the requested world with `world_view()`
 2. **Assign identity**: Allocate a unique `ResolvedProjectId` (unless already seen)
-3. **Normalize namespace**: Convert name to canonical `ModuleComponent`
+3. **Normalize namespace**: Use the declared `namespace` (a development world uses its declared world namespace)
 4. **Resolve dependencies**: For each dependency spec, recursively resolve the target project
 5. **Precompute import roots**: Build the lookup table for this project's absolute import resolution
 6. **Store**: Add to `ProjectUniverse::projects` and index by `ProjectSourceIdentity`
 
 ## Manifest validation
 
-Before a manifest becomes a resolved project, `ProjectManifest::validate()` enforces:
+Before a manifest becomes a resolved project, `Manifest::parse` enforces:
 
-- Project name is not empty
-- Namespace parses as a valid `ModuleComponent`
+- Package name normalizes to an identifier
+- `namespace` is present and parses as a valid `ModuleComponent`
 - Reserved names (`universe`, `core`, `std`) are rejected for project namespace or dependency aliases
 - Dependency aliases don't collide
-- Entry points are rooted within the project namespace
-- Dependency specs are well-formed (path XOR package+version)
+- Entry points are rooted within their world's namespace
+- Each target kind with targets has its `[tests]`, `[examples]` or `[benches]` world declared
+- Dependency specs are well-formed (path XOR registry requirement)
 
 See [project-manifest.md](project-manifest.md) for details.
 
@@ -113,12 +114,12 @@ Dependency specs in the manifest are either:
 ```rust
 pub enum DependencySpec {
     Path { path: PathBuf },
-    Package { package: String, version: String },
+    Registry { package: PackageName, requirement: VersionReq },
 }
 ```
 
-- **Path dependencies**: Resolved by filesystem lookup; must point to a directory containing `project.toml`
-- **Package dependencies**: Resolved by a pluggable `DependencyProvider`; by default rejected (see `NullDependencyProvider`)
+- **Path dependencies**: Resolved by filesystem lookup; must point to a directory containing `Archon.toml`
+- **Registry dependencies**: Resolved by a pluggable `DependencyProvider`; by default rejected (see `NullDependencyProvider`)
 
 The default behavior is to accept only path dependencies, leaving registry/network lookup to higher-level tools.
 

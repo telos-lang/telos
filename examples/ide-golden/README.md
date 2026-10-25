@@ -2,7 +2,7 @@
 
 This is the canonical clean-baseline integration workspace for Phalcom compiler,
 semantic, LSP, and VS Code tests. Open this directory itself as the VS Code
-workspace so `project.toml` is at the workspace root.
+workspace so `Archon.toml` is at the workspace root.
 
 Committed source must stay clean: no intentional parser, module, or type errors.
 Negative cases are introduced by test mutations and then restored.

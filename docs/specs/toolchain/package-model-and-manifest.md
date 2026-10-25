@@ -47,6 +47,8 @@ name = "parse"
 
 Package names participate in registry publication and package dependency declarations.
 
+A package name is written in any physical spelling that normalizes to an identifier (see [Physical names and normalization](#physical-names-and-normalization)). The package's identity is the *normalized* name: `parse-tools`, `parse_tools` and `ParseTools` all name one package. The spelling the author wrote is retained for display and diagnostics only, and never participates in equality, hashing, ordering, artifact file names or compiler identities.
+
 ### `namespace`
 
 The canonical root namespace of the package's Telos module world.
@@ -71,6 +73,8 @@ parse_tools
 
 Package name and namespace MUST NOT be treated as interchangeable strings merely because many packages choose equivalent names.
 
+`namespace` is required in `Archon.toml`. A package with no manifest, such as a standalone package directory, a single file or a REPL session, has no declared namespace; one is generated from the directory or file name using the normalization rules below, unless a driver flag (for example `telos --namespace`) supplies one explicitly. A generated or supplied namespace is a property of that run, not of any manifest.
+
 ### `version`
 
 The package release version.
@@ -86,6 +90,22 @@ The initial package ecosystem uses semantic-version-style package versions.
 A registry release binds this version to immutable release authority.
 
 A mutable path dependency may contain the same version metadata, but its active dependency authority remains the path checkout rather than a published release.
+
+### Optional metadata
+
+`[package]` may additionally carry the descriptive fields `authors`, `description`, `license`, `homepage` and `repository`. They are validated for shape only, have no effect on resolution, and do not participate in identity or in the build fingerprint.
+
+### Physical names and normalization
+
+Module, package, project and published-package names are not required to be kebab-case. Any physical spelling is valid if it normalizes to an identifier. Normalization is "separators plus case fold":
+
+- `-`, space and `_` each become `_`;
+- camel case is split at word boundaries and lowercased: `ParseTools` becomes `parse_tools`, `HTTPServer` becomes `http_server`, `utf8Decoder` becomes `utf8_decoder`;
+- any other character is an error, and so is a leading digit.
+
+Two physical spellings in one directory that normalize to the same name, for example `parse-tools.ph` beside `ParseTools.ph`, are a hard error rather than a silent preference for one of them. Dependency aliases follow the same rule: two aliases that normalize alike are rejected, and an alias may not equal the package namespace or a reserved root (`core`, `universe`, `std`).
+
+The module resolver applies this normalization to directory entries as well, so a logical module path resolves against whatever spelling the filesystem uses.
 
 ---
 
@@ -158,7 +178,7 @@ A package may declare zero or one library target.
 root = "parse"
 ```
 
-`root` identifies the canonical module root through which the package is consumed as a library.
+`root` identifies the canonical module root through which the package is consumed as a library. It is optional: an empty `[lib]` table declares a library whose root is the package namespace.
 
 The library target is not a second compiler project.
 
@@ -430,7 +450,7 @@ The exact test-case declaration API is outside this manifest specification, but 
 ### Closed decisions (implemented in `archon`, `packages/testkit`)
 
 - **Explicit targets only.** A test exists only as a `[[test]]` entry. There are no `@test` attributes and no discovery of `tests/*.ph`. Cases are registered by a call written in Telos.
-- **Module world and source root.** A test target lives in the module world `<ns>_tests` and its source root is `<pkg>/tests`. Examples and benches use `<ns>_examples` with `<pkg>/examples` and `<ns>_benches` with `<pkg>/benches`. `Manifest::parse` rejects an entry whose namespace is not its kind's world. The overlay root package is named for its world, because the compiler requires a package name that is itself a valid namespace.
+- **Module world and source root.** A target's module world is declared, never derived from the package namespace. Each kind has its own table, `[tests]`, `[examples]` or `[benches]`, with a required `namespace` and an optional `path` (default `tests`, `examples` or `benches`, relative to the package root); see [Declared development worlds](#declared-development-worlds). `Manifest::parse` rejects an entry whose namespace is not its kind's declared world. The overlay root package is named for its world's namespace, because the compiler requires a package name that is itself a valid namespace.
 - **Registration contract.** The `testkit` package (a dev-dependency) provides `Suite` (`case`, `skip`) and `Harness` (`register`, `run`). A test entry builds suites, registers them on one `Harness`, and calls `run`. Nothing runs before `run`.
 - **Record protocol.** `Harness.run` prints one line per case: `##archon-test`, then tab-separated kind (`pass`, `fail` or `skip`), suite, case and message. Archon peels these records off the runtime output (a sink that splits on newlines across write boundaries); every other line is ordinary program output. A malformed or unknown-kind record is program output, never a silent pass. A binary that raises, or reports zero cases, counts as crashed.
 - **Executable emission.** A development overlay may not freeze a package artifact. It is built with `emit_executable`, which builds the same full `.telosc` a freeze would, but only when the plan requests `EmitExecutable` or `FreezeArtifactAndEmitExecutable`. The package under test is an ordinary artifact dependency imported under its own namespace; only a package with a `[lib]` is visible.
@@ -603,6 +623,33 @@ PackageGeneration P
 `PT`, `PE`, and `PB` are development build generations.
 
 They MUST NOT be mistaken for the canonical package generation `P`.
+
+## Declared development worlds
+
+Each development kind owns a module world of its own, declared in a table named for the kind:
+
+```toml
+[tests]
+namespace = "parse_tests"
+# path = "tests"             # default
+
+[examples]
+namespace = "parse_examples"
+path = "examples/src"
+
+[benches]
+namespace = "parse_benches"
+```
+
+- `namespace` is required. It is declared, not computed: the earlier `<ns>_tests` derivation is removed, so a package is free to choose `parse_tests`, `parse_conformance` or anything else that is a valid identifier.
+- `path` is optional and defaults to `tests`, `examples` or `benches`. It must be a relative path of normal components only, must not overlap `src/`, and must not nest inside or contain another world's path. This is what lets a package keep a pre-existing layout such as `tests/runtime/src`.
+- A table is required whenever targets of its kind exist. A `[[test]]` without `[tests]` is a validation error (`MissingDevelopmentWorld`), as is the same for `[[example]]` and `[[bench]]`. A table with no targets is allowed.
+- A development namespace may not equal the production namespace, another world's namespace, or a dependency alias.
+- Every entry of a kind must sit in that kind's namespace.
+
+A development world is a project of its own to the module system. It has its own root directory (the world's source path), so the module resolver, session and language server classify a file under `tests/...` to the world and never to the production world. Its dependencies are `[dependencies]` plus `[dev-dependencies]`, plus an implicit dependency on the package under test, imported under the package namespace, when the package declares a `[lib]`. The world's durable project identity is derived from its own namespace, so it cannot collide with the production project.
+
+A tool given a directory resolves it through the manifest: a package directory selects the production world, and a directory that is (or contains) a declared world's source path selects that world, so `packages/slotmap/tests/runtime` runs the slotmap test world. When a world holds exactly one target, that target is its entry.
 
 ---
 
@@ -806,6 +853,9 @@ entry = "parse.cli"
 name = "parse-server"
 entry = "parse.server"
 
+[tests]
+namespace = "parse_tests"
+
 [[test]]
 name = "parser"
 entry = "parse_tests.parser"
@@ -814,6 +864,9 @@ entry = "parse_tests.parser"
 name = "combinators"
 entry = "parse_tests.combinators"
 
+[examples]
+namespace = "parse_examples"
+
 [[example]]
 name = "basic"
 entry = "parse_examples.basic"
@@ -821,6 +874,9 @@ entry = "parse_examples.basic"
 [[example]]
 name = "json"
 entry = "parse_examples.json"
+
+[benches]
+namespace = "parse_benches"
 
 [[bench]]
 name = "throughput"
@@ -1039,7 +1095,7 @@ A benchmark entry belongs to the benchmark/development overlay.
 entry = "atlas_benches.throughput"
 ```
 
-The exact canonical overlay namespace convention may be finalized by the source/module-provider specification. The essential invariant here is that `entry` is resolved semantically as a module identity, not interpreted as an arbitrary file path.
+The overlay namespace is the one declared in the `[benches]` table (see [Declared development worlds](#declared-development-worlds)); there is no derived convention. The essential invariant here is that `entry` is resolved semantically as a module identity, not interpreted as an arbitrary file path.
 
 ---
 
@@ -1106,7 +1162,10 @@ An implementation MUST reject malformed package structure rather than silently n
 At minimum, validation must detect:
 
 - missing `[package]`;
-- invalid package name;
+- invalid package name (no normalization to an identifier, or a leading digit);
+- missing `namespace`;
+- a `[[test]]`, `[[example]]` or `[[bench]]` target whose kind has no `[tests]`, `[examples]` or `[benches]` table;
+- a development namespace that collides with the production namespace, another world, or a dependency alias, or a development path that is absolute, escapes the package, overlaps `src/`, or nests with another world's path;
 - invalid namespace;
 - invalid package version;
 - neither `[lib]` nor any `[[bin]]`;
@@ -1199,9 +1258,11 @@ These are deferred rather than implicitly supported.
 
 ---
 
-# Migration from the current `project.toml` model
+# Migration from the `project.toml` model
 
-The current compiler repository contains a simpler project manifest shape with fields such as:
+The migration is done. `project.toml` no longer exists: the compiler, the language server, the `phalcom` CLI, `telos`, `archon`, every test fixture and every package in the repository read `Archon.toml` through one shared schema in `phalcom-modules`. The nested `project.toml` files that older packages kept in `tests/` and `examples/` were folded into their parent as declared development worlds (`[tests]`, `[examples]`) with a `path` where the old layout differs from the default. This section records the shape of that migration.
+
+The retired manifest shape had fields such as:
 
 ```toml
 [project]
@@ -1290,6 +1351,10 @@ Targets
 DevelopmentEnvironment
     normal dependencies
     + dev dependencies
+
+DevelopmentWorld            one per kind: tests, examples, benches
+    namespace               declared, required
+    path                    declared, default tests | examples | benches
 
 Publication
     production source authority

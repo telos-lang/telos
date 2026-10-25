@@ -12,7 +12,7 @@ Projects come in three varieties:
 ```rust
 pub enum ProjectIdentity {
     Universe,                    // The built-in universe scope
-    Resolved(ResolvedProjectId), // A persistent project with project.toml
+    Resolved(ResolvedProjectId), // A persistent project with Archon.toml
     Synthetic(SyntheticProjectId), // An inline/standalone execution context
 }
 ```
@@ -55,6 +55,8 @@ impl ModuleComponent {
     // Requires: lowercase alphanumeric + underscores, no leading digits
 }
 ```
+
+Physical names on disk need not be snake_case. `ModuleComponent::from_physical` (and the underlying `normalize_physical`) maps any spelling to the identifier: `-`, space and `_` become `_`, camel case is split and lowercased (`ParseTools` becomes `parse_tools`, `HTTPServer` becomes `http_server`), and any other character or a leading digit is an error. The module resolver normalizes every directory entry the same way, so `parse-tools.ph`, `parse_tools.ph` and `ParseTools.ph` all satisfy the module `parse_tools`. Two such spellings in the same directory are a `PhysicalNameCollision` error rather than a silent choice. Package identity follows the same rule: the normalized name is the identity and the written spelling is kept for display only.
 
 Example paths:
 - `foo` — top-level module

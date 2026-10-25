@@ -10,7 +10,7 @@ This is Phalcom's single decision registry. A Telos Decision Record (TDR) record
 - Status, supersession, amendment, and related-decision edges remain in each record's metadata and body. The legacy source identifier is listed below for lookup.
 - `docs/design/` is outside this registry. Proposals and research there cannot override the specification or an accepted TDR.
 
-The consolidation contains 92 accepted TDRs, 9 proposed records, and 9 retired records. Accepted numbering excludes every proposed and retired record, including legacy files that were stored in the wrong status directory.
+The consolidation contains 92 accepted TDRs, 10 proposed records, and 9 retired records. Accepted numbering excludes every proposed and retired record, including legacy files that were stored in the wrong status directory.
 
 A `*` date was inferred because the source lacked an explicit ratification date. A `†` date uses the explicit ratification date because it conflicts with the source's older `Date` field.
 
@@ -128,6 +128,7 @@ Proposed records do not reserve or consume TDR numbers. They become numbered onl
 | [TDR — Attribute-class resolution is suffix-first: `@Name` resolves `NameAttribute`, then `Name`](./proposed/attribute-suffix-resolution.md) | 2026-07-20 | Attribute-class resolution is suffix-first: `@Name` resolves `NameAttribute`, then `Name` | PDR-0022 | Proposed |
 | [TDR — Contract inheritance: lexical replacement now (documented, Liskov-unsound), runtime combination later behind the metadata gate](./proposed/contract-inheritance-replacement-now-combination-later.md) | 2026-07-20 | Contract inheritance: lexical replacement now (documented, Liskov-unsound), runtime combination later behind the metadata gate | PDR-0023 | Proposed |
 | [TDR — The metaobject gate: `Method.fromBlock`, `Method#invokeOn`, `Behavior#defineMethod` (floor amendment; amends ADR-0019)](./proposed/metaobject-gate-floor-amendment.md) | 2026-07-20 | The metaobject gate: `Method.fromBlock`, `Method#invokeOn`, `Behavior#defineMethod` (floor amendment; amends ADR-0019) | PDR-0024 | Proposed |
+| [TDR — `Archon.toml` is the only manifest: names normalize to identifiers and development worlds are declared](./proposed/archon-manifest-names-and-declared-dev-worlds.md) | 2026-10-25 | `Archon.toml` is the only manifest: names normalize to identifiers and development worlds are declared | none | Proposed |
 
 ## Retired registry
 

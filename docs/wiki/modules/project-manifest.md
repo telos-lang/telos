@@ -1,77 +1,74 @@
 # Project manifests
 
 > Raw: [module topology source snapshot](../raw/modules/2026-09-08-module-topology.md)
-> Updated: 2026-09-08
+> Updated: 2026-10-25
 
-The `modules` crate models project structure through `project.toml` manifests. See [manifest.rs](../../../phalcom-modules/src/manifest.rs).
+The `modules` crate models project structure through `Archon.toml` manifests. The schema lives in [manifest.rs](../../../phalcom-modules/src/manifest.rs) and is shared by the module loader, the language server, the `phalcom` and `telos` CLIs and `archon`. The full language-level contract is [package-model-and-manifest.md](../../specs/toolchain/package-model-and-manifest.md); this page describes how the `modules` crate consumes it.
+
+The legacy `project.toml` format and its `ProjectManifest` / `ProjectSection` types are gone. A package is declared by exactly one `Archon.toml`.
 
 ## Manifest structure
 
-Raw manifests are parsed into `ProjectManifest` with two top-level sections:
+`Manifest::parse` reads the manifest text and validates it in one step. The top-level tables are:
 
-```rust
-pub struct ProjectManifest {
-    pub project: ProjectSection,
-    #[serde(default)]
-    pub dependencies: BTreeMap<String, toml::Value>,
-}
-```
-
-The `project` section contains metadata:
-
-```rust
-pub struct ProjectSection {
-    pub name: String,
-    pub version: Option<String>,
-    pub authors: Option<Vec<String>>,
-    pub description: Option<String>,
-    pub license: Option<String>,
-    pub homepage: Option<String>,
-    pub repository: Option<String>,
-    pub namespace: Option<String>,  // defaults to normalized name
-    #[serde(default = "default_source_root")]
-    pub source: PathBuf,             // defaults to "src"
-    pub entry: Option<String>,       // optional main module
-    pub default_entry: Option<String>,
-}
-```
-
-### Example
+- `[package]` — `name`, `namespace` (required), `version`, `default-run` and the optional metadata fields `authors`, `description`, `license`, `homepage`, `repository`.
+- `[lib]` — at most one; `root` is optional and defaults to the package namespace.
+- `[[bin]]`, `[[test]]`, `[[example]]`, `[[bench]]` — targets, each with a `name` and an `entry` module identity.
+- `[tests]`, `[examples]`, `[benches]` — the declared development worlds: a required `namespace` and an optional `path`.
+- `[dependencies]`, `[dev-dependencies]` — path or registry dependencies.
 
 ```toml
-[project]
-name = "my-project"
-namespace = "my_project"
-version = "0.1.0"
-authors = ["Alice"]
-source = "src"
-entry = "main"
+[package]
+name = "slot-map"
+namespace = "slotmap"
+version = "0.1.1"
+
+[lib]
+
+[[bin]]
+name = "slotmap"
+entry = "slotmap.main"
+
+[tests]
+namespace = "slotmap_tests"
+path = "tests/runtime/src"
+
+[[test]]
+name = "runtime"
+entry = "slotmap_tests.main"
 
 [dependencies]
 other_project = { path = "../other" }
 ```
 
+## Names and identity
+
+`PackageName` keeps both the spelling the author wrote and the normalized identity. Equality, hashing and ordering use the identity, so `slot-map`, `slot_map` and `SlotMap` are one package. `Display` shows the spelling; `as_str()` returns the identity, which is what compiler identities, artifact file names and `package_project_id` use. Normalization is `normalize_physical` in [identity.rs](../../../phalcom-modules/src/identity.rs): separators (`-`, space, `_`) become `_`, camel case is split and lowercased, anything else is rejected. See [identity.md](identity.md).
+
 ## Validation
 
-`ProjectManifest::validate()` enforces invariants that guard namespace integrity:
+`Manifest::parse` enforces the invariants that guard namespace integrity:
 
-- Project name cannot be empty
-- `namespace` must parse as a valid `ModuleComponent` (snake_case, no leading digits)
-- Reserved roots (`universe`, `core`, `std`) are rejected for project namespace or dependency aliasing
-- Dependency aliases cannot collide with the project namespace or each other after normalization
-- Dependency specs must be **either** `path` **or** `package`+`version`, not both
-- Entry points must be rooted within the project namespace
+- `namespace` is present and parses as a valid `ModuleComponent`
+- the package name normalizes to an identifier
+- reserved roots (`universe`, `core`, `std`) are rejected as a namespace or a dependency alias
+- dependency aliases are normalized through `ModuleComponent::from_physical`; two aliases that normalize alike, or an alias equal to the package namespace, are rejected
+- dependency specs are either `path` or a registry requirement, never both
+- the package declares a `[lib]` or at least one `[[bin]]`
+- `default-run` names a declared binary
+- each target kind that has targets has its development-world table (`ManifestError::MissingDevelopmentWorld`)
+- a development namespace differs from the production namespace, from every other world's namespace and from every dependency alias
+- a development `path` is relative, made of normal components, does not overlap `src/` and does not nest with another world's path
+- each development target's entry sits in its world's namespace
 
-Failed validation raises `ProjectError::ValidationFailed`. This guards the namespace layer early.
+Failures are reported as `ManifestError`, surfaced through `ProjectError::InvalidProjectManifest` when loaded from a file.
 
 ## Dependency specs
-
-After validation, dependencies are normalized to `DependencySpec`:
 
 ```rust
 pub enum DependencySpec {
     Path { path: PathBuf },
-    Package { package: String, version: String },
+    Registry { package: PackageName, requirement: VersionReq },
 }
 ```
 
@@ -82,54 +79,43 @@ pub enum DependencySpec {
 sibling_project = { path = "../sibling" }
 ```
 
-Resolved by filesystem lookup; the path must point to a directory containing `project.toml`.
+Resolved by filesystem lookup, relative to the manifest directory; the path must point to a directory containing `Archon.toml`. A dependency always loads its production world.
 
-### Package dependencies
+### Registry dependencies
 
 ```toml
 [dependencies]
-remote_lib = { package = "my-remote-lib", version = "1.2.3" }
+remote_lib = { package = "my-remote-lib", version = "^1.2" }
 ```
 
-Resolved by a pluggable `DependencyProvider` trait. By default, `NullDependencyProvider` rejects all package dependencies, leaving registry lookup to downstream tools. This intentionally keeps the module layer free of network I/O.
+Resolved by a pluggable `DependencyProvider`. By default `NullDependencyProvider` rejects all registry dependencies, leaving registry lookup to downstream tools and keeping the module layer free of network I/O.
 
-## Validated manifests
+## Worlds and the validated view
 
-After validation, `ProjectManifest` is converted to `ValidatedProjectManifest`:
+A manifest describes more than one module world: the production world and up to three development worlds. The module loader consumes a *projection* of one world:
 
 ```rust
-pub struct ValidatedProjectManifest {
-    pub name: String,                                              // canonical normalized name
-    pub raw_name: String,                                          // original display name
-    pub namespace: ModuleComponent,                                // canonical project namespace
-    pub version: Option<String>,
-    pub authors: Vec<String>,
-    pub description: Option<String>,
-    pub license: Option<String>,
-    pub homepage: Option<String>,
-    pub repository: Option<String>,
-    pub source: PathBuf,
-    pub entry: Option<String>,
-    pub default_entry: Option<String>,
-    pub dependencies: BTreeMap<ModuleComponent, (String, DependencySpec)>,
-}
+let view: Option<ValidatedProjectManifest> = manifest.world_view(World::Production);
 ```
 
-This is the manifest representation used by `ResolvedProject` (see [project-structure.md](project-structure.md)).
+- **Production world**: `name` is the normalized package name, `raw_name` the spelling, `source` is `src`, `entry` is the run binary's entry (`default-run`, else the only binary) and `default_entry` the `default-run` binary's entry.
+- **Development world**: `name` and `raw_name` are the world namespace, so the project identity derived from them never collides with production. `source` is the world path; `entry` is the target's entry only when the world has exactly one target. Dependencies are `[dependencies]` plus `[dev-dependencies]`, plus a dependency on the package itself under the package namespace when a `[lib]` exists.
+
+This view is what `ResolvedProject` stores (see [project-structure.md](project-structure.md)).
+
+## Locating a world
+
+`locate_project(path)` accepts an `Archon.toml`, a package directory, or a directory that is (or contains) a declared world's source path, and returns the manifest path together with the `World`. `discover_owning_project(file)` walks up to the nearest manifest and returns the world's source directory when the file lies inside a declared world, otherwise the package directory. Either result can be passed to `ProjectUniverse::load_root`.
 
 ## Dependency provider trait
 
 ```rust
 pub trait DependencyProvider {
-    fn resolve_package(
-        &self,
-        package: &str,
-        version: &str,
-    ) -> Result<PathBuf, Box<dyn std::error::Error>>;
+    fn resolve_package(&self, package: &str, version_requirement: &str) -> Result<ResolvedDependencySource, ProjectError>;
 }
 ```
 
-Implementations can fetch from registries, local caches, or other sources. The default is `NullDependencyProvider`, which rejects all package dependencies.
+`ResolvedDependencySource` carries the resolved package's `Archon.toml`. Implementations can fetch from registries, local caches or other sources.
 
 ## Cross-reference
 

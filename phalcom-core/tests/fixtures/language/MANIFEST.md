@@ -332,7 +332,7 @@ cargo test -p phalcom-core --test language-corpus -- --ignored  # PENDING spec t
   create the label dir first if new (a missing dir panics `collect_cases`), and wire the
   label in `../lang.rs` if it has no `check_*` test yet.
 - **Multi-file module fixtures:** project-level import cases belong under
-  `tests/fixtures/modules_v1/<project>/` with a `project.toml`, `src/package.ph`,
+  `tests/fixtures/modules_v1/<project>/` with an `Archon.toml`, `src/package.ph`,
   and logical imports such as `import .answer as Answer`. The language corpus
   remains reserved for standalone source cases; it does not resolve project-local
   module graphs.
