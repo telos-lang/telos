@@ -125,3 +125,11 @@ Correct **both** `types/environment.rs::materialize_view` and `types/instantiati
 - [Normative `structural-products.md` §3.2](https://github.com/aureat/phalcom-lang/blob/608c8c6cd3346556f3bbc98f0713a6df6e0a72ac/docs/specs/structural-products.md#L217-L240)
 
 **Verification:** Source contradiction confirmed on live GitHub `main` code consistent with indexed commit `608c8c6...`; direct test, local working-tree state, and source-level reachable exploit remain **unverified**.
+
+## Implementation follow-up — 2026-10-25
+
+**Disposition:** FIXED on `feat/artifact-universe-consolidation`.
+
+`types/environment.rs::materialize_view` and `types/instantiation.rs::materialize_type_inner` now rebuild Tuples through `TypeStore::open_tuple`, preserving both lane states and specializing `Typed` remainder payloads (same pattern as `TypeSubstitution`). Closed Tuples, including empty `Unit`, are unchanged.
+
+Regression: `types::environment::tests::materialization_preserves_and_specializes_open_tuple_remainders` (`*: T` with `T -> Int` stays open under both `materialize` and `materialize_checked`; never collapses to `Unit`). Not yet covered: source-level consumer fixture (regressions 9–10 above).

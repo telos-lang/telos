@@ -2,8 +2,8 @@
 
 use super::id::{RecordRowId, TypeId, TypeParameterId};
 use super::instantiation::{GenericInstantiation, RowMaterializationMode, TypeMaterializationError, materialize_type};
-use super::row::RecordRowField;
-use super::store::{CallableParameterType, CallableType, TupleTypeElement, TypeData, TypeStore};
+use super::row::{AnonymousRecordRemainder, RecordRowField, RecordRowTail};
+use super::store::{AnonymousTupleRemainder, CallableParameterType, CallableType, TupleTypeElement, TypeData, TypeStore};
 use super::substitution::TypeSubstitution;
 use crate::checker::analysis_map::{AnalysisMap, FrozenAnalysisMapMutation};
 use crate::checker::analysis_set::{AnalysisSet, FrozenAnalysisSetMutation};
@@ -191,6 +191,61 @@ impl TypeView {
     }
 }
 
+/// Materializes a nested Record row reference under `env`, keeping the source
+/// row when the materialized row has no canonical form.
+fn materialize_view_row_id(store: &mut TypeStore, row_id: RecordRowId, env: &TypeEnvironment) -> RecordRowId {
+    let (fields, tail) = materialize_view_row(store, row_id, env, &mut Vec::new());
+    store.record_row_checked(fields, tail).unwrap_or(row_id)
+}
+
+/// Materializes a Record row's fields and tail under `env`.
+///
+/// Field types and anonymous tail payloads are specialized; a captured
+/// `Parameter(R)` tail with a row binding in `env` is expanded into the bound
+/// row's fields and tail. `visiting` guards against cyclic row bindings, which
+/// leave the offending tail unexpanded.
+fn materialize_view_row(
+    store: &mut TypeStore,
+    row_id: RecordRowId,
+    env: &TypeEnvironment,
+    visiting: &mut Vec<TypeParameterId>,
+) -> (Vec<RecordRowField>, RecordRowTail) {
+    let (fields, tail) = {
+        let row = store.record_row(row_id);
+        (row.fields.to_vec(), row.tail)
+    };
+    let mut fields: Vec<RecordRowField> = fields
+        .into_iter()
+        .map(|f| RecordRowField {
+            key: f.key,
+            ty: materialize_view(store, f.ty, env),
+            presence: f.presence,
+        })
+        .collect();
+    let tail = match tail {
+        RecordRowTail::Closed => RecordRowTail::Closed,
+        RecordRowTail::Anonymous(AnonymousRecordRemainder::Unconstrained { key_type }) => RecordRowTail::Anonymous(AnonymousRecordRemainder::Unconstrained {
+            key_type: materialize_view(store, key_type, env),
+        }),
+        RecordRowTail::Anonymous(AnonymousRecordRemainder::Typed { key_type, value_type }) => RecordRowTail::Anonymous(AnonymousRecordRemainder::Typed {
+            key_type: materialize_view(store, key_type, env),
+            value_type: materialize_view(store, value_type, env),
+        }),
+        RecordRowTail::Projection(projection) => RecordRowTail::Projection(materialize_view(store, projection, env)),
+        RecordRowTail::Parameter(parameter) => match env.get_row(parameter) {
+            Some(bound_row) if !visiting.contains(&parameter) => {
+                visiting.push(parameter);
+                let (bound_fields, bound_tail) = materialize_view_row(store, bound_row, env, visiting);
+                visiting.pop();
+                fields.extend(bound_fields);
+                bound_tail
+            }
+            _ => RecordRowTail::Parameter(parameter),
+        },
+    };
+    (fields, tail)
+}
+
 fn materialize_view(store: &mut TypeStore, ty: TypeId, env: &TypeEnvironment) -> TypeId {
     match store.get(ty).clone() {
         TypeData::Parameter(param) => {
@@ -226,7 +281,9 @@ fn materialize_view(store: &mut TypeStore, ty: TypeId, env: &TypeEnvironment) ->
             let kind = store.kind_of(ty);
             let subject = match &projection.subject {
                 super::type_member::ProjectionSubject::Type(sub_ty) => super::type_member::ProjectionSubject::Type(materialize_view(store, *sub_ty, env)),
-                super::type_member::ProjectionSubject::RecordRow(row_id) => super::type_member::ProjectionSubject::RecordRow(*row_id),
+                super::type_member::ProjectionSubject::RecordRow(row_id) => {
+                    super::type_member::ProjectionSubject::RecordRow(materialize_view_row_id(store, *row_id, env))
+                }
             };
             let arguments = projection
                 .arguments
@@ -234,7 +291,9 @@ fn materialize_view(store: &mut TypeStore, ty: TypeId, env: &TypeEnvironment) ->
                 .map(|arg| match arg {
                     super::type_member::TypeMemberArgument::Type(arg_ty) => super::type_member::TypeMemberArgument::Type(materialize_view(store, *arg_ty, env)),
                     super::type_member::TypeMemberArgument::Const(c) => super::type_member::TypeMemberArgument::Const(c.clone()),
-                    super::type_member::TypeMemberArgument::RecordRow(row_id) => super::type_member::TypeMemberArgument::RecordRow(*row_id),
+                    super::type_member::TypeMemberArgument::RecordRow(row_id) => {
+                        super::type_member::TypeMemberArgument::RecordRow(materialize_view_row_id(store, *row_id, env))
+                    }
                 })
                 .collect::<Vec<_>>()
                 .into_boxed_slice();
@@ -261,7 +320,7 @@ fn materialize_view(store: &mut TypeStore, ty: TypeId, env: &TypeEnvironment) ->
                         }
                         super::store::StaticArgument::Term(materialize_view(store, *arg, env))
                     }
-                    super::store::StaticArgument::RecordRow(row) => super::store::StaticArgument::RecordRow(*row),
+                    super::store::StaticArgument::RecordRow(row) => super::store::StaticArgument::RecordRow(materialize_view_row_id(store, *row, env)),
                     super::store::StaticArgument::DynamicType => super::store::StaticArgument::DynamicType,
                 })
                 .collect::<Vec<_>>();
@@ -285,24 +344,26 @@ fn materialize_view(store: &mut TypeStore, ty: TypeId, env: &TypeEnvironment) ->
                     ty: materialize_view(store, e.ty, env),
                 })
                 .collect();
-            store.tuple(subst_elems.into_boxed_slice())
+            let positional_remainder = match elems.positional_remainder {
+                AnonymousTupleRemainder::Typed(t) => AnonymousTupleRemainder::Typed(materialize_view(store, t, env)),
+                remainder => remainder,
+            };
+            let labeled_remainder = match elems.labeled_remainder {
+                AnonymousTupleRemainder::Typed(t) => AnonymousTupleRemainder::Typed(materialize_view(store, t, env)),
+                remainder => remainder,
+            };
+            store.open_tuple(subst_elems.into_boxed_slice(), positional_remainder, labeled_remainder)
         }
         TypeData::Record(row_id) => {
-            let (fields, tail) = {
-                let row = store.record_row(row_id);
-                (row.fields.to_vec(), row.tail)
-            };
-            let subst_fields: Vec<RecordRowField> = fields
-                .into_iter()
-                .map(|f| RecordRowField {
-                    key: f.key,
-                    ty: materialize_view(store, f.ty, env),
-                    presence: f.presence,
-                })
-                .collect();
-            store
-                .record_row_type_checked(subst_fields, tail)
-                .expect("lazy type materialization must preserve canonical Record-row invariants")
+            let mut visiting = Vec::new();
+            let (fields, tail) = materialize_view_row(store, row_id, env, &mut visiting);
+            match store.record_row_type_checked(fields, tail) {
+                Ok(materialized) => materialized,
+                // A bound row whose fields collide with the captured row's own
+                // fields has no canonical merge; keep the source shape rather
+                // than fabricate one.
+                Err(_) => ty,
+            }
         }
         TypeData::Callable(call) => {
             let params: Vec<CallableParameterType> = call
@@ -413,7 +474,7 @@ fn materialize_view(store: &mut TypeStore, ty: TypeId, env: &TypeEnvironment) ->
                 .iter()
                 .map(|argument| match argument {
                     super::store::StaticArgument::Term(argument) => super::store::StaticArgument::Term(materialize_view(store, *argument, env)),
-                    super::store::StaticArgument::RecordRow(row) => super::store::StaticArgument::RecordRow(*row),
+                    super::store::StaticArgument::RecordRow(row) => super::store::StaticArgument::RecordRow(materialize_view_row_id(store, *row, env)),
                     super::store::StaticArgument::DynamicType => super::store::StaticArgument::DynamicType,
                 })
                 .collect::<Vec<_>>()
@@ -480,5 +541,131 @@ mod tests {
         assert_eq!(environment.argument(parameter), Some(crate::types::store::StaticArgument::Term(TypeId(2))));
         assert_eq!(environment.bind_self(TypeId(4)), Err(FrozenTypeEnvironmentMutation::DynamicBindings));
         assert_eq!(environment.get_self(), None);
+    }
+
+    struct Fixture {
+        store: crate::types::store::TypeStore,
+        t: TypeParameterId,
+        r: TypeParameterId,
+        int: TypeId,
+        key: TypeId,
+    }
+
+    fn fixture() -> Fixture {
+        use crate::identity::DeclarationId;
+        use crate::types::id::KindId;
+        use crate::types::parameter::{TypeParameterData, TypeParameterOwner};
+        use phalcom_modules::ModuleId;
+
+        let owner = DeclarationId::new(ModuleId::universe_root(), "MaterializeOwner".into());
+        let mut store = crate::types::store::TypeStore::new();
+        let int = store.nominal_type(DeclarationId::new(ModuleId::universe_root(), "IntLike".into()));
+        let key = store.nominal_type(DeclarationId::new(ModuleId::universe_root(), "KeyLike".into()));
+        let t = store.intern_type_parameter(TypeParameterData::new(TypeParameterOwner::Declaration(owner.clone()), 0, "T", KindId::TYPE));
+        let r = store.intern_type_parameter(TypeParameterData::new(TypeParameterOwner::Declaration(owner), 1, "R", KindId::RECORD_ROW));
+        Fixture { store, t, r, int, key }
+    }
+
+    fn tuple_data(store: &crate::types::store::TypeStore, ty: TypeId) -> crate::types::store::TupleType {
+        match store.get(ty) {
+            crate::types::store::TypeData::Tuple(tuple) => tuple.clone(),
+            other => panic!("expected an open Tuple, got {other:?}"),
+        }
+    }
+
+    /// INC-004: both materializers must keep tuple remainders open and
+    /// specialize typed remainder payloads instead of closing the tuple.
+    #[test]
+    fn materialization_preserves_and_specializes_open_tuple_remainders() {
+        use super::TypeView;
+        use crate::types::instantiation::RowMaterializationMode;
+        use crate::types::store::AnonymousTupleRemainder;
+
+        let Fixture { mut store, t, int, .. } = fixture();
+        let t_ty = store.parameter_form(t);
+        let open = store.open_tuple(Box::new([]), AnonymousTupleRemainder::Typed(t_ty), AnonymousTupleRemainder::Unconstrained);
+        let mut environment = TypeEnvironment::new();
+        environment.bind_param(t, int).unwrap();
+        let expected = store.open_tuple(Box::new([]), AnonymousTupleRemainder::Typed(int), AnonymousTupleRemainder::Unconstrained);
+
+        let view = TypeView::new(open, environment);
+        let lazy = view.materialize(&mut store);
+        let checked = view.materialize_checked(&mut store, RowMaterializationMode::PreserveUnboundStableTail).unwrap();
+        assert_ne!(lazy, store.unit());
+        assert_eq!(lazy, expected);
+        assert_eq!(checked, expected);
+        let tuple = tuple_data(&store, lazy);
+        assert_eq!(tuple.positional_remainder, AnonymousTupleRemainder::Typed(int));
+        assert_eq!(tuple.labeled_remainder, AnonymousTupleRemainder::Unconstrained);
+
+        let closed = store.tuple(Box::new([]));
+        assert_eq!(TypeView::new(closed, TypeEnvironment::new()).materialize(&mut store), store.unit());
+    }
+
+    /// INC-005: a captured row tail expands through the environment's row
+    /// binding, and typed anonymous tail payloads are specialized by both
+    /// materializers.
+    #[test]
+    fn materialization_expands_bound_row_tails_and_specializes_anonymous_payloads() {
+        use super::TypeView;
+        use crate::field_key::FieldKey;
+        use crate::types::instantiation::RowMaterializationMode;
+        use crate::types::row::{AnonymousRecordRemainder, RecordRowField, RecordRowTail};
+
+        let Fixture { mut store, t, r, int, key } = fixture();
+        let t_ty = store.parameter_form(t);
+
+        let typed_tail = store
+            .record_row_type_checked(
+                vec![RecordRowField::required(FieldKey::symbol("a"), t_ty)],
+                RecordRowTail::Anonymous(AnonymousRecordRemainder::Typed {
+                    key_type: key,
+                    value_type: t_ty,
+                }),
+            )
+            .unwrap();
+        let expected_typed = store
+            .record_row_type_checked(
+                vec![RecordRowField::required(FieldKey::symbol("a"), int)],
+                RecordRowTail::Anonymous(AnonymousRecordRemainder::Typed {
+                    key_type: key,
+                    value_type: int,
+                }),
+            )
+            .unwrap();
+        let mut environment = TypeEnvironment::new();
+        environment.bind_param(t, int).unwrap();
+        let view = TypeView::new(typed_tail, environment.clone());
+        assert_eq!(view.materialize(&mut store), expected_typed);
+        assert_eq!(
+            view.materialize_checked(&mut store, RowMaterializationMode::RequireSolvedTail).unwrap(),
+            expected_typed
+        );
+
+        let bound_row = store
+            .record_row_checked(vec![RecordRowField::required(FieldKey::symbol("b"), t_ty)], RecordRowTail::Closed)
+            .unwrap();
+        let captured = store
+            .record_row_type_checked(vec![RecordRowField::required(FieldKey::symbol("a"), int)], RecordRowTail::Parameter(r))
+            .unwrap();
+        let expected_captured = store
+            .record_row_type_checked(
+                vec![
+                    RecordRowField::required(FieldKey::symbol("a"), int),
+                    RecordRowField::required(FieldKey::symbol("b"), int),
+                ],
+                RecordRowTail::Closed,
+            )
+            .unwrap();
+        environment.bind_row(r, bound_row).unwrap();
+        let view = TypeView::new(captured, environment);
+        assert_eq!(view.materialize(&mut store), expected_captured);
+        assert_eq!(
+            view.materialize_checked(&mut store, RowMaterializationMode::RequireSolvedTail).unwrap(),
+            expected_captured
+        );
+
+        // A captured tail without a binding stays captured.
+        assert_eq!(TypeView::new(captured, TypeEnvironment::new()).materialize(&mut store), captured);
     }
 }

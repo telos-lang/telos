@@ -1,8 +1,8 @@
 //! Domain-aware generic instantiation and checked materialization.
 
 use super::id::{RecordRowId, TypeId, TypeParameterId};
-use super::row::{RecordRowField, RecordRowFormationError, RecordRowTail};
-use super::store::{CallableParameterType, CallableType, PackFormationError, StaticArgument, TupleTypeElement, TypeData, TypeStore};
+use super::row::{AnonymousRecordRemainder, RecordRowField, RecordRowFormationError, RecordRowTail};
+use super::store::{AnonymousTupleRemainder, CallableParameterType, CallableType, PackFormationError, StaticArgument, TupleTypeElement, TypeData, TypeStore};
 use std::collections::{HashMap, HashSet};
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -200,8 +200,8 @@ fn materialize_type_inner(
                 .collect::<Result<Vec<_>, _>>()?;
             Ok(store.union(&members))
         }
-        TypeData::Tuple(elements) => {
-            let elements = elements
+        TypeData::Tuple(tuple) => {
+            let elements = tuple
                 .elements
                 .iter()
                 .map(|element| {
@@ -211,7 +211,17 @@ fn materialize_type_inner(
                     })
                 })
                 .collect::<Result<Vec<_>, TypeMaterializationError>>()?;
-            Ok(store.tuple(elements.into_boxed_slice()))
+            let mut remainder = |remainder| -> Result<AnonymousTupleRemainder, TypeMaterializationError> {
+                Ok(match remainder {
+                    AnonymousTupleRemainder::Typed(t) => {
+                        AnonymousTupleRemainder::Typed(materialize_type_inner(store, t, instantiation, row_mode, visiting_rows)?)
+                    }
+                    remainder => remainder,
+                })
+            };
+            let positional_remainder = remainder(tuple.positional_remainder)?;
+            let labeled_remainder = remainder(tuple.labeled_remainder)?;
+            Ok(store.open_tuple(elements.into_boxed_slice(), positional_remainder, labeled_remainder))
         }
         TypeData::Record(row_id) => {
             let (fields, tail) = materialize_row(store, row_id, instantiation, row_mode, visiting_rows)?;
@@ -425,8 +435,24 @@ fn materialize_row_tail(
     row_mode: RowMaterializationMode,
     visiting_rows: &mut HashSet<TypeParameterId>,
 ) -> Result<(Vec<RecordRowField>, RecordRowTail), TypeMaterializationError> {
-    let RecordRowTail::Parameter(parameter) = tail else {
-        return Ok((fields, tail));
+    let parameter = match tail {
+        RecordRowTail::Parameter(parameter) => parameter,
+        RecordRowTail::Closed => return Ok((fields, tail)),
+        RecordRowTail::Anonymous(remainder) => {
+            let key_type = materialize_type_inner(store, remainder.key_type(), instantiation, row_mode, visiting_rows)?;
+            let remainder = match remainder {
+                AnonymousRecordRemainder::Unconstrained { .. } => AnonymousRecordRemainder::Unconstrained { key_type },
+                AnonymousRecordRemainder::Typed { value_type, .. } => AnonymousRecordRemainder::Typed {
+                    key_type,
+                    value_type: materialize_type_inner(store, value_type, instantiation, row_mode, visiting_rows)?,
+                },
+            };
+            return Ok((fields, RecordRowTail::Anonymous(remainder)));
+        }
+        RecordRowTail::Projection(projection) => {
+            let projection = materialize_type_inner(store, projection, instantiation, row_mode, visiting_rows)?;
+            return Ok((fields, RecordRowTail::Projection(projection)));
+        }
     };
     let Some(bound_row) = instantiation.row_binding(parameter) else {
         return match row_mode {

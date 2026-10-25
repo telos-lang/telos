@@ -108,3 +108,13 @@ This immediately returns any `RecordRowTail::Anonymous(Typed { key_type, value_t
 - [Normative `structural-products.md` §3.4](https://github.com/aureat/phalcom-lang/blob/608c8c6cd3346556f3bbc98f0713a6df6e0a72ac/docs/specs/structural-products.md#L256-L280)
 
 **Verification:** High-confidence static reproduction by direct control-flow inspection; no compiler execution, no remote working-tree visibility, no source patch.
+
+## Implementation follow-up — 2026-10-25
+
+**Disposition:** FIXED for §3.1 and §3.2 on `feat/artifact-universe-consolidation`.
+
+- Lazy `materialize_view` Record arm now goes through `materialize_view_row`: field types, anonymous `key_type`/`value_type` payloads, and `Projection` tails are specialized; a captured `Parameter(R)` tail with an `env` row binding is expanded (cycle-guarded). A merge that fails canonical row formation keeps the source type instead of panicking.
+- Checked `materialize_row_tail` now specializes `Anonymous` payloads and `Projection` tails instead of returning them verbatim.
+- Nested `StaticArgument::RecordRow`, `TypeMemberArgument::RecordRow`, and `ProjectionSubject::RecordRow` references in the lazy walker are materialized through the same row helper (SLICE-03 §5.3).
+
+Regression: `types::environment::tests::materialization_expands_bound_row_tails_and_specializes_anonymous_payloads`. Not yet covered: a source-level consumer fixture.
