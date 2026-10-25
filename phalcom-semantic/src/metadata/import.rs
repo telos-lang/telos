@@ -277,14 +277,14 @@ mod stable_module_identity_tests {
         let root = temp.path().join("project");
         fs::create_dir_all(root.join("src")).expect("create source root");
         fs::write(
-            root.join("project.toml"),
-            "[project]\nname = \"sample\"\nnamespace = \"sample\"\nversion = \"1.0.0\"\n",
+            root.join("Archon.toml"),
+            "[package]\nname = \"sample\"\nnamespace = \"sample\"\nversion = \"1.0.0\"\n[lib]\n",
         )
         .expect("write manifest");
         fs::write(root.join("src/package.ph"), "").expect("write package root");
 
         let mut projects = ProjectUniverse::new();
-        let project_id = projects.load_root(root.join("project.toml")).expect("load project");
+        let project_id = projects.load_root(root.join("Archon.toml")).expect("load project");
         let project = projects.get_project(project_id).expect("loaded project exists");
         let stable_module = StableModuleRef {
             project: StableProjectRef::SourceArtifact {

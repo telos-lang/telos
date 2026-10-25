@@ -2315,14 +2315,14 @@ fn package_artifact_import_registers_trusted_receipt_in_retained_workspace_graph
     let project_root = temp.path().join("resolver-target");
     std::fs::create_dir_all(project_root.join("src")).expect("create source root");
     std::fs::write(
-        project_root.join("project.toml"),
-        "[project]\nname = \"shared-package\"\nnamespace = \"shared_package\"\nversion = \"2.4.1\"\n",
+        project_root.join("Archon.toml"),
+        "[package]\nname = \"shared-package\"\nnamespace = \"shared_package\"\nversion = \"2.4.1\"\n[lib]\n",
     )
     .expect("write project manifest");
     std::fs::write(project_root.join("src/package.ph"), "").expect("write package source");
     std::fs::write(project_root.join("src/core.ph"), "").expect("write core module source");
     let mut projects = phalcom_modules::ProjectUniverse::new();
-    let project_id = projects.load_root(project_root.join("project.toml")).expect("load persistent resolver target");
+    let project_id = projects.load_root(project_root.join("Archon.toml")).expect("load persistent resolver target");
     assert_eq!(
         project_id,
         phalcom_modules::package_project_id("shared-package", "2.4.1"),
@@ -2446,12 +2446,12 @@ fn package_artifact_import_registers_trusted_receipt_in_retained_workspace_graph
         let unrelated_root = temp.path().join("unrelated-project");
         std::fs::create_dir_all(unrelated_root.join("src")).expect("create unrelated source root");
         std::fs::write(
-            unrelated_root.join("project.toml"),
-            "[project]\nname = \"unrelated\"\nnamespace = \"unrelated\"\nversion = \"1.0.0\"\n",
+            unrelated_root.join("Archon.toml"),
+            "[package]\nname = \"unrelated\"\nnamespace = \"unrelated\"\nversion = \"1.0.0\"\n[lib]\n",
         )
         .expect("write unrelated manifest");
         std::fs::write(unrelated_root.join("src/package.ph"), "").expect("write unrelated package source");
-        unrelated_root.join("project.toml")
+        unrelated_root.join("Archon.toml")
     };
     let mut projects_with_unrelated = projects.clone();
     projects_with_unrelated
@@ -2478,8 +2478,8 @@ fn package_artifact_import_registers_trusted_receipt_in_retained_workspace_graph
     let second_target_root = temp.path().join("resolver-target-second");
     std::fs::create_dir_all(second_target_root.join("src")).expect("create second source root");
     std::fs::write(
-        second_target_root.join("project.toml"),
-        "[project]\nname = \"shared-package\"\nnamespace = \"shared_package\"\nversion = \"2.4.1\"\n",
+        second_target_root.join("Archon.toml"),
+        "[package]\nname = \"shared-package\"\nnamespace = \"shared_package\"\nversion = \"2.4.1\"\n[lib]\n",
     )
     .expect("write second project manifest");
     std::fs::write(second_target_root.join("src/package.ph"), "").expect("write second package source");
@@ -2488,7 +2488,7 @@ fn package_artifact_import_registers_trusted_receipt_in_retained_workspace_graph
     let mut relocated_projects = phalcom_modules::ProjectUniverse::new();
     relocated_projects.load_root(unrelated_manifest).expect("admit unrelated graph node first");
     let relocated_project_id = relocated_projects
-        .load_root(second_target_root.join("project.toml"))
+        .load_root(second_target_root.join("Archon.toml"))
         .expect("load package in independently ordered graph");
     assert_eq!(
         project_id, relocated_project_id,

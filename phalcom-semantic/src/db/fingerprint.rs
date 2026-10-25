@@ -1562,10 +1562,10 @@ fn hash_dependency_spec(spec: &DependencySpec, hasher: &mut impl Hasher) {
             0u8.hash(hasher);
             path.hash(hasher);
         }
-        DependencySpec::Package { package, version } => {
+        DependencySpec::Registry { package, requirement } => {
             1u8.hash(hasher);
             package.hash(hasher);
-            version.hash(hasher);
+            requirement.to_string().hash(hasher);
         }
     }
 }
@@ -1574,6 +1574,7 @@ fn hash_validated_manifest(manifest: &ValidatedProjectManifest, hasher: &mut imp
     manifest.name.hash(hasher);
     manifest.raw_name.hash(hasher);
     manifest.namespace.hash(hasher);
+    manifest.world.hash(hasher);
     manifest.version.hash(hasher);
     manifest.authors.hash(hasher);
     manifest.description.hash(hasher);
@@ -3429,7 +3430,7 @@ fn hash_resolution_failure_category(error: &phalcom_modules::error::ModuleResolu
         ModuleResolutionError::InvalidModuleLayout(_) => 2,
         ModuleResolutionError::AmbiguousModule { .. } => 3,
         ModuleResolutionError::InvalidModuleName(_, _) => 4,
-        ModuleResolutionError::NonCanonicalPhysicalName { .. } => 5,
+        ModuleResolutionError::PhysicalNameCollision { .. } => 5,
         ModuleResolutionError::Parse { .. } => 6,
         ModuleResolutionError::Interface { .. } => 7,
         ModuleResolutionError::UnknownImportRoot(_) => 8,

@@ -3657,12 +3657,12 @@ mod artifact_owner_catalog_regressions {
         let root = temp.path().join("library");
         std::fs::create_dir_all(root.join("src")).unwrap();
         std::fs::write(
-            root.join("project.toml"),
-            "[project]\nname = \"library\"\nnamespace = \"library\"\nversion = \"1.0.0\"\n",
+            root.join("Archon.toml"),
+            "[package]\nname = \"library\"\nnamespace = \"library\"\nversion = \"1.0.0\"\n[lib]\n",
         ).unwrap();
         std::fs::write(root.join("src/package.ph"), "").unwrap();
         let mut projects = ProjectUniverse::new();
-        let id = projects.load_root(root.join("project.toml")).unwrap();
+        let id = projects.load_root(root.join("Archon.toml")).unwrap();
         let project = projects.get_project(id).unwrap();
         let owner = StableProjectRef::SourceArtifact {
             logical_uri: project.source_identity.0.to_string_lossy().into_owned().into_boxed_str(),

@@ -567,8 +567,8 @@ fn workspace_multi_module_linking_resolution_and_cycles() {
     let proj_dir = root.join("app");
     fs::create_dir_all(proj_dir.join("src/shapes")).unwrap();
     fs::write(
-        proj_dir.join("project.toml"),
-        "[project]\nname = \"app\"\nnamespace = \"app\"\nversion = \"0.1.0\"\n",
+        proj_dir.join("Archon.toml"),
+        "[package]\nname = \"app\"\nnamespace = \"app\"\nversion = \"0.1.0\"\n[lib]\n",
     )
     .unwrap();
     fs::write(proj_dir.join("src/package.ph"), "expose .shapes\n").unwrap();
@@ -580,7 +580,7 @@ fn workspace_multi_module_linking_resolution_and_cycles() {
     .unwrap();
 
     let mut universe = ProjectUniverse::new();
-    let root_id = universe.load_root(proj_dir.join("project.toml")).expect("universe load succeeds");
+    let root_id = universe.load_root(proj_dir.join("Archon.toml")).expect("universe load succeeds");
 
     let point_mod = ModuleId::resolved(root_id, ModulePath::from_components(vec![ModuleComponent::from_identifier("point").unwrap()]));
     let circle_mod = ModuleId::resolved(
@@ -1115,8 +1115,8 @@ fn workspace_constructor_and_cross_module_dispatch_inference() {
     fs::create_dir_all(proj_dir.join("src/domain")).unwrap();
     fs::create_dir_all(proj_dir.join("src/service")).unwrap();
     fs::write(
-        proj_dir.join("project.toml"),
-        "[project]\nname = \"app\"\nnamespace = \"app\"\nversion = \"0.1.0\"\n",
+        proj_dir.join("Archon.toml"),
+        "[package]\nname = \"app\"\nnamespace = \"app\"\nversion = \"0.1.0\"\n[lib]\n",
     )
     .unwrap();
 
@@ -1165,7 +1165,7 @@ fn workspace_constructor_and_cross_module_dispatch_inference() {
     .unwrap();
 
     let mut universe = ProjectUniverse::new();
-    let root_id = universe.load_root(proj_dir.join("project.toml")).expect("universe load succeeds");
+    let root_id = universe.load_root(proj_dir.join("Archon.toml")).expect("universe load succeeds");
 
     let mut sources = BTreeMap::new();
     let mut interfaces = BTreeMap::new();

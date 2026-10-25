@@ -598,12 +598,12 @@ mod trusted_artifact_project_identity_tests {
         let root = temp.path().join("dependency");
         std::fs::create_dir_all(root.join("src")).unwrap();
         std::fs::write(
-            root.join("project.toml"),
-            "[project]\nname = \"dependency\"\nnamespace = \"dependency\"\nversion = \"1.0.0\"\n",
+            root.join("Archon.toml"),
+            "[package]\nname = \"dependency\"\nnamespace = \"dependency\"\nversion = \"1.0.0\"\n[lib]\n",
         ).unwrap();
         std::fs::write(root.join("src/package.ph"), "").unwrap();
         let mut projects = ProjectUniverse::new();
-        let id = projects.load_root(root.join("project.toml")).unwrap();
+        let id = projects.load_root(root.join("Archon.toml")).unwrap();
         let native = ProjectIdentity::Resolved(id);
         let before = to_stable_project_with_context(&native, &StableIdentityContext::new(&projects));
         assert!(matches!(before, StableProjectRef::SourceArtifact { .. }));
@@ -626,12 +626,12 @@ mod trusted_artifact_project_identity_tests {
         fn add_project(projects: &mut ProjectUniverse, root: &std::path::Path, name: &str) -> ResolvedProjectId {
             std::fs::create_dir_all(root.join("src")).unwrap();
             std::fs::write(
-                root.join("project.toml"),
-                format!("[project]\nname = \"{name}\"\nnamespace = \"{name}\"\nversion = \"1.0.0\"\n"),
+                root.join("Archon.toml"),
+                format!("[package]\nname = \"{name}\"\nnamespace = \"{name}\"\nversion = \"1.0.0\"\n[lib]\n"),
             )
             .unwrap();
             std::fs::write(root.join("src/package.ph"), "").unwrap();
-            projects.load_root(root.join("project.toml")).unwrap()
+            projects.load_root(root.join("Archon.toml")).unwrap()
         }
 
         let temp = tempfile::tempdir().unwrap();
