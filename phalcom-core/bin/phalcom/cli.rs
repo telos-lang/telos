@@ -156,13 +156,13 @@ pub enum ArtifactCommand {
     },
     /// Compile a package project into a full compiler + executable artifact
     Package {
-        /// Package project directory (containing `project.toml`)
+        /// Package project directory (containing `Archon.toml`)
         #[arg(value_name = "project")]
         project: PathBuf,
         /// Precompiled Universe artifact to compile against
         #[arg(long, value_name = "path")]
         universe: PathBuf,
-        /// Precompiled dependency package artifacts; a `project.toml`
+        /// Precompiled dependency package artifacts; a `Archon.toml`
         /// dependency binds to the artifact of the same package name
         #[arg(long = "dep", value_name = "path")]
         dependencies: Vec<PathBuf>,
@@ -283,13 +283,13 @@ pub fn cmd_run(cli: Cli) -> Result<()> {
     } else if let Some(path) = &cli.path {
         let canonical = fs::canonicalize(path).with_context(|| format!("Failed to resolve path {}", path.display()))?;
         if canonical.is_dir() {
-            if canonical.join("project.toml").is_file() {
+            if phalcom_modules::locate_project(&canonical).is_ok() {
                 phalcom_core::modules::compile::EntrySelection::Project(canonical)
             } else if canonical.join("package.ph").is_file() {
                 phalcom_core::modules::compile::EntrySelection::Package(canonical)
             } else {
                 bail!(
-                    "directory '{}' is neither a Project (project.toml) nor a Package (package.ph)",
+                    "directory '{}' is neither a Project (Archon.toml or a declared development world) nor a Package (package.ph)",
                     canonical.display()
                 );
             }
@@ -772,7 +772,7 @@ pub fn cmd_check(args: CheckArgs, detail: DiagnosticDetailArg, render_config: Re
             std::process::exit(66);
         }
         if p.is_dir() {
-            if p.join("project.toml").exists() {
+            if p.join("Archon.toml").exists() {
                 phalcom_core::modules::compile::EntrySelection::Project(p)
             } else {
                 phalcom_core::modules::compile::EntrySelection::Package(p)

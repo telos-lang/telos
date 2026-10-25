@@ -197,10 +197,10 @@ impl ReflectionCache {
         let mut dep_decl_refs: Vec<Value> = Vec::new();
         for (comp, (alias, spec)) in &manifest.dependencies {
             let req_desc = match spec {
-                phalcom_modules::manifest::DependencySpec::Package { package, version } => phalcom_modules::package_info::PackageRequirementDescriptor {
+                phalcom_modules::manifest::DependencySpec::Registry { package, requirement } => phalcom_modules::package_info::PackageRequirementDescriptor {
                     alias: comp.as_str().to_string().into_boxed_str(),
-                    package: package.clone(),
-                    version_requirement: version.clone(),
+                    package: package.as_str().to_owned(),
+                    version_requirement: requirement.to_string(),
                     optional: false,
                 },
                 phalcom_modules::manifest::DependencySpec::Path { .. } => phalcom_modules::package_info::PackageRequirementDescriptor {

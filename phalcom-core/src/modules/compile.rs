@@ -978,7 +978,8 @@ fn inherent_impl_generic_signature<'a>(
 pub enum EntrySelection {
     /// Compile an already linked module ID.
     ModuleId(ModuleId),
-    /// Compile a project rooted at directory with `project.toml`.
+    /// Compile a project world: an `Archon.toml`, a package root holding one,
+    /// or a declared development world directory.
     Project(PathBuf),
     /// Compile a package directory containing `package.ph` and `main.ph`.
     Package(PathBuf),
@@ -1527,14 +1528,7 @@ impl ProgramAnalyzer {
                 "EntrySelection::ModuleId({entry_id}) cannot be analyzed without an existing linked project universe"
             ))),
             EntrySelection::Project(root_dir) => {
-                let manifest_path = if root_dir.ends_with("project.toml") {
-                    root_dir
-                } else {
-                    root_dir.join("project.toml")
-                };
-                if !manifest_path.exists() {
-                    return Err(ProgramCompileError::Io(format!("project manifest not found at {}", manifest_path.display())));
-                }
+                let manifest_path = root_dir;
                 let mut universe = ProjectUniverse::new();
                 let root_id = universe.load_root(&manifest_path)?;
                 let project = universe
@@ -1948,14 +1942,7 @@ impl ProgramAnalyzer {
                 "EntrySelection::ModuleId({entry_id}) cannot be analyzed without an existing linked project universe"
             ))),
             EntrySelection::Project(root_dir) => {
-                let manifest_path = if root_dir.ends_with("project.toml") {
-                    root_dir
-                } else {
-                    root_dir.join("project.toml")
-                };
-                if !manifest_path.exists() {
-                    return Err(ProgramCompileError::Io(format!("project manifest not found at {}", manifest_path.display())));
-                }
+                let manifest_path = root_dir;
                 let mut universe = ProjectUniverse::new();
                 let root_id = universe.load_root(&manifest_path)?;
                 let project = universe
@@ -2038,14 +2025,7 @@ impl ProgramAnalyzer {
                 "EntrySelection::ModuleId({entry_id}) cannot be analyzed without an existing linked project universe"
             ))),
             EntrySelection::Project(root_dir) => {
-                let manifest_path = if root_dir.ends_with("project.toml") {
-                    root_dir
-                } else {
-                    root_dir.join("project.toml")
-                };
-                if !manifest_path.exists() {
-                    return Err(ProgramCompileError::Io(format!("project manifest not found at {}", manifest_path.display())));
-                }
+                let manifest_path = root_dir;
                 let mut universe = base.projects().as_ref().clone();
                 let root_id = universe.load_root(&manifest_path)?;
                 let project = universe
@@ -3806,14 +3786,14 @@ fn relative_path_to_module_path(rel_path: &Path) -> Result<ModulePath, ProgramCo
             if let Component::Normal(os_str) = comp {
                 let s = os_str.to_str().unwrap_or_default();
                 if !s.is_empty() {
-                    components.push(ModuleComponent::from_kebab(s).map_err(|e| ProgramCompileError::Io(e.to_string()))?);
+                    components.push(ModuleComponent::from_physical(s).map_err(|e| ProgramCompileError::Io(e.to_string()))?);
                 }
             }
         }
     }
     let file_stem = rel_path.file_stem().and_then(|s| s.to_str()).unwrap_or_default();
     if file_stem != "package" && !file_stem.is_empty() {
-        components.push(ModuleComponent::from_kebab(file_stem).map_err(|e| ProgramCompileError::Io(e.to_string()))?);
+        components.push(ModuleComponent::from_physical(file_stem).map_err(|e| ProgramCompileError::Io(e.to_string()))?);
     }
     Ok(ModulePath::from_components(components))
 }

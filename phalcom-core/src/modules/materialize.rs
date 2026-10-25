@@ -695,11 +695,11 @@ impl VM {
                             let mut dep_values: Vec<crate::value::Value> = Vec::new();
                             for (comp, (orig_alias, spec)) in &manifest.dependencies {
                                 let req_desc = match spec {
-                                    phalcom_modules::manifest::DependencySpec::Package { package, version } => {
+                                    phalcom_modules::manifest::DependencySpec::Registry { package, requirement } => {
                                         phalcom_modules::package_info::PackageRequirementDescriptor {
                                             alias: comp.as_str().to_string().into_boxed_str(),
-                                            package: package.clone(),
-                                            version_requirement: version.clone(),
+                                            package: package.as_str().to_owned(),
+                                            version_requirement: requirement.to_string(),
                                             optional: false,
                                         }
                                     }

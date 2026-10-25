@@ -1,7 +1,7 @@
 //! Executes a [`ValidatedBuildPlan`] against the compiler.
 //!
 //! Execution only realizes what the plan states. It never consults a
-//! `project.toml`, a lockfile, a registry, or a cache, never searches for a
+//! `Archon.toml`, a lockfile, a registry, or a cache, never searches for a
 //! Universe, and never substitutes source for an artifact that fails
 //! validation: any mismatch between the plan and the bytes it names fails the
 //! whole execution.

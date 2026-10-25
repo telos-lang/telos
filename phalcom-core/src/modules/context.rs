@@ -41,8 +41,7 @@ impl ModuleExecutionContext {
     pub fn new(cwd: PathBuf, session_module_name: &str) -> Self {
         let mut universe = ProjectUniverse::new();
         let project_universe = if let Ok(Some(project_root)) = discover_owning_project(&cwd) {
-            let manifest_path = project_root.join("project.toml");
-            if universe.load_root(&manifest_path).is_ok() { Some(universe) } else { None }
+            if universe.load_root(&project_root).is_ok() { Some(universe) } else { None }
         } else {
             None
         };

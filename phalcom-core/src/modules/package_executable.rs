@@ -58,7 +58,7 @@ fn total_budget(limits: &ValidationLimits) -> AllocationBudget {
 /// Package source is read here and only here. Universe authority comes from
 /// `universe` and each dependency package from its artifact bytes in
 /// `dependencies`, both for compilation and for the disposable capture VM. A
-/// `project.toml` dependency binds to the dependency artifact of the same
+/// `Archon.toml` dependency binds to the dependency artifact of the same
 /// package name, never to its source. The package's own captured bytecode is
 /// never executed during the build; dependency initializers run once in the
 /// capture VM so their runtime objects exist.
@@ -94,7 +94,7 @@ pub fn build_full_package_telosc(
 ///
 /// Built by the toolchain plan executor from a validated plan: Archon already
 /// chose every package, version, alias, and source-versus-artifact realization.
-/// Building from it never reads a `project.toml` or resolves a dependency.
+/// Building from it never reads a `Archon.toml` or resolves a dependency.
 pub(crate) struct ResolvedPackageGraph {
     /// Every node of the graph; edge targets index this list.
     pub(crate) specs: Vec<phalcom_modules::ResolvedProjectSpec>,
@@ -151,7 +151,7 @@ fn capture_resolved_graph(
 ///
 /// Equivalent to [`build_full_package_telosc`] for the same Universe, source,
 /// and dependency artifacts, except that the project graph comes from `graph`
-/// instead of a `project.toml` and dependency resolution.
+/// instead of a `Archon.toml` and dependency resolution.
 pub(crate) fn build_full_package_telosc_from_resolved_graph(
     graph: ResolvedPackageGraph,
     universe: &LoadedUniverseArtifact,

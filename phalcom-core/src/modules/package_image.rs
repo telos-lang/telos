@@ -111,11 +111,7 @@ impl PackageCompilerImage {
         availability: Arc<phalcom_modules::AvailabilityContract>,
         limits: &ValidationLimits,
     ) -> Result<Self, PackageCompilerImageError> {
-        let manifest_path = if project_root.file_name().is_some_and(|name| name == "project.toml") {
-            project_root.to_path_buf()
-        } else {
-            project_root.join("project.toml")
-        };
+        let manifest_path = project_root.to_path_buf();
         let mut project_universe = base.projects().as_ref().clone();
         // A published package is numbered by its package identity, the id it
         // takes when loaded as an artifact.
@@ -451,8 +447,8 @@ mod tests {
         let own_root = write_project(temp.path(), "owner");
         let dependency_root = write_project(temp.path(), "dependency");
         let mut projects = ProjectUniverse::new();
-        let owner = projects.load_root(own_root.join("project.toml")).expect("load owner project");
-        let dependency = projects.load_root(dependency_root.join("project.toml")).expect("load local dependency project");
+        let owner = projects.load_root(&own_root).expect("load owner project");
+        let dependency = projects.load_root(&dependency_root).expect("load local dependency project");
         let owner_source_root = projects.get_project(owner).expect("owner project").source_root.clone();
         let provider = PackageOwnedSourceProvider {
             project: owner,
@@ -475,8 +471,8 @@ mod tests {
         let source = root.join("src");
         std::fs::create_dir_all(&source).expect("create package source root");
         std::fs::write(
-            root.join("project.toml"),
-            format!("[project]\nname = \"{name}\"\nnamespace = \"{name}\"\nversion = \"0.1.0\"\nsource = \"src\"\nentry = \"{name}.main\"\n"),
+            root.join("Archon.toml"),
+            format!("[package]\nname = \"{name}\"\nnamespace = \"{name}\"\nversion = \"0.1.0\"\n[lib]\n[[bin]]\nname = \"{name}\"\nentry = \"{name}.main\"\n"),
         )
         .expect("write project manifest");
         std::fs::write(source.join("package.ph"), "expose .main\n").expect("write package descriptor");
