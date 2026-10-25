@@ -1,0 +1,12 @@
+[package]
+name = "tomltests"
+namespace = "toml_tests"
+version = "0.0.0"
+
+[[bin]]
+name = "tomltests"
+entry = "toml_tests.main"
+
+[dependencies]
+toml = { path = "../.." }
+parse = { path = "../../../parse" }

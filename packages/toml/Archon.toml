@@ -1,0 +1,14 @@
+[package]
+name = "toml"
+namespace = "toml"
+version = "0.1.0"
+
+[lib]
+root = "toml"
+
+[[bin]]
+name = "toml"
+entry = "toml.main"
+
+[dependencies]
+parse = { path = "../parse" }

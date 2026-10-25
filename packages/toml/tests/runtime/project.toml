@@ -1,0 +1,9 @@
+[project]
+name = "toml-runtime-tests"
+namespace = "toml_tests"
+version = "0.0.0"
+source = "src"
+
+[dependencies]
+toml = { path = "../.." }
+parse = { path = "../../../parse" }
