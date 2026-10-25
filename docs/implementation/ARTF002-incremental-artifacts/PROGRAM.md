@@ -2,9 +2,9 @@
 id: ARTF002
 category: ARTF
 kind: architecture
-status: PROPOSED
-completion: NONE
-verification: UNVERIFIED
+status: IN_PROGRESS
+completion: PARTIAL
+verification: FOCUSED_TESTED
 ---
 
 # ARTF002 — incremental artifact compilation
@@ -26,12 +26,12 @@ the toolchain specs, and ARTF001 / PERF003.C2 artifact work.
 
 | Slice | Title | Depends on | Status |
 |---|---|---|---|
-| ARTF002.S0 | Census and baseline measurement | — | PROPOSED |
-| ARTF002.S1 | Live Universe source mode | S0 (value check) | PROPOSED |
-| ARTF002.S2 | Package `.telos/` state and producer fingerprints | S0 | PROPOSED |
-| ARTF002.S3 | Universe development loop on the engine | S2 | PROPOSED |
-| ARTF002.S4 | Semantic warm start | S0, S3 | PROPOSED |
-| ARTF002.S5 | Executable module products | S0, S4 | PROPOSED (may be deferred by S0) |
+| ARTF002.S0 | Census and baseline measurement | — | SKIPPED (per instruction) |
+| ARTF002.S1 | Live Universe source mode | — | COMPLETE (`b1ed9993d`) |
+| ARTF002.S2 | Package `.telos/` state and producer fingerprints | — | COMPLETE (`647f90493`) |
+| ARTF002.S3 | Universe development loop on the engine | S2 | COMPLETE (`098aada2e`) |
+| ARTF002.S4 | Semantic warm start | S3 | PROPOSED |
+| ARTF002.S5 | Executable module products | S4 | PROPOSED (may be deferred by S0) |
 | ARTF002.S6 | Package artifacts through Archon | S4 | PROPOSED |
 | ARTF002.S7 | CI lanes and hardening | S3–S6 | PROPOSED |
 
@@ -47,4 +47,4 @@ Gates per slice: [05-implementation-plan.md](../../implementation-spec/increment
 - Repository policy for committing `artifacts/universe.telosc` is out of scope
   (open question Q7).
 
-Next action: S0 census on an idle machine.
+Next action: S4 semantic warm start.
