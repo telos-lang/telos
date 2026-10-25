@@ -780,13 +780,13 @@ fn hash_field_semantic_signature_portable(signature: &FieldSemanticSignature, in
     }
 }
 
-fn hash_budget_report(report: &BudgetReport, hasher: &mut impl Hasher) {
+pub(crate) fn hash_budget_report(report: &BudgetReport, hasher: &mut impl Hasher) {
     report.kind.hash(hasher);
     report.limit.hash(hasher);
     report.used.hash(hasher);
 }
 
-fn hash_block_reason(reason: &BlockReason, hasher: &mut impl Hasher) {
+pub(crate) fn hash_block_reason(reason: &BlockReason, hasher: &mut impl Hasher) {
     match reason {
         BlockReason::UnknownType(reason) => {
             0u8.hash(hasher);
@@ -1949,10 +1949,11 @@ pub fn trait_header_product_fingerprint(header: &crate::traits::TraitHeader) -> 
 /// contents are absent by construction and therefore cannot enter this hash.
 pub fn trait_surface_input_fingerprint(surface: &crate::traits::TraitSurface, store: &TypeStore) -> InputFingerprint {
     let mut hasher = StableHasher::new();
-    hash_trait_surface(surface, true, &PortableIdentity::new(store), &mut hasher);
+    let identity = PortableIdentity::new(store);
+    hash_trait_surface(surface, true, &identity, &mut hasher);
     surface.diagnostics.len().hash(&mut hasher);
     for diagnostic in surface.diagnostics.iter() {
-        format!("{diagnostic:?}").hash(&mut hasher);
+        hash_portable_diagnostic(diagnostic, &identity, &mut hasher);
     }
     finish_input(hasher)
 }
@@ -3884,11 +3885,7 @@ pub fn checked_static_body_product_fingerprint(body: &crate::static_definition::
     identity.static_value_domain(result).hash(hasher);
     diagnostics.len().hash(hasher);
     for diagnostic in diagnostics.iter() {
-        hash_semantic_diagnostic(diagnostic, hasher);
-        diagnostic.guidance.len().hash(hasher);
-        for guidance in &diagnostic.guidance {
-            hash_diagnostic_guidance(guidance, &identity, hasher);
-        }
+        hash_portable_diagnostic(diagnostic, &identity, hasher);
     }
     Ok(finish_product(std::mem::replace(hasher, StableHasher::new())))
 }
@@ -4056,6 +4053,18 @@ fn hash_semantic_dependency(dependency: &crate::checker::analysis::SemanticDepen
 }
 
 /// Hashes diagnostic guidance, which names types and parameters by arena id.
+/// Hashes a diagnostic with its guidance for a persisted fingerprint.
+///
+/// `Debug` text is not usable here: it prints the snapshot-local
+/// `root_cause` allocator id and the raw `TypeId`s inside guidance.
+fn hash_portable_diagnostic(diagnostic: &SemanticDiagnostic, identity: &PortableIdentity<'_>, hasher: &mut impl Hasher) {
+    hash_semantic_diagnostic(diagnostic, hasher);
+    diagnostic.guidance.len().hash(hasher);
+    for guidance in &diagnostic.guidance {
+        hash_diagnostic_guidance(guidance, identity, hasher);
+    }
+}
+
 fn hash_diagnostic_guidance(guidance: &crate::diagnostic::DiagnosticGuidance, identity: &PortableIdentity<'_>, hasher: &mut impl Hasher) {
     use crate::diagnostic::DiagnosticGuidance as G;
     match guidance {
@@ -4167,8 +4176,9 @@ pub fn static_constant_product_fingerprint(
             obligation.reason.hash(&mut hasher);
         }
     }
+    let identity = PortableIdentity::new(types);
     for diag in product.diagnostics.iter() {
-        format!("{diag:?}").hash(&mut hasher);
+        hash_portable_diagnostic(diag, &identity, &mut hasher);
     }
     Ok(finish_product(hasher))
 }

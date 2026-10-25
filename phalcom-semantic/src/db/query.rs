@@ -2464,20 +2464,20 @@ fn generic_conformance_proof_fingerprint(
         }
         Proof::Unknown(reason) => {
             5u8.hash(&mut hasher);
-            format!("{reason:?}").hash(&mut hasher);
+            reason.hash(&mut hasher);
         }
         Proof::Blocked(reason) => {
             6u8.hash(&mut hasher);
-            format!("{reason:?}").hash(&mut hasher);
+            crate::db::fingerprint::hash_block_reason(reason, &mut hasher);
         }
         Proof::Dynamic(obligation) => {
             7u8.hash(&mut hasher);
-            format!("{obligation:?}").hash(&mut hasher);
+            obligation.reason.hash(&mut hasher);
         }
         Proof::Cancelled => 8u8.hash(&mut hasher),
         Proof::BudgetExceeded(report) => {
             9u8.hash(&mut hasher);
-            format!("{report:?}").hash(&mut hasher);
+            crate::db::fingerprint::hash_budget_report(report, &mut hasher);
         }
         Proof::InternalFailure(message) => {
             10u8.hash(&mut hasher);

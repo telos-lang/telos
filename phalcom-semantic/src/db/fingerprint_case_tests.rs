@@ -134,3 +134,32 @@ fn signature_projection_input_ignores_source_movement_but_tracks_key_semantics()
     assert_ne!(projection_digest(true, 10, "a"), projection_digest(false, 10, "a"), "a changed key expression must change the input");
     assert_ne!(projection_digest(true, 10, "a"), projection_digest(true, 10, "b"), "a changed projected key must change the input");
 }
+
+fn guided_diagnostic(store: &mut TypeStore, pad: bool, cause: u32, message: &str, ty_name: &str) -> SemanticDiagnostic {
+    if pad { store.nominal_type(declaration("Unrelated")); }
+    let ty = store.nominal_type(declaration(ty_name));
+    let mut diagnostic = SemanticDiagnostic::error_in(ModuleId::universe_root(), crate::diagnostic::DiagnosticCode::AnalysisInternalFailure, message, phalcom_common::range::SourceRange::new(3, 9));
+    diagnostic.root_cause = Some(crate::identity::DiagnosticCauseId(cause));
+    diagnostic.guidance.push(crate::diagnostic::DiagnosticGuidance::SupplyAssignableValue { expected: ty });
+    diagnostic
+}
+
+fn diagnostic_digest(pad: bool, cause: u32, message: &str, ty_name: &str) -> u64 {
+    let mut store = TypeStore::new();
+    let diagnostic = guided_diagnostic(&mut store, pad, cause, message, ty_name);
+    let mut hasher = StableHasher::new();
+    hash_portable_diagnostic(&diagnostic, &PortableIdentity::new(&store), &mut hasher);
+    hasher.finish()
+}
+
+/// Trait-surface inputs and static-constant products used to hash diagnostic
+/// `Debug` text, which prints the snapshot-local cause id and raw guidance
+/// `TypeId`s.
+#[test]
+fn portable_diagnostic_hash_ignores_cause_ids_and_type_slots() {
+    let raw = |pad, cause| format!("{:?}", guided_diagnostic(&mut TypeStore::new(), pad, cause, "m", "Int"));
+    assert_ne!(raw(false, 1), raw(true, 2), "fixture must move the raw cause id and type slot");
+    assert_eq!(diagnostic_digest(false, 1, "m", "Int"), diagnostic_digest(true, 2, "m", "Int"));
+    assert_ne!(diagnostic_digest(true, 2, "m", "Int"), diagnostic_digest(true, 2, "other", "Int"), "a changed message must change the hash");
+    assert_ne!(diagnostic_digest(true, 2, "m", "Int"), diagnostic_digest(true, 2, "m", "String"), "a changed guidance type must change the hash");
+}
