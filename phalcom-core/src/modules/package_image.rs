@@ -62,6 +62,22 @@ pub struct PackageCompilerImage {
     availability: Arc<phalcom_modules::AvailabilityContract>,
 }
 
+/// A package whose native project graph was resolved before capture.
+pub(crate) struct ResolvedPackageRoot {
+    /// Complete native project graph, including the package itself.
+    pub(crate) projects: phalcom_modules::ProjectUniverse,
+    /// The package to capture within `projects`.
+    pub(crate) project: phalcom_modules::ResolvedProjectId,
+    /// Exact package name used for the published identity.
+    pub(crate) package_name: String,
+    /// Exact package version used for the published identity.
+    pub(crate) package_version: String,
+    /// Project-relative entry module.
+    pub(crate) entry_path: ModulePath,
+    /// Directory holding the package source tree.
+    pub(crate) source_root: std::path::PathBuf,
+}
+
 impl PackageCompilerImage {
     /// Captures a project over the already-loaded Universe artifact.
     ///
@@ -122,7 +138,44 @@ impl PackageCompilerImage {
             .entry
             .clone()
             .ok_or_else(|| PackageCompilerImageError::Project("package publication requires an entry module".into()))?;
-        let package_source_root = resolved_project.source_root.clone();
+        let source_root = resolved_project.source_root.clone();
+        Self::capture_from_resolved_root(
+            ResolvedPackageRoot {
+                projects: project_universe,
+                project,
+                package_name,
+                package_version,
+                entry_path,
+                source_root,
+            },
+            base,
+            base_header,
+            availability,
+            limits,
+        )
+    }
+
+    /// Captures a package whose project graph the caller has already resolved.
+    ///
+    /// No manifest is read and no dependency is resolved here: `root.projects`
+    /// is the complete native graph and `root.project` is the package to
+    /// capture. [`Self::capture_from_base`] and the toolchain plan executor
+    /// both reach this body, so both produce the same image for the same graph.
+    pub(crate) fn capture_from_resolved_root(
+        root: ResolvedPackageRoot,
+        base: Arc<ComposedArtifactSemanticBase>,
+        base_header: Arc<TeloscHeaderV2>,
+        availability: Arc<phalcom_modules::AvailabilityContract>,
+        limits: &ValidationLimits,
+    ) -> Result<Self, PackageCompilerImageError> {
+        let ResolvedPackageRoot {
+            projects: project_universe,
+            project,
+            package_name,
+            package_version,
+            entry_path,
+            source_root: package_source_root,
+        } = root;
         let entry = ModuleId::resolved(project, entry_path);
         let projects = Arc::new(project_universe);
 

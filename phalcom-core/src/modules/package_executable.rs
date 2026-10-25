@@ -78,12 +78,7 @@ pub fn build_full_package_telosc(
         limits,
     )
     .map_err(executable_error)?;
-    let compiler = build_package_telosc(&image, limits)?;
-
-    // Lowering bakes stable callable identities into bytecode recipes, so
-    // compilation itself must already export the package's published identity.
-    let compiled = {
-        let _identity = ArtifactIdentityScope::enter(image.projects.as_ref(), Some((image.project, compiler.identity.clone())));
+    freeze_full_package(image, prefix, universe, limits, |_, prefix| {
         // Always over the admitted base, even with no dependencies: its
         // project universe numbers the package by package identity.
         super::compile::ProgramCompiler::compile_entry_selection_with_options_artifact_base_and_availability(
@@ -92,7 +87,122 @@ pub fn build_full_package_telosc(
             Arc::clone(universe.availability()),
             &super::compile::ProgramCompilationOptions::default(),
         )
-        .map_err(executable_error)?
+    })
+}
+
+/// A package graph resolved before compilation.
+///
+/// Built by the toolchain plan executor from a validated plan: Archon already
+/// chose every package, version, alias, and source-versus-artifact realization.
+/// Building from it never reads a `project.toml` or resolves a dependency.
+pub(crate) struct ResolvedPackageGraph {
+    /// Every node of the graph; edge targets index this list.
+    pub(crate) specs: Vec<phalcom_modules::ResolvedProjectSpec>,
+    /// Position of the package to build in `specs`. Must be source-realized.
+    pub(crate) root: usize,
+    /// Bytes of every artifact node, authenticated by the caller.
+    pub(crate) dependency_artifacts: Vec<Vec<u8>>,
+}
+
+/// Admits the graph's dependency artifacts and captures the root package's
+/// compiler image over them, reading source only for the root.
+fn capture_resolved_graph(
+    graph: &ResolvedPackageGraph,
+    universe: &LoadedUniverseArtifact,
+    limits: &ValidationLimits,
+) -> Result<(PackageCompilerImage, AdmittedPackageSet), TeloscArtifactError> {
+    let prefix = admit_package_set(&graph.dependency_artifacts, universe, limits)?;
+    let root_spec = graph
+        .specs
+        .get(graph.root)
+        .ok_or(TeloscArtifactError::Capability("resolved package graph has no root node"))?;
+    let phalcom_modules::ResolvedProjectRealization::Source { source_root, entry, .. } = &root_spec.realization else {
+        return Err(TeloscArtifactError::Capability("resolved package graph root must be realized from source"));
+    };
+    let entry_path = entry
+        .clone()
+        .ok_or(TeloscArtifactError::Capability("resolved package graph root has no entry module"))?;
+    let (package_name, package_version, source_root) = (root_spec.name.clone(), root_spec.version.clone(), source_root.clone());
+
+    let mut projects = prefix.base.projects().as_ref().clone();
+    projects.use_package_identity_ids();
+    let ids = projects
+        .register_resolved_project_graph(&graph.specs)
+        .map_err(|error| executable_error(format!("resolved package graph rejected: {error}")))?;
+    let project = ids[graph.root];
+    let image = PackageCompilerImage::capture_from_resolved_root(
+        super::package_image::ResolvedPackageRoot {
+            projects,
+            project,
+            package_name,
+            package_version,
+            entry_path,
+            source_root,
+        },
+        Arc::clone(&prefix.base),
+        Arc::new(universe.header().clone()),
+        Arc::clone(universe.availability()),
+        limits,
+    )
+    .map_err(executable_error)?;
+    Ok((image, prefix))
+}
+
+/// Builds a full package artifact from an already-resolved package graph.
+///
+/// Equivalent to [`build_full_package_telosc`] for the same Universe, source,
+/// and dependency artifacts, except that the project graph comes from `graph`
+/// instead of a `project.toml` and dependency resolution.
+pub(crate) fn build_full_package_telosc_from_resolved_graph(
+    graph: ResolvedPackageGraph,
+    universe: &LoadedUniverseArtifact,
+    limits: &ValidationLimits,
+) -> Result<BuiltPackageTelosc, TeloscArtifactError> {
+    let (image, prefix) = capture_resolved_graph(&graph, universe, limits)?;
+    freeze_full_package(image, prefix, universe, limits, |image, prefix| {
+        super::compile::ProgramCompiler::compile_resolved_project_with_artifact_base_and_availability(
+            Arc::clone(&image.projects),
+            image.entry.clone(),
+            Arc::clone(&prefix.base),
+            Arc::clone(universe.availability()),
+            &super::compile::ProgramCompilationOptions::default(),
+        )
+    })
+}
+
+/// Semantically checks a resolved package graph without building an artifact.
+///
+/// Capture parses, links, and analyzes the root package over the admitted
+/// dependency artifacts and rejects any owned semantic error; nothing is
+/// compiled to bytecode or encoded.
+pub(crate) fn check_package_from_resolved_graph(
+    graph: ResolvedPackageGraph,
+    universe: &LoadedUniverseArtifact,
+    limits: &ValidationLimits,
+) -> Result<(), TeloscArtifactError> {
+    capture_resolved_graph(&graph, universe, limits).map(|_| ())
+}
+
+/// Compiles and captures the executable half of a package and assembles the
+/// full artifact from the already-built compiler `image`.
+///
+/// `compile` produces the package's compiled program and runs inside the
+/// package's publishing identity scope; it is the only step that differs
+/// between the manifest-driven and resolved-graph entry points.
+fn freeze_full_package(
+    image: PackageCompilerImage,
+    prefix: AdmittedPackageSet,
+    universe: &LoadedUniverseArtifact,
+    limits: &ValidationLimits,
+    compile: impl FnOnce(&PackageCompilerImage, &AdmittedPackageSet) -> Result<CompiledProgram, super::compile::ProgramCompileError>,
+) -> Result<BuiltPackageTelosc, TeloscArtifactError> {
+    let compiler = build_package_telosc(&image, limits)?;
+
+    // Lowering bakes stable callable identities into bytecode recipes, so
+    // compilation itself must already export the package's published identity.
+    let compiled = {
+        let _identity = ArtifactIdentityScope::enter(image.projects.as_ref(), Some((image.project, compiler.identity.clone())));
+        compile(&image, &prefix).map_err(executable_error)?
     };
     let project = match &compiled.entry.project {
         phalcom_modules::ProjectIdentity::Resolved(project) => *project,

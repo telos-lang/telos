@@ -230,6 +230,12 @@ impl LoadedUniverseArtifact {
         &self.header
     }
 
+    /// Full digest of the artifact this Universe was loaded from, as
+    /// authenticated by the container parser.
+    pub fn artifact_digest(&self) -> phalcom_compiler_artifact::digest::ArtifactDigest {
+        self.header.artifact_digest
+    }
+
     pub(crate) fn availability(&self) -> &Arc<phalcom_modules::AvailabilityContract> {
         &self.availability
     }

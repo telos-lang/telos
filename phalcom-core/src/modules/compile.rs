@@ -3752,6 +3752,27 @@ impl ProgramCompiler {
     /// Compiles local source against one unified immutable artifact base.
     /// Universe and package artifacts are resolved through the same external
     /// module/query authority; no canonical Universe source provider is used.
+    /// Compiles a package whose native project graph the caller already built.
+    ///
+    /// The counterpart of [`Self::compile_entry_selection_with_options_artifact_base_and_availability`]
+    /// for [`EntrySelection::Project`]: it performs the same analysis and
+    /// compilation but takes `universe` and `entry` as given instead of loading
+    /// a manifest to discover them.
+    pub(crate) fn compile_resolved_project_with_artifact_base_and_availability(
+        universe: Arc<ProjectUniverse>,
+        entry: ModuleId,
+        base: Arc<ComposedArtifactSemanticBase>,
+        availability: Arc<phalcom_modules::AvailabilityContract>,
+        options: &ProgramCompilationOptions,
+    ) -> Result<CompiledProgram, ProgramCompileError> {
+        let universe_snapshot = base
+            .universe_snapshot()
+            .ok_or_else(|| ProgramCompileError::Io("composed artifact base has no Universe semantic generation".into()))?;
+        phalcom_semantic::prelude::PreludeTypeMap::initialize_from_snapshot(universe_snapshot);
+        let analyzed = ProgramAnalyzer::discover_and_analyze_with_artifact_base(universe, entry, base, availability)?;
+        Self::compile_analyzed_with_options(&analyzed, options)
+    }
+
     pub(crate) fn compile_entry_selection_with_options_artifact_base_and_availability(
         entry: EntrySelection,
         base: Arc<ComposedArtifactSemanticBase>,

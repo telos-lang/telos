@@ -7,6 +7,7 @@
 //! package resolution, registry access, manifest parsing, or cache policy.
 //!
 //! * [`plan`] defines the authority model.
+//! * [`execute`] realizes a validated plan through the compiler.
 //! * [`validate`] checks a plan as an authority graph before any execution and
 //!   fails closed; nothing here ever falls back from an artifact to source.
 //!
@@ -15,6 +16,7 @@
 //! is keyed by [`ResolvedPackageIdentity`] and is independent of plan
 //! numbering.
 
+pub mod execute;
 pub mod plan;
 pub mod validate;
 
@@ -24,4 +26,5 @@ pub use plan::{
     ResolvedPackageIdentity, ResolvedProjectNode, ResolvedSourceAuthority, ResolvedToolchainAuthority, ResolvedUniverseArtifact, SelectedTarget, TargetName,
     UniverseAuthority,
 };
+pub use execute::{PlanExecutionError, check_package, freeze_package_artifact};
 pub use validate::{PlanValidationError, ValidatedBuildPlan};
