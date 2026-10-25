@@ -241,6 +241,15 @@ impl<'a> TrackingTypeResolver<'a> {
         self.inner
     }
 
+    /// Returns a view that answers every read from the untracked resolver but
+    /// records the static-case catalog and signature products it selects.
+    pub(crate) fn static_case_tracking(&self) -> StaticCaseTrackingResolver<'a> {
+        StaticCaseTrackingResolver {
+            inner: self.inner,
+            dependencies: Rc::clone(&self.dependencies),
+        }
+    }
+
     /// Resolves an application target through the ordinary linked-name
     /// resolver while recording the static-definition product as its
     /// declaration dependency. Value-domain static definitions do not publish
@@ -463,6 +472,98 @@ impl TypeResolver for TrackingTypeResolver<'_> {
         let selected = self.inner.resolve_associated_static_domain(owner, name);
         record_query_dependency(&self.dependencies, SemanticDependency::AssociatedSurface(owner.clone()));
         selected
+    }
+}
+
+/// Resolver view that records only static-case catalog and signature reads.
+///
+/// Type-form expressions resolve names that may denote static definitions,
+/// which publish no declaration shell, so they cannot use the full
+/// [`TrackingTypeResolver`]. A static-case selection is still a semantic input
+/// of the checked body and is recorded here.
+pub(crate) struct StaticCaseTrackingResolver<'a> {
+    inner: &'a dyn TypeResolver,
+    dependencies: SharedSemanticDependencies,
+}
+
+impl TypeResolver for StaticCaseTrackingResolver<'_> {
+    fn resolve_type_name(&self, current_module: &ModuleId, root: &str, members: &[String]) -> Option<DeclarationId> {
+        self.inner.resolve_type_name(current_module, root, members)
+    }
+
+    fn projected_record_key(&self, syntax: &phalcom_ast::ast::RecordKeySyntax) -> Option<crate::static_key::ProjectedRecordKeyFact> {
+        self.inner.projected_record_key(syntax)
+    }
+
+    fn resolve_trait_name(&self, current_module: &ModuleId, root: &str, members: &[String]) -> Option<DeclarationId> {
+        self.inner.resolve_trait_name(current_module, root, members)
+    }
+
+    fn resolve_type_level_binding(&self, name: &str) -> Option<TypeLevelBinding> {
+        self.inner.resolve_type_level_binding(name)
+    }
+
+    fn resolve_alias_form(&self, declaration: &DeclarationId) -> Option<TypeId> {
+        self.inner.resolve_alias_form(declaration)
+    }
+
+    fn resolve_static_definition(&self, declaration: &DeclarationId) -> Option<Arc<crate::static_definition::StaticDefinitionProduct>> {
+        self.inner.resolve_static_definition(declaration)
+    }
+
+    fn resolve_type_parameter(&self, name: &str) -> Option<TypeId> {
+        self.inner.resolve_type_parameter(name)
+    }
+
+    fn resolve_module_alias(&self, current_module: &ModuleId, alias: &str) -> Option<ModuleId> {
+        self.inner.resolve_module_alias(current_module, alias)
+    }
+
+    fn resolve_import_binding_id(&self, current_module: &ModuleId, name: &str) -> Option<phalcom_modules::identity::SourceImportBindingId> {
+        self.inner.resolve_import_binding_id(current_module, name)
+    }
+
+    fn resolve_associated_type_requirement(&self, trait_declaration: &DeclarationId, name: &str) -> Option<crate::traits::AssociatedTypeRequirementId> {
+        self.inner.resolve_associated_type_requirement(trait_declaration, name)
+    }
+
+    fn resolve_associated_type_member(
+        &self,
+        owner: &DeclarationId,
+        selector: &crate::types::type_member::TypeMemberSelector,
+    ) -> Option<Arc<crate::db::product::TypeMemberDeclarationProduct>> {
+        self.inner.resolve_associated_type_member(owner, selector)
+    }
+
+    fn resolve_associated_type_member_id(
+        &self,
+        owner: &DeclarationId,
+        selector: &crate::types::type_member::TypeMemberSelector,
+    ) -> Option<crate::types::type_member::TypeMemberDeclarationId> {
+        self.inner.resolve_associated_type_member_id(owner, selector)
+    }
+
+    fn resolve_static_case_catalog(
+        &self,
+        domain: &crate::identity::StaticDomainDeclarationId,
+    ) -> Option<Arc<crate::static_case::StaticDomainCaseCatalogProduct>> {
+        let product = self.inner.resolve_static_case_catalog(domain);
+        if product.is_some() {
+            record_query_dependency(&self.dependencies, SemanticDependency::StaticDomainCaseCatalog(domain.clone()));
+        }
+        product
+    }
+
+    fn resolve_static_case_signature(&self, case: &crate::identity::StaticCaseId) -> Option<Arc<crate::static_case::StaticCaseSignatureProduct>> {
+        let product = self.inner.resolve_static_case_signature(case);
+        if product.is_some() {
+            record_query_dependency(&self.dependencies, SemanticDependency::StaticCaseSignature(case.clone()));
+        }
+        product
+    }
+
+    fn resolve_associated_static_domain(&self, owner: &DeclarationId, name: &str) -> Option<crate::identity::AssociatedStaticDomainDeclarationId> {
+        self.inner.resolve_associated_static_domain(owner, name)
     }
 }
 

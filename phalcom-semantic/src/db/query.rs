@@ -1527,7 +1527,9 @@ pub fn query_static_definition(
     let key = QueryKey::StaticDefinition(product.definition.id.clone());
     let input_fingerprint = crate::db::fingerprint::static_definition_input_fingerprint(&product);
     if db.validate_reuse(&key, input_fingerprint) {
-        if let Some(cached) = db.product(&key).and_then(|value| value.as_static_definition()) {
+        if let Some(cached) = db.product(&key).and_then(|value| value.as_static_definition())
+            && static_definition_outcome_matches(cached, &product)
+        {
             db.metrics().record_hit();
             return QueryOutcome::Ready(cached.clone());
         }
@@ -1548,6 +1550,23 @@ pub fn query_static_definition(
         return query_failure(db, key, error);
     }
     QueryOutcome::Ready(product)
+}
+
+/// Reports whether a cached static-definition product publishes the same
+/// outcome as a freshly resolved one.
+///
+/// The input fingerprint covers only the definition's own source, so an edit
+/// to a provider it reads (an alias target, a static-case catalog) can change
+/// the resolved alias form or diagnostics without changing that input. The
+/// fresh product is already computed; the cached one is reused only when it
+/// is interchangeable with it.
+fn static_definition_outcome_matches(
+    cached: &crate::static_definition::StaticDefinitionProduct,
+    fresh: &crate::static_definition::StaticDefinitionProduct,
+) -> bool {
+    crate::db::fingerprint::static_definition_product_fingerprint(cached) == crate::db::fingerprint::static_definition_product_fingerprint(fresh)
+        && cached.alias_info == fresh.alias_info
+        && cached.diagnostics == fresh.diagnostics
 }
 
 /// Publishes a type-alias static definition formed with owner-relative

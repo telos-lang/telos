@@ -1163,7 +1163,11 @@ fn analyze_non_binary_expression(ctx: &mut CheckingContext<'_>, expr: &Expr, exp
             if let Some(proof_predicate) = analyze_checked_proof_predicate(ctx, annotation) {
                 return proof_predicate;
             }
-            let resolver = ctx.resolver.inner();
+            // Static-case reads (`Domain::Case`) must be recorded, or an edited
+            // case catalog lets a stale body be reused. Name and shell reads
+            // stay untracked here: a type form may name a static definition,
+            // which has no declaration shell to depend on.
+            let resolver = ctx.resolver.static_case_tracking();
             let mut site = if let Some(owner) = ctx.current_class.clone() {
                 crate::types::annotation::TypeFormationSite::member(ctx.current_module.clone(), owner, ctx.current_side)
             } else {
@@ -1172,7 +1176,7 @@ fn analyze_non_binary_expression(ctx: &mut CheckingContext<'_>, expr: &Expr, exp
             if let Some(self_type) = ctx.instance_self_override {
                 site = site.with_self_type_override(self_type);
             }
-            let (resolution, causal_invalidity) = ctx.resolve_type_form(resolver, &site, annotation);
+            let (resolution, causal_invalidity) = ctx.resolve_type_form(&resolver, &site, annotation);
             let mut typed = match resolution {
                 crate::types::annotation::TypeFormResolution::Ready(form) => {
                     let denotation = SemanticDenotation::TypeForm(form);
