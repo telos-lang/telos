@@ -22,12 +22,11 @@ fn source(uri: &str, fingerprint: u8) -> StableProjectRef {
 }
 
 /// Writes `root/Archon.toml` (and the `src/package.ph` it needs) for `name`.
-fn manifest_project(root: &Path, name: &str, version: Option<&str>) -> std::path::PathBuf {
+fn manifest_project(root: &Path, name: &str, version: &str) -> std::path::PathBuf {
     let dir = root.join(name);
     std::fs::create_dir_all(dir.join("src")).unwrap();
     std::fs::write(dir.join("src/package.ph"), "").unwrap();
-    let version = version.map(|version| format!("version = \"{version}\"\n")).unwrap_or_default();
-    std::fs::write(dir.join("Archon.toml"), format!("[package]\nname = \"{name}\"\nnamespace = \"{name}\"\nversion = \"0.1.0\"\n[lib]\n{version}")).unwrap();
+    std::fs::write(dir.join("Archon.toml"), format!("[package]\nname = \"{name}\"\nnamespace = \"{name}\"\nversion = \"{version}\"\n\n[lib]\n")).unwrap();
     dir.join("Archon.toml")
 }
 
@@ -93,30 +92,23 @@ fn ephemeral_slots_cannot_reach_the_stable_namespace() {
 }
 
 #[test]
-fn projects_without_a_stable_identity_are_ephemeral_and_never_durable() {
+fn manifest_projects_are_stable_and_synthetic_or_standalone_roots_are_ephemeral() {
     let temp = tempfile::tempdir().unwrap();
-    let versioned = manifest_project(temp.path(), "versioned", Some("1.0.0"));
-    let unversioned = manifest_project(temp.path(), "unversioned", None);
+    let versioned = manifest_project(temp.path(), "versioned", "1.0.0");
+    let other = manifest_project(temp.path(), "other", "2.0.0");
 
-    // Unversioned manifests have no (name, version) to derive an id from, even
-    // when the session opted into package identity ids.
-    let mut opted_in = ProjectUniverse::new();
-    let stable = opted_in.load_root(&versioned).unwrap();
-    assert_eq!(stable, package_project_id("versioned", "1.0.0"));
-    assert!(opted_in.is_durable_numbered());
-    let ephemeral = opted_in.load_root(&unversioned).unwrap();
-    assert_eq!(ephemeral.namespace(), ProjectIdNamespace::Ephemeral);
-    assert!(!opted_in.is_durable_numbered());
-    assert_eq!(opted_in.ephemeral_projects().map(|project| project.id).collect::<Vec<_>>(), vec![ephemeral]);
-
-    // A versioned manifest is stable by default.
-    let mut default_session = ProjectUniverse::new();
-    assert_eq!(default_session.load_root(&versioned).unwrap(), package_project_id("versioned", "1.0.0"));
+    // Every manifest names a version, so it always has a (name, version)
+    // identity to derive a durable id from.
+    let mut session = ProjectUniverse::new();
+    assert_eq!(session.load_root(&versioned).unwrap(), package_project_id("versioned", "1.0.0"));
+    assert_eq!(session.load_root(&other).unwrap(), package_project_id("other", "2.0.0"));
+    assert!(session.is_durable_numbered());
+    assert_eq!(session.ephemeral_projects().count(), 0);
 
     // Synthetic and standalone roots are always ephemeral.
     let mut roots = ProjectUniverse::new();
     let synthetic = roots.load_synthetic_root("synthetic", temp.path().join("versioned/src"), "main").unwrap();
-    let standalone = roots.load_standalone_package(temp.path().join("unversioned/src"), None).unwrap();
+    let standalone = roots.load_standalone_package(temp.path().join("other/src"), None).unwrap();
     assert_eq!(synthetic.namespace(), ProjectIdNamespace::Ephemeral);
     assert_eq!(standalone.namespace(), ProjectIdNamespace::Ephemeral);
     assert!(!roots.is_durable_numbered());
@@ -137,8 +129,8 @@ fn artifact_locator_cannot_alias_another_package() {
 #[test]
 fn versioned_manifest_ids_do_not_depend_on_load_order() {
     let temp = tempfile::tempdir().unwrap();
-    let alpha = manifest_project(temp.path(), "alpha", Some("1.0.0"));
-    let beta = manifest_project(temp.path(), "beta", Some("1.0.0"));
+    let alpha = manifest_project(temp.path(), "alpha", "1.0.0");
+    let beta = manifest_project(temp.path(), "beta", "1.0.0");
     let mut forward = ProjectUniverse::new();
     let a = forward.load_root(&alpha).unwrap();
     let b = forward.load_root(&beta).unwrap();

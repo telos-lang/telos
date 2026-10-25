@@ -44,7 +44,7 @@ fn uuid_package_and_conformance_sources_parse_and_export() {
             }
         }
     }
-    let tests = root.join("tests/Archon.toml");
+    let tests = root.join("tests");
     universe.load_root(&tests).expect("UUID tests manifest loads");
 
     let sha1 = Path::new(env!("CARGO_MANIFEST_DIR")).join("../packages/universe/src/crypto/sha1.ph");

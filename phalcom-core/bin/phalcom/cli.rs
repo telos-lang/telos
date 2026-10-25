@@ -772,7 +772,7 @@ pub fn cmd_check(args: CheckArgs, detail: DiagnosticDetailArg, render_config: Re
             std::process::exit(66);
         }
         if p.is_dir() {
-            if p.join("Archon.toml").exists() {
+            if phalcom_modules::locate_project(&p).is_ok() {
                 phalcom_core::modules::compile::EntrySelection::Project(p)
             } else {
                 phalcom_core::modules::compile::EntrySelection::Package(p)

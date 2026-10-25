@@ -19,7 +19,7 @@ fn snowflake_package_sources_and_conformance_fixtures_parse_and_export() {
         .expect("Snowflake root locates");
     assert_eq!(unit.kind, ModuleKind::Package);
     let tests_id = universe
-        .load_root(root.join("tests/Archon.toml"))
+        .load_root(root.join("tests"))
         .expect("Snowflake conformance project loads");
 
     for (dir, project_id) in [(root.join("src"), project_id), (root.join("tests/src"), tests_id)] {
@@ -62,7 +62,7 @@ fn snowflake_package_and_fixtures_link_against_authored_bytes_interface() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../packages/snowflake");
     let mut universe = ProjectUniverse::new();
     let package_id = universe.load_root(root.join("Archon.toml")).expect("Snowflake project loads");
-    let tests_id = universe.load_root(root.join("tests/Archon.toml")).expect("conformance project loads");
+    let tests_id = universe.load_root(root.join("tests")).expect("conformance project loads");
     let bytes_id = ModuleId::universe(ModulePath::from_components(vec![
         ModuleComponent::from_identifier("collections").unwrap(),
         ModuleComponent::from_identifier("bytes").unwrap(),

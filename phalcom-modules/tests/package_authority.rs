@@ -98,7 +98,7 @@ fn package_receipts_bind_exact_identity_digest_and_existing_project() {
         "exact package tuple resolves to its existing project"
     );
     assert_eq!(universe.projects().len(), 1, "receipt registration must not allocate a project ID");
-    assert_eq!(universe.get_project(project_id).map(|project| project.id), Some(ResolvedProjectId::from_raw(1)));
+    assert_eq!(universe.get_project(project_id).map(|project| project.id), Some(project_id));
 
     assert_eq!(
         universe.resolve_stable_project(&package_ref(8)),

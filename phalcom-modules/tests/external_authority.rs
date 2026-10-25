@@ -96,7 +96,9 @@ fn authority_composition_rejects_collisions_and_rebound_project_ids() {
     let world = world(projects.clone(), ModuleId::resolved(id, ModulePath::root()));
     assert!(ExternalModuleAuthoritySet::from_worlds(projects, vec![world.clone(), world.clone()]).is_err());
     let mut rebound = ProjectUniverse::new();
-    assert_eq!(rebound.load_root(other.join("Archon.toml")).unwrap(), id);
+    // Durable ids derive from (name, version), so a different package can
+    // never be numbered into the id the world was built against.
+    assert_ne!(rebound.load_root(other.join("Archon.toml")).unwrap(), id);
     assert!(ExternalModuleAuthoritySet::from_worlds(Arc::new(rebound), vec![world]).is_err());
 }
 

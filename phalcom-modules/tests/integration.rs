@@ -1,7 +1,7 @@
 use phalcom_ast::ast::{ImportPath, ImportRoot, PathSegment};
 use phalcom_modules::{
     FilesystemSourceProvider, ModuleComponent, ModuleId, ModuleKind, ModulePath, ModuleResolutionError, ModuleResolver, ProjectIdentity, Manifest, World,
-    ProjectUniverse, ResolvedProjectId, SourceProvider, discover_owning_project,
+    ProjectUniverse, SourceProvider, discover_owning_project,
 };
 use std::fs;
 use tempfile::TempDir;
@@ -50,7 +50,7 @@ fn test_project_universe_and_discovery() {
 
     let mut universe = ProjectUniverse::new();
     let root_id = universe.load_root(root_dir.join("Archon.toml")).expect("universe load succeeds");
-    assert_eq!(root_id, ResolvedProjectId::from_raw(1));
+    assert_eq!(root_id, phalcom_modules::package_project_id("app", "0.1.0"));
     assert_eq!(universe.projects().len(), 1);
 }
 

@@ -1,4 +1,4 @@
-use phalcom_modules::identity::{ModuleId, ModulePath, ResolvedProjectId};
+use phalcom_modules::identity::{ModuleId, ModulePath};
 use phalcom_modules::project::ProjectUniverse;
 use phalcom_modules::resolver::ModuleResolver;
 use phalcom_modules::source::{FilesystemSourceProvider, ModuleKind};
@@ -23,7 +23,7 @@ fn parsed_module_caching_and_interface_projection() {
 
     let mut universe = ProjectUniverse::new();
     let root_id = universe.load_root(proj_dir.join("Archon.toml")).expect("universe load succeeds");
-    assert_eq!(root_id, ResolvedProjectId::from_raw(1));
+    assert_eq!(root_id, phalcom_modules::package_project_id("app", "0.1.0"));
 
     let fs_provider = FilesystemSourceProvider::new();
     let mut resolver = ModuleResolver::new(&universe, &fs_provider);

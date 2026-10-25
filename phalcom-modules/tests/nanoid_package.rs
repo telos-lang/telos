@@ -60,14 +60,14 @@ fn nanoid_package_manifest_and_sources_are_valid() {
     }
 
     // Verify test suite project manifest and test sources
-    let test_manifest_path = manifest_path.parent().unwrap().join("tests/Archon.toml");
-    let test_project_id = universe.load_root(&test_manifest_path).expect("nanoid-tests project loads");
+    let test_world_dir = manifest_path.parent().unwrap().join("tests");
+    let test_project_id = universe.load_root(&test_world_dir).expect("nanoid tests world loads");
     let test_project = universe.get_project(test_project_id).expect("test project exists in universe");
     let test_manifest = test_project.manifest.as_ref().expect("test manifest exists");
-    assert_eq!(test_manifest.name.as_str(), "nanoid-tests");
+    assert_eq!(test_manifest.name.as_str(), "nanoid_tests");
     assert_eq!(test_manifest.namespace.as_str(), "nanoid_tests");
 
-    let test_src_dir = test_manifest_path.parent().unwrap().join("src");
+    let test_src_dir = test_world_dir.join("src");
     let mut test_files = Vec::new();
     collect_ph_files(&test_src_dir, &mut test_files);
     assert!(!test_files.is_empty(), "test files found");
