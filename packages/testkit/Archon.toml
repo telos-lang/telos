@@ -1,0 +1,7 @@
+[package]
+name = "testkit"
+namespace = "testkit"
+version = "0.1.0"
+
+[lib]
+root = "testkit"
