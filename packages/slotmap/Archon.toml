@@ -1,0 +1,18 @@
+[package]
+name = "slotmap"
+namespace = "slotmap"
+version = "0.1.1"
+
+[lib]
+
+[[bin]]
+name = "slotmap"
+entry = "slotmap.main"
+
+[tests]
+namespace = "slotmap_tests"
+path = "tests/runtime/src"
+
+[[test]]
+name = "runtime"
+entry = "slotmap_tests.main"

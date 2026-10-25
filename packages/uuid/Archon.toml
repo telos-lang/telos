@@ -1,0 +1,18 @@
+[package]
+name = "uuid"
+namespace = "uuid"
+version = "0.1.0"
+
+[lib]
+
+[[bin]]
+name = "uuid"
+entry = "uuid.main"
+
+[tests]
+namespace = "uuid_tests"
+path = "tests/src"
+
+[[test]]
+name = "runtime"
+entry = "uuid_tests.main"

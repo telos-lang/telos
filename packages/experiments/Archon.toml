@@ -1,0 +1,17 @@
+[package]
+name = "experiments"
+namespace = "experiments"
+version = "0.1.0"
+
+[lib]
+
+[dependencies]
+measure = { path = "../measure" }
+
+[examples]
+namespace = "experiment_examples"
+path = "examples/src"
+
+[[example]]
+name = "main"
+entry = "experiment_examples.main"

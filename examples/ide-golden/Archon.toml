@@ -1,7 +1,12 @@
-[project]
+[package]
 name = "phalcom-ide-golden"
 namespace = "ide_golden"
 version = "0.1.0"
+
+[lib]
+
+[[bin]]
+name = "phalcom-ide-golden"
 entry = "ide_golden.main"
 
 [dependencies]

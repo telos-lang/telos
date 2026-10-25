@@ -1,0 +1,18 @@
+[package]
+name = "nanoid"
+namespace = "nanoid"
+version = "0.1.0"
+
+[lib]
+
+[[bin]]
+name = "nanoid"
+entry = "nanoid.main"
+
+[tests]
+namespace = "nanoid_tests"
+path = "tests/src"
+
+[[test]]
+name = "runtime"
+entry = "nanoid_tests.main"

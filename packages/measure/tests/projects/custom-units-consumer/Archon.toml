@@ -1,8 +1,12 @@
-[project]
+[package]
 name = "measure-custom-units-consumer"
 namespace = "custom_units_consumer"
 version = "0.0.0"
-source = "src"
+
+[lib]
+
+[[bin]]
+name = "measure-custom-units-consumer"
 entry = "custom_units_consumer.main"
 
 [dependencies]

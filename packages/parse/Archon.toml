@@ -6,6 +6,16 @@ version = "0.1.0"
 [lib]
 root = "parse"
 
+[[bin]]
+name = "parse"
+entry = "parse.main"
+
+[tests]
+namespace = "parse_tests"
+
+[examples]
+namespace = "parse_examples"
+
 [[test]]
 name = "runtime"
 entry = "parse_tests.main"

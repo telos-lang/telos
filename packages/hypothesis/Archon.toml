@@ -1,0 +1,14 @@
+[package]
+name = "hypothesis"
+namespace = "hypothesis"
+version = "0.1.0"
+
+[lib]
+
+[[bin]]
+name = "hypothesis"
+entry = "hypothesis.main"
+
+[tests]
+namespace = "hypothesis_tests"
+path = "tests/runtime/src"

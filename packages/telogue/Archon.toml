@@ -1,0 +1,18 @@
+[package]
+name = "prolog"
+namespace = "prolog"
+version = "0.1.0"
+
+[lib]
+
+[[bin]]
+name = "prolog"
+entry = "prolog.main"
+
+[tests]
+namespace = "prolog_tests"
+path = "tests/runtime/src"
+
+[[test]]
+name = "runtime"
+entry = "prolog_tests.main"

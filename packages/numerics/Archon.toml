@@ -1,5 +1,6 @@
-[project]
+[package]
 name = "numerics"
 namespace = "numerics"
 version = "0.1.0"
-source = "src"
+
+[lib]

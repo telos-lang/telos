@@ -1,9 +1,0 @@
-[project]
-name = "telogue-runtime-tests"
-namespace = "prolog_tests"
-version = "0.0.0"
-source = "src"
-entry = "prolog_tests.main"
-
-[dependencies]
-prolog = { path = "../.." }

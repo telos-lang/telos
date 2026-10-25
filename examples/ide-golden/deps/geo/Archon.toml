@@ -1,7 +1,9 @@
-[project]
+[package]
 name = "phalcom-ide-golden-geo"
 namespace = "geo"
 version = "0.1.0"
+
+[lib]
 
 [dependencies]
 units = { path = "../units" }

@@ -1,8 +1,0 @@
-[project]
-name = "parse-runtime-tests"
-namespace = "parse_tests"
-version = "0.0.0"
-source = "."
-
-[dependencies]
-parse = { path = ".." }

@@ -1,0 +1,18 @@
+[package]
+name = "measure"
+namespace = "measure"
+version = "0.1.0"
+
+[lib]
+
+[[bin]]
+name = "measure"
+entry = "measure.main"
+
+[tests]
+namespace = "measure_tests"
+path = "tests/runtime/src"
+
+[[test]]
+name = "runtime"
+entry = "measure_tests.main"

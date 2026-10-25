@@ -1,0 +1,10 @@
+[package]
+name = "SheetCalc"
+namespace = "sheetcalc"
+version = "0.1.0"
+
+[lib]
+
+[[bin]]
+name = "SheetCalc"
+entry = "sheetcalc.main"

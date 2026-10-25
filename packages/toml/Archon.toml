@@ -12,3 +12,11 @@ entry = "toml.main"
 
 [dependencies]
 parse = { path = "../parse" }
+
+[tests]
+namespace = "toml_tests"
+path = "tests/runtime/src"
+
+[[test]]
+name = "runtime"
+entry = "toml_tests.main"

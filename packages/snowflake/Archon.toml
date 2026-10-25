@@ -1,0 +1,18 @@
+[package]
+name = "snowflake"
+namespace = "snowflake"
+version = "0.1.0"
+
+[lib]
+
+[[bin]]
+name = "snowflake"
+entry = "snowflake.main"
+
+[tests]
+namespace = "snowflake_tests"
+path = "tests/src"
+
+[[test]]
+name = "runtime"
+entry = "snowflake_tests.main"
