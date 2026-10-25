@@ -166,6 +166,14 @@ impl DocumentationIndex {
         self.by_owner.get(owner).cloned()
     }
 
+    pub fn len(&self) -> usize {
+        self.by_owner.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.by_owner.is_empty()
+    }
+
     pub fn iter(&self) -> impl Iterator<Item = (&DocumentationOwnerId, &Arc<DocumentationRecord>)> {
         self.by_owner.iter()
     }
@@ -356,6 +364,25 @@ fn collect_documentable_anchors(
             anchor_start: info.declaration_range.start,
             owner: DocumentationOwnerId::TypeMember(type_member_id.clone()),
         });
+    }
+
+    for (site_id, target) in &scope_index.targets {
+        if let Ok(owner) = DocumentationOwnerId::try_from(target) {
+            match &owner {
+                DocumentationOwnerId::Declaration(_)
+                | DocumentationOwnerId::Callable(_)
+                | DocumentationOwnerId::Field(_)
+                | DocumentationOwnerId::TypeMember(_) => {}
+                _ => {
+                    if let Some(site) = scope_index.sites.get(site_id) {
+                        anchors.push(DocumentableAnchor {
+                            anchor_start: site.range.start,
+                            owner,
+                        });
+                    }
+                }
+            }
+        }
     }
 
     anchors

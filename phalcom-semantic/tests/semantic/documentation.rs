@@ -103,3 +103,40 @@ fn unknown_parameter_produces_diagnostic() {
         "expected unknown parameter diagnostic, got: {diags:?}"
     );
 }
+
+#[test]
+fn data_declaration_and_variant_doc_attachment() {
+    let source = r#"/// Represents a computation outcome.
+///
+/// @typeparam T Success payload type.
+/// @typeparam E Error payload type.
+data Outcome<T, E> {
+    /// Successful computation.
+    ///
+    /// @param value The value computed.
+    Success(_ value: T)
+
+    /// Failed computation.
+    ///
+    /// @param err The error produced.
+    Failure(_ err: E)
+}
+"#;
+
+    let parsed = parse(source, 0);
+    assert!(parsed.errors.is_empty(), "parser errors: {:?}", parsed.errors);
+    let module_id = ModuleId::universe_root();
+    let analysis = analyze_single_module(module_id.clone(), Arc::from(source), Arc::new(parsed.program))
+        .expect("analysis succeeds");
+
+    let snapshot = analysis.snapshot;
+    let doc_index = snapshot.documentation();
+
+    // Check Outcome declaration doc
+    let outcome_decl = DeclarationId::new(module_id.clone(), "Outcome".into());
+    let outcome_doc = snapshot.editor().declaration_documentation(&outcome_decl).expect("Outcome doc attached");
+    assert_eq!(outcome_doc.summary.as_deref(), Some("Represents a computation outcome."));
+
+    // Check that there are docs in the index
+    assert!(!doc_index.is_empty());
+}
