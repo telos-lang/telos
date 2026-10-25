@@ -21,7 +21,7 @@ use phalcom_semantic::db::ProductFingerprint;
 use phalcom_semantic::db::fingerprint::{
     callable_body_product_fingerprint, callable_signature_input_fingerprint, callable_signature_product_fingerprint, declaration_shell_input_fingerprint,
     declaration_shell_product_fingerprint, declaration_surface_input_fingerprint, declaration_surface_product_fingerprint,
-    declaration_surface_source_input_fingerprint, linked_interface_input_fingerprint, linked_interface_product_fingerprint,
+    declaration_surface_source_input_fingerprint, field_signature_input_fingerprint, field_signature_product_fingerprint, linked_interface_input_fingerprint, linked_interface_product_fingerprint,
     module_diagnostics_product_fingerprint, semantic_component_product_fingerprint, unlinked_interface_input_fingerprint,
     unlinked_interface_product_fingerprint,
 };
@@ -41,6 +41,7 @@ use phalcom_semantic::types::evidence::{EvidenceOrigin, EvidenceStatus, TypeKnow
 use phalcom_semantic::types::family::{FamilyMemberTypeKind, FamilyOperationShape};
 use phalcom_semantic::types::id::{KindId, TypeId, TypeParameterId};
 use phalcom_semantic::types::parameter::{GenericConstraint, GenericSignature, TypeParameterOwner, TypeTerm};
+use phalcom_semantic::types::store::TypeStore;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -611,6 +612,7 @@ fn declaration_surface_product_includes_callable_semantic_kind() {
 
 #[test]
 fn callable_signature_product_includes_generics_effects_and_lifecycle() {
+    let store = TypeStore::new();
     let base = semantic_signature();
 
     let mut generic = base.clone();
@@ -622,11 +624,11 @@ fn callable_signature_product_includes_generics_effects_and_lifecycle() {
             upper: TypeTerm::Canonical(TypeId(3)),
         }]),
     ));
-    assert_ne!(callable_signature_product_fingerprint(&base), callable_signature_product_fingerprint(&generic));
+    assert_ne!(callable_signature_product_fingerprint(&base, &store), callable_signature_product_fingerprint(&generic, &store));
 
     let mut effects = base.clone();
     effects.effects = EffectSpec::Pure;
-    assert_ne!(callable_signature_product_fingerprint(&base), callable_signature_product_fingerprint(&effects));
+    assert_ne!(callable_signature_product_fingerprint(&base, &store), callable_signature_product_fingerprint(&effects, &store));
 
     let mut lifecycle = base.clone();
     lifecycle.lifecycle = NativeLifecycleSpec {
@@ -635,29 +637,31 @@ fn callable_signature_product_includes_generics_effects_and_lifecycle() {
         replacement: None,
     };
     assert_ne!(
-        callable_signature_product_fingerprint(&base),
-        callable_signature_product_fingerprint(&lifecycle)
+        callable_signature_product_fingerprint(&base, &store),
+        callable_signature_product_fingerprint(&lifecycle, &store)
     );
 }
 
 #[test]
 fn callable_signature_product_ignores_source_movement_but_input_tracks_it() {
+    let store = TypeStore::new();
     let left = semantic_signature();
     let mut right = left.clone();
     right.source = Some(SemanticSourceSpan::new(ModuleId::universe_root(), SourceRange { start: 110, end: 120 }));
 
-    assert_eq!(callable_signature_product_fingerprint(&left), callable_signature_product_fingerprint(&right));
-    assert_ne!(callable_signature_input_fingerprint(&left), callable_signature_input_fingerprint(&right));
+    assert_eq!(callable_signature_product_fingerprint(&left, &store), callable_signature_product_fingerprint(&right, &store));
+    assert_ne!(callable_signature_input_fingerprint(&left, &store), callable_signature_input_fingerprint(&right, &store));
 }
 
 #[test]
 fn callable_signature_input_tracks_source_end_when_start_is_unchanged() {
+    let store = TypeStore::new();
     let left = semantic_signature();
     let mut right = left.clone();
     right.source = Some(SemanticSourceSpan::new(ModuleId::universe_root(), SourceRange { start: 10, end: 21 }));
 
-    assert_eq!(callable_signature_product_fingerprint(&left), callable_signature_product_fingerprint(&right));
-    assert_ne!(callable_signature_input_fingerprint(&left), callable_signature_input_fingerprint(&right));
+    assert_eq!(callable_signature_product_fingerprint(&left, &store), callable_signature_product_fingerprint(&right, &store));
+    assert_ne!(callable_signature_input_fingerprint(&left, &store), callable_signature_input_fingerprint(&right, &store));
 }
 
 #[test]
@@ -1552,4 +1556,156 @@ fn parent_constructor_product_change_revalidates_explicit_super_body() {
         "a changed direct-parent construction product must recompute the subclass constructor body"
     );
     assert!(second.snapshot.callable_analyses[&child].constructor_super_initializer.is_some());
+}
+
+/// Interned types for the L1 allocation-shift fixtures.
+struct ShiftedTypes {
+    store: TypeStore,
+    int: TypeId,
+    string: TypeId,
+}
+
+/// Interns `Int` and `String`, optionally after unrelated types so their
+/// `TypeId` slots differ from an unshifted store.
+fn shifted_types(shift: bool) -> ShiftedTypes {
+    let mut store = TypeStore::new();
+    if shift {
+        let unrelated = store.nominal_type(declaration("Unrelated"));
+        let other = store.nominal_type(declaration("Other"));
+        store.tuple(Box::new([
+            phalcom_semantic::types::store::TupleTypeElement::unlabeled(unrelated),
+            phalcom_semantic::types::store::TupleTypeElement::unlabeled(other),
+        ]));
+        store.const_int(7);
+    }
+    let int = store.nominal_type(declaration("Int"));
+    let string = store.nominal_type(declaration("String"));
+    ShiftedTypes { store, int, string }
+}
+
+fn known_fact(ty: TypeId) -> phalcom_semantic::DeclaredTypeFact {
+    phalcom_semantic::DeclaredTypeFact::known(TypeTerm::Canonical(ty), phalcom_semantic::DeclaredTypeBasis::SourceAnnotation)
+}
+
+/// `value(_ input: parameter) -> String` with a `parameter <: result`
+/// constraint list given in `constraints` order.
+fn portable_signature(parameter: TypeId, result: TypeId, constraints: &[(TypeId, TypeId)]) -> CallableSemanticSignature {
+    let mut signature = semantic_signature();
+    signature.parameters = Box::new([phalcom_semantic::signature::CallableParameterSemantic {
+        id: phalcom_semantic::identity::CallableParameterId::new(signature.callable.clone(), 0),
+        local_name: "input".into(),
+        external_label: None,
+        rest: phalcom_ast::ast::RestMode::None,
+        declared_type: known_fact(parameter),
+        contract: phalcom_semantic::signature::ParameterContract::Fixed(known_fact(parameter)),
+        source: Some(SemanticSourceSpan::new(ModuleId::universe_root(), SourceRange { start: 12, end: 17 })),
+    }]);
+    signature.declared_return = known_fact(result);
+    if !constraints.is_empty() {
+        signature.generics = Some(GenericSignature::with_constraints(
+            TypeParameterOwner::Callable(signature.callable.clone()),
+            Box::new([]),
+            constraints
+                .iter()
+                .map(|(lower, upper)| GenericConstraint::Subtype {
+                    lower: TypeTerm::Canonical(*lower),
+                    upper: TypeTerm::Canonical(*upper),
+                })
+                .collect(),
+        ));
+    }
+    signature
+}
+
+fn portable_field(declared: TypeId) -> phalcom_semantic::signature::FieldSemanticSignature {
+    let owner = declaration("Owner");
+    phalcom_semantic::signature::FieldSemanticSignature {
+        field: phalcom_semantic::identity::FieldId::new(owner.clone(), "value", DispatchSide::Instance),
+        owner,
+        side: DispatchSide::Instance,
+        name: "value".into(),
+        mutable: false,
+        declared_type: known_fact(declared),
+        source: Some(SemanticSourceSpan::new(ModuleId::universe_root(), SourceRange { start: 30, end: 40 })),
+    }
+}
+
+#[test]
+fn callable_signature_fingerprints_survive_type_allocation_shift() {
+    let plain = shifted_types(false);
+    let shifted = shifted_types(true);
+    assert_ne!(plain.int, shifted.int, "fixture must allocate Int in a different slot");
+    assert_ne!(plain.string, shifted.string, "fixture must allocate String in a different slot");
+
+    let left = portable_signature(plain.int, plain.string, &[]);
+    let right = portable_signature(shifted.int, shifted.string, &[]);
+    assert_eq!(
+        callable_signature_product_fingerprint(&left, &plain.store),
+        callable_signature_product_fingerprint(&right, &shifted.store),
+        "equal signatures must fingerprint equally regardless of TypeId allocation"
+    );
+    assert_eq!(
+        callable_signature_input_fingerprint(&left, &plain.store),
+        callable_signature_input_fingerprint(&right, &shifted.store)
+    );
+}
+
+#[test]
+fn callable_signature_fingerprints_track_parameter_type_across_stores() {
+    let plain = shifted_types(false);
+    let shifted = shifted_types(true);
+
+    let int_parameter = portable_signature(plain.int, plain.string, &[]);
+    let string_parameter = portable_signature(shifted.string, shifted.string, &[]);
+    assert_ne!(
+        callable_signature_product_fingerprint(&int_parameter, &plain.store),
+        callable_signature_product_fingerprint(&string_parameter, &shifted.store),
+        "a changed parameter type must change the product fingerprint"
+    );
+    assert_ne!(
+        callable_signature_input_fingerprint(&int_parameter, &plain.store),
+        callable_signature_input_fingerprint(&string_parameter, &shifted.store)
+    );
+}
+
+#[test]
+fn callable_signature_fingerprint_ignores_generic_constraint_order() {
+    let types = shifted_types(false);
+    let forward = portable_signature(types.int, types.string, &[(types.int, types.string), (types.string, types.int)]);
+    let reversed = portable_signature(types.int, types.string, &[(types.string, types.int), (types.int, types.string)]);
+    assert_eq!(
+        callable_signature_product_fingerprint(&forward, &types.store),
+        callable_signature_product_fingerprint(&reversed, &types.store)
+    );
+
+    let single = portable_signature(types.int, types.string, &[(types.int, types.string)]);
+    assert_ne!(
+        callable_signature_product_fingerprint(&forward, &types.store),
+        callable_signature_product_fingerprint(&single, &types.store),
+        "the constraint set itself must still be fingerprinted"
+    );
+}
+
+#[test]
+fn field_signature_fingerprints_survive_type_allocation_shift() {
+    let plain = shifted_types(false);
+    let shifted = shifted_types(true);
+
+    assert_eq!(
+        field_signature_product_fingerprint(&portable_field(plain.int), &plain.store),
+        field_signature_product_fingerprint(&portable_field(shifted.int), &shifted.store)
+    );
+    assert_eq!(
+        field_signature_input_fingerprint(&portable_field(plain.int), &plain.store),
+        field_signature_input_fingerprint(&portable_field(shifted.int), &shifted.store)
+    );
+    assert_ne!(
+        field_signature_product_fingerprint(&portable_field(plain.int), &plain.store),
+        field_signature_product_fingerprint(&portable_field(shifted.string), &shifted.store),
+        "a changed field type must change the product fingerprint"
+    );
+    assert_ne!(
+        field_signature_input_fingerprint(&portable_field(plain.int), &plain.store),
+        field_signature_input_fingerprint(&portable_field(shifted.string), &shifted.store)
+    );
 }

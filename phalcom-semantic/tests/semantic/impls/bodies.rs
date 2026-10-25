@@ -1122,7 +1122,7 @@ impl<A, B> Pair<B, A> {
             .is_some_and(|edges| edges.iter().any(|edge| edge.dependency == definition_key)),
         "callable body must record its accepted callable definition dependency"
     );
-    let first_public_fp = phalcom_semantic::db::fingerprint::callable_signature_product_fingerprint(first.snapshot.callable_signatures.get(&callable).unwrap());
+    let first_public_fp = phalcom_semantic::db::fingerprint::callable_signature_product_fingerprint(first.snapshot.callable_signatures.get(&callable).unwrap(), &first.snapshot.store);
     let second = session
         .update(single_module_input(module.clone(), source_v2))
         .expect("semantic test update should succeed");
@@ -1130,7 +1130,7 @@ impl<A, B> Pair<B, A> {
     let second_context = second_def.inherent_body_context.as_ref().unwrap();
     let second_definition_fp = session.db().ready_product_fingerprint(&definition_key).expect("second definition product");
     let second_public_fp =
-        phalcom_semantic::db::fingerprint::callable_signature_product_fingerprint(second.snapshot.callable_signatures.get(&callable).unwrap());
+        phalcom_semantic::db::fingerprint::callable_signature_product_fingerprint(second.snapshot.callable_signatures.get(&callable).unwrap(), &second.snapshot.store);
     assert_ne!(first_definition_fp, second_definition_fp);
     assert_ne!(first_context.source_target_head, second_context.source_target_head);
     assert_eq!(first_public_fp, second_public_fp);

@@ -582,8 +582,8 @@ export Consumer
         "reverse dependency must retain Consumer as a Zero-shell consumer"
     );
     assert_eq!(
-        callable_signature_product_fingerprint(updated_signature),
-        callable_signature_product_fingerprint(cold_signature),
+        callable_signature_product_fingerprint(updated_signature, &updated.snapshot.store),
+        callable_signature_product_fingerprint(cold_signature, &cold.snapshot.store),
         "updated Consumer signature product must match a cold analysis"
     );
     assert!(

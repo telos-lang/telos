@@ -333,8 +333,8 @@ class Probe {
     // Slots must be identical
     assert_eq!(env1.layout().slots, env2.layout().slots);
     assert_eq!(
-        callable_signature_product_fingerprint(sig1),
-        callable_signature_product_fingerprint(sig2),
+        callable_signature_product_fingerprint(sig1, &fixture1.analysis.snapshot.store),
+        callable_signature_product_fingerprint(sig2, &fixture2.analysis.snapshot.store),
         "reordering direct conformance bounds must preserve the semantic signature fingerprint"
     );
 }

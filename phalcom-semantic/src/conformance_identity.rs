@@ -848,7 +848,7 @@ impl<'store> PortableIdentity<'store> {
     /// Digests a type term: a canonical type, a `Self` term, or an inference
     /// variable. Inference variables should not reach a plan; hashing the raw
     /// id keeps any that do from matching by accident.
-    fn type_term(&self, term: &TypeTerm) -> u64 {
+    pub(crate) fn type_term(&self, term: &TypeTerm) -> u64 {
         let mut hasher = StableHasher::new();
         match term {
             TypeTerm::Canonical(ty) => {

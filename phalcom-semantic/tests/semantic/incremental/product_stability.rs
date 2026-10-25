@@ -650,7 +650,7 @@ fn inferred_cross_module_result_updates_dependents_and_matches_cold_analysis() {
             .clone()
     };
     let signature_fingerprint = |snapshot: &phalcom_semantic::SemanticSnapshot| {
-        phalcom_semantic::db::fingerprint::callable_signature_product_fingerprint(snapshot.callable_signatures.get(&api_callable).expect("Api.value signature"))
+        phalcom_semantic::db::fingerprint::callable_signature_product_fingerprint(snapshot.callable_signatures.get(&api_callable).expect("Api.value signature"), &snapshot.store)
     };
 
     let v1_provider = provider_source("\"one\"", false);

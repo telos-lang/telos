@@ -1857,8 +1857,8 @@ pub(crate) fn aggregate_structural_fingerprint(snapshot: &SemanticSnapshot, key:
         QueryKey::ConformanceDispatch(id) => {
             crate::trait_dispatch::conformance_dispatch_fingerprint(&snapshot.conformance_witness_plans, &snapshot.derived_conformance_rules, id)
         }
-        QueryKey::CallableSignature(id) => snapshot.callable_signatures.get(id).map(fingerprint::callable_signature_product_fingerprint),
-        QueryKey::FieldSignature(id) => snapshot.field_signatures.get(id).map(fingerprint::field_signature_product_fingerprint),
+        QueryKey::CallableSignature(id) => snapshot.callable_signatures.get(id).map(|signature| fingerprint::callable_signature_product_fingerprint(signature, &snapshot.store)),
+        QueryKey::FieldSignature(id) => snapshot.field_signatures.get(id).map(|signature| fingerprint::field_signature_product_fingerprint(signature, &snapshot.store)),
         QueryKey::DeclarationSurface(id) => snapshot.dispatch.get_surface(id).map(fingerprint::declaration_surface_product_fingerprint),
         QueryKey::TypeMemberDeclaration(id) => snapshot
             .type_member_declarations
@@ -1910,13 +1910,13 @@ fn aggregate_dependency_fingerprints_with_scope(
     for (id, signature) in snapshot.callable_signatures.iter() {
         let key = QueryKey::CallableSignature(id.clone());
         if scope.owns_query(&key) {
-            fingerprints.insert(key, fingerprint::callable_signature_product_fingerprint(signature));
+            fingerprints.insert(key, fingerprint::callable_signature_product_fingerprint(signature, &snapshot.store));
         }
     }
     for (id, signature) in snapshot.field_signatures.iter() {
         let key = QueryKey::FieldSignature(id.clone());
         if scope.owns_query(&key) {
-            fingerprints.insert(key, fingerprint::field_signature_product_fingerprint(signature));
+            fingerprints.insert(key, fingerprint::field_signature_product_fingerprint(signature, &snapshot.store));
         }
     }
     for (id, surface) in snapshot.dispatch.surfaces().iter() {
@@ -2062,8 +2062,8 @@ mod tests {
             .expect("Universe contains callable signatures in distinct modules");
         let owned_key = QueryKey::CallableSignature(owned_callable.clone());
         let external_key = QueryKey::CallableSignature(external_callable.clone());
-        let owned_fingerprint = crate::db::fingerprint::callable_signature_product_fingerprint(owned_signature);
-        let external_fingerprint = crate::db::fingerprint::callable_signature_product_fingerprint(external_signature);
+        let owned_fingerprint = crate::db::fingerprint::callable_signature_product_fingerprint(owned_signature, &image.snapshot().store);
+        let external_fingerprint = crate::db::fingerprint::callable_signature_product_fingerprint(external_signature, &image.snapshot().store);
 
         let mut db = SemanticDb::new();
         let revision = db.revision();

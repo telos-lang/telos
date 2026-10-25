@@ -2424,7 +2424,7 @@ fn impl_whitespace_and_range_edit_preserves_semantic_surface_fingerprint() {
     assert!(!first.snapshot.has_errors(), "diagnostics: {:?}", first.snapshot.diagnostics);
     let first_surface = surface_fingerprint(&first, &owner("User"));
     let first_signature =
-        phalcom_semantic::db::fingerprint::callable_signature_product_fingerprint(first.snapshot.callable_signatures.get(&callable).expect("impl signature"));
+        phalcom_semantic::db::fingerprint::callable_signature_product_fingerprint(first.snapshot.callable_signatures.get(&callable).expect("impl signature"), &first.snapshot.store);
 
     let second = session
         .update(single_module_input(
@@ -2436,7 +2436,7 @@ fn impl_whitespace_and_range_edit_preserves_semantic_surface_fingerprint() {
     assert_eq!(first_surface, surface_fingerprint(&second, &owner("User")));
     assert_eq!(
         first_signature,
-        phalcom_semantic::db::fingerprint::callable_signature_product_fingerprint(second.snapshot.callable_signatures.get(&callable).expect("impl signature")),
+        phalcom_semantic::db::fingerprint::callable_signature_product_fingerprint(second.snapshot.callable_signatures.get(&callable).expect("impl signature"), &second.snapshot.store),
         "range movement must not change the semantic signature product"
     );
 }

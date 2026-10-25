@@ -598,35 +598,6 @@ fn resolve_query_key(key: &LegacyPortableQueryKeyV1, allocations: &mut Allocatio
     })
 }
 
-fn callable_definition_fingerprint(definition: &crate::impls::EffectiveCallableDefinition) -> ProductFingerprint {
-    use std::hash::{Hash, Hasher};
-    let signature_fingerprint = crate::db::fingerprint::callable_signature_product_fingerprint(&definition.signature);
-    let origin_tag = match &definition.origin {
-        crate::impls::CallableDefinitionOrigin::PrimaryDeclaration => 0_u64,
-        crate::impls::CallableDefinitionOrigin::InherentImpl(impl_id) => {
-            let mut hasher = phalcom_type_meta::stable_hash::StableHasher::new();
-            impl_id.hash(&mut hasher);
-            hasher.finish()
-        }
-        crate::impls::CallableDefinitionOrigin::ConformanceWitness(impl_id) => {
-            let mut hasher = phalcom_type_meta::stable_hash::StableHasher::new();
-            impl_id.hash(&mut hasher);
-            hasher.finish().rotate_left(7)
-        }
-    };
-    let body_context_tag = definition
-        .inherent_body_context
-        .as_ref()
-        .map_or(0, crate::db::fingerprint::inherent_body_context_fingerprint);
-    let body_provenance_tag = crate::db::fingerprint::callable_definition_body_provenance_fingerprint(&definition.body_provenance);
-    let value = signature_fingerprint.raw()
-        ^ origin_tag.rotate_left(17)
-        ^ (definition.source_member_index as u64).rotate_left(33)
-        ^ body_context_tag.rotate_left(11)
-        ^ body_provenance_tag.rotate_left(23);
-    ProductFingerprint::new(value)
-}
-
 fn format_import_path_with_allocation_budget(path: &phalcom_ast::ast::ImportPath, allocations: &mut AllocationBudget) -> Result<String, CanonicalImageError> {
     use phalcom_ast::ast::ImportRoot;
 
@@ -761,8 +732,8 @@ fn product_and_fingerprints(
                 .get(callable)
                 .ok_or_else(|| incomplete("missing callable signature product for portable owner"))?;
             let signature = signature.clone_with_allocation_budget(allocations).map_err(allocation_error)?;
-            let product_fingerprint = fp::callable_signature_product_fingerprint(&signature);
-            let input_fingerprint = fp::callable_signature_input_fingerprint(&signature);
+            let product_fingerprint = fp::callable_signature_product_fingerprint(&signature, &snapshot.store);
+            let input_fingerprint = fp::callable_signature_input_fingerprint(&signature, &snapshot.store);
             let signature = allocations.arc(signature).map_err(allocation_error)?;
             let product = CallableSignatureProduct::new(signature, empty_diagnostics);
             (
@@ -777,7 +748,7 @@ fn product_and_fingerprints(
                 .get(callable)
                 .ok_or_else(|| incomplete("missing callable definition product for portable owner"))?;
             let definition = definition.clone_with_allocation_budget(allocations).map_err(allocation_error)?;
-            let fingerprint = callable_definition_fingerprint(&definition);
+            let fingerprint = fp::callable_definition_product_fingerprint(&definition, &snapshot.store);
             (
                 SemanticProduct::CallableDefinition(allocations.arc(definition).map_err(allocation_error)?),
                 fingerprint,
@@ -790,8 +761,8 @@ fn product_and_fingerprints(
                 .get(field)
                 .ok_or_else(|| incomplete("missing field signature product for portable owner"))?;
             let signature = signature.clone_with_allocation_budget(allocations).map_err(allocation_error)?;
-            let product_fingerprint = fp::field_signature_product_fingerprint(&signature);
-            let input_fingerprint = fp::field_signature_input_fingerprint(&signature);
+            let product_fingerprint = fp::field_signature_product_fingerprint(&signature, &snapshot.store);
+            let input_fingerprint = fp::field_signature_input_fingerprint(&signature, &snapshot.store);
             let signature = allocations.arc(signature).map_err(allocation_error)?;
             let product = crate::db::product::FieldSignatureProduct::new(signature, empty_diagnostics);
             (

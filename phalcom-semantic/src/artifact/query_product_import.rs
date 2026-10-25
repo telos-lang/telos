@@ -17,6 +17,7 @@ use crate::db::{InputFingerprint, ProductFingerprint, QueryKey, SemanticDb, Sema
 use crate::diagnostic::SemanticDiagnostic;
 use crate::enum_semantics::VariantInfo;
 use crate::identity::DeclarationId;
+use crate::types::store::TypeStore;
 use phalcom_compiler_artifact::query::{
     DependencyEvidenceEntryV4, PortableQueryKindV1 as Kind, QueryImageV4, QueryRootEntryV4, portable_structural_dependency_product_fingerprint_v4,
     portable_structural_root_fingerprints_v4,
@@ -115,6 +116,7 @@ pub(crate) fn reconstruct_structural_query_products(
     aggregates: &super::semantic_import::ImportedSemanticAggregates,
     associated: &super::associated_import::ImportedAssociatedAuthority,
     callables: &super::callable_import::ImportedCallableAuthority,
+    store: &TypeStore,
     owners: &StableOwnerCatalog<'_>,
     world: &SemanticWorldV4,
     allocations: &mut AllocationBudget,
@@ -142,7 +144,7 @@ pub(crate) fn reconstruct_structural_query_products(
             Kind::EnumDeclaration => reconstruct_enum_root(root, aggregates, owners, world, empty_diagnostics.clone(), allocations)?,
             Kind::AssociatedSurface => reconstruct_associated_surface_root(root, associated, owners, world)?,
             Kind::TypeMemberDeclaration => reconstruct_type_member_root(root, associated, owners, world)?,
-            Kind::CallableDefinition => reconstruct_callable_definition_root(root, callables, owners, world)?,
+            Kind::CallableDefinition => reconstruct_callable_definition_root(root, callables, store, owners, world)?,
             _ => continue,
         };
         ready.push(imported);
@@ -171,7 +173,7 @@ pub(crate) fn reconstruct_structural_query_products(
             )?),
             Kind::AssociatedSurface => Some(reconstruct_associated_surface_evidence(evidence, associated, owners, world)?),
             Kind::TypeMemberDeclaration => Some(reconstruct_type_member_evidence(evidence, associated, owners, world)?),
-            Kind::CallableDefinition => Some(reconstruct_callable_definition_evidence(evidence, callables, owners, world)?),
+            Kind::CallableDefinition => Some(reconstruct_callable_definition_evidence(evidence, callables, store, owners, world)?),
             _ => None,
         };
         if let Some(imported) = imported {
@@ -374,6 +376,7 @@ fn reconstruct_type_member_evidence(
 fn reconstruct_callable_definition_root(
     root: &QueryRootEntryV4,
     callables: &super::callable_import::ImportedCallableAuthority,
+    store: &TypeStore,
     owners: &StableOwnerCatalog<'_>,
     world: &SemanticWorldV4,
 ) -> Result<ImportedReadyQueryProduct, ArtifactError> {
@@ -387,14 +390,15 @@ fn reconstruct_callable_definition_root(
         .definition(callable)
         .cloned()
         .ok_or_else(|| invalid("callable-definition query owner has no reconstructed P7 semantic authority"))?;
-    let input_fingerprint = callable_definition_input_fingerprint(&product);
-    let product_fingerprint = callable_definition_product_fingerprint(&product);
+    let input_fingerprint = callable_definition_input_fingerprint(&product, store);
+    let product_fingerprint = callable_definition_product_fingerprint(&product, store);
     Ok(ready(key, input_fingerprint, product_fingerprint, SemanticProduct::CallableDefinition(product)))
 }
 
 fn reconstruct_callable_definition_evidence(
     evidence: &DependencyEvidenceEntryV4,
     callables: &super::callable_import::ImportedCallableAuthority,
+    store: &TypeStore,
     owners: &StableOwnerCatalog<'_>,
     world: &SemanticWorldV4,
 ) -> Result<ImportedReadyQueryProduct, ArtifactError> {
@@ -408,8 +412,8 @@ fn reconstruct_callable_definition_evidence(
         .definition(callable)
         .cloned()
         .ok_or_else(|| invalid("callable-definition dependency owner has no reconstructed P7 semantic authority"))?;
-    let input_fingerprint = callable_definition_input_fingerprint(&product);
-    let product_fingerprint = callable_definition_product_fingerprint(&product);
+    let input_fingerprint = callable_definition_input_fingerprint(&product, store);
+    let product_fingerprint = callable_definition_product_fingerprint(&product, store);
     Ok(ready(key, input_fingerprint, product_fingerprint, SemanticProduct::CallableDefinition(product)))
 }
 

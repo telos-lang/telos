@@ -2765,10 +2765,15 @@ pub fn query_declaration_surface(db: &mut SemanticDb, query: DeclarationSurfaceQ
 }
 
 /// Publishes one canonical bootstrap callable signature before source-owned
-/// body queries consume it as a dependency.
-pub fn query_bootstrap_callable_signature(db: &mut SemanticDb, signature: Arc<CallableSemanticSignature>) -> QueryOutcome<Arc<CallableSemanticSignature>> {
+/// body queries consume it as a dependency. `store` interns the signature's
+/// types and anchors its portable fingerprint.
+pub fn query_bootstrap_callable_signature(
+    db: &mut SemanticDb,
+    store: &TypeStore,
+    signature: Arc<CallableSemanticSignature>,
+) -> QueryOutcome<Arc<CallableSemanticSignature>> {
     let key = QueryKey::CallableSignature(signature.callable.clone());
-    let input_fingerprint = crate::db::fingerprint::callable_signature_input_fingerprint(&signature);
+    let input_fingerprint = crate::db::fingerprint::callable_signature_input_fingerprint(&signature, store);
     if db.validate_reuse(&key, input_fingerprint) {
         if let Some(product) = db.product(&key).and_then(|product| product.as_callable_signature()) {
             db.metrics().record_hit();
@@ -2782,7 +2787,7 @@ pub fn query_bootstrap_callable_signature(db: &mut SemanticDb, signature: Arc<Ca
         db.discard_for_recompute(&key);
     }
     db.metrics().record_miss();
-    let product_fingerprint = crate::db::fingerprint::callable_signature_product_fingerprint(&signature);
+    let product_fingerprint = crate::db::fingerprint::callable_signature_product_fingerprint(&signature, store);
     if let Err(error) = publish_current_product(
         db,
         key.clone(),
@@ -2797,13 +2802,16 @@ pub fn query_bootstrap_callable_signature(db: &mut SemanticDb, signature: Arc<Ca
 }
 
 /// Publishes the single conflict-admitted source definition for a callable.
+/// `store` interns the embedded signature's types and anchors its portable
+/// fingerprint.
 pub fn query_callable_definition(
     db: &mut SemanticDb,
+    store: &TypeStore,
     definition: Arc<crate::impls::EffectiveCallableDefinition>,
 ) -> QueryOutcome<Arc<crate::impls::EffectiveCallableDefinition>> {
     let key = QueryKey::CallableDefinition(definition.callable.clone());
-    let input_fingerprint = crate::db::fingerprint::callable_definition_input_fingerprint(&definition);
-    let product_fingerprint = crate::db::fingerprint::callable_definition_product_fingerprint(&definition);
+    let input_fingerprint = crate::db::fingerprint::callable_definition_input_fingerprint(&definition, store);
+    let product_fingerprint = crate::db::fingerprint::callable_definition_product_fingerprint(&definition, store);
     if db.validate_reuse(&key, input_fingerprint) {
         if let Some(product) = db.product(&key).and_then(|product| product.as_callable_definition()) {
             db.metrics().record_hit();
@@ -2967,7 +2975,7 @@ pub fn query_callable_signature_with_inputs(
     }
 
     let input_fingerprint = crate::db::fingerprint::input_fingerprint_with_diagnostics(
-        signature_projection_input_fingerprint(crate::db::fingerprint::callable_signature_input_fingerprint(&signature), record_key_projections),
+        signature_projection_input_fingerprint(crate::db::fingerprint::callable_signature_input_fingerprint(&signature, &*store), record_key_projections),
         &signature_diagnostics,
     );
     if db.validate_reuse(&key, input_fingerprint) {
@@ -3007,7 +3015,7 @@ pub fn query_callable_signature_with_inputs(
         }
     }
 
-    let product_fingerprint = crate::db::fingerprint::callable_signature_product_fingerprint(&signature);
+    let product_fingerprint = crate::db::fingerprint::callable_signature_product_fingerprint(&signature, &*store);
     if let Err(error) = publish_current_product(
         db,
         key.clone(),
@@ -3186,7 +3194,7 @@ pub fn query_field_signature_with_inputs(
     let mut captured_dependencies = context.semantic_dependencies_snapshot();
     let signature_diagnostics = Arc::<[SemanticDiagnostic]>::from(context.diagnostics.into_boxed_slice());
     let input_fingerprint = crate::db::fingerprint::input_fingerprint_with_diagnostics(
-        signature_projection_input_fingerprint(crate::db::fingerprint::field_signature_input_fingerprint(&signature), record_key_projections),
+        signature_projection_input_fingerprint(crate::db::fingerprint::field_signature_input_fingerprint(&signature, &*store), record_key_projections),
         &signature_diagnostics,
     );
     if db.validate_reuse(&key, input_fingerprint) {
@@ -3224,7 +3232,7 @@ pub fn query_field_signature_with_inputs(
         }
     }
 
-    let product_fingerprint = crate::db::fingerprint::field_signature_product_fingerprint(&signature);
+    let product_fingerprint = crate::db::fingerprint::field_signature_product_fingerprint(&signature, &*store);
     let signature = Arc::new(signature);
     if let Err(error) = publish_current_product(
         db,

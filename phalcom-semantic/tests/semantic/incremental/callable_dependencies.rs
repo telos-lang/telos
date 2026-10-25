@@ -837,6 +837,7 @@ class Top { @class value() { Middle.value() } }
     let initial_signature_fingerprints = [&leaf, &middle, &top].map(|callable| {
         phalcom_semantic::db::fingerprint::callable_signature_product_fingerprint(
             first.snapshot.callable_signatures.get(callable).expect("initial callable signature"),
+            &first.snapshot.store,
         )
     });
 
@@ -862,7 +863,7 @@ class Top { @class value() { Middle.value() } }
         let signature = second.snapshot.callable_signatures.get(callable).expect("updated callable signature");
         assert_eq!(signature.inferred_return.as_ref().and_then(|result| result.ty()), Some(int_type));
         assert_eq!(
-            phalcom_semantic::db::fingerprint::callable_signature_product_fingerprint(signature),
+            phalcom_semantic::db::fingerprint::callable_signature_product_fingerprint(signature, &second.snapshot.store),
             initial_signature_fingerprints[index],
             "same-result body edits must preserve the canonical signature product fingerprint"
         );
@@ -939,6 +940,7 @@ class Probe {
     let unrelated_body_before = first.snapshot.callable_analyses[&unrelated].clone();
     let unrelated_signature_before = phalcom_semantic::db::fingerprint::callable_signature_product_fingerprint(
         first.snapshot.callable_signatures.get(&unrelated).expect("unrelated signature"),
+        &first.snapshot.store,
     );
     assert_eq!(
         first.snapshot.callable_analyses[&left].exits.normal_returns[0]
@@ -950,6 +952,7 @@ class Probe {
     let stage_a_scc_fingerprints = [&left, &right].map(|callable_id| {
         phalcom_semantic::db::fingerprint::callable_signature_product_fingerprint(
             first.snapshot.callable_signatures.get(callable_id).expect("stage-A SCC signature"),
+            &first.snapshot.store,
         )
     });
 
@@ -962,7 +965,8 @@ class Probe {
     );
     assert_eq!(
         phalcom_semantic::db::fingerprint::callable_signature_product_fingerprint(
-            second.snapshot.callable_signatures.get(&unrelated).expect("unrelated signature")
+            second.snapshot.callable_signatures.get(&unrelated).expect("unrelated signature"),
+            &second.snapshot.store,
         ),
         unrelated_signature_before,
         "unrelated provider signature must remain stable across SCC retraction"
@@ -1025,6 +1029,7 @@ class Probe {
     let stage_b_scc_fingerprints = [&left, &right].map(|callable_id| {
         phalcom_semantic::db::fingerprint::callable_signature_product_fingerprint(
             second.snapshot.callable_signatures.get(callable_id).expect("stage-B SCC signature"),
+            &second.snapshot.store,
         )
     });
     for index in 0..stage_a_scc_fingerprints.len() {
@@ -1113,6 +1118,7 @@ class Probe {
     let stage_c_scc_fingerprints = [&left, &right].map(|callable_id| {
         phalcom_semantic::db::fingerprint::callable_signature_product_fingerprint(
             third.snapshot.callable_signatures.get(callable_id).expect("stage-C SCC signature"),
+            &third.snapshot.store,
         )
     });
     for index in 0..stage_b_scc_fingerprints.len() {

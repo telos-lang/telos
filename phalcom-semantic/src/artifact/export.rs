@@ -7419,9 +7419,9 @@ mod package_owned_identity_tests {
         .unwrap();
 
         let key = QueryKey::CallableSignature(callable);
-        let query_product_fingerprint = crate::db::fingerprint::callable_signature_product_fingerprint(&signature);
+        let query_product_fingerprint = crate::db::fingerprint::callable_signature_product_fingerprint(&signature, &snapshot.store);
         let query_entry = CanonicalQueryEntry {
-            input_fingerprint: crate::db::fingerprint::callable_signature_input_fingerprint(&signature),
+            input_fingerprint: crate::db::fingerprint::callable_signature_input_fingerprint(&signature, &snapshot.store),
             product_fingerprint: query_product_fingerprint,
             dependencies: Arc::from([]),
             product: Arc::new(SemanticProduct::CallableSignature(Arc::new(CallableSignatureProduct::new(

@@ -123,8 +123,8 @@ fn row_body_only_edit_preserves_signature_semantics() {
         .get(&api_callable(&module))
         .expect("updated row signature");
     assert_eq!(
-        callable_signature_product_fingerprint(signature_a),
-        callable_signature_product_fingerprint(signature_b),
+        callable_signature_product_fingerprint(signature_a, &update_a.snapshot.store),
+        callable_signature_product_fingerprint(signature_b, &update_b.snapshot.store),
         "body-only edit must preserve canonical row signature product"
     );
     let signature_state = session

@@ -24,7 +24,33 @@ in. Never just drop the input.
 Choose one of these per site. The fingerprinter is the right fit wherever a
 `StaticValueStore` is in scope.
 
-## L1: `CallableSignature` / `FieldSignature` product fingerprints hash raw `TypeId` (HIGH)
+## L1: `CallableSignature` / `FieldSignature` product fingerprints hash raw `TypeId` (FIXED)
+
+**Status: fixed** on `feat/artifact-universe-consolidation` (commit
+"fix(semantic): fingerprint callable and field signatures portably"). Covered:
+
+- `CallableSignature`: `callable_signature_{input,product}_fingerprint(sig, store)`.
+- `FieldSignature`: `field_signature_{input,product}_fingerprint(sig, store)`.
+- `CallableDefinition`: `callable_definition_{input,product}_fingerprint(def, store)`
+  (the embedded signature). The duplicate copy in `artifact/query.rs` is gone;
+  that path calls the `fingerprint.rs` function with `snapshot.store`.
+
+Every `DeclaredTypeFact`, `ParameterContract`, `TypeKnowledge` and generic
+constraint goes through `PortableIdentity::{type_term, ty, generic_constraint}`;
+constraints combine with `unordered`. Callers thread the store:
+`query_bootstrap_callable_signature` and `query_callable_definition` gained a
+`store: &TypeStore` parameter, the canonical-image paths use `snapshot.store`,
+and artifact import (`reconstruct_structural_query_products`) uses the
+reconstructed graph's store. Tests in
+`phalcom-semantic/tests/semantic/incremental/fingerprints.rs`: allocation
+shift keeps callable/field product and input fingerprints equal; a changed
+parameter/field type changes them; generic-constraint order does not matter.
+
+A `TypeId` absent from the store still hashes as `unresolved(id)`, i.e. by
+slot. That only happens for dangling ids (hand-built test signatures).
+
+Original finding, kept for reference:
+
 
 - **File / symbol:** `phalcom-semantic/src/db/fingerprint.rs`,
   `hash_callable_semantic_signature` (`parameter.declared_type.hash`,
@@ -56,6 +82,22 @@ Choose one of these per site. The fingerprinter is the right fit wherever a
   parameter type, and assert equal signature fingerprints; (b) change the
   parameter type `Int` to `String` with the same allocation pattern and assert
   the fingerprints differ.
+
+## L1b: trait surface, iteration requirement and realization selection still hash store-relative signatures (OPEN)
+
+- **File / symbol:** `fingerprint.rs`. `hash_trait_surface` and
+  `hash_iteration_requirement` (two sites) call the private
+  `callable_signature_store_relative_fingerprint`;
+  `hash_realization_capability_selection` calls the raw
+  `hash_callable_semantic_signature`. Both are the pre-L1 raw-`TypeId` digest.
+- **Why unstable:** same as L1. Wherever these products persist, the embedded
+  signatures carry allocation-history slots.
+- **Replacement:** thread a `TypeStore` into `trait_surface_product_fingerprint`,
+  the iteration-requirement fingerprints and the realization-selection hash,
+  then switch to `hash_callable_semantic_signature_portable` and delete the
+  raw function and `callable_signature_store_relative_fingerprint`.
+- **Scope:** small-to-medium (caller threading, like L1).
+- **Tests:** the L1 allocation-shift pair, applied to each product.
 
 ## L2: static-definition program fingerprint hashes `Debug` of `TypeId` / `StaticValueRef` (latent)
 

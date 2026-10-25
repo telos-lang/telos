@@ -602,7 +602,7 @@ class Caller { invoke(_ value: Good) { value.value() } }
     let first_plan = first.snapshot.conformance_witness_plans.get(&good_impl).expect("initial Good plan");
     let first_plan_state = session.db().query_state(&dispatch_key).expect("published plan query");
     assert_eq!(first_plan_state.product_fingerprint(), Some(first_plan.fingerprint));
-    let signature_fingerprint = phalcom_semantic::db::fingerprint::callable_signature_product_fingerprint(canonical_default);
+    let signature_fingerprint = phalcom_semantic::db::fingerprint::callable_signature_product_fingerprint(canonical_default, &first.snapshot.store);
     assert!(session.db().index().dependencies_of(&dispatch_key).is_some_and(|edges| {
         edges
             .iter()

@@ -23,6 +23,7 @@ use crate::types::denotation::SemanticDenotation;
 use crate::types::evidence::TypeKnowledge;
 use crate::types::id::TypeId;
 use crate::types::outcome::{BlockReason, BudgetReport};
+use crate::declaration_type::{DeclaredTypeFact, DeclaredTypeState};
 use crate::types::parameter::{GenericBinderHeader, GenericSignature};
 use crate::types::store::TypeStore;
 use phalcom_ast::ast::{ClassMember, IndexAccessor, ParameterDef, RestMode, Statement};
@@ -623,6 +624,181 @@ fn hash_return_contract_validation(validation: ReturnContractValidation, hasher:
     }
 }
 
+/// Digests a declared type fact by type *meaning*: a canonical type goes
+/// through [`PortableIdentity::type_term`], never through its `TypeId` arena
+/// slot, so the digest survives store reconstruction and allocation shifts.
+fn hash_declared_type_fact_portable(fact: &DeclaredTypeFact, identity: &PortableIdentity<'_>, hasher: &mut impl Hasher) {
+    match &fact.state {
+        DeclaredTypeState::Known(term) => {
+            0u8.hash(hasher);
+            identity.type_term(term).hash(hasher);
+        }
+        DeclaredTypeState::Dynamic(reason) => {
+            1u8.hash(hasher);
+            reason.hash(hasher);
+        }
+        DeclaredTypeState::Unknown(reason) => {
+            2u8.hash(hasher);
+            reason.hash(hasher);
+        }
+    }
+    fact.basis.hash(hasher);
+}
+
+/// [`hash_parameter_contract`] with every type digested structurally.
+fn hash_parameter_contract_portable(contract: &crate::signature::ParameterContract, identity: &PortableIdentity<'_>, hasher: &mut impl Hasher) {
+    match contract {
+        crate::signature::ParameterContract::Fixed(fact) => {
+            0u8.hash(hasher);
+            hash_declared_type_fact_portable(fact, identity, hasher);
+        }
+        crate::signature::ParameterContract::Rest { mode, contract } => {
+            1u8.hash(hasher);
+            hash_rest_mode(*mode, hasher);
+            match contract {
+                crate::signature::RestValueContract::Unconstrained => 0u8.hash(hasher),
+                crate::signature::RestValueContract::Element(fact) => {
+                    1u8.hash(hasher);
+                    hash_declared_type_fact_portable(fact, identity, hasher);
+                }
+                crate::signature::RestValueContract::Lane(lane) => {
+                    2u8.hash(hasher);
+                    identity.ty(*lane).hash(hasher);
+                }
+                crate::signature::RestValueContract::Invalid(reason) => {
+                    3u8.hash(hasher);
+                    reason.hash(hasher);
+                }
+            }
+        }
+    }
+}
+
+/// [`hash_type_knowledge_option`] without provenance, with the known type
+/// digested structurally.
+fn hash_type_knowledge_option_portable(value: &Option<TypeKnowledge>, identity: &PortableIdentity<'_>, hasher: &mut impl Hasher) {
+    match value {
+        None => 0u8.hash(hasher),
+        Some(TypeKnowledge::Known(evidence)) => {
+            1u8.hash(hasher);
+            0u8.hash(hasher);
+            identity.ty(evidence.ty()).hash(hasher);
+            evidence.status().hash(hasher);
+            evidence.origin().hash(hasher);
+        }
+        Some(TypeKnowledge::Unknown(reason)) => {
+            1u8.hash(hasher);
+            1u8.hash(hasher);
+            reason.hash(hasher);
+        }
+        Some(TypeKnowledge::Dynamic(reason)) => {
+            1u8.hash(hasher);
+            2u8.hash(hasher);
+            reason.hash(hasher);
+        }
+    }
+}
+
+/// [`hash_generic_signature`] with constraints digested structurally and
+/// combined order-independently (raw constraint order sorts by `TypeId`).
+fn hash_generic_signature_portable(signature: &GenericSignature, identity: &PortableIdentity<'_>, hasher: &mut impl Hasher) {
+    signature.owner.hash(hasher);
+    if signature.parameter_kind_shapes.len() == signature.parameters.len()
+        && signature.parameter_variances.len() == signature.parameters.len()
+        && signature.parameter_modes.len() == signature.parameters.len()
+    {
+        signature.parameter_kind_shapes.hash(hasher);
+        signature.parameter_variances.hash(hasher);
+        signature.parameter_modes.hash(hasher);
+    } else {
+        "legacy-generic-parameter-metadata-absent".hash(hasher);
+    }
+    unordered(signature.constraints.iter().map(|constraint| identity.generic_constraint(constraint))).hash(hasher);
+}
+
+/// Portable digest of a callable signature: every type is hashed by meaning
+/// through `identity`, so equal signatures in differently allocated stores
+/// fingerprint equally (fingerprint-raw-id-ledger L1).
+fn hash_callable_semantic_signature_portable(
+    signature: &CallableSemanticSignature,
+    include_source: bool,
+    identity: &PortableIdentity<'_>,
+    hasher: &mut impl Hasher,
+) {
+    signature.callable.hash(hasher);
+    signature.owner.hash(hasher);
+    signature.side.hash(hasher);
+    signature.selector.hash(hasher);
+    match &signature.generics {
+        Some(generics) => {
+            1u8.hash(hasher);
+            hash_generic_signature_portable(generics, identity, hasher);
+        }
+        None => 0u8.hash(hasher),
+    }
+    signature.parameters.len().hash(hasher);
+    for parameter in &signature.parameters {
+        parameter.id.hash(hasher);
+        parameter.local_name.hash(hasher);
+        parameter.external_label.hash(hasher);
+        hash_rest_mode(parameter.rest, hasher);
+        hash_declared_type_fact_portable(&parameter.declared_type, identity, hasher);
+        hash_parameter_contract_portable(&parameter.contract, identity, hasher);
+        if include_source {
+            match &parameter.source {
+                Some(source) => {
+                    1u8.hash(hasher);
+                    hash_source_span(source, hasher);
+                }
+                None => 0u8.hash(hasher),
+            }
+        }
+    }
+    hash_declared_type_fact_portable(&signature.declared_return, identity, hasher);
+    hash_return_contract_validation(signature.return_validation, hasher);
+    hash_type_knowledge_option_portable(&signature.inferred_return, identity, hasher);
+    if include_source {
+        match &signature.source {
+            Some(source) => {
+                1u8.hash(hasher);
+                hash_callable_source_span(source, hasher);
+            }
+            None => 0u8.hash(hasher),
+        }
+    }
+    signature.implementation.hash(hasher);
+    signature.native_id.hash(hasher);
+    signature.effects.hash(hasher);
+    signature.raises.hash(hasher);
+    signature.flow.hash(hasher);
+    signature.lifecycle.hash(hasher);
+}
+
+/// Portable digest of a field signature (fingerprint-raw-id-ledger L1).
+fn hash_field_semantic_signature_portable(signature: &FieldSemanticSignature, include_source: bool, identity: &PortableIdentity<'_>, hasher: &mut impl Hasher) {
+    signature.field.hash(hasher);
+    signature.owner.hash(hasher);
+    signature.side.hash(hasher);
+    signature.name.hash(hasher);
+    signature.mutable.hash(hasher);
+    hash_declared_type_fact_portable(&signature.declared_type, identity, hasher);
+    if include_source {
+        match &signature.source {
+            Some(source) => {
+                1u8.hash(hasher);
+                hash_source_span(source, hasher);
+            }
+            None => 0u8.hash(hasher),
+        }
+    }
+}
+
+/// Store-relative signature digest: hashes `TypeId` arena slots directly.
+///
+/// Kept only for nested consumers that have no `TypeStore` in scope yet
+/// (trait surfaces, iteration requirements, realization selections). Their
+/// fingerprints are still allocation-sensitive — fingerprint-raw-id-ledger
+/// L1b. Do not add new callers.
 fn hash_callable_semantic_signature(signature: &CallableSemanticSignature, include_source: bool, hasher: &mut impl Hasher) {
     signature.callable.hash(hasher);
     signature.owner.hash(hasher);
@@ -671,24 +847,6 @@ fn hash_callable_semantic_signature(signature: &CallableSemanticSignature, inclu
     signature.raises.hash(hasher);
     signature.flow.hash(hasher);
     signature.lifecycle.hash(hasher);
-}
-
-fn hash_field_semantic_signature(signature: &FieldSemanticSignature, include_source: bool, hasher: &mut impl Hasher) {
-    signature.field.hash(hasher);
-    signature.owner.hash(hasher);
-    signature.side.hash(hasher);
-    signature.name.hash(hasher);
-    signature.mutable.hash(hasher);
-    signature.declared_type.hash(hasher);
-    if include_source {
-        match &signature.source {
-            Some(source) => {
-                1u8.hash(hasher);
-                hash_source_span(source, hasher);
-            }
-            None => 0u8.hash(hasher),
-        }
-    }
 }
 
 fn hash_budget_report(report: &BudgetReport, hasher: &mut impl Hasher) {
@@ -1236,12 +1394,12 @@ fn hash_iteration_requirement(
             identity.generic_conformance_key(conformance).hash(hasher);
             hash_generic_conformance_evidence(evidence, identity, hasher);
             requirement.hash(hasher);
-            callable_signature_product_fingerprint(signature).raw().hash(hasher);
+            callable_signature_store_relative_fingerprint(signature).raw().hash(hasher);
         }
         crate::checker::analysis::ForIterationRequirementResolution::AbstractRequirement { requirement, signature } => {
             1u8.hash(hasher);
             requirement.hash(hasher);
-            callable_signature_product_fingerprint(signature).raw().hash(hasher);
+            callable_signature_store_relative_fingerprint(signature).raw().hash(hasher);
         }
     }
 }
@@ -1647,21 +1805,35 @@ pub fn declaration_surface_product_fingerprint(surface: &DeclarationSurface) -> 
 }
 
 /// Computes the source-sensitive input identity of a callable semantic signature.
-pub fn callable_signature_input_fingerprint(signature: &CallableSemanticSignature) -> InputFingerprint {
+///
+/// Types are digested by meaning through `store`, so the identity is
+/// independent of `TypeId` allocation order.
+pub fn callable_signature_input_fingerprint(signature: &CallableSemanticSignature, store: &TypeStore) -> InputFingerprint {
     let mut hasher = StableHasher::new();
-    hash_callable_semantic_signature(signature, true, &mut hasher);
+    hash_callable_semantic_signature_portable(signature, true, &PortableIdentity::new(store), &mut hasher);
     finish_input(hasher)
 }
 
 /// Computes semantic product fingerprint for a callable semantic signature.
-pub fn callable_signature_product_fingerprint(signature: &CallableSemanticSignature) -> ProductFingerprint {
+///
+/// Types are digested by meaning through `store`, so equal signatures in
+/// differently allocated stores fingerprint equally.
+pub fn callable_signature_product_fingerprint(signature: &CallableSemanticSignature, store: &TypeStore) -> ProductFingerprint {
+    let mut hasher = StableHasher::new();
+    hash_callable_semantic_signature_portable(signature, false, &PortableIdentity::new(store), &mut hasher);
+    finish_product(hasher)
+}
+
+/// Store-relative signature product digest for nested consumers without a
+/// `TypeStore` (fingerprint-raw-id-ledger L1b). Do not add new callers.
+fn callable_signature_store_relative_fingerprint(signature: &CallableSemanticSignature) -> ProductFingerprint {
     let mut hasher = StableHasher::new();
     hash_callable_semantic_signature(signature, false, &mut hasher);
     finish_product(hasher)
 }
 
-fn callable_definition_fingerprint_value(definition: &crate::impls::EffectiveCallableDefinition) -> u64 {
-    let signature_fingerprint = callable_signature_product_fingerprint(&definition.signature);
+fn callable_definition_fingerprint_value(definition: &crate::impls::EffectiveCallableDefinition, store: &TypeStore) -> u64 {
+    let signature_fingerprint = callable_signature_product_fingerprint(&definition.signature, store);
     let origin_tag = match &definition.origin {
         crate::impls::CallableDefinitionOrigin::PrimaryDeclaration => 0_u64,
         crate::impls::CallableDefinitionOrigin::InherentImpl(impl_id) => {
@@ -1684,28 +1856,31 @@ fn callable_definition_fingerprint_value(definition: &crate::impls::EffectiveCal
         ^ body_provenance_tag.rotate_left(23)
 }
 
-/// Computes the current-main input identity of one complete accepted callable
-/// definition. The same semantic fields define the product identity because
-/// incidental source ranges live in the embedded signature's product hash.
-pub fn callable_definition_input_fingerprint(definition: &crate::impls::EffectiveCallableDefinition) -> InputFingerprint {
-    InputFingerprint::new(callable_definition_fingerprint_value(definition))
+/// Computes the input identity of one complete accepted callable definition.
+/// The same semantic fields define the product identity because incidental
+/// source ranges live in the embedded signature's product hash, which is
+/// digested portably through `store`.
+pub fn callable_definition_input_fingerprint(definition: &crate::impls::EffectiveCallableDefinition, store: &TypeStore) -> InputFingerprint {
+    InputFingerprint::new(callable_definition_fingerprint_value(definition, store))
 }
 
-pub fn callable_definition_product_fingerprint(definition: &crate::impls::EffectiveCallableDefinition) -> ProductFingerprint {
-    ProductFingerprint::new(callable_definition_fingerprint_value(definition))
+/// Computes the product identity of one complete callable definition; the
+/// embedded signature is digested portably through `store`.
+pub fn callable_definition_product_fingerprint(definition: &crate::impls::EffectiveCallableDefinition, store: &TypeStore) -> ProductFingerprint {
+    ProductFingerprint::new(callable_definition_fingerprint_value(definition, store))
 }
 
 /// Computes the source-sensitive input identity of a canonical field signature.
-pub fn field_signature_input_fingerprint(signature: &FieldSemanticSignature) -> InputFingerprint {
+pub fn field_signature_input_fingerprint(signature: &FieldSemanticSignature, store: &TypeStore) -> InputFingerprint {
     let mut hasher = StableHasher::new();
-    hash_field_semantic_signature(signature, true, &mut hasher);
+    hash_field_semantic_signature_portable(signature, true, &PortableIdentity::new(store), &mut hasher);
     finish_input(hasher)
 }
 
 /// Computes the range-free semantic product identity of a canonical field signature.
-pub fn field_signature_product_fingerprint(signature: &FieldSemanticSignature) -> ProductFingerprint {
+pub fn field_signature_product_fingerprint(signature: &FieldSemanticSignature, store: &TypeStore) -> ProductFingerprint {
     let mut hasher = StableHasher::new();
-    hash_field_semantic_signature(signature, false, &mut hasher);
+    hash_field_semantic_signature_portable(signature, false, &PortableIdentity::new(store), &mut hasher);
     finish_product(hasher)
 }
 
@@ -1829,7 +2004,7 @@ fn hash_trait_surface(surface: &crate::traits::TraitSurface, include_source: boo
     for (requirement, member) in &surface.members {
         requirement.hash(hasher);
         member.callable.hash(hasher);
-        callable_signature_product_fingerprint(&member.signature).raw().hash(hasher);
+        callable_signature_store_relative_fingerprint(&member.signature).raw().hash(hasher);
         member.visibility.hash(hasher);
         member.default_present.hash(hasher);
         member.default_source.is_some().hash(hasher);

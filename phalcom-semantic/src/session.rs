@@ -4310,7 +4310,7 @@ impl SemanticWorkspaceSession {
                 self.db.metrics().record_hit();
                 continue;
             }
-            match query_bootstrap_callable_signature(&mut self.db, Arc::new(signature.clone())) {
+            match query_bootstrap_callable_signature(&mut self.db, &self.store, Arc::new(signature.clone())) {
                 QueryOutcome::Ready(_) => {}
                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
@@ -4632,7 +4632,7 @@ impl SemanticWorkspaceSession {
                 && !structural_work_modules.contains(definition.callable.module())
                 && (formal_work_modules.contains(definition.callable.module()) || semantic_work_modules.contains(definition.callable.module()))
         }) {
-            match query_callable_definition(&mut self.db, Arc::new(definition.clone())) {
+            match query_callable_definition(&mut self.db, &self.store, Arc::new(definition.clone())) {
                 QueryOutcome::Ready(_) => {}
                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
@@ -4667,7 +4667,7 @@ impl SemanticWorkspaceSession {
                     callable_signatures.insert(signature.clone());
                     signature
                 };
-                match query_bootstrap_callable_signature(&mut self.db, Arc::new(signature)) {
+                match query_bootstrap_callable_signature(&mut self.db, &self.store, Arc::new(signature)) {
                     QueryOutcome::Ready(_) => {}
                     QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
                     QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
@@ -5703,9 +5703,9 @@ impl SemanticWorkspaceSession {
                                             inherent_body_context: None,
                                         };
                                         callable_definitions.insert(callable.clone(), definition.clone());
-                                        let _ = query_callable_definition(&mut self.db, Arc::new(definition));
+                                        let _ = query_callable_definition(&mut self.db, &*context.store, Arc::new(definition));
                                         callable_signatures.insert(signature.clone());
-                                        let _ = query_bootstrap_callable_signature(&mut self.db, Arc::new(signature));
+                                        let _ = query_bootstrap_callable_signature(&mut self.db, &*context.store, Arc::new(signature));
                                     }
                                 }
                                 if let Some(associated_plan) = source_associated_type_plan.take() {
@@ -5849,9 +5849,9 @@ impl SemanticWorkspaceSession {
                                         inherent_body_context: None,
                                     };
                                     callable_definitions.insert(callable.clone(), definition.clone());
-                                    let _ = query_callable_definition(&mut self.db, Arc::new(definition));
+                                    let _ = query_callable_definition(&mut self.db, &*context.store, Arc::new(definition));
                                     callable_signatures.insert(signature.clone());
-                                    let _ = query_bootstrap_callable_signature(&mut self.db, Arc::new(signature));
+                                    let _ = query_bootstrap_callable_signature(&mut self.db, &*context.store, Arc::new(signature));
 
                                     rule_requirements.insert(
                                         requirement.requirement.clone(),
@@ -6165,7 +6165,7 @@ impl SemanticWorkspaceSession {
                                     }),
                                 };
                                 callable_definitions.insert(definition.callable.clone(), definition.clone());
-                                let _ = query_callable_definition(&mut self.db, Arc::new(definition.clone()));
+                                let _ = query_callable_definition(&mut self.db, &self.store, Arc::new(definition.clone()));
                             }
                         }
                     }
@@ -6279,7 +6279,7 @@ impl SemanticWorkspaceSession {
                 let _ = query_bootstrap_declaration_surface(&mut self.db, target.clone(), effective.surface.clone());
 
                 for signature in effective.native_anchors.values() {
-                    match query_bootstrap_callable_signature(&mut self.db, Arc::new(signature.clone())) {
+                    match query_bootstrap_callable_signature(&mut self.db, &self.store, Arc::new(signature.clone())) {
                         QueryOutcome::Ready(signature) => {
                             callable_signatures.insert((*signature).clone());
                         }
@@ -6293,7 +6293,7 @@ impl SemanticWorkspaceSession {
                 for definition in effective.definitions.values() {
                     if matches!(definition.origin, crate::impls::CallableDefinitionOrigin::InherentImpl(_)) {
                         callable_definitions.insert(definition.callable.clone(), definition.clone());
-                        let _ = query_callable_definition(&mut self.db, Arc::new(definition.clone()));
+                        let _ = query_callable_definition(&mut self.db, &self.store, Arc::new(definition.clone()));
                         let callable_id = definition.callable.clone();
                         // Freshly accepted inherent definitions must publish their
                         // signatures even when this module has an older snapshot.
@@ -7624,7 +7624,7 @@ impl SemanticWorkspaceSession {
         // before allowing the ordinary inferred-result refresh to consume
         // them. The returned SCC set is withheld from that generic loop.
         let (withheld_cycle_callables, cycle_reanalysis_roots) =
-            retract_stale_unseeded_callable_result_cycles(&mut self.db, &callable_analyses, &mut callable_signatures, &mut dispatch)?;
+            retract_stale_unseeded_callable_result_cycles(&mut self.db, &self.store, &callable_analyses, &mut callable_signatures, &mut dispatch)?;
         if !cycle_reanalysis_roots.is_empty() {
             let signature_roots = cycle_reanalysis_roots.iter().cloned().map(QueryKey::CallableSignature).collect::<BTreeSet<_>>();
             let downstream_bodies = self
@@ -12858,7 +12858,7 @@ fn revalidate_downstream_callable_body(
     }
     let definition = definitions.get(callable).cloned().map(Arc::new);
     if let Some(definition) = &definition {
-        ready_or_error(query_callable_definition(db, definition.clone()))?;
+        ready_or_error(query_callable_definition(db, store, definition.clone()))?;
     }
     let Some((body, body_range)) = source_body_for_callable(callable, definition.as_deref(), unit) else {
         return Ok(());
@@ -13017,6 +13017,7 @@ fn publishable_inferred_return(
 /// reanalysis after their stale signature products are retracted.
 fn retract_stale_unseeded_callable_result_cycles(
     db: &mut SemanticDb,
+    store: &TypeStore,
     callable_analyses: &HashMap<CallableId, Arc<crate::checker::analysis::CallableAnalysis>>,
     callable_signatures: &mut crate::signature::CallableSignatureTable,
     dispatch: &mut SurfaceDispatchResolver,
@@ -13053,7 +13054,7 @@ fn retract_stale_unseeded_callable_result_cycles(
         // declaration-owned results never enter this retraction path.
         signature.inferred_return = None;
         let signature = Arc::new(signature.clone());
-        match crate::db::query::query_bootstrap_callable_signature(db, signature.clone()) {
+        match crate::db::query::query_bootstrap_callable_signature(db, store, signature.clone()) {
             QueryOutcome::Ready(_) => {}
             QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
             QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
@@ -13303,7 +13304,7 @@ fn refresh_inferred_callable_results(inputs: InferredCallableRefreshInputs<'_>) 
             let new_public = signature_mut.published_return_knowledge();
             if trait_default_callables.contains(&signature_id) {
                 let updated_signature = Arc::new(signature_mut.clone());
-                match query_bootstrap_callable_signature(db, updated_signature) {
+                match query_bootstrap_callable_signature(db, store, updated_signature) {
                     QueryOutcome::Ready(_) => {}
                     QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
                     QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
@@ -13745,7 +13746,7 @@ fn publish_conformance_witness_plans(
                 // TraitSurface dependency above.
                 continue;
             };
-            ready_or_error(query_bootstrap_callable_signature(db, Arc::new(signature.clone())))?;
+            ready_or_error(query_bootstrap_callable_signature(db, store, Arc::new(signature.clone())))?;
             let signature_key = QueryKey::CallableSignature(member.callable.clone());
             let Some(observed_fingerprint) = db.ready_product_fingerprint(&signature_key) else {
                 return Err(QueryOutcome::Failed(format!(

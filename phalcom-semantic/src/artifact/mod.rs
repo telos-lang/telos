@@ -611,6 +611,7 @@ impl<'a> ArtifactImportTransaction<'a> {
             &semantic_aggregates,
             &associated_authority,
             &callable_authority,
+            &reconstructed.store,
             &owners,
             &payload.semantic_world,
             child,
