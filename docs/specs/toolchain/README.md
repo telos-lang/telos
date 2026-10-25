@@ -1,143 +1,132 @@
 # Telos Toolchain
 
-This directory defines the initial architecture of the Telos development toolchain.
+**Status:** Proposed consolidated specification
 
-The toolchain is split deliberately between two principal user-facing tools:
+This directory defines the complete local-first architecture of the Telos developer toolchain.
 
-- **`archon`** is the project, package, dependency, build, cache, registry, test, benchmark, and toolchain orchestrator.
-- **`telos`** is the compiler/runtime driver. It operates on an already-resolved compilation environment and owns Telos language realization: parsing, linking, semantic analysis, compiler-artifact import/export, executable lowering, and runtime execution.
+The two principal command surfaces remain deliberately distinct:
+
+- **Archon** owns project/package discovery, dependency resolution, lock authority, installed-toolchain selection, registry access, cache policy, build orchestration, publication, testing, benchmarking, and developer observability.
+- **Telos** owns language realization: source parsing, module/world realization, semantic analysis, compiler-artifact import/export/validation, executable lowering, artifact inspection, verification, and runtime execution.
 
 The governing boundary is:
 
-> **Archon owns reproducible project realization. Telos owns language realization.**
+> **Archon decides the exact world that should exist. Telos validates and realizes that exact world.**
 
-This split is architectural, not cosmetic. `archon` MUST NOT duplicate compiler semantics, and `telos` MUST NOT grow into a package manager, registry client, version solver, or cache-policy engine.
+Neither side may recover from missing authority by silently performing the other's job.
 
 ---
 
-## 1. The toolchain at a glance
+## Core authority model
 
-A normal user workflow is package-oriented:
+The toolchain distinguishes the following durable and disposable concepts.
+
+| Concept | Meaning | Mutable? | Authority? |
+|---|---|---:|---:|
+| `Archon.toml` | package requirements and target declarations | Yes | Yes |
+| `Archon.lock` | exact resolved registry-release graph | Yes, transactionally | Yes |
+| exact toolchain generation | Archon + Telos + Universe + compatibility | No | Yes |
+| `stable` / `nightly` | selectors to exact toolchain generations | Yes | Selection authority |
+| user default | selector used absent stronger choice | Yes | Selection authority |
+| registry release | immutable published package source | No | Yes |
+| `.telosc` package artifact | immutable completed compiler generation | No | Compiler authority |
+| BuildKey index | request → immutable result lookup | Yes | No |
+| global content-addressed cache | reconstructable immutable objects | No after publication | No |
+| project `.archon/` | workspace build/incremental state | Yes | No |
+| artifact inspection report | extracted/read-only information | No | No |
+| diagnostic rendering | human/machine presentation | No | No |
+
+A critical invariant follows:
+
+> **Caches and selectors can locate authority; they do not become authority themselves.**
+
+---
+
+## Host storage model
+
+The default local developer model is lifecycle-specific:
 
 ```text
-developer
-   │
-   ▼
-archon
-   │
-   ├── reads Archon.toml
-   ├── reads / updates Archon.lock
-   ├── resolves the active toolchain
-   ├── resolves Universe
-   ├── resolves path and registry dependencies
-   ├── chooses package targets
-   ├── consults project and global caches
-   ├── constructs a resolved compilation request
-   └── invokes Telos
-           │
-           ▼
-         telos
-           │
-           ├── imports compatible .telosc dependencies
-           ├── constructs / updates compiler semantic authority
-           ├── parses and links source that must be compiled
-           ├── performs semantic analysis
-           ├── lowers requested executable targets
-           ├── freezes package compiler artifacts
-           └── executes already-resolved runnable products
+~/.local/bin/
+    archon
+    telos
+
+~/.config/archon/
+    config.toml
+
+~/.local/share/archon/
+    toolchains/
+    registries/
+
+~/.local/state/archon/
+    channels/
+    default-toolchain
+    locks/
+    logs/
+
+~/.cache/archon/
+    objects/
+    sources/
+    downloads/
+    indexes/
+
+<workspace>/.archon/
+    state/
+    incremental/
+    build/
 ```
 
-Most developers should interact primarily with `archon`.
+The toolchain MUST NOT use one default global `~/.archon` directory for unrelated lifetimes.
 
-Typical commands are expected to look like:
+`.archon/` means workspace-local generated state.
 
-```bash
-archon check
-archon build
-archon run
-archon test
-archon bench
-```
+Installed toolchains and registry releases are persistent data.
 
-`telos` remains directly useful for compiler development, artifact inspection, explicit low-level compilation, runtime execution, and tooling integration.
+Global cached objects are reconstructable and disposable.
 
 ---
 
-## 2. Core vocabulary
+## Toolchain generations and selectors
 
-The following terms are used consistently throughout the toolchain specifications.
+An exact installed toolchain generation is immutable.
 
-### Package
-
-A **package** is the persistent Telos project identity and the principal semantic compilation/artifact boundary.
-
-A package owns:
-
-- one package identity;
-- one module world;
-- one production semantic generation;
-- zero or one library target;
-- zero or more binary targets;
-- zero or more test targets;
-- zero or more example targets;
-- zero or more benchmark targets;
-- one canonical package compiler artifact when frozen.
-
-A package is declared by an `Archon.toml`.
-
-### Target
-
-A **target** is a named product or development execution mode derived from a package.
-
-Initial target kinds are:
+It includes, at minimum:
 
 ```text
-lib      0..1
-bin      0..N
-test     0..N
-example  0..N
-bench    0..N
+Archon driver
+Telos compiler/runtime
+Universe artifact
+toolchain manifest
+component digests
+compatibility identity
+generation identity
 ```
 
-Targets are not independent compiler projects and do not establish independent package identity.
+Initial selectors:
 
-### Library target
+```text
+exact version
+stable
+nightly
+user default
+project selector
+environment override
+command-line +selector
+```
 
-The package's externally consumable library surface. A package may have at most one.
+`stable` and `nightly` are mutable references.
 
-### Binary target
+`default` is a user preference, not another channel.
 
-A runnable same-package executable rooted at a canonical Telos module entry.
+The final selection always resolves to one exact installed generation before normal package orchestration begins.
 
-### Test target
-
-An Archon-managed integration-test target. Initial Telos testing is integration-only: no unit-test declarations in production modules, no documentation tests, and no harness-free test mode.
-
-### Example target
-
-A runnable development target intended to demonstrate or exercise the package's public library surface.
-
-### Benchmark target
-
-An Archon-managed development target whose workload is compiled by Telos and measured/orchestrated by Archon.
-
-### Package release
-
-An immutable published package version in a registry. A release is fundamentally tied to an immutable source snapshot and registry authority, not permanently to one compiler artifact encoding.
-
-### Compiler artifact
-
-A `.telosc` file: an immutable, validated, portable compiler image representing completed compiler authority for one persistent package generation under a compatible Telos artifact/semantic ABI.
-
-### Build product
-
-Any result of a build operation. A package `.telosc`, executable product, benchmark executable, test harness product, or documentation output may all be build products.
+Archon and Telos proxies MUST resolve the same exact generation in the same invocation context.
 
 ---
 
-## 3. Package and target architecture
+## Package model
 
-The initial package model is:
+A package remains the persistent semantic/artifact boundary.
 
 ```text
 Package
@@ -148,560 +137,411 @@ Package
 └── bench     0..N
 ```
 
-The package—not the individual target—is the semantic compiler ownership boundary.
+Production package semantic authority is target-independent where practical.
 
-For a mixed package:
+Tests, examples, and benchmarks are development overlays.
+
+The package's canonical compiler artifact is one atomic `.telosc` per completed production package generation, not one public artifact per module/source file.
+
+---
+
+## Registry releases
+
+A registry release is immutable source authority.
+
+Conceptually:
 
 ```text
-atlas
-├── lib: atlas
-├── bin: atlas          -> atlas.cli
-├── bin: atlas-server   -> atlas.server
-├── test: protocol      -> atlas_tests.protocol
-├── example: basic      -> atlas_examples.basic
-└── bench: throughput   -> atlas_benches.throughput
+RegistryId
+PackageName
+PackageVersion
+SourceDigest
+PublishedManifestDigest
+normalized dependency requirements
+canonical source snapshot
 ```
 
-the normal production semantic world remains one package world:
+The first registry is:
 
 ```text
-atlas package source
+local
+```
+
+The local registry is persistent data, not cache.
+
+A release is not defined by one `.telosc` because a single immutable source release may be compiled under multiple toolchain generations.
+
+---
+
+## Build and cache model
+
+Archon resolves exact input authority and constructs `ResolvedBuildPlan`.
+
+Telos consumes that plan.
+
+```text
+Archon.toml + Archon.lock
         │
+        ├── exact toolchain generation
+        ├── exact Universe
+        ├── exact registry/path authorities
+        ├── target selection
+        ├── build/cache policy
         ▼
-module world
-        │
+ResolvedBuildPlan
         ▼
-semantic generation
-        │
-        ├── library exposure
-        ├── binary target closure: atlas
-        └── binary target closure: atlas-server
-```
-
-Development targets are overlays over that production package authority:
-
-```text
-production package generation
-        │
-        ├── test overlay
-        ├── example overlay
-        └── benchmark overlay
-```
-
-They do not redefine package identity.
-
-The detailed target and manifest rules are specified in [`package-model-and-manifest.md`](./package-model-and-manifest.md).
-
----
-
-## 4. `Archon.toml` and `Archon.lock`
-
-`Archon.toml` is the authoritative package manifest.
-
-It describes package identity, targets, dependencies, development dependencies, and package-level Archon configuration.
-
-`Archon.lock` records the exact resolved dependency authority selected from version requirements.
-
-Their responsibilities differ:
-
-```text
-Archon.toml
-    desired package graph
-
-Archon.lock
-    exact resolved package graph
-```
-
-For example:
-
-```toml
-[dependencies]
-parse = "^1.2"
-```
-
-may resolve to an exact immutable registry release such as:
-
-```text
-local:parse@1.4.1
-```
-
-The lockfile exists so a future build can recover the same dependency authority rather than resolving whatever happens to be newest at that time.
-
-The manifest syntax and target semantics are owned by `package-model-and-manifest.md`.
-
-Registry and lockfile resolution semantics belong to the registry specifications.
-
----
-
-## 5. Archon and Telos responsibilities
-
-The split MUST remain explicit.
-
-| Responsibility | Owner |
-|---|---|
-| Parse Telos source | `telos` |
-| Build module semantic authority | `telos` |
-| Semantic analysis | `telos` |
-| `.telosc` import/export and validation | `telos` |
-| Executable lowering | `telos` |
-| Runtime execution | `telos` |
-| Read `Archon.toml` | `archon` |
-| Read/update `Archon.lock` | `archon` |
-| Workspace/package discovery | `archon` |
-| Version requirement solving | `archon` |
-| Registry access | `archon` |
-| Path dependency realization | `archon` |
-| Toolchain selection | `archon` |
-| Universe artifact selection | `archon` |
-| Cache lookup/promotion/GC policy | `archon` |
-| Target selection | `archon` |
-| Test harness orchestration | `archon` |
-| Benchmark orchestration/statistics | `archon` |
-| Package publication | `archon` |
-
-A useful test is:
-
-> If an operation requires `Archon.toml`, `Archon.lock`, registry selection, dependency solving, cache policy, workspace membership, or target selection, it belongs to Archon.
-
-Conversely:
-
-> Once all project and dependency choices are explicit, the remaining language/compiler operation belongs to Telos.
-
----
-
-## 6. Persistence is intentionally split into four domains
-
-The toolchain MUST NOT conflate installation state, registry authority, reusable global cache data, and mutable workspace state.
-
-### Toolchain store
-
-The toolchain store contains installed compiler-critical state:
-
-```text
-toolchain
-├── telos
-├── archon
-└── universe.telosc
-```
-
-The active Universe artifact is pinned as part of the installed toolchain. It is not merely an evictable cache entry.
-
-### Registry storage
-
-A registry stores durable package-release authority.
-
-The initial registry is local to one machine and contains immutable published package releases.
-
-Deleting a compiler cache MUST NOT delete registry releases.
-
-### Global cache
-
-The global cache stores disposable, reconstructable, immutable objects shared across projects.
-
-Examples include:
-
-- compiled `.telosc` package artifacts;
-- downloaded/canonical package source archives;
-- other content-addressed immutable compiler outputs.
-
-It is safe to garbage-collect these objects when they are no longer referenced.
-
-### Project-local `.archon/`
-
-A project's `.archon/` directory stores workspace-specific state:
-
-```text
-project/
-├── Archon.toml
-├── Archon.lock
-├── src/
-└── .archon/
-    ├── state/
-    ├── cache/
-    └── build/
-```
-
-Typical contents include:
-
-- source fingerprints;
-- project/module topology state;
-- incremental compiler reuse data;
-- query/product fingerprints;
-- target build indexes;
-- references to globally cached immutable artifacts.
-
-This state is disposable and MUST NOT define package authority.
-
----
-
-## 7. Whole-package artifact principle
-
-A `.telosc` compiler artifact is a freeze/thaw image of one completed package compiler generation.
-
-The initial architecture MUST use:
-
-> **one atomic package artifact per persistent package/project.**
-
-It MUST NOT use a public artifact-per-source-file or artifact-per-module model.
-
-For example:
-
-```text
-parse package
-├── parse
-├── parse.rule
-├── parse.combinators
-└── parse.internal
-```
-
-is frozen as:
-
-```text
-parse.telosc
-```
-
-not:
-
-```text
-parse.telosc
-parse-rule.telosc
-parse-combinators.telosc
-...
-```
-
-Fine-grained incrementality remains an internal compiler/cache concern.
-
-The artifact is the atomic portable publication boundary.
-
----
-
-## 8. Normal build flow
-
-A normal Archon build conceptually proceeds as follows:
-
-```text
-Archon.toml
-   │
-   ▼
-resolve toolchain
-   │
-   ▼
-resolve pinned Universe
-   │
-   ▼
-resolve path + registry dependencies
-   │
-   ▼
-consult Archon.lock
-   │
-   ▼
-find compatible dependency artifacts
-   │
-   ├── cache hit  ───────────────┐
-   │                             │
-   └── cache miss                │
-          │                      │
-          ▼                      │
-   compile immutable dependency  │
-          │                      │
-          ▼                      │
-     publish to cache            │
-          │                      │
-          └──────────────────────┘
-                    │
-                    ▼
-           construct resolved build plan
-                    │
-                    ▼
-                  telos
-                    │
-                    ▼
-        package semantic generation
-                    │
-          ┌─────────┴─────────┐
-          │                   │
-      freeze .telosc    emit target products
-```
-
-No lower compiler layer should independently repeat dependency resolution.
-
----
-
-## 9. Check, build, run, test, and bench are different operations
-
-The initial behavioral distinction is:
-
-### `archon check`
-
-Optimized for semantic feedback and incremental reuse.
-
-It may update project-local incremental state without freezing a new canonical package artifact.
-
-### `archon build`
-
-Produces stable requested build outputs.
-
-A successful build may freeze the completed package semantic generation into `.telosc` and emit executable target products.
-
-### `archon run`
-
-Selects one binary target—or one example target when explicitly requested—builds it if required, and executes it.
-
-### `archon test`
-
-Constructs and executes Archon-managed integration-test overlays.
-
-Tests consume the package library surface and development dependencies. They are not production package declarations.
-
-### `archon bench`
-
-Constructs benchmark overlays and delegates benchmark execution control, measurement, and reporting to Archon.
-
-The command-specific contract belongs to the future `archon-cli.md`.
-
----
-
-## 10. Dependencies have two fundamentally different authorities
-
-The initial dependency model intentionally distinguishes mutable development dependencies from immutable published dependencies.
-
-### Path dependency
-
-```toml
-[dependencies]
-parse = { path = "../parse" }
-```
-
-This means:
-
-> Use this mutable local package checkout as development authority.
-
-Path dependencies are expected to change as files change.
-
-### Registry dependency
-
-```toml
-[dependencies]
-parse = "^1.2"
-```
-
-This means:
-
-> Resolve an immutable published package release from the configured registry.
-
-A registry release cannot silently change after publication.
-
-Archon MUST preserve this distinction.
-
-It MUST NOT silently convert a registry dependency into an arbitrary source directory or treat a mutable checkout as the authoritative contents of an already-published package release.
-
----
-
-## 11. The initial registry is local
-
-The first package registry is intentionally local to one computer.
-
-It exists to exercise the actual package-resolution and publication model before a network registry exists.
-
-The local registry stores immutable releases such as:
-
-```text
-parse@1.2.0
-text@1.0.0
-slotmap@0.1.1
-```
-
-A release retains an immutable source snapshot and sufficient metadata for reproducible resolution.
-
-Compatible `.telosc` files are derived compiler products and may live in the global content-addressed cache.
-
-A future web registry MUST fit the same generic registry abstraction rather than changing package semantics.
-
-The abstract registry model and local registry implementation are specified separately.
-
----
-
-## 12. Universe is toolchain authority
-
-Universe is a special built-in package, but it follows the same compiler-artifact philosophy.
-
-Normal compilation should use a toolchain-pinned:
-
-```text
-universe.telosc
-```
-
-rather than reparsing/recompiling Universe source for every program.
-
-Rebuilding Universe is a dedicated bootstrap/toolchain operation:
-
-```text
-packages/universe source
-        │
+ValidatedBuildPlan
         ▼
-canonical Universe source compilation
-        │
-        ▼
-candidate universe.telosc
-        │
-        ▼
-decode / validate / parity checks
-        │
-        ▼
-toolchain promotion
+Telos
 ```
 
-Normal artifact loading MUST NOT silently fall back to source when an explicitly selected Universe artifact is corrupt or incompatible.
+The build system distinguishes:
 
-Archon may explicitly choose a source rebuild as a higher-level recovery/build operation.
+```text
+BuildKey
+    input identity
 
----
+ArtifactDigest
+    exact immutable output bytes
+```
 
-## 13. Determinism and authority
+Normal package-level cache reuse uses exact toolchain-generation identity.
 
-The toolchain should preserve several cross-cutting invariants.
-
-### Stable package authority
-
-Package identity must not depend on transient compiler session IDs, process IDs, memory addresses, or filesystem enumeration order.
-
-### Deterministic artifacts
-
-The same canonical inputs under the same compilation configuration should produce byte-identical portable artifacts.
-
-### Fail-closed artifact loading
-
-An incompatible or corrupt artifact must be rejected.
-
-### Atomic publication
-
-Artifact/cache/registry publication must not replace a known-good object with a partially written object.
-
-### Visibility remains semantic
-
-The fact that a private declaration is represented inside an artifact does not make it accessible to a consumer.
-
-### No duplicate semantic ontology
-
-Imported artifacts must reconstruct current compiler semantic products and authority. Wire DTOs are not a second semantic model.
+Artifact compatibility is separately validated by Telos.
 
 ---
 
-## 14. Specification ownership
+## Three kinds of incrementality
 
-The toolchain specifications are intentionally divided by responsibility.
+The toolchain deliberately separates:
 
-### [`package-model-and-manifest.md`](./package-model-and-manifest.md)
+### Whole-package artifact reuse
+
+Question:
+
+> Can Archon skip compiling this package entirely?
+
+Mechanism:
+
+```text
+BuildKey -> ArtifactDigest
+```
+
+### Retained workspace-session incrementality
+
+Question:
+
+> If recompilation is needed, can Telos recompute only affected compiler products while the workspace session remains live?
+
+Mechanism:
+
+```text
+SemanticWorkspaceSession
+ProgramCompilationSession
+```
+
+### Previous-generation artifact-seeded reuse
+
+Question:
+
+> Can a fresh process reuse eligible fine-grained compiler products from the previous immutable generation of the same package?
+
+Mechanism:
+
+```text
+PreviousGenerationBaseline
+stable source/module receipts
+query dependency fingerprints
+retirement/invalidation
+```
+
+These mechanisms MUST NOT be collapsed into an unspecified "incremental cache."
+
+---
+
+## Artifact inspection
+
+`.telosc` is inspectable compiler authority.
+
+`telos inspect` must ultimately expose bounded, structured views for:
+
+```text
+summary
+header
+sections
+compatibility
+modules
+semantic
+queries
+metadata
+executable
+```
+
+Inspection is read-only.
+
+It MUST NOT initialize runtime code, perform implicit registry resolution, or silently import the artifact as mutable compiler authority.
+
+Machine-readable inspection is a versioned structured protocol, not serialized Rust `Debug`.
+
+---
+
+## Diagnostics and output
+
+The toolchain uses one diagnostic design direction.
+
+Compiler, runtime, toolchain, registry, cache, build, publication, verification, and artifact-inspection failures are structured data rendered through the common `phalcom-diagnostics` substrate.
+
+The current runtime traceback design remains specialized for stacks/fibers, but its semantic styling direction is shared:
+
+```text
+severity roles
+identifier roles
+location roles
+source snippets
+context
+explanation
+guidance/help
+Unicode + ASCII fallback
+TTY-aware color
+NO_COLOR
+```
+
+No new subsystem should invent a second independent report renderer.
+
+---
+
+## Command ownership
+
+### Archon
 
 Owns:
 
-- package identity;
-- `Archon.toml`;
-- target kinds;
-- `lib`, `bin`, `test`, `example`, `bench`;
-- target entry semantics;
-- production vs development targets;
-- dependency declaration syntax;
-- manifest validation.
-
-### `builds-artifacts-and-caches.md`
-
-Will own:
-
-- build/check persistence behavior;
-- package artifact production;
-- project cache;
-- global cache;
-- content-addressed objects;
-- freshness and invalidation;
-- deterministic and transactional artifact publication.
-
-### `telos-cli.md`
-
-Will own the low-level Telos compiler/runtime command surface.
-
-### `archon-cli.md`
-
-Will own Archon command syntax, target selection, project orchestration, testing, benchmarking, package mutation, cache commands, and toolchain commands.
-
-### `registry.md`
-
-Will own the generic package registry abstraction, package release identity, version requirement solving, lockfile authority, and publication semantics.
-
-### `local-registry.md`
-
-Will own the first concrete registry implementation: the durable single-machine local registry.
-
-### `resolved-build-plan.md`
-
-Will define the normalized information contract passed from Archon to Telos once project/toolchain/dependency resolution is complete.
-
----
-
-## 15. Initial exclusions
-
-The first architecture deliberately does not define:
-
-- a network package registry;
-- remote package publication;
-- user accounts or authentication;
-- remote build caches;
-- distributed compilation;
-- multiple library targets per package;
-- unit-test declarations embedded in production source;
-- documentation tests;
-- harness-free test targets;
-- arbitrary target-specific package identities;
-- transparent source fallback inside artifact loading.
-
-These may be designed later without weakening the initial package/artifact boundary.
-
----
-
-## 16. Architectural summary
-
-The intended system can be summarized as:
-
 ```text
-                      Archon.toml
-                          │
-                          ▼
-                        ARCHON
-          ┌───────────────┼────────────────┐
-          │               │                │
-      toolchain        registry          caches
-          │               │                │
-          └───────────────┼────────────────┘
-                          │
-                  resolved build plan
-                          │
-                          ▼
-                         TELOS
-                          │
-                package semantic world
-                          │
-             ┌────────────┴────────────┐
-             │                         │
-         package.telosc           target products
+check
+build
+run
+test
+bench
+
+publish
+
+toolchain ...
+registry ...
+package ...
+cache ...
+
+paths
+doctor
+explain ...
 ```
 
-The central invariant is:
+Future package mutation commands such as:
 
-> **A Telos package is the persistent compiler-authority boundary. Archon decides which package world should exist; Telos realizes that world.**
+```text
+add
+remove
+update
+fetch
+tree
+```
+
+also belong to Archon.
+
+### Telos
+
+Owns:
+
+```text
+compile
+check
+run
+repl
+inspect
+verify
+```
+
+Telos does not:
+
+```text
+solve package versions
+read/update Archon.lock
+choose a registry
+publish packages
+choose cache entries
+move stable/nightly
+install toolchains
+```
 
 ---
 
-## Implementation status
+## Fail-closed authority
 
-| Area | Status |
-|---|---|
-| `archon check`, `build`, `run` over path-dependency graphs | Done |
-| `archon test` with `[[test]]` targets, `testkit` registration and the record protocol | Done |
-| `archon run --example`, `check`/`build` of dev targets | Done |
-| `archon bench` | Written, not exercised by any package |
-| `EmitExecutable` plan execution (`emit_executable`) | Done |
-| Dev-dependencies (root package only) | Done; a dev-dependency that depends back on the root fails as a cycle |
-| `--filter` that skips execution | Not done; results are filtered, all cases still run |
-| Lockfile, registry, cache | Deferred |
-| `new`, `add`, `remove`, `update`, `fetch`, `tree`, `publish`, `clean`, `fmt`, `doc` | Deferred |
+Several operations MUST never hide errors by changing authority.
 
+Examples:
+
+```text
+corrupt dependency artifact
+    != silently compile nearby source inside Telos
+
+missing installed toolchain
+    != silently download unknown latest version
+
+registry release corruption
+    != use mutable same-name checkout
+
+invalid selected Universe
+    != compile Universe source implicitly
+
+cache corruption
+    -> evict/rebuild only when authoritative source exists
+```
+
+Recovery is an explicit higher-level Archon action.
+
+---
+
+## Publication
+
+### Toolchain publication
+
+Repository release engineering builds a complete candidate and atomically publishes one exact local toolchain generation.
+
+The exact generation may then be promoted to:
+
+```text
+stable
+nightly
+```
+
+Promotion never mutates the generation.
+
+### Package publication
+
+`archon publish` freezes one package source release into the selected registry.
+
+A same registry/package/version coordinate cannot be overwritten with different authority.
+
+A compatible package `.telosc` may be populated into cache afterward.
+
+---
+
+## Observability
+
+The complete local toolchain must explain its own decisions.
+
+Required surfaces include:
+
+```text
+archon paths
+archon doctor
+archon toolchain which --explain
+archon explain build
+archon cache stats
+archon cache verify
+archon registry verify local
+telos inspect ...
+telos verify ...
+```
+
+A developer must be able to answer:
+
+```text
+Which toolchain ran?
+Why was it selected?
+Which Universe was used?
+Which registry release was selected?
+Why did this package rebuild?
+Which artifact was reused?
+Why was an artifact rejected?
+What can I delete safely?
+```
+
+without attaching a debugger.
+
+---
+
+## Local-first scope
+
+The complete initial architecture is intentionally local-first.
+
+It should fully support:
+
+```text
+multiple local toolchain generations
+stable/nightly/default switching
+local immutable package publication
+registry dependency resolution
+Archon.lock
+content-addressed package artifacts
+workspace incrementality
+rich artifact inspection
+structured diagnostics
+```
+
+before introducing:
+
+```text
+GitHub toolchain downloads
+remote package registry
+remote build cache
+accounts/authentication
+distributed compilation
+self-update
+```
+
+Future remote transports must terminate in the same local immutable authority model.
+
+---
+
+## Specification map
+
+Independent files in this directory own focused product semantics:
+
+```text
+package-model-and-manifest.md
+host-storage-and-installation.md
+toolchain-selection-and-channels.md
+toolchain-compatibility.md
+toolchain-publication.md
+registry.md
+local-registry.md
+package-publication.md
+resolved-build-plan.md
+builds-artifacts-and-caches.md
+incremental-compilation.md
+artifact-inspection.md
+diagnostics-and-output.md
+archon-cli.md
+telos-cli.md
+```
+
+Implementation details belong under:
+
+```text
+docs/implementation-spec/toolchain/
+```
+
+The implementation-spec may choose Rust types, schemas, algorithms, transactions, and storage representations, but it may not silently redefine these product-level authority contracts.
+
+---
+
+## Completion criterion
+
+The local toolchain architecture is complete when a clean user-scoped installation can:
+
+```text
+publish/select multiple toolchain versions
+publish immutable local packages
+resolve registry dependencies through a lockfile
+build/check/run/test packages
+reuse compatible whole-package artifacts
+perform incremental recompilation
+inspect artifacts richly
+explain rebuild/selection decisions
+survive cache deletion
+survive interrupted publication
+diagnose corrupt authority precisely
+```
+
+with all source/artifact and cold/incremental results preserving semantic parity.

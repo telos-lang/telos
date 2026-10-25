@@ -1,1221 +1,600 @@
 # Local Package Registry
 
-This specification defines the first concrete Telos package registry: a durable, single-machine registry managed by Archon.
+**Status:** Proposed consolidated specification
 
-Its registry identity is:
+This specification defines the first concrete package registry backend: `local`.
+
+It implements the generic registry semantics defined by `registry.md` and the publication semantics defined by `package-publication.md`.
+
+The governing rule is:
+
+> **The local registry is durable package-release authority on one machine. It is not a cache and not a search convention over mutable directories.**
+
+---
+
+## Identity
+
+The registry identity is exactly:
 
 ```text
 local
 ```
 
-It implements the generic package-release model defined in [`registry.md`](./registry.md).
+Resolved package authority preserves this identity.
 
-The local registry is intentionally simple:
+Example:
 
-- no web service;
-- no authentication;
-- no user accounts;
-- no network transport;
-- no remote synchronization;
-- no mutable package releases.
-
-It is nevertheless a **real registry**, not a directory search convention.
-
-The central rule is:
-
-> **The local registry stores immutable published package releases. Mutable development checkouts use path dependencies instead.**
+```text
+local:slotmap@0.1.1
+```
 
 ---
 
-# Why a local registry exists
+## Location
 
-Before a public network registry exists, Telos still needs to exercise the real package lifecycle:
-
-```text
-develop mutable package
-        │
-        ▼
-publish version
-        │
-        ▼
-immutable package release
-        │
-        ▼
-version resolution
-        │
-        ▼
-Archon.lock
-        │
-        ▼
-artifact reuse / source rebuild
-```
-
-Using only path dependencies would avoid the most important registry semantics:
-
-- immutable versions;
-- source provenance;
-- release integrity;
-- lockfile authority;
-- resolver behavior;
-- source snapshots;
-- publication conflicts;
-- package-artifact authorization.
-
-The local registry exists so these semantics are implemented correctly before transport becomes remote.
-
----
-
-# Registry identity
-
-The built-in registry has the logical identity:
+The registry is stored under the durable Archon data root from the host-storage specification:
 
 ```text
-RegistryId("local")
+$ArchonDataDir/registries/local/
 ```
 
-Archon MUST preserve this identity in resolved package authority and lockfiles.
-
-A future package:
+Default developer layout:
 
 ```text
-official:parse@1.2.0
+~/.local/share/archon/registries/local/
 ```
 
-is not automatically the same registry authority as:
+It MUST NOT be placed in:
 
 ```text
-local:parse@1.2.0
+<workspace>/.archon/
+$ArchonCacheDir/
 ```
-
-even if source digests happen to match.
-
----
-
-# Storage domain
-
-The local registry is durable Archon **data**, not cache.
-
-Its logical root is:
-
-```text
-ArchonDataDir/registries/local/
-```
-
-The exact platform-native `ArchonDataDir` is a toolchain/platform concern.
-
-Typical examples may be:
-
-```text
-Linux:
-    $XDG_DATA_HOME/archon/registries/local/
-
-macOS:
-    ~/Library/Application Support/Archon/registries/local/
-
-Windows:
-    <platform Archon application-data directory>\registries\local\
-```
-
-A development/test installation may redirect the Archon data root through a documented Archon environment/configuration override.
-
-The registry MUST NOT be placed inside:
-
-```text
-project/.archon/
-```
-
-and MUST NOT be treated as part of the disposable global cache.
 
 Therefore:
 
 ```bash
 archon clean
 archon cache clean
-archon cache gc
 ```
 
-MUST NOT delete published local registry releases.
+must not delete local published releases.
 
 ---
 
-# On-disk format version
+## Root schema
 
-The local registry storage schema MUST be explicitly versioned from its first implementation.
-
-The root contains a format marker such as:
-
-```text
-VERSION
-```
-
-or equivalent registry metadata containing:
-
-```text
-schema = 1
-```
-
-Archon MUST validate the registry schema before mutating the registry.
-
-If the schema is newer than the running Archon understands, Archon MUST fail rather than attempting best-effort writes.
-
-Read-compatible migration may be added later, but mutation always requires a supported schema.
-
----
-
-# Initial logical layout
-
-The first implementation should use a simple inspectable layout.
+The registry root is versioned.
 
 Conceptually:
 
 ```text
-<local-registry>/
-├── VERSION
-├── registry.toml
-├── index/
-│   ├── parse.toml
-│   ├── slotmap.toml
-│   └── text.toml
-│
-├── releases/
-│   ├── parse/
-│   │   ├── 1.2.0/
-│   │   │   ├── release.toml
-│   │   │   └── source.tar
-│   │   └── 1.4.1/
-│   │       ├── release.toml
-│   │       └── source.tar
-│   │
-│   └── text/
-│       └── 1.0.0/
-│           ├── release.toml
-│           └── source.tar
-│
-└── staging/
+registry.toml
 ```
 
-The exact index sharding strategy may change without changing registry semantics.
-
-For example, a future large local registry may shard package index files by hash or name prefix.
-
-What is normative is the authority represented by the records, not the cosmetic directory layout.
-
----
-
-# `registry.toml`
-
-The local registry root should identify itself.
-
-For example:
+with:
 
 ```toml
 schema = 1
 id = "local"
 ```
 
-It may later contain administrative metadata, but package-release authority MUST live in per-package/per-release records rather than in mutable ad hoc directory naming.
+Mutation requires a supported schema.
+
+If the registry schema is newer than the running Archon understands, Archon must fail closed.
 
 ---
 
-# Package index
+## Logical layout
 
-The index is an acceleration structure for resolution.
-
-For one package, an index record conceptually contains:
-
-```toml
-name = "parse"
-
-[[release]]
-version = "1.2.0"
-source-digest = "blake3:..."
-
-[[release]]
-version = "1.4.1"
-source-digest = "blake3:..."
-```
-
-It may additionally record:
+Initial inspectable layout:
 
 ```text
-yank state
-release metadata digest
-artifact availability hints
+local/
+├── registry.toml
+├── index/
+│   ├── parse.toml
+│   └── slotmap.toml
+├── releases/
+│   ├── parse/
+│   │   └── 1.4.1/
+│   │       ├── release.toml
+│   │       └── source.tar
+│   └── slotmap/
+│       └── 0.1.1/
+│           ├── release.toml
+│           └── source.tar
+├── .staging/
+└── .locks/
 ```
 
-if those features are later introduced.
+The exact sharding/layout may evolve under a registry schema version.
 
-The index is not the sole durable authority.
-
-The corresponding immutable release record must also exist.
-
-If the index and release record disagree, the registry is corrupt.
+No correctness rule may depend on filesystem directory enumeration order.
 
 ---
 
-# Immutable release directory
+## Release directory
 
-A published release has an immutable directory:
+The immutable coordinate:
+
+```text
+(package, version)
+```
+
+maps to one release directory.
+
+After publication:
 
 ```text
 releases/<package>/<version>/
 ```
 
-containing at minimum:
+is immutable.
+
+Files within it MUST NOT be updated in place to change release authority.
+
+A release directory contains at least:
 
 ```text
 release.toml
 source.tar
 ```
 
-The directory MUST NOT be edited in place after successful publication.
-
-Updating package metadata for an already-published version by rewriting `release.toml` is forbidden if that metadata contributes to release authority.
-
-A new release requires a new version.
+The archive extension is illustrative; the archive format is schema-owned.
 
 ---
 
-# Release metadata
+## `release.toml`
 
-`release.toml` conceptually contains:
+Conceptual V1 metadata:
 
 ```toml
 schema = 1
+registry = "local"
 
 [package]
-name = "parse"
-version = "1.4.1"
-namespace = "parse"
+name = "slotmap"
+namespace = "slotmap"
+version = "0.1.1"
 
 [source]
-digest = "blake3:..."
 archive = "source.tar"
+digest = "blake3:..."
 
 [manifest]
 digest = "blake3:..."
+
+[release]
+metadata-digest = "blake3:..."
 ```
 
-and normalized published dependency requirements, for example:
+Dependencies are stored as normalized records:
 
 ```toml
-[[dependencies]]
+[[dependency]]
+kind = "normal"
 alias = "text"
+registry = "local"
 package = "text"
 requirement = "^1.0"
-registry = "local"
 ```
 
-Development dependencies may be retained as package-source metadata because tests/examples/benchmarks can be present in the source release, but they do not participate in the normal dependency surface of consumers.
+If development dependencies are retained:
 
-The metadata format SHOULD remain human-inspectable initially.
+```toml
+[[dependency]]
+kind = "development"
+...
+```
+
+The metadata schema must not encode live checkout paths.
 
 ---
 
-# Canonical source snapshot
+## Source snapshot policy
 
-Publication MUST copy package source into an immutable registry-owned snapshot.
+The local registry stores immutable source.
 
-A release MUST NOT retain a live pointer to the publishing checkout.
-
-This must remain true after:
-
-```text
-publisher edits source
-publisher deletes checkout
-publisher switches git branch
-publisher moves project directory
-```
-
-The registry release remains unchanged.
-
----
-
-# What is included in the source snapshot
-
-The initial publication snapshot should include the package files needed to reconstruct and inspect the published release.
-
-At minimum:
+Initial publishable file classes:
 
 ```text
 Archon.toml
-production Telos source
-declared target source required by the package
+declared package source
+declared development-world source, when included
+README/license/documentation selected by publication policy
+other explicitly publishable ordinary files
 ```
 
-It SHOULD also include package-level documentation/license files that Archon designates publishable.
-
-Development target source may be included:
+Always excluded:
 
 ```text
-tests/
-examples/
-benches/
-```
-
-because it belongs to the package source release even though it is not part of the external library dependency surface.
-
-The snapshot MUST exclude transient or host-local state such as:
-
-```text
-.archon/
 .git/
-other VCS administrative directories
-compiler build outputs
-temporary files
-editor state
-global-cache links
-absolute-host-path state
+.hg/
+.svn/
+.archon/
+target/
+compiler output directories
+editor swap/state files selected by policy
+OS metadata selected by policy
+Archon.lock by default
+toolchain selection files by default
 ```
 
-`Archon.lock` SHOULD NOT be part of the published library source authority by default. Registry releases publish dependency requirements; the consuming root graph produces its own exact lock solution.
+The exact default include set must be deterministic.
 
-A future package-level publish include/exclude facility may refine these rules.
+A future package `include`/`exclude` feature can refine the set only after its semantics are specified.
 
 ---
 
-# Symlinks and special files
+## Ordinary files only
 
-The initial local registry SHOULD reject symbolic links and filesystem special files in the published source snapshot.
-
-The first canonical snapshot format should accept only ordinary files and directories.
-
-This avoids early ambiguity involving:
+Initial V1 source snapshots accept:
 
 ```text
-symlink escape outside package root
-platform-specific link semantics
+directories
+regular files
+```
+
+and reject:
+
+```text
+symlinks
+hard-link archive aliases
 device files
-sockets/FIFOs
-non-portable permissions
+sockets
+FIFOs
+other special files
 ```
 
-Symlink publication may be designed later with explicit canonical semantics.
+The filesystem walker must not follow symlinks while deciding publication contents.
+
+This prevents source escape and platform-dependent identity.
 
 ---
 
-# Canonical source digest
+## Canonical paths
 
-The `SourceDigest` MUST identify canonical source contents, not incidental archive encoding.
+Snapshot paths:
 
-The recommended model is a canonical source-tree digest over ordered file records.
+- are relative to package root;
+- use `/` as canonical separator in digest/archive metadata;
+- contain no `.` or `..` components after normalization;
+- are valid Unicode according to the project path policy, or use an explicitly specified byte-path encoding if non-Unicode support is required later;
+- never contain absolute host prefixes.
 
-Conceptually, for every included regular file:
+Case-collision policy must be portable.
+
+Initial recommendation:
+
+> Reject a candidate containing two canonical paths that collide under the portability rule selected for supported hosts.
+
+At minimum, exact duplicate canonical paths are forbidden.
+
+---
+
+## Source digest
+
+Canonical source-tree digest is computed independently of tar encoding.
+
+Conceptual canonical stream:
 
 ```text
-record:
-    canonical relative path
-    byte length
-    file bytes
+domain "ARCHON-SOURCE-V1"
+record_count
+
+for each record sorted by canonical path:
+    path_byte_length
+    path_bytes
+    file_byte_length
+    file_bytes
 ```
 
-Records are sorted lexicographically by canonical relative path.
+Use a versioned strong digest, recommended BLAKE3 for the new registry/control plane.
 
-The digest MUST NOT depend on:
+Do not hash:
 
 ```text
-absolute source path
-filesystem enumeration order
 mtime
 ctime
+mode bits except where executable/source semantics explicitly require them
+uid/gid
 inode
-UID/GID
-host-specific directory entry order
-temporary extraction location
+absolute source root
+filesystem enumeration order
+tar block padding
+compression metadata
 ```
 
-Canonical paths use package-relative normalized separators.
-
-Path traversal components such as:
-
-```text
-..
-```
-
-are forbidden.
-
-The source archive is a transport/storage representation of this source tree.
-
-Its compression or container format MUST NOT silently redefine release identity.
+If executable mode later becomes semantically relevant for published scripts, it requires a source-digest schema revision or explicitly versioned record field.
 
 ---
 
-# Source archive representation
+## Archive
 
-The initial registry may use an uncompressed deterministic tar-like archive:
-
-```text
-source.tar
-```
-
-or another simple deterministic archive representation.
+`source.tar` is a deterministic storage representation.
 
 If tar is used:
 
-- entry order MUST be deterministic;
-- stored paths MUST be relative and normalized;
-- timestamps MUST be normalized;
-- user/group ownership MUST be normalized;
-- unsupported special entries MUST be rejected;
-- extraction MUST prevent path traversal;
-- archive metadata that does not belong to semantic source identity MUST not affect `SourceDigest`.
+```text
+sorted entries
+normalized timestamps
+normalized uid/gid
+normalized user/group names
+normalized modes
+relative canonical names
+regular files/directories only
+```
 
-The registry SHOULD verify the canonical source-tree digest after materialization.
+The registry verifies source identity from canonical tree semantics, not from opaque tar bytes alone.
+
+`ArchiveDigest` may also be recorded for storage corruption detection, but it is distinct from `SourceDigest`.
 
 ---
 
-# Publication preparation
+## Index
 
-`archon publish --registry local` begins from a mutable package checkout but does not publish that directory directly.
+The index accelerates version enumeration.
 
-Archon first prepares a `PublishCandidate` containing conceptually:
-
-```text
-validated package identity
-validated Archon.toml
-canonical source snapshot
-SourceDigest
-published dependency requirements
-optional compatible artifact evidence
-```
-
-The local registry receives this prepared candidate.
-
-This keeps responsibilities clear:
-
-```text
-Archon:
-    package validation
-    build/test policy
-    source selection
-    candidate preparation
-
-Local registry:
-    conflict detection
-    immutable storage
-    index update
-    atomic publication
-```
-
-The registry backend does not independently run Telos compilation.
-
----
-
-# Publication transaction
-
-Publishing must be transactional.
-
-For:
-
-```text
-parse@1.4.1
-```
-
-the logical operation is:
-
-```text
-1. validate registry schema
-2. acquire publication coordination
-3. verify package/version does not conflict
-4. write candidate into staging/
-5. verify release metadata
-6. verify canonical source digest
-7. sync/finish candidate files as required
-8. atomically publish release directory
-9. atomically update package index
-10. release publication coordination
-```
-
-At no point may readers observe:
-
-```text
-index says release exists
-but release is only partially written
-```
-
-or:
-
-```text
-release directory has been overwritten with half of another publication
-```
-
----
-
-# Concurrent publication
-
-Two processes may attempt:
-
-```text
-archon publish
-```
-
-for the same package/version concurrently.
-
-The implementation MUST serialize the conflicting publication boundary.
-
-Possible implementation strategies include:
-
-```text
-registry-wide write lock
-package-scoped lock
-atomic create/rename with conflict detection
-```
-
-The exact mechanism is implementation-specific.
-
-The semantic result is not:
-
-```text
-last writer wins
-```
-
-Instead:
-
-- if neither has published yet, at most one transaction establishes the release;
-- if both candidates are byte-for-byte/authority-identical, the loser MAY report the release as already present/idempotent;
-- if their source authority differs, the second publication MUST fail with a version conflict.
-
----
-
-# Idempotent re-publication
-
-The local registry MAY support this convenience:
-
-```text
-candidate identity exactly equals existing immutable release
-        ↓
-report "already published"
-```
-
-without rewriting the release.
-
-Equality must be based on immutable release authority, not merely:
-
-```text
-same package name and version
-```
-
-At minimum, the source digest and immutable release metadata must agree.
-
----
-
-# Registry immutability
-
-After publication, this is forbidden:
-
-```text
-local:parse@1.4.1 -> source S1
-
-later
-
-local:parse@1.4.1 -> source S2
-```
-
-The valid operation is:
-
-```text
-parse@1.4.2 -> source S2
-```
-
-The local registry MUST NOT provide an ordinary "force overwrite version" feature.
-
-Such a feature would invalidate `Archon.lock`, trusted artifact receipts, and reproducibility.
-
----
-
-# Resolution API
-
-The local registry is a data provider to Archon's resolver.
-
-Conceptually, it needs operations equivalent to:
-
-```text
-list_versions(package)
-load_release(package, exact_version)
-materialize_source(exact_release)
-publish(candidate)
-```
-
-Potential interfaces may resemble:
-
-```rust
-trait PackageRegistry {
-    fn versions(&self, package: &PackageName) -> Result<Vec<ReleaseSummary>, RegistryError>;
-
-    fn release(
-        &self,
-        package: &PackageName,
-        version: &PackageVersion,
-    ) -> Result<ReleaseMetadata, RegistryError>;
-
-    fn materialize_source(
-        &self,
-        release: &ExactRelease,
-    ) -> Result<SourceSnapshot, RegistryError>;
-
-    fn publish(
-        &self,
-        candidate: PublishCandidate,
-    ) -> Result<PublishedRelease, RegistryError>;
-}
-```
-
-These names are illustrative.
-
-The important boundary is that the local registry exposes release data; it does not perform graph-wide dependency solving.
-
----
-
-# Version resolution
-
-Given:
+Conceptual package index:
 
 ```toml
-[dependencies]
-parse = "^1.2"
-```
+schema = 1
+package = "slotmap"
 
-Archon asks the local registry for versions of `parse`.
-
-Suppose the registry contains:
-
-```text
-1.1.9
-1.2.0
-1.4.1
-2.0.0
-```
-
-The requirement admits:
-
-```text
-1.2.0
-1.4.1
-```
-
-Archon's resolver chooses an exact release according to the generic resolver and current lock constraints.
-
-The registry backend itself MUST NOT silently decide:
-
-```text
-pick 1.4.1
-```
-
-without Archon's resolver owning that choice.
-
----
-
-# Lockfile authority
-
-Once selected, the root build may record:
-
-```toml
-[[package]]
-name = "parse"
-version = "1.4.1"
-registry = "local"
+[[release]]
+version = "0.1.0"
 source-digest = "blake3:..."
+metadata-digest = "blake3:..."
+
+[[release]]
+version = "0.1.1"
+source-digest = "blake3:..."
+metadata-digest = "blake3:..."
 ```
 
-A subsequent locked build resolves that exact release.
+The index is mutable derived registry structure.
 
-If:
+It is not sole release authority.
 
-```text
-releases/parse/1.4.1
-```
+A release missing from index may be recoverable by registry repair.
 
-is missing, Archon MUST report missing/corrupt registry authority.
-
-It MUST NOT silently select:
-
-```text
-parse@1.4.2
-```
-
-merely because that version exists.
+An index entry pointing to missing/conflicting release authority is corruption.
 
 ---
 
-# Materialization
+## Publication transaction
 
-When source is required for compilation, Archon materializes the immutable registry source into compiler-accessible temporary/build storage.
+The local registry publishes transactionally.
 
-The extraction location is not package identity.
-
-For example:
+For `slotmap@0.1.1`:
 
 ```text
-/tmp/archon/materialized/...
+validate registry root
+    ↓
+acquire coordinate publication lock
+    ↓
+re-check destination
+    ↓
+write complete candidate under .staging
+    ↓
+verify staged release metadata + source
+    ↓
+atomically publish release directory
+    ↓
+atomically update package index
+    ↓
+verify visible coordinate
+    ↓
+return receipt
 ```
 
-or:
-
-```text
-<global-cache>/sources/<digest>/
-```
-
-may be used internally.
-
-The compiler-facing project identity remains derived from the resolved package release, not from the transient extraction path.
-
-This is critical: two extractions of the same release at different host paths must not become different persistent package authorities.
+Readers MUST NOT observe the index naming an incomplete release.
 
 ---
 
-# Interaction with the global cache
+## Publication ordering
 
-The local registry and global cache have different lifetimes.
+Two safe strategies exist:
 
-```text
-LOCAL REGISTRY
-    durable authority
-    immutable source releases
-    package/version index
-
-GLOBAL CACHE
-    disposable
-    compiled .telosc bytes
-    materialized source objects
-    other reusable immutable build products
-```
-
-A release may have a compatible artifact cached as:
+### Strategy A — release first, index second
 
 ```text
-ArtifactDigest A -> bytes
+publish immutable release directory
+then update index
 ```
 
-The local registry may record or derive an association between:
+A crash may leave an unindexed but valid release.
 
-```text
-release R
-compatibility/build context C
-artifact digest A
-```
+Registry repair can discover it.
 
-but it does not need to duplicate the artifact bytes under the release directory.
+### Strategy B — generation-stamped registry transaction
+
+A more elaborate transaction can atomically switch a registry-root index generation.
+
+The initial implementation SHOULD use Strategy A because it is simpler and fail-safe: an unreachable valid release is preferable to an index authorizing absent bytes.
 
 ---
 
-# Artifact lookup
+## Coordinate lock
 
-After Archon selects an exact local release, it may perform:
-
-```text
-release R
-   │
-   ▼
-derive artifact BuildKey/compatibility requirement
-   │
-   ▼
-global cache lookup
-```
-
-If a compatible artifact exists:
+Lock scope:
 
 ```text
-validate authority
-→ import through Telos
+RegistryPublishLock(package, version)
 ```
 
-If it does not exist:
+Two different package versions may publish concurrently.
+
+The lock protects:
 
 ```text
-materialize immutable registry source
-→ compile with Telos
-→ validate artifact
-→ store in global CAS
-→ create trusted artifact-resolution receipt
+destination conflict check
+final release publication
+index update for that coordinate/package
 ```
 
-The absence of a cached artifact does not mean the package release is absent.
+Package index updates also require serialization among versions of the same package or an atomic merge/CAS protocol.
+
+Initial implementation may use a package-level index lock in addition to coordinate lock.
 
 ---
 
-# Artifact authority receipt
+## Idempotence
 
-When Archon loads a `.telosc` derived from a local-registry package, the compiler must receive external authority tying the artifact to the selected release.
+If the destination exists:
+
+1. load existing release;
+2. validate it;
+3. compare immutable release authority.
+
+If identical:
+
+```text
+AlreadyPresent
+```
+
+If different:
+
+```text
+VersionConflict
+```
+
+Never overwrite.
+
+---
+
+## Registry source materialization
+
+For build use, Archon may materialize a release into:
+
+```text
+$ArchonCacheDir/sources/...
+```
+
+or another reconstructable scratch location.
+
+Materialization:
+
+```text
+read immutable source archive
+    ↓
+safe extraction
+    ↓
+compute canonical SourceDigest
+    ↓
+compare expected digest
+    ↓
+return validated source authority
+```
+
+A materialized source path is not release identity.
+
+---
+
+## Resolver queries
+
+The backend supports exact and enumeration operations.
 
 Conceptually:
 
 ```text
-local registry release:
-    local
-    parse
-    1.4.1
-    source digest S
-
-selected artifact:
-    artifact digest A
-    artifact fingerprint F
-    compatibility C
+versions(package)
+release(package, version)
+materialize_source(release)
 ```
 
-The trusted resolver binding supplied to Telos must cover the exact artifact authority required by the compiler-artifact importer.
-
-The artifact's own claim to be:
-
-```text
-parse@1.4.1
-```
-
-is not sufficient.
+Version enumeration derives from the index but should be able to detect index/release inconsistency.
 
 ---
 
-# Corruption handling
+## CLI
 
-The local registry is durable authority and must fail closed on corruption.
-
-Examples:
-
-## Missing release
-
-Index contains:
-
-```text
-parse 1.4.1
-```
-
-but the release directory is absent.
-
-Result:
-
-```text
-registry corruption
-```
-
-not:
-
-```text
-package not found, try another version
-```
-
-for an exact locked release.
-
-## Digest mismatch
-
-`release.toml` claims source digest `S`, but canonical source contents hash to `T`.
-
-Result:
-
-```text
-registry corruption
-```
-
-The source MUST NOT be compiled as if it were the locked release.
-
-## Malformed release metadata
-
-Invalid package identity, invalid dependency requirements, unsupported release schema, or path escape is an error.
-
-## Unexpected mutable files
-
-Extra transient files that are outside the defined release format MUST NOT silently influence release identity or resolver results.
-
----
-
-# Verification
-
-The local registry SHOULD expose a verification operation through Archon.
-
-Conceptually:
-
-```bash
-archon registry verify local
-```
-
-or equivalent future command.
-
-Verification can check:
-
-```text
-root schema
-index/release agreement
-release metadata validity
-source archive availability
-source digests
-duplicate/conflicting coordinates
-artifact reference integrity where locally available
-```
-
-Verification is diagnostic; ordinary resolution should still validate the specific release authority it consumes.
-
----
-
-# Cache deletion and rebuild proof
-
-A core acceptance property for the local registry is:
-
-```text
-1. publish package release
-2. resolve/use package successfully
-3. delete global compiler cache
-4. keep local registry intact
-5. resolve same locked release
-6. rebuild compatible artifact from registry source
-7. obtain semantically equivalent package authority
-```
-
-If deleting the cache destroys the only usable copy of a published release, the implementation has incorrectly conflated registry and cache.
-
----
-
-# Local development workflow
-
-The registry is not a replacement for path dependencies.
-
-Two intended workflows coexist.
-
-## Co-development
-
-```toml
-[dependencies]
-parse = { path = "../parse" }
-```
-
-Changes in `../parse` immediately participate in the build.
-
-## Stable local publication
-
-From the package checkout:
-
-```bash
-archon publish
-```
-
-Then consumers use:
-
-```toml
-[dependencies]
-parse = "^1.4"
-```
-
-The consumer receives an immutable local registry release.
-
-This creates a deliberate promotion boundary:
-
-```text
-mutable checkout
-    ↓
-publish
-    ↓
-immutable local release
-```
-
----
-
-# Package-listing and inspection behavior
-
-The local registry should support enough introspection to make early package development practical.
-
-Expected Archon-level operations include:
+Required initial management commands:
 
 ```bash
 archon registry list
 archon registry show local
 archon registry path local
+archon registry verify local
 
-archon package list
-archon package show parse
+archon package list --registry local
+archon package show slotmap --registry local
+archon package show slotmap@0.1.1 --registry local
 ```
 
-A package inspection should be able to show:
+Because only `local` initially exists, `--registry local` may be omitted.
 
-```text
-available versions
-source digests
-dependency requirements
-whether compatible artifacts are currently cached
-```
-
-The exact CLI presentation belongs to the Archon CLI specification.
+These commands inspect registry authority; they do not discover arbitrary path checkouts.
 
 ---
 
-# No arbitrary filesystem scanning
+## `archon registry verify local`
 
-The local registry MUST NOT mean:
-
-> Search a user-configured directory tree for any `Archon.toml` whose package name happens to match.
-
-Resolution comes from the registry index and immutable release records.
-
-This prevents:
+Quick mode should verify:
 
 ```text
-directory traversal order
-checkout branch
-uncommitted source
-duplicate manifests
-filesystem naming accidents
+root schema/id
+index syntax
+release metadata syntax
+index -> release existence
+metadata digest fields
 ```
 
-from becoming package-resolution authority.
+Full mode should additionally verify every release source:
 
-A mutable directory is used only when explicitly declared as a path dependency.
+```bash
+archon registry verify local --full
+```
+
+including:
+
+```text
+archive extraction safety
+SourceDigest
+PublishedManifestDigest
+ReleaseMetadataDigest
+dependency metadata consistency
+```
 
 ---
 
-# No implicit auto-publication
+## Repair
 
-A registry dependency MUST NOT cause Archon to silently publish a nearby mutable package when the requested registry release is absent.
+Initial implementation SHOULD prefer explicit verification over automatic mutation.
 
-For example:
+A future:
 
-```toml
-parse = "^1.4"
+```bash
+archon registry repair local
 ```
 
-must not trigger:
+may rebuild derived indexes from immutable release directories.
 
-```text
-"Oh, ../parse says version 1.4.1; use/publish that."
-```
+Repair MUST NOT rewrite conflicting immutable release authority automatically.
 
-Publication is an explicit operation.
-
-This keeps release creation observable and intentional.
+Conflicts require manual/admin intervention.
 
 ---
 
-# Registry migration
+## Cache independence acceptance test
 
-The local registry format will evolve.
-
-A schema upgrade must distinguish:
+Required scenario:
 
 ```text
-read old schema
-migrate old schema
-write new schema
+publish local:slotmap@0.1.1
+build consumer successfully
+delete $ArchonCacheDir
+verify local registry
+build consumer again
 ```
 
-A newer Archon MAY provide an explicit migration operation.
-
-It MUST NOT partially upgrade a registry during ordinary package resolution.
-
-Migration must preserve:
-
-```text
-registry identity
-package/version coordinates
-source digests
-immutable source authority
-```
-
-If those cannot be preserved, automatic migration is invalid.
+The second build must rematerialize/recompile from registry source and succeed.
 
 ---
 
-# Initial administrative limits
+## Future remote compatibility
 
-The first implementation does not require:
+Remote registry transports should expose the same logical release records.
 
-```text
-yank
-delete
-mirror
-export/import registry
-signing
-access control
-remote sync
-garbage collection of releases
-```
-
-The absence of deletion is deliberate: registry releases are authority, not cache garbage.
-
-Administrative lifecycle can be added once its semantics are designed.
-
----
-
-# Local-registry invariants
-
-The implementation must preserve these properties:
-
-### Release immutability
-
-```text
-(local, package, version)
-```
-
-cannot be rebound to different source authority.
-
-### Registry/cache separation
-
-Deleting global cache state cannot delete or invalidate a correctly stored release.
-
-### Snapshot independence
-
-Published releases do not depend on the publishing checkout remaining present.
-
-### Canonical integrity
-
-Every release source snapshot has a deterministic source digest.
-
-### Resolver ownership
-
-The registry enumerates/releases metadata; Archon owns graph-wide version solving.
-
-### Artifact/source separation
-
-A missing or incompatible artifact does not erase the package release. Archon may rebuild from immutable registry source.
-
-### Atomic publication
-
-Readers never observe a half-published release.
-
-### Concurrent safety
-
-Concurrent publication cannot produce last-writer-wins mutation of an immutable coordinate.
-
-### Fail-closed corruption
-
-Digest/index/schema inconsistencies are explicit errors.
-
-### No hidden path substitution
-
-Registry lookup never silently falls through to arbitrary mutable source directories.
-
----
-
-# First implementation success criteria
-
-The first local registry implementation is functionally complete when all of the following can be demonstrated:
-
-```text
-1. Package A is authored as a mutable local project.
-
-2. `archon publish` creates:
-       local:A@1.0.0
-   with immutable source authority.
-
-3. Package B declares:
-       A = "^1.0"
-
-4. Archon resolves exactly A@1.0.0 from registry `local`.
-
-5. Archon.lock records the exact local release and source digest.
-
-6. B can build against a compatible cached A.telosc.
-
-7. After the global artifact cache is deleted, B can rebuild a compatible
-   A.telosc from the immutable local-registry source snapshot.
-
-8. Editing the original source checkout of A does not change A@1.0.0.
-
-9. Attempting to publish changed source again as A@1.0.0 fails.
-
-10. Publishing the changed source as A@1.0.1 succeeds.
-
-11. A locked build of B continues selecting A@1.0.0 until an explicit
-    dependency update changes the lock solution.
-
-12. Corrupting A@1.0.0's source archive or metadata causes a fail-closed
-    registry-integrity error rather than fallback to another source.
-```
-
-Those properties matter more than the exact v1 directory names.
-
-They establish the local registry as a genuine package authority suitable for later replacement or supplementation by a web registry without changing Telos package semantics.
+A local registry release may later be exportable/uploadable without changing its package identity semantics, though the target registry identity becomes different authority unless an explicit mirroring protocol says otherwise.
