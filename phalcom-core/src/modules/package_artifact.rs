@@ -10,18 +10,23 @@ use phalcom_compiler_artifact::identity::{PackageIdentityAbi, TeloscPackageIdent
 use phalcom_compiler_artifact::limits::ValidationLimits;
 use phalcom_compiler_artifact::metadata::{METADATA_SECTION_SCHEMA_V1, MetadataPreflightLimits, MetadataSectionV1};
 use phalcom_compiler_artifact::module_world_v5::{MODULE_WORLD_SCHEMA_V5, ModuleWorldV5};
+use phalcom_compiler_artifact::presentation::{
+    DocumentationCoverageV1, DocumentationRetentionV1, PRESENTATION_SCHEMA_V1, PresentationSectionV1,
+};
 use phalcom_compiler_artifact::query::QUERY_IMAGE_SCHEMA_V4;
 use phalcom_compiler_artifact::section::{SectionFlags, SectionKind};
 use phalcom_compiler_artifact::semantic::world::SEMANTIC_WORLD_SCHEMA_V4;
 use phalcom_modules::compiler_artifact::project_package_module_world_v5;
 use phalcom_semantic::artifact::export::{export_query_image_v4_scoped, export_semantic_world_v4_scoped};
+use phalcom_semantic::artifact::documentation::{owner_declaration_name, owner_module, project_documentation_records};
 use phalcom_semantic::artifact::projection::ArtifactSemanticProjection;
+use phalcom_semantic::documentation::{DocumentationOwnerId, documentable_owners};
 use phalcom_semantic::metadata::stable_identity::{StableIdentityContext, to_stable_module_with_context};
 use phalcom_semantic::static_value::StaticExportContext;
 use phalcom_semantic::types::store::artifact::TypeExportContext;
 use phalcom_type_meta::fingerprint::Fingerprint128;
 use phalcom_type_meta::identity::StableProjectRef;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// A compiler-only `.telosc` artifact published for one package identity.
 #[derive(Clone, Debug)]
@@ -34,12 +39,37 @@ pub struct BuiltPackageTelosc {
     pub identity: StableProjectRef,
 }
 
+/// Presentation choices for one package artifact build.
+///
+/// Presentation never participates in semantic fingerprints, interface
+/// digests, or executable hashes (`TLD-I1`): two builds that differ only in
+/// these options agree on every section other than `PRESENTATION`.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct PackageBuildOptions {
+    /// Which documentation the artifact retains. [`DocumentationRetentionV1::None`]
+    /// writes no `PRESENTATION` section.
+    pub documentation: DocumentationRetentionV1,
+}
+
 /// Builds a deterministic package compiler artifact from a captured image.
 ///
-/// The builder projects the module, semantic, query, and metadata sections
-/// with one publishing identity context. If projection discovers additional
-/// external owners, it retries once with the expanded identity input set.
+/// Equivalent to [`build_package_telosc_with_options`] with default options,
+/// so the artifact carries no documentation.
 pub fn build_package_telosc(image: &PackageCompilerImage, limits: &ValidationLimits) -> Result<BuiltPackageTelosc, TeloscArtifactError> {
+    build_package_telosc_with_options(image, limits, &PackageBuildOptions::default())
+}
+
+/// Builds a deterministic package compiler artifact from a captured image.
+///
+/// The builder projects the module, semantic, query, metadata, and optional
+/// presentation sections with one publishing identity context. If projection
+/// discovers additional external owners, it retries once with the expanded
+/// identity input set.
+pub fn build_package_telosc_with_options(
+    image: &PackageCompilerImage,
+    limits: &ValidationLimits,
+    options: &PackageBuildOptions,
+) -> Result<BuiltPackageTelosc, TeloscArtifactError> {
     let (package, version) = match &image.identity {
         StableProjectRef::Package { package, version, .. } => (package.as_ref(), version.as_ref()),
         _ => return Err(incomplete("package compiler image has a non-package publishing identity")),
@@ -60,13 +90,14 @@ pub fn build_package_telosc(image: &PackageCompilerImage, limits: &ValidationLim
             artifact_fingerprint: fingerprint,
         };
         let identity_context = StableIdentityContext::publishing(image.projects.as_ref(), image.project, &identity);
-        let projection = project_package_sections(image, &identity_context, &identity_inputs, limits)?;
+        let projection = project_package_sections(image, &identity_context, &identity_inputs, limits, options)?;
         let actual_external = collect_external_projects(
             &identity,
             &projection.module_world,
             &projection.semantic_project_refs,
             &projection.query_image,
             &projection.metadata,
+            projection.presentation.as_ref(),
         )?;
         let new_inputs = actual_external.difference(&identity_inputs).cloned().collect::<Vec<_>>();
         if new_inputs.is_empty() {
@@ -90,6 +121,8 @@ struct PackageProjection {
     query_image_bytes: Vec<u8>,
     metadata: std::sync::Arc<phalcom_type_meta::SemanticMetadataBundle>,
     metadata_bytes: Vec<u8>,
+    presentation: Option<PresentationSectionV1>,
+    presentation_bytes: Option<Vec<u8>>,
 }
 
 fn project_package_sections(
@@ -97,6 +130,7 @@ fn project_package_sections(
     identity_context: &StableIdentityContext<'_>,
     identity_inputs: &BTreeSet<StableProjectRef>,
     limits: &ValidationLimits,
+    options: &PackageBuildOptions,
 ) -> Result<PackageProjection, TeloscArtifactError> {
     let stable_module = |module: &phalcom_modules::ModuleId| to_stable_module_with_context(module, identity_context);
     let mut module_world = project_package_module_world_v5(
@@ -179,6 +213,18 @@ fn project_package_sections(
     )?;
     let metadata_bytes = metadata_section.encode()?;
 
+    let presentation = project_documentation_section(image, &module_world, options.documentation, identity_context)?;
+    let presentation_bytes = presentation.as_ref().map(PresentationSectionV1::encode).transpose()?;
+    if let Some(bytes) = &presentation_bytes
+        && bytes.len() as u64 > limits.max_presentation_bytes
+    {
+        return Err(incomplete(format!(
+            "presentation section is {} bytes, above the {} byte limit",
+            bytes.len(),
+            limits.max_presentation_bytes
+        )));
+    }
+
     Ok(PackageProjection {
         module_world,
         module_world_bytes,
@@ -188,7 +234,70 @@ fn project_package_sections(
         query_image_bytes,
         metadata,
         metadata_bytes,
+        presentation,
+        presentation_bytes,
     })
+}
+
+/// Projects the package's documentation into a `PRESENTATION` section.
+///
+/// Returns `None` for [`DocumentationRetentionV1::None`]. Under
+/// [`DocumentationRetentionV1::Public`] a record is kept when its owner is a
+/// module, or when the declaration it belongs to is exported by its module;
+/// [`DocumentationRetentionV1::All`] keeps every record. Coverage counts the
+/// documentable symbols that pass the same filter. Records whose owners have
+/// no portable identity (source-site bindings) are omitted.
+pub fn project_documentation_section(
+    image: &PackageCompilerImage,
+    module_world: &ModuleWorldV5,
+    retention: DocumentationRetentionV1,
+    identity_context: &StableIdentityContext<'_>,
+) -> Result<Option<PresentationSectionV1>, TeloscArtifactError> {
+    if retention == DocumentationRetentionV1::None {
+        return Ok(None);
+    }
+    let exported = module_world
+        .modules
+        .iter()
+        .map(|row| {
+            (
+                row.identity.clone(),
+                row.exports.iter().map(|export| export.internal_name.as_str()).collect::<BTreeSet<_>>(),
+            )
+        })
+        .collect::<BTreeMap<_, _>>();
+    let keep = |owner: &DocumentationOwnerId| -> bool {
+        if retention == DocumentationRetentionV1::All {
+            return true;
+        }
+        let Some(module) = owner_module(owner) else {
+            return false;
+        };
+        let Some(name) = owner_declaration_name(owner) else {
+            // Module-level documentation has no declaration to hide behind.
+            return matches!(owner, DocumentationOwnerId::Module(_));
+        };
+        exported
+            .get(&to_stable_module_with_context(&module, identity_context))
+            .is_some_and(|names| names.contains(name.as_ref()))
+    };
+
+    let records = project_documentation_records(&image.documentation, identity_context, &keep);
+    let source_index = image.snapshot.source_index();
+    let total_symbols = image
+        .scope
+        .owned_modules()
+        .into_iter()
+        .flatten()
+        .filter_map(|module| source_index.module(module))
+        .flat_map(|module| documentable_owners(&module.structure))
+        .filter(|owner| keep(owner))
+        .count();
+    let coverage = DocumentationCoverageV1 {
+        documented_symbols: u32::try_from(records.len()).map_err(|_| incomplete("documentation record count exceeds u32"))?,
+        total_symbols: u32::try_from(total_symbols.max(records.len())).map_err(|_| incomplete("documentable symbol count exceeds u32"))?,
+    };
+    Ok(Some(PresentationSectionV1::new(retention, coverage, records)))
 }
 
 fn build_container(
@@ -217,6 +326,10 @@ fn build_container(
     header.metadata_digest = ArtifactDigest::digest_domain(DOMAIN_METADATA, &projection.metadata_bytes);
     header.artifact_digest = ArtifactDigest::ZERO;
     header.section_count = 4;
+    if projection.presentation_bytes.is_some() {
+        header.capabilities |= phalcom_compiler_artifact::header::TeloscCapabilities::PRESENTATION;
+        header.section_count += 1;
+    }
 
     let module_world_bytes = projection.module_world_bytes.len();
     let semantic_world_bytes = projection.semantic_world_bytes.len();
@@ -248,6 +361,10 @@ fn build_container(
         SectionFlags::REQUIRED,
         projection.metadata_bytes,
     );
+    // Optional: a reader that ignores presentation still reads every required section.
+    if let Some(bytes) = projection.presentation_bytes {
+        builder.add_section(SectionKind::Presentation, PRESENTATION_SCHEMA_V1, SectionFlags::empty(), bytes);
+    }
     let bytes = builder.build().map_err(|error| incomplete(error.to_string()))?;
     let container = TeloscContainerView::parse(&bytes, limits).map_err(|error| incomplete(error.to_string()))?;
     let summary = TeloscBuildSummary {
@@ -268,6 +385,7 @@ fn collect_external_projects(
     semantic_project_refs: &BTreeSet<StableProjectRef>,
     query_image: &phalcom_compiler_artifact::query::QueryImageV4,
     metadata: &phalcom_type_meta::SemanticMetadataBundle,
+    presentation: Option<&PresentationSectionV1>,
 ) -> Result<BTreeSet<StableProjectRef>, TeloscArtifactError> {
     let mut projects = module_world.external_projects.iter().cloned().collect::<BTreeSet<_>>();
     projects.extend(module_world.external_modules.iter().map(|module| module.project.clone()));
@@ -281,6 +399,9 @@ fn collect_external_projects(
     }
     let metadata_json = serde_json::to_value(metadata).map_err(|error| incomplete(error.to_string()))?;
     collect_metadata_projects(&metadata_json, &mut projects);
+    if let Some(presentation) = presentation {
+        presentation.collect_external_projects(&mut projects);
+    }
     projects.remove(identity);
     if projects
         .iter()

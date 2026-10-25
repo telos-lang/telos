@@ -10,6 +10,7 @@ use super::plan::{OutputRequest, ProjectInputAuthority, UniverseAuthority};
 use super::validate::ValidatedBuildPlan;
 use crate::modules::canonical_artifact::{LoadedUniverseArtifact, TeloscArtifactError};
 use crate::modules::package_artifact::BuiltPackageTelosc;
+use crate::modules::PackageBuildOptions;
 use crate::modules::package_executable::{ResolvedPackageGraph, build_full_package_telosc_from_resolved_graph, check_package_from_resolved_graph};
 use phalcom_compiler_artifact::container::TeloscContainerView;
 use phalcom_compiler_artifact::limits::ValidationLimits;
@@ -75,11 +76,25 @@ pub fn freeze_package_artifact(
     universe: &LoadedUniverseArtifact,
     limits: &ValidationLimits,
 ) -> Result<BuiltPackageTelosc, PlanExecutionError> {
+    freeze_package_artifact_with_options(plan, universe, limits, &PackageBuildOptions::default())
+}
+
+/// Like [`freeze_package_artifact`], with explicit presentation `options`.
+///
+/// # Errors
+///
+/// Fails exactly as [`freeze_package_artifact`] does.
+pub fn freeze_package_artifact_with_options(
+    plan: &ValidatedBuildPlan,
+    universe: &LoadedUniverseArtifact,
+    limits: &ValidationLimits,
+    options: &PackageBuildOptions,
+) -> Result<BuiltPackageTelosc, PlanExecutionError> {
     let graph = realize_graph(plan, universe, limits)?;
     if !matches!(plan.plan().outputs, OutputRequest::FreezePackageArtifact { .. } | OutputRequest::FreezeArtifactAndEmitExecutable { .. }) {
         return Err(PlanExecutionError::NoPackageArtifactRequested);
     }
-    Ok(build_full_package_telosc_from_resolved_graph(graph, universe, limits)?)
+    Ok(build_full_package_telosc_from_resolved_graph(graph, universe, limits, options)?)
 }
 
 /// Builds the runnable product of the plan's selected target over `universe`.
@@ -100,7 +115,7 @@ pub fn emit_executable(plan: &ValidatedBuildPlan, universe: &LoadedUniverseArtif
     if !matches!(plan.plan().outputs, OutputRequest::EmitExecutable { .. } | OutputRequest::FreezeArtifactAndEmitExecutable { .. }) {
         return Err(PlanExecutionError::NoExecutableRequested);
     }
-    Ok(build_full_package_telosc_from_resolved_graph(graph, universe, limits)?)
+    Ok(build_full_package_telosc_from_resolved_graph(graph, universe, limits, &PackageBuildOptions::default())?)
 }
 
 /// Semantically checks the plan's root package without freezing an artifact.

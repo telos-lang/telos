@@ -322,6 +322,9 @@ impl<'a> TeloscContainerView<'a> {
         if header.capabilities.contains(TeloscCapabilities::PORTABLE_EXECUTABLE) && !directory.iter().any(|entry| entry.kind == SectionKind::Executable) {
             return Err(ContainerError::MissingRequiredSection(SectionKind::Executable).into());
         }
+        if header.capabilities.contains(TeloscCapabilities::PRESENTATION) && !directory.iter().any(|entry| entry.kind == SectionKind::Presentation) {
+            return Err(ContainerError::MissingRequiredSection(SectionKind::Presentation).into());
+        }
 
         // Verify whole-artifact digest
         let mut artifact_hasher = ArtifactHasher::new_domain(DOMAIN_ARTIFACT);

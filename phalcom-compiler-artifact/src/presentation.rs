@@ -21,11 +21,15 @@ use phalcom_type_meta::identity::{
 pub const PRESENTATION_SCHEMA_V1: u32 = 1;
 
 /// Documentation retention level chosen at package compilation.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Ord, PartialOrd, Hash)]
 #[repr(u8)]
 pub enum DocumentationRetentionV1 {
+    /// No documentation is retained and no `PRESENTATION` section is written.
+    #[default]
     None = 0,
+    /// Documentation of exported declarations and their members.
     Public = 1,
+    /// Documentation of every documented declaration, exported or not.
     All = 2,
 }
 

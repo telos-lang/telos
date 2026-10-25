@@ -152,8 +152,16 @@ impl DocumentationIndex {
 
     pub fn insert(&mut self, record: DocumentationRecord) {
         let owner = record.owner.clone();
-        if let DocumentationOrigin::Source { module, .. } = &record.origin {
-            self.by_module.entry(module.clone()).or_default().push(owner.clone());
+        match &record.origin {
+            DocumentationOrigin::Source { module, .. } => {
+                self.by_module.entry(module.clone()).or_default().push(owner.clone());
+            }
+            DocumentationOrigin::Artifact { .. } => {
+                if let Some(module) = crate::artifact::documentation::owner_module(&owner) {
+                    self.by_module.entry(module).or_default().push(owner.clone());
+                }
+            }
+            DocumentationOrigin::Native | DocumentationOrigin::LegacyModuleMetadata => {}
         }
         self.by_owner.insert(owner, Arc::new(record));
     }
@@ -196,6 +204,50 @@ impl DocumentationIndex {
     pub fn diagnostics_for_module(&self, module: &ModuleId) -> &[DocDiagnostic] {
         self.diagnostics.get(module).map(|d| d.as_slice()).unwrap_or(&[])
     }
+}
+
+impl DocumentationIndex {
+    /// Builds the documentation index for every module in `sources`.
+    ///
+    /// Modules without a source-index shard are skipped. Diagnostics for each
+    /// module are retained next to its records.
+    pub fn build_from_sources<'a, U>(
+        sources: impl IntoIterator<Item = (&'a ModuleId, &'a U)>,
+        source_index: &crate::source_index::SourceSemanticIndex,
+        callable_signatures: &CallableSignatureTable,
+    ) -> Self
+    where
+        U: AsRef<phalcom_modules::source::ParsedModuleUnit> + 'a,
+    {
+        let mut index = Self::new();
+        for (module_id, unit) in sources {
+            let unit = unit.as_ref();
+            let Some(module_source) = source_index.module(module_id) else {
+                continue;
+            };
+            let (records, diagnostics) =
+                build_module_documentation(module_id.clone(), &unit.text, &module_source.structure, callable_signatures, Some(&unit.program));
+            for record in records {
+                index.insert(record);
+            }
+            for diagnostic in diagnostics {
+                index.insert_diagnostic(module_id.clone(), diagnostic);
+            }
+        }
+        index
+    }
+}
+
+/// Lists every owner in one module that can carry a documentation comment.
+///
+/// This is the denominator of documentation coverage: declarations, callables,
+/// fields, and type members declared in `structure`.
+pub fn documentable_owners(structure: &SourceScopeIndex) -> Vec<DocumentationOwnerId> {
+    let declarations = structure.declaration_sources.keys().cloned().map(DocumentationOwnerId::Declaration);
+    let callables = structure.callable_sources.keys().cloned().map(DocumentationOwnerId::Callable);
+    let fields = structure.field_sources.keys().cloned().map(DocumentationOwnerId::Field);
+    let type_members = structure.type_member_sources.keys().cloned().map(DocumentationOwnerId::TypeMember);
+    declarations.chain(callables).chain(fields).chain(type_members).collect()
 }
 
 /// Builds documentation records and diagnostics for a single module unit.

@@ -6,6 +6,7 @@
 // The compatibility staging importer and its family adapters are compiled
 // only into unit tests; production exposes no second semantic reconstruction
 // path.
+pub mod documentation;
 pub mod export;
 pub mod import;
 pub mod operational;

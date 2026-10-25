@@ -22,7 +22,7 @@ use super::canonical_artifact::{LoadedUniverseArtifact, TeloscArtifactError, Tel
 use phalcom_compiler_artifact::header::TeloscCapabilities as HeaderCapabilities;
 use phalcom_modules::ExternalModuleAuthority as _;
 use super::compile::{CompiledModule, CompiledProgram, EntrySelection};
-use super::package_artifact::{BuiltPackageTelosc, build_package_telosc};
+use super::package_artifact::{BuiltPackageTelosc, PackageBuildOptions, build_package_telosc_with_options};
 use super::package_image::PackageCompilerImage;
 use super::telosc_compiler_wire::{ComposedArtifactSemanticBase, StagedTeloscCompilerWire};
 use crate::artifact::capture::{ExecutableImageCapture, PackageCaptureSource};
@@ -68,6 +68,17 @@ pub fn build_full_package_telosc(
     dependencies: &[Vec<u8>],
     limits: &ValidationLimits,
 ) -> Result<BuiltPackageTelosc, TeloscArtifactError> {
+    build_full_package_telosc_with_options(project_root, universe, dependencies, limits, &PackageBuildOptions::default())
+}
+
+/// Like [`build_full_package_telosc`], with explicit presentation `options`.
+pub fn build_full_package_telosc_with_options(
+    project_root: impl AsRef<Path>,
+    universe: &LoadedUniverseArtifact,
+    dependencies: &[Vec<u8>],
+    limits: &ValidationLimits,
+    options: &PackageBuildOptions,
+) -> Result<BuiltPackageTelosc, TeloscArtifactError> {
     let project_root = project_root.as_ref();
     let prefix = admit_package_set(dependencies, universe, limits)?;
     let image = PackageCompilerImage::capture_from_base(
@@ -78,7 +89,7 @@ pub fn build_full_package_telosc(
         limits,
     )
     .map_err(executable_error)?;
-    freeze_full_package(image, prefix, universe, limits, |_, prefix| {
+    freeze_full_package(image, prefix, universe, limits, options, |_, prefix| {
         // Always over the admitted base, even with no dependencies: its
         // project universe numbers the package by package identity.
         super::compile::ProgramCompiler::compile_entry_selection_with_options_artifact_base_and_availability(
@@ -156,9 +167,10 @@ pub(crate) fn build_full_package_telosc_from_resolved_graph(
     graph: ResolvedPackageGraph,
     universe: &LoadedUniverseArtifact,
     limits: &ValidationLimits,
+    options: &PackageBuildOptions,
 ) -> Result<BuiltPackageTelosc, TeloscArtifactError> {
     let (image, prefix) = capture_resolved_graph(&graph, universe, limits)?;
-    freeze_full_package(image, prefix, universe, limits, |image, prefix| {
+    freeze_full_package(image, prefix, universe, limits, options, |image, prefix| {
         super::compile::ProgramCompiler::compile_resolved_project_with_artifact_base_and_availability(
             Arc::clone(&image.projects),
             image.entry.clone(),
@@ -193,9 +205,10 @@ fn freeze_full_package(
     prefix: AdmittedPackageSet,
     universe: &LoadedUniverseArtifact,
     limits: &ValidationLimits,
+    options: &PackageBuildOptions,
     compile: impl FnOnce(&PackageCompilerImage, &AdmittedPackageSet) -> Result<CompiledProgram, super::compile::ProgramCompileError>,
 ) -> Result<BuiltPackageTelosc, TeloscArtifactError> {
-    let compiler = build_package_telosc(&image, limits)?;
+    let compiler = build_package_telosc_with_options(&image, limits, options)?;
 
     // Lowering bakes stable callable identities into bytecode recipes, so
     // compilation itself must already export the package's published identity.
