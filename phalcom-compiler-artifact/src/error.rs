@@ -157,4 +157,9 @@ pub enum ValidationError {
 
     #[error("referential integrity error: {0}")]
     ReferentialIntegrity(String),
+
+    /// The project universe behind an export contains session-sequential
+    /// project ids, so ids hashed into the artifact would not be reproducible.
+    #[error("project numbering is not durable: {0}")]
+    NonDurableProjectNumbering(String),
 }

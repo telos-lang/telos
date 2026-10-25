@@ -220,6 +220,27 @@ impl ProjectUniverse {
         self.package_identity_ids = true;
     }
 
+    /// Every project whose id is session-sequential rather than in the
+    /// package-identity namespace, in registration order.
+    ///
+    /// Such an id depends on load order, so a hash of it is not reproducible
+    /// across sessions. Synthetic and standalone-package roots always land
+    /// here, as do manifest projects registered before
+    /// [`Self::use_package_identity_ids`].
+    pub fn sequentially_numbered_projects(&self) -> impl Iterator<Item = &ResolvedProject> {
+        self.projects.iter().filter(|project| !project.id.is_package_identity())
+    }
+
+    /// Whether every project in this universe is numbered in the
+    /// package-identity namespace, so that persisted data derived from the
+    /// ids is reproducible across sessions and load orders.
+    ///
+    /// An empty universe is durable. This is the gate for persisting
+    /// fingerprints or artifacts; in-session use needs no such property.
+    pub fn is_durable_numbered(&self) -> bool {
+        self.sequentially_numbered_projects().next().is_none()
+    }
+
     /// Allocates the id of a new project: its package-identity id when
     /// `package` is given and either `force` or the session opted in, else
     /// the next sequential id.
@@ -885,6 +906,9 @@ impl ProjectUniverse {
 /// The id is a 32-bit FNV-1a hash of the name and version with the top bit
 /// set, so it never meets the small sequential ids of ordinary source
 /// projects. Every session admitting the same package numbers it the same.
+///
+/// This is the package-identity namespace of [`ResolvedProjectId`]; the
+/// namespace split is what [`ProjectUniverse::is_durable_numbered`] checks.
 pub fn package_project_id(name: &str, version: &str) -> ResolvedProjectId {
     let mut hash = 0x811c_9dc5u32;
     for byte in name.bytes().chain(std::iter::once(0)).chain(version.bytes()) {

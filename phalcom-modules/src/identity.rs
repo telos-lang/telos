@@ -11,6 +11,22 @@ use std::sync::atomic::{AtomicU64, Ordering};
 ///
 /// Zero is unrepresentable: builtin and synthetic identities are separate enum
 /// variants rather than numeric conventions.
+///
+/// # Namespaces
+///
+/// The id space is split by the top bit:
+///
+/// - **Package-identity namespace** (top bit set): a pure function of a
+///   package's name and version (see [`crate::package_project_id`]). The same
+///   package numbers identically in every session, whatever else is loaded
+///   and in whatever order, so hashes of ids derived from it are portable.
+/// - **Sequential namespace** (top bit clear): the next free slot in the
+///   session's [`crate::ProjectUniverse`]. It depends on load order, so it is
+///   meaningful only inside one session.
+///
+/// [`Self::is_package_identity`] tells them apart. Persisted fingerprints and
+/// artifacts may only be derived from the package-identity namespace; see
+/// [`crate::ProjectUniverse::is_durable_numbered`].
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct ResolvedProjectId(NonZeroU32);
 
@@ -26,6 +42,12 @@ impl ResolvedProjectId {
     /// Returns the raw non-zero graph-node number.
     pub const fn raw(self) -> u32 {
         self.0.get()
+    }
+
+    /// Whether this id lies in the package-identity namespace (top bit set)
+    /// rather than the session-sequential one. See the type documentation.
+    pub const fn is_package_identity(self) -> bool {
+        self.raw() & 0x8000_0000 != 0
     }
 }
 

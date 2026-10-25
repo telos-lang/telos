@@ -137,3 +137,26 @@ fn registration_is_idempotent_for_the_same_source() {
     assert_eq!(first, second);
     assert_eq!(universe.projects().len(), 1);
 }
+
+#[test]
+fn durable_numbering_holds_for_package_ids_and_fails_for_sequential_ones() {
+    let temp = tempfile::tempdir().expect("tempdir");
+    let app = package_tree(temp.path(), "app");
+    let util = package_tree(temp.path(), "util");
+
+    assert!(ProjectUniverse::new().is_durable_numbered(), "an empty universe has nothing sequential");
+
+    let mut packages = ProjectUniverse::new();
+    packages
+        .register_resolved_project_graph(&[source_spec("app", &app, vec![]), source_spec("util", &util, vec![])])
+        .expect("register");
+    assert!(packages.is_durable_numbered());
+    assert_eq!(packages.sequentially_numbered_projects().count(), 0);
+
+    let mut mixed = packages.clone();
+    let synthetic = mixed.load_synthetic_root("synthetic", app.join("src"), "main").expect("synthetic root");
+    assert!(!synthetic.is_package_identity(), "synthetic roots take the next sequential id");
+    assert!(!mixed.is_durable_numbered());
+    let offenders = mixed.sequentially_numbered_projects().map(|project| project.id).collect::<Vec<_>>();
+    assert_eq!(offenders, vec![synthetic]);
+}

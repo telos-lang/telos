@@ -31,6 +31,30 @@ fn referential(message: impl Into<String>) -> ArtifactError {
     ValidationError::ReferentialIntegrity(message.into()).into()
 }
 
+/// Fails closed unless every project behind `identity` is numbered in the
+/// package-identity namespace.
+///
+/// Exported rows and query fingerprints hash [`phalcom_modules::ResolvedProjectId`]s
+/// through `ModuleId`, `DeclarationId` and `ImplId`. A session-sequential id
+/// depends on load order, so persisting data derived from one would make the
+/// artifact irreproducible. Checked in release builds; in-session
+/// fingerprints never reach an export and are unaffected.
+pub(crate) fn require_durable_numbering(identity: &crate::metadata::stable_identity::StableIdentityContext<'_>) -> Result<(), ArtifactError> {
+    let projects = identity.projects;
+    if projects.is_durable_numbered() {
+        return Ok(());
+    }
+    let offenders = projects
+        .sequentially_numbered_projects()
+        .map(|project| format!("{} ({})", project.name, project.id))
+        .collect::<Vec<_>>()
+        .join(", ");
+    Err(ValidationError::NonDurableProjectNumbering(format!(
+        "sequentially numbered projects cannot be exported: {offenders}; load them through package-identity numbering"
+    ))
+    .into())
+}
+
 /// Exports a parameter owner through the caller's stable identity authority.
 pub fn export_parameter_owner(owner: &TypeParameterOwner, identity: &crate::metadata::stable_identity::StableIdentityContext<'_>) -> Result<ParameterOwnerV1, ArtifactError> {
     Ok(match owner {
@@ -4199,6 +4223,7 @@ pub fn export_semantic_world_scoped(
 
     let snapshot = projection.snapshot();
     let scope = projection.scope();
+    require_durable_numbering(projection.identity_context())?;
     validate_semantic_world_export_coverage(snapshot, scope, projection.identity_context())?;
 
     let type_graph = types.project_graph(&snapshot.store, limits)?;
@@ -5619,6 +5644,7 @@ pub fn export_query_image(
     identity: &crate::metadata::stable_identity::StableIdentityContext<'_>,
     limits: &ValidationLimits,
 ) -> Result<QueryImageV2, ArtifactError> {
+    require_durable_numbering(identity)?;
     let mut candidate_roots = Vec::new();
 
     for (key, entry) in queries.entries() {
@@ -5847,6 +5873,7 @@ pub fn export_query_image_v4_scoped(
     use phalcom_compiler_artifact::query::{DependencyEvidenceEntryV4, PortableQueryKeyV1, QueryImageV4, QueryRootEntryV4};
     use std::collections::{BTreeMap, BTreeSet};
 
+    require_durable_numbering(identity)?;
     let query_identity = identity.for_query_fingerprints();
 
     let required_source_root_count = queries
@@ -7456,6 +7483,175 @@ mod package_owned_identity_tests {
         assert!(emitted.contains("Package"), "package-owned rows must use publishing identity");
         assert!(!emitted.contains("SourceArtifact"), "package exports must not leak source paths or provenance");
         assert!(!emitted.contains("Session"), "package export must not substitute a session identity");
+    }
+}
+
+/// The durable boundary rejects universes that contain session-sequential
+/// project ids and accepts package-identity numbering.
+#[cfg(test)]
+mod durable_numbering_tests {
+    use super::*;
+    use crate::canonical_image::{CanonicalDependencyFingerprints, CanonicalQueryEntries, CanonicalSemanticQueryImage, CanonicalSemanticWorldId};
+    use crate::metadata::stable_identity::StableIdentityContext;
+    use crate::types::store::artifact::TypeExportContext;
+    use phalcom_modules::{
+        ModuleComponent, ModuleId, ModulePath, ProjectUniverse, ResolvedProjectRealization, ResolvedProjectSpec, package_project_id,
+    };
+    use phalcom_type_meta::allocation::AllocationBudget;
+    use std::collections::BTreeMap;
+    use std::path::Path;
+    use std::sync::Arc;
+
+    fn component(name: &str) -> ModuleComponent {
+        ModuleComponent::from_identifier(name).expect("component")
+    }
+
+    fn package_tree(root: &Path, name: &str) -> std::path::PathBuf {
+        let dir = root.join(name);
+        std::fs::create_dir_all(dir.join("src")).expect("create src");
+        std::fs::write(dir.join("src/package.ph"), "").expect("write package.ph");
+        dir
+    }
+
+    fn spec(name: &str, dir: &Path) -> ResolvedProjectSpec {
+        ResolvedProjectSpec {
+            name: name.into(),
+            version: "1.0.0".into(),
+            namespace: component(name),
+            realization: ResolvedProjectRealization::Source {
+                root_dir: dir.to_path_buf(),
+                source_root: dir.join("src"),
+                entry: None,
+            },
+            dependencies: Vec::new(),
+        }
+    }
+
+    /// A universe whose only project took the next sequential id.
+    fn sequential_universe(root: &Path) -> ProjectUniverse {
+        let dir = package_tree(root, "sequential");
+        let mut universe = ProjectUniverse::new();
+        universe.load_synthetic_root("sequential", dir.join("src"), "main").expect("synthetic root");
+        assert!(!universe.is_durable_numbered());
+        universe
+    }
+
+    /// A universe whose projects all took package-identity ids.
+    fn package_universe(root: &Path, order: &[&str]) -> ProjectUniverse {
+        let specs = order.iter().map(|name| spec(name, &package_tree(root, name))).collect::<Vec<_>>();
+        let mut universe = ProjectUniverse::new();
+        universe.register_resolved_project_graph(&specs).expect("register");
+        assert!(universe.is_durable_numbered());
+        universe
+    }
+
+    fn is_non_durable<T>(result: &Result<T, ArtifactError>) -> bool {
+        matches!(result, Err(ArtifactError::Validation(ValidationError::NonDurableProjectNumbering(_))))
+    }
+
+    fn empty_query_image() -> CanonicalSemanticQueryImage {
+        let mut allocations = AllocationBudget::new(usize::MAX);
+        let entries = CanonicalQueryEntries::from_loaded_entries(Vec::new(), &mut allocations).unwrap();
+        CanonicalSemanticQueryImage::from_loaded_artifact_entries(
+            CanonicalSemanticWorldId::for_source_world(1, Arc::new(BTreeMap::new())),
+            entries,
+            Default::default(),
+            Default::default(),
+            &mut allocations,
+        )
+        .unwrap()
+    }
+
+    /// A module of the `alpha` package: the owner the exported probe class hangs from.
+    fn probe_module() -> ModuleId {
+        ModuleId::resolved(package_project_id("alpha", "1.0.0"), ModulePath::from_components(vec![component("probe")]))
+    }
+
+    fn export_semantic_world_with(projects: &ProjectUniverse) -> Result<phalcom_compiler_artifact::semantic::world::SemanticWorldV3, ArtifactError> {
+        let module = probe_module();
+        let source: Arc<str> = Arc::from("class Probe { @class run() { 1 } }\n");
+        let parsed = phalcom_ast::parse_source(&source, 0).unwrap();
+        let snapshot = crate::analyze_single_module(module, source, Arc::new(parsed)).unwrap().snapshot;
+        let identity = StableIdentityContext::new(projects);
+        let types = TypeExportContext::new(&snapshot.store, identity);
+        let statics = StaticExportContext::new(&snapshot.static_values);
+        export_semantic_world(&snapshot, &types, &statics, &ValidationLimits::default())
+    }
+
+    fn export_semantic_world_v4_with(
+        projects: &ProjectUniverse,
+        module_world: &phalcom_compiler_artifact::module_world_v5::ModuleWorldV5,
+    ) -> Result<phalcom_compiler_artifact::semantic::world::SemanticWorldV4, ArtifactError> {
+        let module = probe_module();
+        let source: Arc<str> = Arc::from("class Probe { @class run() { 1 } }\n");
+        let parsed = phalcom_ast::parse_source(&source, 0).unwrap();
+        let snapshot = crate::analyze_single_module(module, source, Arc::new(parsed)).unwrap().snapshot;
+        let identity = StableIdentityContext::new(projects);
+        let limits = ValidationLimits::default();
+        let scope = crate::artifact::projection::ArtifactProjectionScope::new([probe_module()]);
+        let projection = crate::artifact::projection::ArtifactSemanticProjection::new(&snapshot, &scope, identity);
+        let mut types = TypeExportContext::new(&snapshot.store, identity);
+        let mut statics = StaticExportContext::new(&snapshot.static_values);
+        crate::artifact::roots::register_semantic_world_roots_scoped(projection, &mut types, &mut statics)?;
+        types.close_graph(&snapshot.store, &limits)?;
+        statics.close_graph(&snapshot.static_values, &types, &limits)?;
+        export_semantic_world_v4_scoped(projection, &types, &statics, module_world, &[], &limits)
+    }
+
+    #[test]
+    fn sequentially_numbered_universe_is_rejected_at_every_export_entry_point() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let sequential = sequential_universe(temp.path());
+        let identity = StableIdentityContext::new(&sequential);
+        let limits = ValidationLimits::default();
+
+        let queries = empty_query_image();
+        let fingerprints = CanonicalDependencyFingerprints::Source(BTreeMap::new());
+        assert!(is_non_durable(&export_query_image(&queries, &fingerprints, &identity, &limits)), "V2 query image");
+        let module_world = phalcom_compiler_artifact::module_world_v5::ModuleWorldV5 {
+            entry: phalcom_compiler_artifact::module_world::ArtifactModuleId(0),
+            initialization_order: Vec::new(),
+            modules: Vec::new(),
+            semantic_rows: Vec::new(),
+            external_projects: Vec::new(),
+            external_modules: Vec::new(),
+            topology_fingerprint: 0,
+            availability_witnesses: Vec::new(),
+            bootstrap_modules: Vec::new(),
+            bootstrap_availability: Vec::new(),
+        };
+        let world = {
+            let package = package_universe(temp.path(), &["alpha"]);
+            export_semantic_world_v4_with(&package, &module_world).expect("a package-numbered universe exports its world")
+        };
+        assert!(
+            is_non_durable(&export_query_image_v4(&queries, &fingerprints, &module_world, &world, &identity, &limits)),
+            "V4 query image"
+        );
+        assert!(is_non_durable(&export_semantic_world_with(&sequential)), "semantic world");
+    }
+
+    #[test]
+    fn the_guard_alone_separates_sequential_from_package_numbering() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let package = package_universe(temp.path(), &["alpha", "beta"]);
+        let limits = ValidationLimits::default();
+        let queries = empty_query_image();
+        let fingerprints = CanonicalDependencyFingerprints::Source(BTreeMap::new());
+        let identity = StableIdentityContext::new(&package);
+        let accepted = export_query_image(&queries, &fingerprints, &identity, &limits);
+        assert!(!is_non_durable(&accepted), "{accepted:?}");
+        assert!(!is_non_durable(&export_semantic_world_with(&package)));
+        assert!(require_durable_numbering(&identity).is_ok());
+        assert!(require_durable_numbering(&StableIdentityContext::new(&ProjectUniverse::new())).is_ok(), "an empty universe is durable");
+    }
+
+    #[test]
+    fn rejection_names_the_sequential_projects() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let sequential = sequential_universe(temp.path());
+        let message = require_durable_numbering(&StableIdentityContext::new(&sequential)).expect_err("sequential").to_string();
+        assert!(message.contains("sequential") && message.contains("proj#1"), "{message}");
     }
 }
 
