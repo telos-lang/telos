@@ -117,7 +117,7 @@ impl ConformanceSemanticView<'_> {
         self.trait_dispatch.bucket_fingerprint(key)
     }
 
-    pub fn fingerprint(&self) -> ProductFingerprint {
+    pub fn fingerprint(&self, store: &crate::types::store::TypeStore) -> ProductFingerprint {
         let mut hasher = phalcom_type_meta::stable_hash::StableHasher::new();
         self.trait_dispatch.fingerprint().raw().hash(&mut hasher);
         for (impl_id, plan) in self.witness_plans {
@@ -126,7 +126,7 @@ impl ConformanceSemanticView<'_> {
         }
         for (declaration, surface) in self.trait_surfaces.iter() {
             declaration.hash(&mut hasher);
-            crate::db::fingerprint::trait_surface_product_fingerprint(surface).raw().hash(&mut hasher);
+            crate::db::fingerprint::trait_surface_product_fingerprint(surface, store).raw().hash(&mut hasher);
         }
         for rule in self.derived_conformance_rules.iter() {
             rule.fingerprint.raw().hash(&mut hasher);

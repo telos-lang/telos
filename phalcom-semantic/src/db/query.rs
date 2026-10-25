@@ -1104,13 +1104,17 @@ pub fn query_bootstrap_trait_header(db: &mut SemanticDb, header: Arc<crate::trai
 
 /// Publishes one complete body-independent trait surface and records its
 /// header prerequisite. Default bodies are separate `CallableBody` products.
-pub fn query_bootstrap_trait_surface(db: &mut SemanticDb, surface: Arc<crate::traits::TraitSurface>) -> QueryOutcome<Arc<crate::traits::TraitSurface>> {
+pub fn query_bootstrap_trait_surface(
+    db: &mut SemanticDb,
+    surface: Arc<crate::traits::TraitSurface>,
+    store: &TypeStore,
+) -> QueryOutcome<Arc<crate::traits::TraitSurface>> {
     let key = QueryKey::TraitSurface(surface.declaration.clone());
     let header_key = QueryKey::TraitHeader(surface.declaration.clone());
     if !db.is_dependency_current(&header_key) || db.product(&header_key).and_then(|product| product.as_trait_header()).is_none() {
         return query_failure(db, key, format!("trait surface prerequisite {header_key:?} is not current"));
     }
-    let input_fingerprint = crate::db::fingerprint::trait_surface_input_fingerprint(&surface);
+    let input_fingerprint = crate::db::fingerprint::trait_surface_input_fingerprint(&surface, store);
     if db.validate_reuse(&key, input_fingerprint) {
         if let Some(cached) = db.product(&key).and_then(|product| product.as_trait_surface()) {
             db.metrics().record_hit();
@@ -1129,7 +1133,7 @@ pub fn query_bootstrap_trait_surface(db: &mut SemanticDb, surface: Arc<crate::tr
         db,
         key.clone(),
         input_fingerprint,
-        crate::db::fingerprint::trait_surface_product_fingerprint(&surface),
+        crate::db::fingerprint::trait_surface_product_fingerprint(&surface, store),
         SemanticProduct::TraitSurface(surface.clone()),
         recorder.finish(),
     ) {
@@ -2393,7 +2397,7 @@ fn generic_conformance_input_fingerprint(
     match view.trait_surfaces.get(&key.trait_ref.declaration) {
         Some(surface) => {
             1u8.hash(&mut hasher);
-            crate::db::fingerprint::trait_surface_product_fingerprint(surface).raw().hash(&mut hasher);
+            crate::db::fingerprint::trait_surface_product_fingerprint(surface, store).raw().hash(&mut hasher);
         }
         None => 0u8.hash(&mut hasher),
     }

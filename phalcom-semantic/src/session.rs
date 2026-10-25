@@ -4218,7 +4218,7 @@ impl SemanticWorkspaceSession {
                     .entry(module_id.clone())
                     .or_default()
                     .extend(surface.diagnostics.iter().cloned());
-                let surface = match crate::db::query::query_bootstrap_trait_surface(&mut self.db, Arc::new(surface)) {
+                let surface = match crate::db::query::query_bootstrap_trait_surface(&mut self.db, Arc::new(surface), &self.store) {
                     QueryOutcome::Ready(surface) => surface,
                     QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
                     QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
@@ -13723,7 +13723,7 @@ fn publish_conformance_witness_plans(
         let plan_key = QueryKey::ConformanceDispatch(impl_id.clone());
         let mut dependencies = Vec::new();
         let trait_surface_key = QueryKey::TraitSurface(contribution.trait_ref.declaration.clone());
-        ready_or_error(crate::db::query::query_bootstrap_trait_surface(db, surface.clone()))?;
+        ready_or_error(crate::db::query::query_bootstrap_trait_surface(db, surface.clone(), store))?;
         let Some(surface_fingerprint) = db.ready_product_fingerprint(&trait_surface_key) else {
             return Err(QueryOutcome::Failed(format!(
                 "trait surface {:?} was not published before conformance plan {impl_id:?}",

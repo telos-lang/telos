@@ -83,21 +83,36 @@ Original finding, kept for reference:
   parameter type `Int` to `String` with the same allocation pattern and assert
   the fingerprints differ.
 
-## L1b: trait surface, iteration requirement and realization selection still hash store-relative signatures (OPEN)
+## L1b: trait surface, iteration requirement and realization selection hashed store-relative signatures (FIXED)
 
-- **File / symbol:** `fingerprint.rs`. `hash_trait_surface` and
-  `hash_iteration_requirement` (two sites) call the private
-  `callable_signature_store_relative_fingerprint`;
-  `hash_realization_capability_selection` calls the raw
-  `hash_callable_semantic_signature`. Both are the pre-L1 raw-`TypeId` digest.
-- **Why unstable:** same as L1. Wherever these products persist, the embedded
-  signatures carry allocation-history slots.
-- **Replacement:** thread a `TypeStore` into `trait_surface_product_fingerprint`,
-  the iteration-requirement fingerprints and the realization-selection hash,
-  then switch to `hash_callable_semantic_signature_portable` and delete the
-  raw function and `callable_signature_store_relative_fingerprint`.
-- **Scope:** small-to-medium (caller threading, like L1).
-- **Tests:** the L1 allocation-shift pair, applied to each product.
+**Status: fixed** on `feat/artifact-universe-consolidation` (commit
+"fix(semantic): fingerprint trait surfaces and nested signatures portably").
+
+- `trait_surface_{input,product}_fingerprint(surface, store)` now take the
+  `TypeStore`. Member signatures go through
+  `hash_callable_semantic_signature_portable`, and the trait's own generic
+  signature goes through `hash_generic_signature_portable` (constraints combine
+  with `unordered`). That second part was not in the original finding: the
+  surface's generic constraints also hashed raw `TypeId`s.
+- `hash_iteration_requirement` and `hash_realization_capability_selection`
+  use the portable signature hash with the `PortableIdentity` already in scope
+  in `callable_body_product_fingerprint`.
+- Caller threading: `query_bootstrap_trait_surface(db, surface, store)`,
+  `ConformanceSemanticView::fingerprint(store)` (no callers today),
+  `artifact/query.rs` uses `snapshot.store`.
+- Deleted: raw `hash_callable_semantic_signature`,
+  `callable_signature_store_relative_fingerprint`, and the two helpers that
+  became dead (`hash_parameter_contract`, `hash_type_knowledge_option`).
+- Tests (`tests/semantic/incremental/fingerprints.rs`):
+  `trait_surface_fingerprints_survive_type_allocation_shift` and
+  `trait_surface_fingerprints_track_member_signature_across_stores`. The shift
+  test was negative-controlled: with the member hash reverted to raw `TypeId`s
+  it fails.
+- **Not directly tested:** the iteration-requirement and realization-selection
+  sites. They are reachable only through `callable_body_product_fingerprint`,
+  which still hashes raw `TypeId`s elsewhere (`hash_type_knowledge`,
+  `expression.callable`, `selection.exact_target`, ...). A shift test on them
+  would fail for reasons outside L1b. See "Not yet audited".
 
 ## L2: static-definition program fingerprint hashes `Debug` of `TypeId` / `StaticValueRef` (latent)
 

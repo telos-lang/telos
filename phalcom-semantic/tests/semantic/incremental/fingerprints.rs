@@ -22,8 +22,8 @@ use phalcom_semantic::db::fingerprint::{
     callable_body_product_fingerprint, callable_signature_input_fingerprint, callable_signature_product_fingerprint, declaration_shell_input_fingerprint,
     declaration_shell_product_fingerprint, declaration_surface_input_fingerprint, declaration_surface_product_fingerprint,
     declaration_surface_source_input_fingerprint, field_signature_input_fingerprint, field_signature_product_fingerprint, linked_interface_input_fingerprint, linked_interface_product_fingerprint,
-    module_diagnostics_product_fingerprint, semantic_component_product_fingerprint, unlinked_interface_input_fingerprint,
-    unlinked_interface_product_fingerprint,
+    module_diagnostics_product_fingerprint, semantic_component_product_fingerprint, trait_surface_input_fingerprint, trait_surface_product_fingerprint,
+    unlinked_interface_input_fingerprint, unlinked_interface_product_fingerprint,
 };
 use phalcom_semantic::declarations::{DeclarationTypeInfo, GenericSupertypeTemplate};
 use phalcom_semantic::diagnostic::{DiagnosticCode, SemanticDiagnostic, SemanticSourceSpan};
@@ -1707,5 +1707,88 @@ fn field_signature_fingerprints_survive_type_allocation_shift() {
     assert_ne!(
         field_signature_input_fingerprint(&portable_field(plain.int), &plain.store),
         field_signature_input_fingerprint(&portable_field(shifted.string), &shifted.store)
+    );
+}
+
+/// One-member trait surface whose requirement carries `signature` and whose
+/// generic signature (if any) is `generics`.
+fn portable_trait_surface(signature: CallableSemanticSignature, generics: Option<GenericSignature>) -> phalcom_semantic::traits::TraitSurface {
+    let owner = declaration("Contract");
+    let requirement = phalcom_semantic::traits::TraitRequirementId {
+        owner: owner.clone(),
+        selector: signature.selector.clone(),
+        side: DispatchSide::Instance,
+    };
+    let mut surface = phalcom_semantic::traits::TraitSurface::new(owner, generics);
+    surface.members.insert(
+        requirement.clone(),
+        phalcom_semantic::traits::TraitSurfaceMember {
+            requirement,
+            callable: signature.callable.clone(),
+            signature,
+            visibility: phalcom_semantic::surface::MemberVisibility::Public,
+            source: SemanticSourceSpan::new(ModuleId::universe_root(), SourceRange { start: 1, end: 9 }),
+            source_member_index: 0,
+            default_present: false,
+            default_source: None,
+        },
+    );
+    surface
+}
+
+#[test]
+fn trait_surface_fingerprints_survive_type_allocation_shift() {
+    let plain = shifted_types(false);
+    let shifted = shifted_types(true);
+    assert_ne!(plain.int, shifted.int, "fixture must allocate Int in a different slot");
+
+    let left = portable_trait_surface(
+        portable_signature(plain.int, plain.string, &[]),
+        Some(GenericSignature::with_constraints(
+            TypeParameterOwner::Declaration(declaration("Contract")),
+            Box::new([]),
+            Box::new([GenericConstraint::Subtype {
+                lower: TypeTerm::Canonical(plain.int),
+                upper: TypeTerm::Canonical(plain.string),
+            }]),
+        )),
+    );
+    let right = portable_trait_surface(
+        portable_signature(shifted.int, shifted.string, &[]),
+        Some(GenericSignature::with_constraints(
+            TypeParameterOwner::Declaration(declaration("Contract")),
+            Box::new([]),
+            Box::new([GenericConstraint::Subtype {
+                lower: TypeTerm::Canonical(shifted.int),
+                upper: TypeTerm::Canonical(shifted.string),
+            }]),
+        )),
+    );
+    assert_eq!(
+        trait_surface_product_fingerprint(&left, &plain.store),
+        trait_surface_product_fingerprint(&right, &shifted.store),
+        "equal trait surfaces must fingerprint equally regardless of TypeId allocation"
+    );
+    assert_eq!(
+        trait_surface_input_fingerprint(&left, &plain.store),
+        trait_surface_input_fingerprint(&right, &shifted.store)
+    );
+}
+
+#[test]
+fn trait_surface_fingerprints_track_member_signature_across_stores() {
+    let plain = shifted_types(false);
+    let shifted = shifted_types(true);
+
+    let int_member = portable_trait_surface(portable_signature(plain.int, plain.string, &[]), None);
+    let string_member = portable_trait_surface(portable_signature(shifted.string, shifted.string, &[]), None);
+    assert_ne!(
+        trait_surface_product_fingerprint(&int_member, &plain.store),
+        trait_surface_product_fingerprint(&string_member, &shifted.store),
+        "a changed member parameter type must change the trait surface product"
+    );
+    assert_ne!(
+        trait_surface_input_fingerprint(&int_member, &plain.store),
+        trait_surface_input_fingerprint(&string_member, &shifted.store)
     );
 }

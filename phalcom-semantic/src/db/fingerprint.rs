@@ -106,34 +106,6 @@ fn hash_rest_mode(rest: RestMode, hasher: &mut impl Hasher) {
     }
 }
 
-fn hash_parameter_contract(contract: &crate::signature::ParameterContract, hasher: &mut impl Hasher) {
-    match contract {
-        crate::signature::ParameterContract::Fixed(fact) => {
-            0u8.hash(hasher);
-            fact.hash(hasher);
-        }
-        crate::signature::ParameterContract::Rest { mode, contract } => {
-            1u8.hash(hasher);
-            hash_rest_mode(*mode, hasher);
-            match contract {
-                crate::signature::RestValueContract::Unconstrained => 0u8.hash(hasher),
-                crate::signature::RestValueContract::Element(fact) => {
-                    1u8.hash(hasher);
-                    fact.hash(hasher);
-                }
-                crate::signature::RestValueContract::Lane(lane_id) => {
-                    2u8.hash(hasher);
-                    lane_id.hash(hasher);
-                }
-                crate::signature::RestValueContract::Invalid(reason) => {
-                    3u8.hash(hasher);
-                    reason.hash(hasher);
-                }
-            }
-        }
-    }
-}
-
 fn hash_source_region(source: &str, range: SourceRange, hasher: &mut impl Hasher) {
     hash_range(range, hasher);
     match source.get(range.start..range.end) {
@@ -522,16 +494,6 @@ impl DeclarationShellFingerprintInput for TypeDeclarationShell {
     }
 }
 
-fn hash_type_knowledge_option(value: &Option<TypeKnowledge>, include_provenance: bool, hasher: &mut impl Hasher) {
-    match value {
-        Some(knowledge) => {
-            1u8.hash(hasher);
-            hash_type_knowledge(knowledge, include_provenance, hasher);
-        }
-        None => 0u8.hash(hasher),
-    }
-}
-
 fn hash_dispatch_callable_signature(signature: &crate::dispatch::CallableSignature, include_provenance: bool, hasher: &mut impl Hasher) {
     signature.selector.hash(hasher);
     match signature.kind {
@@ -791,62 +753,6 @@ fn hash_field_semantic_signature_portable(signature: &FieldSemanticSignature, in
             None => 0u8.hash(hasher),
         }
     }
-}
-
-/// Store-relative signature digest: hashes `TypeId` arena slots directly.
-///
-/// Kept only for nested consumers that have no `TypeStore` in scope yet
-/// (trait surfaces, iteration requirements, realization selections). Their
-/// fingerprints are still allocation-sensitive — fingerprint-raw-id-ledger
-/// L1b. Do not add new callers.
-fn hash_callable_semantic_signature(signature: &CallableSemanticSignature, include_source: bool, hasher: &mut impl Hasher) {
-    signature.callable.hash(hasher);
-    signature.owner.hash(hasher);
-    signature.side.hash(hasher);
-    signature.selector.hash(hasher);
-    match &signature.generics {
-        Some(generics) => {
-            1u8.hash(hasher);
-            hash_generic_signature(generics, hasher);
-        }
-        None => 0u8.hash(hasher),
-    }
-    signature.parameters.len().hash(hasher);
-    for parameter in &signature.parameters {
-        parameter.id.hash(hasher);
-        parameter.local_name.hash(hasher);
-        parameter.external_label.hash(hasher);
-        hash_rest_mode(parameter.rest, hasher);
-        parameter.declared_type.hash(hasher);
-        hash_parameter_contract(&parameter.contract, hasher);
-        if include_source {
-            match &parameter.source {
-                Some(source) => {
-                    1u8.hash(hasher);
-                    hash_source_span(source, hasher);
-                }
-                None => 0u8.hash(hasher),
-            }
-        }
-    }
-    signature.declared_return.hash(hasher);
-    hash_return_contract_validation(signature.return_validation, hasher);
-    hash_type_knowledge_option(&signature.inferred_return, false, hasher);
-    if include_source {
-        match &signature.source {
-            Some(source) => {
-                1u8.hash(hasher);
-                hash_callable_source_span(source, hasher);
-            }
-            None => 0u8.hash(hasher),
-        }
-    }
-    signature.implementation.hash(hasher);
-    signature.native_id.hash(hasher);
-    signature.effects.hash(hasher);
-    signature.raises.hash(hasher);
-    signature.flow.hash(hasher);
-    signature.lifecycle.hash(hasher);
 }
 
 fn hash_budget_report(report: &BudgetReport, hasher: &mut impl Hasher) {
@@ -1394,12 +1300,12 @@ fn hash_iteration_requirement(
             identity.generic_conformance_key(conformance).hash(hasher);
             hash_generic_conformance_evidence(evidence, identity, hasher);
             requirement.hash(hasher);
-            callable_signature_store_relative_fingerprint(signature).raw().hash(hasher);
+            hash_callable_semantic_signature_portable(signature, false, identity, hasher);
         }
         crate::checker::analysis::ForIterationRequirementResolution::AbstractRequirement { requirement, signature } => {
             1u8.hash(hasher);
             requirement.hash(hasher);
-            callable_signature_store_relative_fingerprint(signature).raw().hash(hasher);
+            hash_callable_semantic_signature_portable(signature, false, identity, hasher);
         }
     }
 }
@@ -1824,14 +1730,6 @@ pub fn callable_signature_product_fingerprint(signature: &CallableSemanticSignat
     finish_product(hasher)
 }
 
-/// Store-relative signature product digest for nested consumers without a
-/// `TypeStore` (fingerprint-raw-id-ledger L1b). Do not add new callers.
-fn callable_signature_store_relative_fingerprint(signature: &CallableSemanticSignature) -> ProductFingerprint {
-    let mut hasher = StableHasher::new();
-    hash_callable_semantic_signature(signature, false, &mut hasher);
-    finish_product(hasher)
-}
-
 fn callable_definition_fingerprint_value(definition: &crate::impls::EffectiveCallableDefinition, store: &TypeStore) -> u64 {
     let signature_fingerprint = callable_signature_product_fingerprint(&definition.signature, store);
     let origin_tag = match &definition.origin {
@@ -1973,9 +1871,9 @@ pub fn trait_header_product_fingerprint(header: &crate::traits::TraitHeader) -> 
 /// Computes the source-sensitive input identity for a complete trait surface.
 /// Source spans and diagnostics may refresh the product, but default statement
 /// contents are absent by construction and therefore cannot enter this hash.
-pub fn trait_surface_input_fingerprint(surface: &crate::traits::TraitSurface) -> InputFingerprint {
+pub fn trait_surface_input_fingerprint(surface: &crate::traits::TraitSurface, store: &TypeStore) -> InputFingerprint {
     let mut hasher = StableHasher::new();
-    hash_trait_surface(surface, true, &mut hasher);
+    hash_trait_surface(surface, true, &PortableIdentity::new(store), &mut hasher);
     surface.diagnostics.len().hash(&mut hasher);
     for diagnostic in surface.diagnostics.iter() {
         format!("{diagnostic:?}").hash(&mut hasher);
@@ -1985,18 +1883,18 @@ pub fn trait_surface_input_fingerprint(surface: &crate::traits::TraitSurface) ->
 
 /// Computes semantic product identity for a complete trait surface. Full
 /// default bodies are intentionally not present in this product.
-pub fn trait_surface_product_fingerprint(surface: &crate::traits::TraitSurface) -> ProductFingerprint {
+pub fn trait_surface_product_fingerprint(surface: &crate::traits::TraitSurface, store: &TypeStore) -> ProductFingerprint {
     let mut hasher = StableHasher::new();
-    hash_trait_surface(surface, false, &mut hasher);
+    hash_trait_surface(surface, false, &PortableIdentity::new(store), &mut hasher);
     finish_product(hasher)
 }
 
-fn hash_trait_surface(surface: &crate::traits::TraitSurface, include_source: bool, hasher: &mut impl Hasher) {
+fn hash_trait_surface(surface: &crate::traits::TraitSurface, include_source: bool, identity: &PortableIdentity<'_>, hasher: &mut impl Hasher) {
     surface.declaration.hash(hasher);
     match &surface.generic_signature {
         Some(signature) => {
             1u8.hash(hasher);
-            hash_generic_signature(signature, hasher);
+            hash_generic_signature_portable(signature, identity, hasher);
         }
         None => 0u8.hash(hasher),
     }
@@ -2004,7 +1902,7 @@ fn hash_trait_surface(surface: &crate::traits::TraitSurface, include_source: boo
     for (requirement, member) in &surface.members {
         requirement.hash(hasher);
         member.callable.hash(hasher);
-        callable_signature_store_relative_fingerprint(&member.signature).raw().hash(hasher);
+        hash_callable_semantic_signature_portable(&member.signature, false, identity, hasher);
         member.visibility.hash(hasher);
         member.default_present.hash(hasher);
         member.default_source.is_some().hash(hasher);
@@ -2137,7 +2035,7 @@ pub fn callable_body_input_fingerprint_with_formal_inputs(
     instance_self_override.hash(&mut hasher);
     if let Some(surface) = trait_surface {
         1u8.hash(&mut hasher);
-        trait_surface_product_fingerprint(surface).raw().hash(&mut hasher);
+        trait_surface_product_fingerprint(surface, store).raw().hash(&mut hasher);
     } else {
         0u8.hash(&mut hasher);
     }
@@ -2184,7 +2082,7 @@ pub fn callable_body_product_fingerprint(analysis: &CallableAnalysis, store: &Ty
         expression.conditional_dispatch.hash(&mut hasher);
         hash_conditional_selected_call_capability(expression.conditional_capability.as_ref(), &identity, &mut hasher);
         hash_trait_dispatch_site(expression.trait_dispatch.as_ref(), &mut hasher);
-        hash_contextual_realization(expression.contextual_realization.as_deref(), &mut hasher);
+        hash_contextual_realization(expression.contextual_realization.as_deref(), &identity, &mut hasher);
         match expression.trait_dispatch_candidates.as_deref() {
             None => hash_option_u64_sequence(false, 0, std::iter::empty::<u64>(), &mut hasher),
             Some(candidates) => hash_option_u64_sequence(
@@ -2313,7 +2211,7 @@ fn hash_trait_dispatch_site(site: Option<&crate::trait_dispatch::TraitDispatchSi
     }
 }
 
-fn hash_contextual_realization(realization: Option<&crate::checker::ContextualRealization>, hasher: &mut impl Hasher) {
+fn hash_contextual_realization(realization: Option<&crate::checker::ContextualRealization>, identity: &PortableIdentity<'_>, hasher: &mut impl Hasher) {
     let Some(realization) = realization else {
         0u8.hash(hasher);
         return;
@@ -2353,7 +2251,7 @@ fn hash_contextual_realization(realization: Option<&crate::checker::ContextualRe
                 crate::checker::RealizationCoefficientSource::One { scalar_type, one } => {
                     0u8.hash(hasher);
                     scalar_type.hash(hasher);
-                    hash_realization_capability_selection(one, hasher);
+                    hash_realization_capability_selection(one, identity, hasher);
                 }
                 crate::checker::RealizationCoefficientSource::IntegerLiteral { digits, radix } => {
                     1u8.hash(hasher);
@@ -2377,10 +2275,14 @@ fn hash_contextual_realization(realization: Option<&crate::checker::ContextualRe
             scalar_type.hash(hasher);
         }
     }
-    hash_realization_capability_selection(&realization.realization, hasher);
+    hash_realization_capability_selection(&realization.realization, identity, hasher);
 }
 
-fn hash_realization_capability_selection(selection: &crate::checker::RealizationCapabilitySelection, hasher: &mut impl Hasher) {
+fn hash_realization_capability_selection(
+    selection: &crate::checker::RealizationCapabilitySelection,
+    identity: &PortableIdentity<'_>,
+    hasher: &mut impl Hasher,
+) {
     match selection {
         crate::checker::RealizationCapabilitySelection::Evidenced(selection) => {
             0u8.hash(hasher);
@@ -2390,7 +2292,7 @@ fn hash_realization_capability_selection(selection: &crate::checker::Realization
             1u8.hash(hasher);
             selection.conformance.hash(hasher);
             selection.requirement.hash(hasher);
-            hash_callable_semantic_signature(&selection.signature, false, hasher);
+            hash_callable_semantic_signature_portable(&selection.signature, false, identity, hasher);
         }
     }
 }

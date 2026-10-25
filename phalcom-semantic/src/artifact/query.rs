@@ -787,8 +787,8 @@ fn product_and_fingerprints(
                 .get(declaration)
                 .cloned()
                 .ok_or_else(|| incomplete("missing trait surface product for portable owner"))?;
-            let product_fingerprint = fp::trait_surface_product_fingerprint(&surface);
-            let input_fingerprint = fp::trait_surface_input_fingerprint(&surface);
+            let product_fingerprint = fp::trait_surface_product_fingerprint(&surface, &snapshot.store);
+            let input_fingerprint = fp::trait_surface_input_fingerprint(&surface, &snapshot.store);
             (SemanticProduct::TraitSurface(surface), product_fingerprint, input_fingerprint)
         }
         QueryKey::DataDeclaration(declaration) => {
