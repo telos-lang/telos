@@ -5,7 +5,7 @@
 
 use crate::manifest::{Manifest, Target, TargetKind};
 use phalcom_core::toolchain::{RequestedTarget, TargetName};
-use phalcom_modules::ModulePath;
+use phalcom_modules::{ModuleComponent, ModulePath};
 use thiserror::Error;
 
 /// Fully qualified target identity; a name alone is not globally unique.
@@ -26,7 +26,11 @@ pub struct SelectedBuildTarget {
     pub id: TargetId,
     /// The target as the compiler's request names it.
     pub requested: RequestedTarget,
-    /// Entry module, relative to the package namespace.
+    /// Root namespace of the module world the entry lives in: the package
+    /// namespace for production targets, the declared development world
+    /// (`<ns>_tests`, `<ns>_examples`, ...) for test/example/bench targets.
+    pub entry_namespace: ModuleComponent,
+    /// Entry module, relative to [`Self::entry_namespace`].
     pub entry: ModulePath,
 }
 
@@ -41,6 +45,19 @@ pub enum TargetError {
         /// Requested binary.
         name: String,
     },
+    /// An explicit `--test`/`--example`/`--bench`/`--bin` names nothing of that kind.
+    #[error("package `{package}` has no {kind} target `{name}`")]
+    UnknownTarget {
+        /// Package name.
+        package: String,
+        /// Requested kind.
+        kind: TargetKind,
+        /// Requested name.
+        name: String,
+    },
+    /// The library is not selected by name.
+    #[error("the library target is selected by kind, not by name")]
+    NamedLibrary,
     /// The package declares no binary to run.
     #[error("package `{0}` declares no binary to run")]
     NoBinary(String),
@@ -54,16 +71,64 @@ pub enum TargetError {
     },
 }
 
-fn bin_target(manifest: &Manifest, bin: &Target) -> SelectedBuildTarget {
+fn declared_target(manifest: &Manifest, kind: TargetKind, target: &Target) -> SelectedBuildTarget {
+    let name = TargetName(target.name.clone());
+    let requested = match kind {
+        TargetKind::Bin => RequestedTarget::Binary(name),
+        TargetKind::Test => RequestedTarget::Test(name),
+        TargetKind::Example => RequestedTarget::Example(name),
+        TargetKind::Bench => RequestedTarget::Bench(name),
+        TargetKind::Lib => unreachable!("the library is not a declared named target"),
+    };
     SelectedBuildTarget {
         id: TargetId {
             package: manifest.package.name.clone(),
-            kind: TargetKind::Bin,
-            name: bin.name.clone(),
+            kind,
+            name: target.name.clone(),
         },
-        requested: RequestedTarget::Binary(TargetName(bin.name.clone())),
-        entry: bin.entry.path_below_namespace(),
+        requested,
+        entry_namespace: target.entry.namespace().clone(),
+        entry: target.entry.path_below_namespace(),
     }
+}
+
+fn bin_target(manifest: &Manifest, bin: &Target) -> SelectedBuildTarget {
+    declared_target(manifest, TargetKind::Bin, bin)
+}
+
+/// The declared targets of one named kind.
+fn targets_of(manifest: &Manifest, kind: TargetKind) -> &[Target] {
+    match kind {
+        TargetKind::Bin => &manifest.bins,
+        TargetKind::Test => &manifest.tests,
+        TargetKind::Example => &manifest.examples,
+        TargetKind::Bench => &manifest.benches,
+        TargetKind::Lib => &[],
+    }
+}
+
+/// The target an explicit `--bin`/`--test`/`--example`/`--bench <name>` names.
+///
+/// Identity is `(package, kind, name)`: `bin/server` and `example/server` are
+/// distinct targets and never shadow one another.
+///
+/// # Errors
+///
+/// Fails when no target of `kind` is named `name`, or when `kind` is the
+/// library (selected by kind alone).
+pub fn select_named_target(manifest: &Manifest, kind: TargetKind, name: &str) -> Result<SelectedBuildTarget, TargetError> {
+    if kind == TargetKind::Lib {
+        return Err(TargetError::NamedLibrary);
+    }
+    targets_of(manifest, kind)
+        .iter()
+        .find(|candidate| candidate.name == name)
+        .map(|target| declared_target(manifest, kind, target))
+        .ok_or_else(|| TargetError::UnknownTarget {
+            package: manifest.package.name.clone(),
+            kind,
+            name: name.into(),
+        })
 }
 
 /// The library target of `manifest`, if it declares one.
@@ -75,6 +140,7 @@ pub fn library_target(manifest: &Manifest) -> Option<SelectedBuildTarget> {
             name: manifest.package.name.clone(),
         },
         requested: RequestedTarget::Library,
+        entry_namespace: manifest.package.namespace.clone(),
         entry: ModulePath::root(),
     })
 }
@@ -155,6 +221,24 @@ mod tests {
     fn explicit_names_override_default_run() {
         let both = format!("default-run = \"a\"\n{BIN_A}{BIN_B}");
         assert_eq!(select_run_target(&manifest(&both), Some("b")).expect("explicit wins").id.name, "b");
+    }
+
+    #[test]
+    fn same_name_in_different_kinds_is_distinct_identity() {
+        let text = format!(
+            "{BIN_A}[[example]]\nname = \"a\"\nentry = \"atlas_examples.a\"\n[[test]]\nname = \"a\"\nentry = \"atlas_tests.a\"\n"
+        );
+        let manifest = manifest(&text);
+        let bin = select_named_target(&manifest, TargetKind::Bin, "a").expect("bin");
+        let example = select_named_target(&manifest, TargetKind::Example, "a").expect("example");
+        let test = select_named_target(&manifest, TargetKind::Test, "a").expect("test");
+        assert_ne!(bin.id, example.id);
+        assert_ne!(example.id, test.id);
+        assert_eq!(example.requested, RequestedTarget::Example(TargetName("a".into())));
+        assert_eq!(example.entry_namespace.as_str(), "atlas_examples", "development entries keep their own module world");
+        assert_eq!(bin.entry_namespace.as_str(), "atlas");
+        assert!(matches!(select_named_target(&manifest, TargetKind::Bench, "a"), Err(TargetError::UnknownTarget { kind: TargetKind::Bench, .. })));
+        assert_eq!(select_named_target(&manifest, TargetKind::Lib, "atlas"), Err(TargetError::NamedLibrary));
     }
 
     #[test]
