@@ -10,7 +10,7 @@ use crate::checker::analysis::{AnalysisStatus, BodyExitFacts, CallableAnalysis, 
 use crate::checker::causal::CausalInvalidity;
 use crate::checker::flow::graph::{FlowEdgeKind, FlowGraph, FlowNodeKind};
 use crate::checker::incident::{BindingContractSummary, InternalSemanticIncident, InternalSemanticIncidentDetails, InternalSemanticIncidentKind};
-use crate::conformance_identity::{PortableIdentity, unordered};
+use crate::conformance_identity::{PortableIdentity, keyed, sequence, unordered};
 use crate::db::key::{InputFingerprint, ProductFingerprint};
 use crate::declarations::{DeclarationTypeInfo, GenericSupertypeTemplate, TypeDeclarationShell};
 use crate::diagnostic::{DiagnosticFix, SemanticDiagnostic, SemanticSourceSpan};
@@ -21,7 +21,7 @@ use crate::surface::DeclarationSurface;
 use crate::type_alias::TypeAliasInfo;
 use crate::types::denotation::SemanticDenotation;
 use crate::types::evidence::TypeKnowledge;
-use crate::types::id::TypeId;
+use crate::types::id::{KindId, StaticDomainId, TypeId};
 use crate::types::outcome::{BlockReason, BudgetReport};
 use crate::declaration_type::{DeclaredTypeFact, DeclaredTypeState};
 use crate::types::parameter::{GenericBinderHeader, GenericSignature};
@@ -285,11 +285,57 @@ fn hash_linked_interface(interface: &LinkedModuleInterface, include_ranges: bool
     phalcom_modules::fingerprint::hash_linked_interface(interface, include_ranges, hasher);
 }
 
-pub(crate) fn hash_type_knowledge(knowledge: &TypeKnowledge, include_provenance: bool, hasher: &mut impl Hasher) {
+/// How arena ids are written into a fingerprint.
+///
+/// [`PortableIdentity`] writes the meaning of an id and is the only
+/// implementation durable products may use. [`RawSlots`] writes the slot and
+/// exists for the one consumer that has no `TypeStore` in scope yet (the module
+/// static binding index; fingerprint-raw-id-ledger L7).
+pub(crate) trait IdentityDigest {
+    /// Writes a canonical type.
+    fn hash_ty(&self, ty: TypeId, hasher: &mut impl Hasher);
+    /// Writes a kind.
+    fn hash_kind(&self, kind: KindId, hasher: &mut impl Hasher);
+    /// Writes a static domain.
+    fn hash_static_domain(&self, domain: StaticDomainId, hasher: &mut impl Hasher);
+}
+
+/// [`IdentityDigest`] that writes arena slots. Allocation-order sensitive.
+pub(crate) struct RawSlots;
+
+impl IdentityDigest for RawSlots {
+    fn hash_ty(&self, ty: TypeId, hasher: &mut impl Hasher) {
+        ty.hash(hasher);
+    }
+
+    fn hash_kind(&self, kind: KindId, hasher: &mut impl Hasher) {
+        kind.hash(hasher);
+    }
+
+    fn hash_static_domain(&self, domain: StaticDomainId, hasher: &mut impl Hasher) {
+        domain.hash(hasher);
+    }
+}
+
+impl IdentityDigest for PortableIdentity<'_> {
+    fn hash_ty(&self, ty: TypeId, hasher: &mut impl Hasher) {
+        self.ty(ty).hash(hasher);
+    }
+
+    fn hash_kind(&self, kind: KindId, hasher: &mut impl Hasher) {
+        self.kind(kind).hash(hasher);
+    }
+
+    fn hash_static_domain(&self, domain: StaticDomainId, hasher: &mut impl Hasher) {
+        self.static_domain(domain).hash(hasher);
+    }
+}
+
+pub(crate) fn hash_type_knowledge(knowledge: &TypeKnowledge, include_provenance: bool, digest: &impl IdentityDigest, hasher: &mut impl Hasher) {
     match knowledge {
         TypeKnowledge::Known(evidence) => {
             0u8.hash(hasher);
-            evidence.ty().hash(hasher);
+            digest.hash_ty(evidence.ty(), hasher);
             evidence.status().hash(hasher);
             evidence.origin().hash(hasher);
             if include_provenance {
@@ -506,9 +552,9 @@ fn hash_dispatch_callable_signature(signature: &crate::dispatch::CallableSignatu
         parameter.external_label.hash(hasher);
         parameter.local_name.hash(hasher);
         parameter.rest.hash(hasher);
-        hash_type_knowledge(&parameter.ty, include_provenance, hasher);
+        hash_type_knowledge(&parameter.ty, include_provenance, &RawSlots, hasher);
     }
-    hash_type_knowledge(&signature.return_type, include_provenance, hasher);
+    hash_type_knowledge(&signature.return_type, include_provenance, &RawSlots, hasher);
     match &signature.generics {
         Some(generics) => {
             1u8.hash(hasher);
@@ -522,7 +568,7 @@ fn hash_member_surface(surface: &crate::surface::MemberSurface, include_provenan
     surface.fields.len().hash(hasher);
     for_each_surface_entry(&surface.fields, |name, knowledge| {
         name.hash(hasher);
-        hash_type_knowledge(knowledge, include_provenance, hasher);
+        hash_type_knowledge(knowledge, include_provenance, &RawSlots, hasher);
         surface.field_visibility.get(name).copied().unwrap_or_default().hash(hasher);
     });
 
@@ -804,8 +850,14 @@ fn hash_incident_kind(kind: &InternalSemanticIncidentKind, hasher: &mut impl Has
     }
 }
 
-fn hash_contract_summary(summary: &BindingContractSummary, hasher: &mut impl Hasher) {
-    summary.ty.hash(hasher);
+fn hash_contract_summary(summary: &BindingContractSummary, digest: &impl IdentityDigest, hasher: &mut impl Hasher) {
+    match summary.ty {
+        Some(ty) => {
+            1u8.hash(hasher);
+            digest.hash_ty(ty, hasher);
+        }
+        None => 0u8.hash(hasher),
+    }
     match summary.origin {
         None => 0u8.hash(hasher),
         Some(crate::checker::binding::BindingContractOrigin::SourceAnnotation) => 1u8.hash(hasher),
@@ -817,14 +869,14 @@ fn hash_contract_summary(summary: &BindingContractSummary, hasher: &mut impl Has
     }
 }
 
-fn hash_internal_incident_shape(incident: &InternalSemanticIncident, hasher: &mut impl Hasher) {
+fn hash_internal_incident_shape(incident: &InternalSemanticIncident, digest: &impl IdentityDigest, hasher: &mut impl Hasher) {
     hash_incident_kind(&incident.kind, hasher);
     match &incident.details {
         InternalSemanticIncidentDetails::DivergentBindingContract { binding, left, right } => {
             0u8.hash(hasher);
             binding.hash(hasher);
-            hash_contract_summary(left, hasher);
-            hash_contract_summary(right, hasher);
+            hash_contract_summary(left, digest, hasher);
+            hash_contract_summary(right, digest, hasher);
         }
         InternalSemanticIncidentDetails::DivergentMutability { binding, left, right } => {
             1u8.hash(hasher);
@@ -835,8 +887,8 @@ fn hash_internal_incident_shape(incident: &InternalSemanticIncident, hasher: &mu
         InternalSemanticIncidentDetails::DivergentFieldContract { field, left, right } => {
             2u8.hash(hasher);
             field.hash(hasher);
-            hash_type_knowledge(left, false, hasher);
-            hash_type_knowledge(right, false, hasher);
+            hash_type_knowledge(left, false, digest, hasher);
+            hash_type_knowledge(right, false, digest, hasher);
         }
         InternalSemanticIncidentDetails::Message { message } => {
             3u8.hash(hasher);
@@ -845,7 +897,7 @@ fn hash_internal_incident_shape(incident: &InternalSemanticIncident, hasher: &mu
     }
 }
 
-fn hash_analysis_status(status: &AnalysisStatus, incidents: &[InternalSemanticIncident], hasher: &mut impl Hasher) {
+fn hash_analysis_status(status: &AnalysisStatus, incidents: &[InternalSemanticIncident], digest: &impl IdentityDigest, hasher: &mut impl Hasher) {
     match status {
         AnalysisStatus::Ready => 0u8.hash(hasher),
         AnalysisStatus::Invalid(cause) => {
@@ -872,7 +924,7 @@ fn hash_analysis_status(status: &AnalysisStatus, incidents: &[InternalSemanticIn
         AnalysisStatus::InternalFailure(incident) => {
             8u8.hash(hasher);
             if let Some(record) = incidents.iter().find(|record| record.id == *incident) {
-                hash_internal_incident_shape(record, hasher);
+                hash_internal_incident_shape(record, digest, hasher);
             } else {
                 0xBAD1u16.hash(hasher);
             }
@@ -888,16 +940,16 @@ pub(crate) fn hash_causal_invalidity(causal: crate::checker::causal::CausalInval
     }
 }
 
-pub(crate) fn hash_denotation(denotation: &Option<SemanticDenotation>, hasher: &mut impl Hasher) {
+pub(crate) fn hash_denotation(denotation: &Option<SemanticDenotation>, digest: &impl IdentityDigest, hasher: &mut impl Hasher) {
     match denotation {
         None => 0u8.hash(hasher),
         Some(SemanticDenotation::TypeForm(ty)) => {
             1u8.hash(hasher);
-            ty.hash(hasher);
+            digest.hash_ty(*ty, hasher);
         }
         Some(SemanticDenotation::Kind(kind)) => {
             2u8.hash(hasher);
-            kind.hash(hasher);
+            digest.hash_kind(*kind, hasher);
         }
         Some(SemanticDenotation::AssociatedValue(assoc)) => {
             3u8.hash(hasher);
@@ -909,7 +961,7 @@ pub(crate) fn hash_denotation(denotation: &Option<SemanticDenotation>, hasher: &
                     target,
                 } => {
                     0u8.hash(hasher);
-                    owner_form.hash(hasher);
+                    digest.hash_ty(*owner_form, hasher);
                     lookup_owner.hash(hasher);
                     member.hash(hasher);
                     target.hash(hasher);
@@ -921,7 +973,7 @@ pub(crate) fn hash_denotation(denotation: &Option<SemanticDenotation>, hasher: &
                     members,
                 } => {
                     1u8.hash(hasher);
-                    owner_form.hash(hasher);
+                    digest.hash_ty(*owner_form, hasher);
                     lookup_owner.hash(hasher);
                     family.hash(hasher);
                     for m in members.iter() {
@@ -932,8 +984,14 @@ pub(crate) fn hash_denotation(denotation: &Option<SemanticDenotation>, hasher: &
         }
         Some(SemanticDenotation::BehavioralFamily(family)) => {
             4u8.hash(hasher);
-            family.receiver_type.hash(hasher);
-            family.receiver_application.hash(hasher);
+            digest.hash_ty(family.receiver_type, hasher);
+            match family.receiver_application {
+                Some(application) => {
+                    1u8.hash(hasher);
+                    digest.hash_ty(application, hasher);
+                }
+                None => 0u8.hash(hasher),
+            }
             family.spec.hash(hasher);
             for member in family.members.iter() {
                 member.hash(hasher);
@@ -941,11 +999,11 @@ pub(crate) fn hash_denotation(denotation: &Option<SemanticDenotation>, hasher: &
         }
         Some(SemanticDenotation::StaticDomain(domain)) => {
             5u8.hash(hasher);
-            domain.hash(hasher);
+            digest.hash_static_domain(*domain, hasher);
         }
         Some(SemanticDenotation::StaticTerm(term)) => {
             6u8.hash(hasher);
-            term.hash(hasher);
+            digest.hash_ty(*term, hasher);
         }
         Some(SemanticDenotation::StaticApplication(application)) => {
             7u8.hash(hasher);
@@ -954,13 +1012,13 @@ pub(crate) fn hash_denotation(denotation: &Option<SemanticDenotation>, hasher: &
     }
 }
 
-pub(crate) fn hash_binding_contract(contract: &Option<crate::checker::binding::BindingContract>, hasher: &mut impl Hasher) {
+pub(crate) fn hash_binding_contract(contract: &Option<crate::checker::binding::BindingContract>, digest: &impl IdentityDigest, hasher: &mut impl Hasher) {
     let Some(contract) = contract else {
         0u8.hash(hasher);
         return;
     };
     1u8.hash(hasher);
-    contract.ty.hash(hasher);
+    digest.hash_ty(contract.ty, hasher);
     match contract.origin {
         crate::checker::binding::BindingContractOrigin::SourceAnnotation => 0u8.hash(hasher),
         crate::checker::binding::BindingContractOrigin::InferredInitializer => 1u8.hash(hasher),
@@ -971,7 +1029,7 @@ pub(crate) fn hash_binding_contract(contract: &Option<crate::checker::binding::B
     }
 }
 
-pub(crate) fn hash_binding_consistency(consistency: &crate::checker::binding::BindingConsistency, hasher: &mut impl Hasher) {
+pub(crate) fn hash_binding_consistency(consistency: &crate::checker::binding::BindingConsistency, digest: &impl IdentityDigest, hasher: &mut impl Hasher) {
     match consistency {
         crate::checker::binding::BindingConsistency::Unconstrained => 0u8.hash(hasher),
         crate::checker::binding::BindingConsistency::Validated => 1u8.hash(hasher),
@@ -992,8 +1050,8 @@ pub(crate) fn hash_binding_consistency(consistency: &crate::checker::binding::Bi
         }
         crate::checker::binding::BindingConsistency::Refuted { actual, expected, reason } => {
             3u8.hash(hasher);
-            actual.hash(hasher);
-            expected.hash(hasher);
+            digest.hash_ty(*actual, hasher);
+            digest.hash_ty(*expected, hasher);
             match reason {
                 crate::types::relation::RefutationReason::IncompatibleNominal => 0u8.hash(hasher),
                 crate::types::relation::RefutationReason::TypeMismatch => 1u8.hash(hasher),
@@ -1090,21 +1148,21 @@ fn hash_field_validity(validity: &crate::checker::flow::FieldContractValidity, h
     }
 }
 
-fn hash_flow_summary(summary: &FlowStateSummary, hasher: &mut impl Hasher) {
+fn hash_flow_summary(summary: &FlowStateSummary, digest: &impl IdentityDigest, hasher: &mut impl Hasher) {
     summary.bindings.len().hash(hasher);
     for (binding, state) in &summary.bindings {
         binding.hash(hasher);
-        hash_type_knowledge(&state.knowledge, false, hasher);
-        hash_binding_contract(&state.contract, hasher);
-        hash_binding_consistency(&state.consistency, hasher);
+        hash_type_knowledge(&state.knowledge, false, digest, hasher);
+        hash_binding_contract(&state.contract, digest, hasher);
+        hash_binding_consistency(&state.consistency, digest, hasher);
         state.mutable.hash(hasher);
         state.initialization.hash(hasher);
     }
     summary.fields.len().hash(hasher);
     for (field, state) in &summary.fields {
         field.hash(hasher);
-        hash_type_knowledge(&state.contract, false, hasher);
-        hash_type_knowledge(&state.current, false, hasher);
+        hash_type_knowledge(&state.contract, false, digest, hasher);
+        hash_type_knowledge(&state.current, false, digest, hasher);
         state.initialization.hash(hasher);
         hash_field_validity(&state.validity, hasher);
         hash_causal_invalidity_shape(&state.causal_invalidity, hasher);
@@ -1315,9 +1373,9 @@ fn hash_iteration_lanes(lanes: &crate::checker::analysis::ForIterationLaneResolu
     for (expression, lane) in lanes {
         expression.hash(hasher);
         lane.source_expression.hash(hasher);
-        lane.source_type.hash(hasher);
-        lane.item_type.hash(hasher);
-        lane.iterator_type.hash(hasher);
+        identity.ty(lane.source_type).hash(hasher);
+        identity.ty(lane.item_type).hash(hasher);
+        identity.ty(lane.iterator_type).hash(hasher);
         hash_iteration_requirement(&lane.iterator, identity, hasher);
         hash_iteration_requirement(&lane.next, identity, hasher);
     }
@@ -1332,35 +1390,63 @@ fn hash_positional_expansions(
     for (expression, expansion) in expansions {
         expression.hash(hasher);
         expansion.source_expression.hash(hasher);
-        expansion.source_type.hash(hasher);
-        expansion.item_type.hash(hasher);
-        expansion.iterator_type.hash(hasher);
+        identity.ty(expansion.source_type).hash(hasher);
+        identity.ty(expansion.item_type).hash(hasher);
+        identity.ty(expansion.iterator_type).hash(hasher);
         hash_iteration_requirement(&expansion.iterator, identity, hasher);
         hash_iteration_requirement(&expansion.next, identity, hasher);
     }
 }
 
-fn hash_known_invalid_positional_expansions(expansions: &crate::checker::analysis::KnownInvalidPositionalExpansionIndex, hasher: &mut impl Hasher) {
+fn hash_known_invalid_positional_expansions(
+    expansions: &crate::checker::analysis::KnownInvalidPositionalExpansionIndex,
+    identity: &PortableIdentity<'_>,
+    hasher: &mut impl Hasher,
+) {
     expansions.len().hash(hasher);
     for (expression, expansion) in expansions {
         expression.hash(hasher);
         expansion.source_expression.hash(hasher);
         expansion.source_range.hash(hasher);
-        expansion.source_type.hash(hasher);
+        identity.ty(expansion.source_type).hash(hasher);
     }
 }
 
-fn hash_sequence_literals(literals: &crate::checker::analysis::SequenceLiteralResolutionIndex, hasher: &mut impl Hasher) {
+fn hash_sequence_literals(literals: &crate::checker::analysis::SequenceLiteralResolutionIndex, identity: &PortableIdentity<'_>, hasher: &mut impl Hasher) {
     literals.len().hash(hasher);
     for (expression, literal) in literals {
         expression.hash(hasher);
         literal.source_expression.hash(hasher);
         literal.family.hash(hasher);
-        literal.result_type.hash(hasher);
-        literal.element_type.hash(hasher);
-        literal.extent.hash(hasher);
-        literal.construction.hash(hasher);
-        literal.exact_expansions.hash(hasher);
+        identity.ty(literal.result_type).hash(hasher);
+        identity.ty(literal.element_type).hash(hasher);
+        literal.extent.map(|extent| identity.ty(extent)).hash(hasher);
+        match &literal.construction {
+            crate::checker::analysis::SequenceConstructionPlan::Fixed { element_count } => {
+                0u8.hash(hasher);
+                element_count.hash(hasher);
+            }
+            crate::checker::analysis::SequenceConstructionPlan::Expanded => 1u8.hash(hasher),
+            crate::checker::analysis::SequenceConstructionPlan::VectorIdentitySpread { source_range, extent } => {
+                2u8.hash(hasher);
+                source_range.hash(hasher);
+                identity.ty(*extent).hash(hasher);
+            }
+        }
+        literal.exact_expansions.len().hash(hasher);
+        for (range, expansion) in &literal.exact_expansions {
+            range.hash(hasher);
+            match expansion {
+                crate::checker::analysis::SequenceExpansionResolution::TuplePositionals { extent } => {
+                    0u8.hash(hasher);
+                    identity.ty(*extent).hash(hasher);
+                }
+                crate::checker::analysis::SequenceExpansionResolution::VectorStorage { extent } => {
+                    1u8.hash(hasher);
+                    identity.ty(*extent).hash(hasher);
+                }
+            }
+        }
     }
 }
 
@@ -1372,22 +1458,22 @@ fn hash_causal_invalidity_shape(causal: &CausalInvalidity, hasher: &mut impl Has
     }
 }
 
-fn hash_normal_return_fact(fact: &NormalReturnFact, hasher: &mut impl Hasher) {
-    hash_type_knowledge(&fact.knowledge, false, hasher);
-    hash_flow_summary(&fact.flow, hasher);
-    hash_analysis_status(&fact.status, &[], hasher);
+fn hash_normal_return_fact(fact: &NormalReturnFact, digest: &impl IdentityDigest, hasher: &mut impl Hasher) {
+    hash_type_knowledge(&fact.knowledge, false, digest, hasher);
+    hash_flow_summary(&fact.flow, digest, hasher);
+    hash_analysis_status(&fact.status, &[], digest, hasher);
     hash_causal_invalidity_shape(&fact.causal_invalidity, hasher);
     fact.direct_result_dependency.hash(hasher);
 }
 
-fn hash_exit_facts(exits: &BodyExitFacts, hasher: &mut impl Hasher) {
+fn hash_exit_facts(exits: &BodyExitFacts, digest: &impl IdentityDigest, hasher: &mut impl Hasher) {
     exits.normal_returns.len().hash(hasher);
     for fact in &exits.normal_returns {
-        hash_normal_return_fact(fact, hasher);
+        hash_normal_return_fact(fact, digest, hasher);
     }
     exits.throws.len().hash(hasher);
     for summary in &exits.throws {
-        hash_flow_summary(summary, hasher);
+        hash_flow_summary(summary, digest, hasher);
     }
     exits.unreachable.hash(hasher);
 }
@@ -1440,7 +1526,7 @@ pub fn input_fingerprint_with_diagnostics(input: InputFingerprint, diagnostics: 
     finish_input(hasher)
 }
 
-fn hash_callable_analysis_status(status: CallableAnalysisStatus, incidents: &[InternalSemanticIncident], hasher: &mut impl Hasher) {
+fn hash_callable_analysis_status(status: CallableAnalysisStatus, incidents: &[InternalSemanticIncident], digest: &impl IdentityDigest, hasher: &mut impl Hasher) {
     match status {
         CallableAnalysisStatus::Complete => 0u8.hash(hasher),
         CallableAnalysisStatus::Partial => 1u8.hash(hasher),
@@ -1450,7 +1536,7 @@ fn hash_callable_analysis_status(status: CallableAnalysisStatus, incidents: &[In
         CallableAnalysisStatus::InternalFailure(incident) => {
             5u8.hash(hasher);
             if let Some(record) = incidents.iter().find(|record| record.id == incident) {
-                hash_internal_incident_shape(record, hasher);
+                hash_internal_incident_shape(record, digest, hasher);
             } else {
                 0xBAD1u16.hash(hasher);
             }
@@ -1964,14 +2050,15 @@ pub fn callable_body_input_fingerprint_with_fields(
 ) -> InputFingerprint {
     let mut hasher = StableHasher::new();
     callable_body_input_fingerprint(callable, body, body_range, store).0.hash(&mut hasher);
+    let identity = PortableIdentity::new(store);
     for (field, fact) in lifecycle
         .fields
         .iter()
         .filter(|(field, _)| callable.try_declaration_owner().is_some_and(|owner| &field.owner == owner))
     {
         field.hash(&mut hasher);
-        hash_type_knowledge(&fact.contract, true, &mut hasher);
-        hash_type_knowledge(&fact.read_knowledge, true, &mut hasher);
+        hash_type_knowledge(&fact.contract, true, &identity, &mut hasher);
+        hash_type_knowledge(&fact.read_knowledge, true, &identity, &mut hasher);
         fact.initialization.hash(&mut hasher);
     }
     finish_input(hasher)
@@ -2040,6 +2127,7 @@ pub fn callable_body_input_fingerprint_with_formal_inputs(
         0u8.hash(&mut hasher);
     }
     if let Some(lifecycle) = lifecycle {
+        let identity = PortableIdentity::new(store);
         let lifecycle_owner = callable.try_declaration_owner().cloned();
         for (field, fact) in lifecycle
             .fields
@@ -2047,8 +2135,8 @@ pub fn callable_body_input_fingerprint_with_formal_inputs(
             .filter(|(field, _)| lifecycle_owner.as_ref().is_some_and(|owner| &field.owner == owner))
         {
             field.hash(&mut hasher);
-            hash_type_knowledge(&fact.contract, true, &mut hasher);
-            hash_type_knowledge(&fact.read_knowledge, true, &mut hasher);
+            hash_type_knowledge(&fact.contract, true, &identity, &mut hasher);
+            hash_type_knowledge(&fact.read_knowledge, true, &identity, &mut hasher);
             fact.initialization.hash(&mut hasher);
         }
     }
@@ -2073,15 +2161,17 @@ pub fn callable_body_product_fingerprint(analysis: &CallableAnalysis, store: &Ty
     let identity = PortableIdentity::new(store);
     let mut hasher = StableHasher::new();
     analysis.callable.hash(&mut hasher);
+    analysis.body_source_owner.hash(&mut hasher);
 
     analysis.expressions.len().hash(&mut hasher);
     for (expression_id, expression) in &analysis.expressions {
         expression_id.hash(&mut hasher);
-        hash_type_knowledge(&expression.knowledge, false, &mut hasher);
+        hash_type_knowledge(&expression.knowledge, false, &identity, &mut hasher);
         expression.callable.hash(&mut hasher);
+        hash_call_specialization(expression.call_specialization.as_ref(), &identity, &mut hasher);
         expression.conditional_dispatch.hash(&mut hasher);
         hash_conditional_selected_call_capability(expression.conditional_capability.as_ref(), &identity, &mut hasher);
-        hash_trait_dispatch_site(expression.trait_dispatch.as_ref(), &mut hasher);
+        hash_trait_dispatch_site(expression.trait_dispatch.as_ref(), &identity, &mut hasher);
         hash_contextual_realization(expression.contextual_realization.as_deref(), &identity, &mut hasher);
         match expression.trait_dispatch_candidates.as_deref() {
             None => hash_option_u64_sequence(false, 0, std::iter::empty::<u64>(), &mut hasher),
@@ -2090,99 +2180,98 @@ pub fn callable_body_product_fingerprint(analysis: &CallableAnalysis, store: &Ty
                 candidates.len(),
                 candidates.iter().map(|candidate| {
                     let mut candidate_hasher = StableHasher::new();
-                    candidate.exact_trait_ref.hash(&mut candidate_hasher);
+                    identity.trait_ref(&candidate.exact_trait_ref).hash(&mut candidate_hasher);
                     candidate.requirement.hash(&mut candidate_hasher);
                     candidate.source_impl.hash(&mut candidate_hasher);
                     candidate.evidence_fingerprint.raw().hash(&mut candidate_hasher);
-                    hash_requirement_selection(&candidate.selection, &mut candidate_hasher);
+                    hash_requirement_selection(&candidate.selection, &identity, &mut candidate_hasher);
                     candidate_hasher.finish()
                 }),
                 &mut hasher,
             ),
         }
-        hash_denotation(&expression.denotation, &mut hasher);
-        hash_analysis_status(&expression.status, &analysis.internal_incidents, &mut hasher);
+        hash_denotation(&expression.denotation, &identity, &mut hasher);
+        hash_analysis_status(&expression.status, &analysis.internal_incidents, &identity, &mut hasher);
         hash_causal_invalidity(expression.causal_invalidity, &mut hasher);
         expression.binding_read_safety.hash(&mut hasher);
         expression.binding_read.hash(&mut hasher);
+        expression.binding_write.hash(&mut hasher);
     }
 
-    let expansion_field_count = analysis
-        .associated_resolutions
-        .values()
-        .filter(|resolution| {
-            matches!(
-                &resolution.kind,
-                crate::checker::associated::AssociatedResolutionKind::DataExpansionField { .. }
-            )
-        })
-        .count();
-    expansion_field_count.hash(&mut hasher);
-    for (expression_id, resolution) in analysis.associated_resolutions.iter() {
-        if let crate::checker::associated::AssociatedResolutionKind::DataExpansionField { logical_index, value_type } = &resolution.kind {
-            expression_id.hash(&mut hasher);
-            resolution.owner_form.hash(&mut hasher);
-            resolution.lookup_owner.hash(&mut hasher);
-            logical_index.hash(&mut hasher);
-            value_type.hash(&mut hasher);
-        }
-    }
+    hash_associated_resolutions(&analysis.associated_resolutions, &identity, &mut hasher);
 
     analysis.bindings.len().hash(&mut hasher);
     for (binding_id, binding) in &analysis.bindings {
         binding_id.hash(&mut hasher);
-        hash_binding_contract(&binding.contract, &mut hasher);
-        hash_type_knowledge(&binding.current, false, &mut hasher);
-        hash_denotation(&binding.denotation, &mut hasher);
-        hash_binding_consistency(&binding.consistency, &mut hasher);
+        hash_binding_contract(&binding.contract, &identity, &mut hasher);
+        hash_type_knowledge(&binding.current, false, &identity, &mut hasher);
+        hash_denotation(&binding.denotation, &identity, &mut hasher);
+        hash_binding_consistency(&binding.consistency, &identity, &mut hasher);
         hash_causal_invalidity(binding.causal_invalidity, &mut hasher);
         binding.mutable.hash(&mut hasher);
         binding.initialization.hash(&mut hasher);
         binding.version.hash(&mut hasher);
     }
 
-    hash_match_resolutions(&analysis.match_resolutions, &mut hasher);
-    hash_pattern_site_resolutions(&analysis.pattern_site_resolutions, &mut hasher);
-    analysis.local_proof_graph.hash(&mut hasher);
-    hash_iteration_lanes(&analysis.for_iteration_lanes, &identity, &mut hasher);
-    hash_positional_expansions(&analysis.positional_expansions, &identity, &mut hasher);
-    hash_known_invalid_positional_expansions(&analysis.known_invalid_positional_expansions, &mut hasher);
-    hash_sequence_literals(&analysis.sequence_literals, &mut hasher);
-    analysis.callable_reference_resolutions.len().hash(&mut hasher);
-    for (expression, resolution) in analysis.callable_reference_resolutions.iter() {
-        expression.hash(&mut hasher);
-        match &resolution.kind {
-            crate::checker::associated::CallableReferenceResolutionKind::BoundFamily { members, .. } => {
-                0u8.hash(&mut hasher);
-                members.len().hash(&mut hasher);
-                for member in members.iter() {
-                    member.operation.hash(&mut hasher);
-                    member.target.hash(&mut hasher);
-                    hash_conditional_selected_call_capability(member.conditional_capability.as_ref(), &identity, &mut hasher);
-                }
+    analysis.binding_origins.len().hash(&mut hasher);
+    for (binding, origin) in &analysis.binding_origins {
+        binding.hash(&mut hasher);
+        match origin {
+            crate::checker::analysis::CallableBindingOrigin::BodyLocal => 0u8.hash(&mut hasher),
+            crate::checker::analysis::CallableBindingOrigin::ModuleValue { symbol, import } => {
+                1u8.hash(&mut hasher);
+                symbol.hash(&mut hasher);
+                import.map(|id| id.0).hash(&mut hasher);
             }
-            crate::checker::associated::CallableReferenceResolutionKind::Associated(_) => 1u8.hash(&mut hasher),
         }
     }
+
+    hash_match_resolutions(&analysis.match_resolutions, &identity, &mut hasher);
+    hash_pattern_site_resolutions(&analysis.pattern_site_resolutions, &identity, &mut hasher);
+    hash_callable_proof_graph(&analysis.local_proof_graph, &identity, &mut hasher);
+    hash_iteration_lanes(&analysis.for_iteration_lanes, &identity, &mut hasher);
+    hash_positional_expansions(&analysis.positional_expansions, &identity, &mut hasher);
+    hash_known_invalid_positional_expansions(&analysis.known_invalid_positional_expansions, &identity, &mut hasher);
+    hash_sequence_literals(&analysis.sequence_literals, &identity, &mut hasher);
+    hash_callable_reference_resolutions(&analysis.callable_reference_resolutions, &identity, &mut hasher);
+    hash_family_application_resolutions(&analysis.family_applications, &identity, &mut hasher);
     hash_flow_graph_semantics(&analysis.flow_graph, &mut hasher);
-    hash_flow_summary(&analysis.entry_flow, &mut hasher);
-    hash_exit_facts(&analysis.exits, &mut hasher);
+    hash_flow_summary(&analysis.entry_flow, &identity, &mut hasher);
+    hash_exit_facts(&analysis.exits, &identity, &mut hasher);
 
     analysis.internal_incidents.len().hash(&mut hasher);
     for incident in analysis.internal_incidents.iter() {
-        hash_internal_incident_shape(incident, &mut hasher);
+        hash_internal_incident_shape(incident, &identity, &mut hasher);
     }
 
     analysis.dependencies.hash(&mut hasher);
     analysis.constructor_super_initializer.hash(&mut hasher);
-    hash_callable_analysis_status(analysis.status, &analysis.internal_incidents, &mut hasher);
+    hash_callable_analysis_status(analysis.status, &analysis.internal_incidents, &identity, &mut hasher);
     hash_return_contract_validation(analysis.return_validation, &mut hasher);
     // `dependency_fingerprint` is assigned from this fingerprint after
     // computation. Hashing it would make the product definition recursive.
     finish_product(hasher)
 }
 
-fn hash_trait_dispatch_site(site: Option<&crate::trait_dispatch::TraitDispatchSite>, hasher: &mut impl Hasher) {
+/// Hashes the callable-local proof graph; rigid kinds are digested by structure.
+fn hash_callable_proof_graph(graph: &crate::types::proof::CallableProofGraph, identity: &PortableIdentity<'_>, hasher: &mut impl Hasher) {
+    graph.scopes.hash(hasher);
+    graph.rigids.len().hash(hasher);
+    for rigid in &graph.rigids {
+        rigid.scope.hash(hasher);
+        identity.kind(rigid.kind).hash(hasher);
+        match &rigid.origin {
+            crate::types::rigid::RigidOrigin::VariantParameter { variant, parameter } => {
+                0u8.hash(hasher);
+                variant.hash(hasher);
+                identity.type_parameter(*parameter).hash(hasher);
+            }
+            crate::types::rigid::RigidOrigin::Synthetic => 1u8.hash(hasher),
+        }
+    }
+}
+
+fn hash_trait_dispatch_site(site: Option<&crate::trait_dispatch::TraitDispatchSite>, identity: &PortableIdentity<'_>, hasher: &mut impl Hasher) {
     match site {
         None => 0u8.hash(hasher),
         Some(crate::trait_dispatch::TraitDispatchSite::AbstractRequirement { requirement }) => {
@@ -2191,22 +2280,254 @@ fn hash_trait_dispatch_site(site: Option<&crate::trait_dispatch::TraitDispatchSi
         }
         Some(crate::trait_dispatch::TraitDispatchSite::Evidenced(selection)) => {
             2u8.hash(hasher);
-            selection.source_impl.hash(hasher);
-            selection.exact_target.hash(hasher);
-            selection.exact_trait_ref.hash(hasher);
-            selection.requirement.hash(hasher);
-            selection.evidence_fingerprint.raw().hash(hasher);
-            hash_requirement_selection(&selection.selection, hasher);
-            selection.requirement_targets.len().hash(hasher);
-            for (requirement, target) in &selection.requirement_targets {
-                requirement.hash(hasher);
-                hash_requirement_selection(target, hasher);
-            }
+            hash_trait_dispatch_selection(selection, identity, hasher);
         }
         Some(crate::trait_dispatch::TraitDispatchSite::Assumed(selection)) => {
             3u8.hash(hasher);
-            selection.conformance.hash(hasher);
+            identity.generic_conformance_key(&selection.conformance).hash(hasher);
             selection.requirement.hash(hasher);
+        }
+    }
+}
+
+fn hash_trait_dispatch_selection(selection: &crate::trait_dispatch::TraitDispatchSelection, identity: &PortableIdentity<'_>, hasher: &mut impl Hasher) {
+    selection.source_impl.hash(hasher);
+    identity.ty(selection.exact_target).hash(hasher);
+    identity.trait_ref(&selection.exact_trait_ref).hash(hasher);
+    selection.requirement.hash(hasher);
+    selection.evidence_fingerprint.raw().hash(hasher);
+    hash_requirement_selection(&selection.selection, identity, hasher);
+    selection.requirement_targets.len().hash(hasher);
+    for (requirement, target) in &selection.requirement_targets {
+        requirement.hash(hasher);
+        hash_requirement_selection(target, identity, hasher);
+    }
+}
+
+fn hash_optional_trait_dispatch_selection(
+    selection: Option<&crate::trait_dispatch::TraitDispatchSelection>,
+    identity: &PortableIdentity<'_>,
+    hasher: &mut impl Hasher,
+) {
+    match selection {
+        None => 0u8.hash(hasher),
+        Some(selection) => {
+            1u8.hash(hasher);
+            hash_trait_dispatch_selection(selection, identity, hasher);
+        }
+    }
+}
+
+/// Hashes the generic arguments and conformance sources selected for a call
+/// site. Lowering projects this product and never re-solves it.
+fn hash_call_specialization(specialization: Option<&crate::checker::analysis::CallSpecialization>, identity: &PortableIdentity<'_>, hasher: &mut impl Hasher) {
+    let Some(specialization) = specialization else {
+        0u8.hash(hasher);
+        return;
+    };
+    1u8.hash(hasher);
+    specialization.callable.hash(hasher);
+    sequence(
+        specialization
+            .bindings
+            .iter()
+            .map(|(parameter, argument)| keyed(&identity.type_parameter(*parameter), identity.static_argument(argument))),
+    )
+    .hash(hasher);
+    specialization.conformances.len().hash(hasher);
+    for binding in specialization.conformances.iter() {
+        identity.generic_conformance_key(&binding.callee_conformance).hash(hasher);
+        match &binding.source {
+            crate::checker::analysis::GenericCallConformanceSource::Exact { evidence } => {
+                0u8.hash(hasher);
+                evidence.source_impl.hash(hasher);
+                evidence.fingerprint.raw().hash(hasher);
+            }
+            crate::checker::analysis::GenericCallConformanceSource::Forwarded { caller_conformance } => {
+                1u8.hash(hasher);
+                identity.generic_conformance_key(caller_conformance).hash(hasher);
+            }
+            crate::checker::analysis::GenericCallConformanceSource::Derived { evidence } => {
+                2u8.hash(hasher);
+                if let Some(exact_source) = evidence.exact_source() {
+                    exact_source.source_impl.hash(hasher);
+                    exact_source.fingerprint.raw().hash(hasher);
+                } else {
+                    0u8.hash(hasher);
+                }
+            }
+            crate::checker::analysis::GenericCallConformanceSource::CompilerDerived { evidence } => {
+                3u8.hash(hasher);
+                evidence.kind.hash(hasher);
+            }
+        }
+    }
+}
+
+fn hash_associated_resolutions(resolutions: &crate::checker::associated::AssociatedResolutionIndex, identity: &PortableIdentity<'_>, hasher: &mut impl Hasher) {
+    resolutions.len().hash(hasher);
+    for (expression, resolution) in resolutions.iter() {
+        expression.hash(hasher);
+        hash_associated_resolution(resolution, identity, hasher);
+    }
+}
+
+fn hash_associated_resolution(resolution: &crate::checker::associated::AssociatedResolution, identity: &PortableIdentity<'_>, hasher: &mut impl Hasher) {
+    use crate::checker::associated::AssociatedResolutionKind;
+
+    identity.ty(resolution.owner_form).hash(hasher);
+    resolution.lookup_owner.hash(hasher);
+    resolution.family.hash(hasher);
+    match &resolution.kind {
+        AssociatedResolutionKind::ExactValue { member, value_type } => {
+            0u8.hash(hasher);
+            member.hash(hasher);
+            identity.ty(*value_type).hash(hasher);
+        }
+        AssociatedResolutionKind::DataExpansionField { logical_index, value_type } => {
+            1u8.hash(hasher);
+            logical_index.hash(hasher);
+            identity.ty(*value_type).hash(hasher);
+        }
+        AssociatedResolutionKind::ExactCallable { member, target, callable_type } => {
+            2u8.hash(hasher);
+            member.hash(hasher);
+            target.hash(hasher);
+            identity.ty(*callable_type).hash(hasher);
+        }
+        AssociatedResolutionKind::Family { family_type, members } => {
+            3u8.hash(hasher);
+            identity.ty(*family_type).hash(hasher);
+            members.len().hash(hasher);
+            for member in members.iter() {
+                hash_specialized_associated_member(member, identity, hasher);
+            }
+        }
+        AssociatedResolutionKind::StaticInvoke {
+            member,
+            target,
+            result_type,
+            argument_mapping,
+        } => {
+            4u8.hash(hasher);
+            member.hash(hasher);
+            target.hash(hasher);
+            identity.ty(*result_type).hash(hasher);
+            argument_mapping.hash(hasher);
+        }
+        AssociatedResolutionKind::StaticDomain { member, domain } => {
+            5u8.hash(hasher);
+            member.hash(hasher);
+            identity.static_domain(*domain).hash(hasher);
+        }
+        AssociatedResolutionKind::StaticTerm { domain, case, term } => {
+            6u8.hash(hasher);
+            identity.static_domain(*domain).hash(hasher);
+            case.hash(hasher);
+            identity.ty(*term).hash(hasher);
+        }
+        AssociatedResolutionKind::DynamicInvoke { candidates, result_type } => {
+            7u8.hash(hasher);
+            candidates.len().hash(hasher);
+            for candidate in candidates.iter() {
+                hash_specialized_associated_member(candidate, identity, hasher);
+            }
+            result_type.map(|result| identity.ty(result)).hash(hasher);
+        }
+    }
+}
+
+fn hash_specialized_associated_member(
+    member: &crate::checker::associated::SpecializedAssociatedMember,
+    identity: &PortableIdentity<'_>,
+    hasher: &mut impl Hasher,
+) {
+    member.member.hash(hasher);
+    member.operation.hash(hasher);
+    identity.ty(member.value_type).hash(hasher);
+    member.target.hash(hasher);
+}
+
+fn hash_family_application_resolutions(
+    resolutions: &crate::checker::associated::FamilyApplicationResolutionIndex,
+    identity: &PortableIdentity<'_>,
+    hasher: &mut impl Hasher,
+) {
+    resolutions.len().hash(hasher);
+    for (expression, resolution) in resolutions.iter() {
+        expression.hash(hasher);
+        hash_family_application_resolution(resolution, identity, hasher);
+    }
+}
+
+fn hash_family_application_resolution(
+    resolution: &crate::checker::associated::FamilyApplicationResolution,
+    identity: &PortableIdentity<'_>,
+    hasher: &mut impl Hasher,
+) {
+    use crate::checker::associated::{FamilyApplicationKind, FamilyApplicationSelection};
+
+    identity.ty(resolution.family_type).hash(hasher);
+    match resolution.kind {
+        FamilyApplicationKind::Associated => 0u8.hash(hasher),
+        FamilyApplicationKind::Behavioral => 1u8.hash(hasher),
+    }
+    match &resolution.selection {
+        FamilyApplicationSelection::Static {
+            operation,
+            target,
+            callable_type,
+            result_type,
+        } => {
+            0u8.hash(hasher);
+            operation.hash(hasher);
+            target.hash(hasher);
+            identity.ty(*callable_type).hash(hasher);
+            identity.ty(*result_type).hash(hasher);
+        }
+        FamilyApplicationSelection::Dynamic { candidates, result_type } => {
+            1u8.hash(hasher);
+            candidates.len().hash(hasher);
+            for candidate in candidates.iter() {
+                candidate.operation.hash(hasher);
+                candidate.target.hash(hasher);
+                identity.ty(candidate.callable_type).hash(hasher);
+            }
+            result_type.map(|result| identity.ty(result)).hash(hasher);
+        }
+    }
+}
+
+fn hash_callable_reference_resolutions(
+    resolutions: &crate::checker::associated::CallableReferenceResolutionIndex,
+    identity: &PortableIdentity<'_>,
+    hasher: &mut impl Hasher,
+) {
+    use crate::checker::associated::CallableReferenceResolutionKind;
+
+    resolutions.len().hash(hasher);
+    for (expression, resolution) in resolutions.iter() {
+        expression.hash(hasher);
+        match &resolution.kind {
+            CallableReferenceResolutionKind::BoundFamily { family_type, spec, members } => {
+                0u8.hash(hasher);
+                identity.ty(*family_type).hash(hasher);
+                spec.hash(hasher);
+                members.len().hash(hasher);
+                for member in members.iter() {
+                    member.operation.hash(hasher);
+                    member.member_kind.hash(hasher);
+                    member.target.hash(hasher);
+                    identity.ty(member.callable_type).hash(hasher);
+                    member.conditional.hash(hasher);
+                    hash_conditional_selected_call_capability(member.conditional_capability.as_ref(), identity, hasher);
+                    hash_optional_trait_dispatch_selection(member.trait_dispatch.as_ref(), identity, hasher);
+                }
+            }
+            CallableReferenceResolutionKind::Associated(associated) => {
+                1u8.hash(hasher);
+                hash_associated_resolution(associated, identity, hasher);
+            }
         }
     }
 }
@@ -2219,8 +2540,8 @@ fn hash_contextual_realization(realization: Option<&crate::checker::ContextualRe
     1u8.hash(hasher);
     realization.source_expression.hash(hasher);
     realization.source_range.hash(hasher);
-    realization.source_type.hash(hasher);
-    realization.target_type.hash(hasher);
+    identity.ty(realization.source_type).hash(hasher);
+    identity.ty(realization.target_type).hash(hasher);
     match &realization.operation {
         crate::checker::ContextualRealizationOperation::Basis {
             basis_type,
@@ -2229,7 +2550,7 @@ fn hash_contextual_realization(realization: Option<&crate::checker::ContextualRe
             evaluation,
         } => {
             0u8.hash(hasher);
-            basis_type.hash(hasher);
+            identity.ty(*basis_type).hash(hasher);
             axis.hash(hasher);
             match evaluation {
                 crate::checker::RealizationEvaluationPlan::LiteralCoefficientThenAxis => 0u8.hash(hasher),
@@ -2250,7 +2571,7 @@ fn hash_contextual_realization(realization: Option<&crate::checker::ContextualRe
             match coefficient {
                 crate::checker::RealizationCoefficientSource::One { scalar_type, one } => {
                     0u8.hash(hasher);
-                    scalar_type.hash(hasher);
+                    identity.ty(*scalar_type).hash(hasher);
                     hash_realization_capability_selection(one, identity, hasher);
                 }
                 crate::checker::RealizationCoefficientSource::IntegerLiteral { digits, radix } => {
@@ -2265,14 +2586,14 @@ fn hash_contextual_realization(realization: Option<&crate::checker::ContextualRe
                 crate::checker::RealizationCoefficientSource::Expression { expression, scalar_type } => {
                     3u8.hash(hasher);
                     expression.hash(hasher);
-                    scalar_type.hash(hasher);
+                    identity.ty(*scalar_type).hash(hasher);
                 }
             }
         }
         crate::checker::ContextualRealizationOperation::RealEmbedding { value, scalar_type } => {
             1u8.hash(hasher);
             value.hash(hasher);
-            scalar_type.hash(hasher);
+            identity.ty(*scalar_type).hash(hasher);
         }
     }
     hash_realization_capability_selection(&realization.realization, identity, hasher);
@@ -2286,18 +2607,18 @@ fn hash_realization_capability_selection(
     match selection {
         crate::checker::RealizationCapabilitySelection::Evidenced(selection) => {
             0u8.hash(hasher);
-            hash_trait_dispatch_site(Some(&crate::trait_dispatch::TraitDispatchSite::Evidenced(selection.clone())), hasher);
+            hash_trait_dispatch_site(Some(&crate::trait_dispatch::TraitDispatchSite::Evidenced(selection.clone())), identity, hasher);
         }
         crate::checker::RealizationCapabilitySelection::Assumed(selection) => {
             1u8.hash(hasher);
-            selection.conformance.hash(hasher);
+            identity.generic_conformance_key(&selection.conformance).hash(hasher);
             selection.requirement.hash(hasher);
             hash_callable_semantic_signature_portable(&selection.signature, false, identity, hasher);
         }
     }
 }
 
-fn hash_requirement_selection(selection: &crate::impls::RequirementSelectionTemplate, hasher: &mut impl Hasher) {
+fn hash_requirement_selection(selection: &crate::impls::RequirementSelectionTemplate, identity: &PortableIdentity<'_>, hasher: &mut impl Hasher) {
     match selection {
         crate::impls::RequirementSelectionTemplate::ConformanceCallable { callable } => {
             0u8.hash(hasher);
@@ -2311,10 +2632,7 @@ fn hash_requirement_selection(selection: &crate::impls::RequirementSelectionTemp
             1u8.hash(hasher);
             callable.hash(hasher);
             conditional_impl.hash(hasher);
-            applicability
-                .as_ref()
-                .map(crate::trait_dispatch::inherent_specialization_fingerprint)
-                .hash(hasher);
+            applicability.as_ref().map(|specialization| identity.inherent_specialization(specialization)).hash(hasher);
         }
         crate::impls::RequirementSelectionTemplate::ConditionalInherent { candidate, pending, fallback } => {
             2u8.hash(hasher);
@@ -2324,7 +2642,7 @@ fn hash_requirement_selection(selection: &crate::impls::RequirementSelectionTemp
             candidate
                 .applicability
                 .as_ref()
-                .map(crate::trait_dispatch::inherent_specialization_fingerprint)
+                .map(|specialization| identity.inherent_specialization(specialization))
                 .hash(hasher);
             // The retained terminal state is an intermediate proof carrier;
             // the selected conditional specialization/fallback identities
@@ -2334,7 +2652,7 @@ fn hash_requirement_selection(selection: &crate::impls::RequirementSelectionTemp
                 .as_deref()
                 .map(|selection| {
                     let mut nested = StableHasher::new();
-                    hash_requirement_selection(selection, &mut nested);
+                    hash_requirement_selection(selection, identity, &mut nested);
                     nested.finish()
                 })
                 .hash(hasher);
@@ -2342,7 +2660,7 @@ fn hash_requirement_selection(selection: &crate::impls::RequirementSelectionTemp
         crate::impls::RequirementSelectionTemplate::DataComponent { component, specialized_type } => {
             3u8.hash(hasher);
             component.hash(hasher);
-            specialized_type.hash(hasher);
+            identity.ty(*specialized_type).hash(hasher);
         }
         crate::impls::RequirementSelectionTemplate::TraitDefault { callable } => {
             4u8.hash(hasher);
@@ -2351,52 +2669,53 @@ fn hash_requirement_selection(selection: &crate::impls::RequirementSelectionTemp
     }
 }
 
-fn hash_match_resolutions<R: Hash, S: Hash, K: Hash>(resolutions: &crate::match_semantics::MatchResolutionIndex<R, S, K>, hasher: &mut impl Hasher) {
+fn hash_match_resolutions<R: Hash, S: Hash, K: Hash>(resolutions: &crate::match_semantics::MatchResolutionIndex<R, S, K>, identity: &PortableIdentity<'_>, hasher: &mut impl Hasher) {
     resolutions.len().hash(hasher);
     for (expr_id, resolution) in resolutions.iter() {
         expr_id.hash(hasher);
-        hash_match_resolution(resolution, hasher);
+        hash_match_resolution(resolution, identity, hasher);
     }
 }
 
-fn hash_match_resolution<R: Hash, S: Hash, K: Hash>(res: &crate::match_semantics::MatchResolution<R, S, K>, hasher: &mut impl Hasher) {
+fn hash_match_resolution<R: Hash, S: Hash, K: Hash>(res: &crate::match_semantics::MatchResolution<R, S, K>, identity: &PortableIdentity<'_>, hasher: &mut impl Hasher) {
     res.expression.hash(hasher);
-    hash_type_knowledge(&res.scrutinee, false, hasher);
-    hash_pattern_space_summary(&res.initial_space, hasher);
+    hash_type_knowledge(&res.scrutinee, false, identity, hasher);
+    hash_pattern_space_summary(&res.initial_space, identity, hasher);
     res.arms.len().hash(hasher);
     for arm in res.arms.iter() {
-        hash_match_arm_resolution(arm, hasher);
+        hash_match_arm_resolution(arm, identity, hasher);
     }
-    hash_type_knowledge(&res.result, false, hasher);
-    hash_exhaustiveness_result(&res.exhaustiveness, hasher);
+    hash_type_knowledge(&res.result, false, identity, hasher);
+    hash_exhaustiveness_result(&res.exhaustiveness, identity, hasher);
 }
 
-fn hash_match_arm_resolution<R: Hash, S: Hash, K: Hash>(arm: &crate::match_semantics::MatchArmResolution<R, S, K>, hasher: &mut impl Hasher) {
+fn hash_match_arm_resolution<R: Hash, S: Hash, K: Hash>(arm: &crate::match_semantics::MatchArmResolution<R, S, K>, identity: &PortableIdentity<'_>, hasher: &mut impl Hasher) {
     arm.arm_index.hash(hasher);
-    hash_pattern_resolution(&arm.pattern, hasher);
-    hash_pattern_space_summary(&arm.reachable_space, hasher);
-    hash_pattern_space_summary(&arm.residual_after, hasher);
+    hash_pattern_resolution(&arm.pattern, identity, hasher);
+    hash_pattern_space_summary(&arm.reachable_space, identity, hasher);
+    hash_pattern_space_summary(&arm.residual_after, identity, hasher);
     arm.bindings.len().hash(hasher);
     for b in arm.bindings.iter() {
         b.binding.hash(hasher);
         b.name.hash(hasher);
-        hash_type_knowledge(&b.knowledge, false, hasher);
+        hash_type_knowledge(&b.knowledge, false, identity, hasher);
         // Frozen local types name rigids by proof ordinal, so this stays
         // alpha-invariant while distinguishing independent from shared rigids.
-        b.local_type.hash(hasher);
+        b.local_type.as_ref().map(|local| identity.local_type(local)).hash(hasher);
         hash_range(b.source, hasher);
     }
-    hash_branch_proof_environment(&arm.proof, hasher);
+    hash_branch_proof_environment(&arm.proof, identity, hasher);
     match arm.usefulness {
         crate::match_semantics::PatternUsefulness::Useful => 0u8.hash(hasher),
         crate::match_semantics::PatternUsefulness::Redundant => 1u8.hash(hasher),
         crate::match_semantics::PatternUsefulness::Impossible => 2u8.hash(hasher),
     }
-    hash_type_knowledge(&arm.branch_result, false, hasher);
+    hash_type_knowledge(&arm.branch_result, false, identity, hasher);
 }
 
 fn hash_pattern_site_resolutions<R: Hash, S: Hash, K: Hash>(
     resolutions: &crate::match_semantics::PatternSiteResolutionIndex<R, S, K>,
+    identity: &PortableIdentity<'_>,
     hasher: &mut impl Hasher,
 ) {
     resolutions.len().hash(hasher);
@@ -2407,27 +2726,27 @@ fn hash_pattern_site_resolutions<R: Hash, S: Hash, K: Hash>(
             crate::match_semantics::PatternSiteKind::ForLane => 2u8.hash(hasher),
         }
         hash_range(key.range, hasher);
-        hash_pattern_site_resolution(resolution, hasher);
+        hash_pattern_site_resolution(resolution, identity, hasher);
     }
 }
 
-fn hash_pattern_site_resolution<R: Hash, S: Hash, K: Hash>(res: &crate::match_semantics::PatternSiteResolution<R, S, K>, hasher: &mut impl Hasher) {
+fn hash_pattern_site_resolution<R: Hash, S: Hash, K: Hash>(res: &crate::match_semantics::PatternSiteResolution<R, S, K>, identity: &PortableIdentity<'_>, hasher: &mut impl Hasher) {
     match res.kind {
         crate::match_semantics::PatternSiteKind::IfLet => 0u8.hash(hasher),
         crate::match_semantics::PatternSiteKind::WhileLet => 1u8.hash(hasher),
         crate::match_semantics::PatternSiteKind::ForLane => 2u8.hash(hasher),
     }
     hash_range(res.range, hasher);
-    hash_type_knowledge(&res.subject, false, hasher);
-    hash_pattern_resolution(&res.pattern, hasher);
+    hash_type_knowledge(&res.subject, false, identity, hasher);
+    hash_pattern_resolution(&res.pattern, identity, hasher);
     res.bindings.len().hash(hasher);
     for b in res.bindings.iter() {
         b.binding.hash(hasher);
         b.name.hash(hasher);
-        hash_type_knowledge(&b.knowledge, false, hasher);
+        hash_type_knowledge(&b.knowledge, false, identity, hasher);
         // Frozen local types name rigids by proof ordinal, so this stays
         // alpha-invariant while distinguishing independent from shared rigids.
-        b.local_type.hash(hasher);
+        b.local_type.as_ref().map(|local| identity.local_type(local)).hash(hasher);
         hash_range(b.source, hasher);
     }
     match res.usefulness {
@@ -2437,14 +2756,14 @@ fn hash_pattern_site_resolution<R: Hash, S: Hash, K: Hash>(res: &crate::match_se
     }
 }
 
-fn hash_pattern_resolution<R: Hash, S: Hash, K: Hash>(pat: &crate::match_semantics::PatternResolution<R, S, K>, hasher: &mut impl Hasher) {
+fn hash_pattern_resolution<R: Hash, S: Hash, K: Hash>(pat: &crate::match_semantics::PatternResolution<R, S, K>, identity: &PortableIdentity<'_>, hasher: &mut impl Hasher) {
     match pat {
         crate::match_semantics::PatternResolution::Wildcard => 0u8.hash(hasher),
         crate::match_semantics::PatternResolution::Binding { binding, name, knowledge } => {
             1u8.hash(hasher);
             binding.hash(hasher);
             name.hash(hasher);
-            hash_type_knowledge(knowledge, false, hasher);
+            hash_type_knowledge(knowledge, false, identity, hasher);
         }
         crate::match_semantics::PatternResolution::Variant(v) => {
             2u8.hash(hasher);
@@ -2468,39 +2787,39 @@ fn hash_pattern_resolution<R: Hash, S: Hash, K: Hash>(pat: &crate::match_semanti
             v.candidates.len().hash(hasher);
             for c in v.candidates.iter() {
                 c.variant.hash(hasher);
-                c.exact_case.hash(hasher);
+                identity.ty(c.exact_case).hash(hasher);
                 c.fields.len().hash(hasher);
                 for f in c.fields.iter() {
                     f.field.hash(hasher);
-                    hash_type_knowledge(&f.field_type, false, hasher);
-                    hash_pattern_resolution(&f.child, hasher);
+                    hash_type_knowledge(&f.field_type, false, identity, hasher);
+                    hash_pattern_resolution(&f.child, identity, hasher);
                 }
-                hash_branch_proof_environment(&c.proof, hasher);
+                hash_branch_proof_environment(&c.proof, identity, hasher);
             }
         }
         crate::match_semantics::PatternResolution::Or(or_pat) => {
             3u8.hash(hasher);
             or_pat.alternatives.len().hash(hasher);
             for alt in or_pat.alternatives.iter() {
-                hash_pattern_resolution(alt, hasher);
+                hash_pattern_resolution(alt, identity, hasher);
             }
         }
         crate::match_semantics::PatternResolution::Tuple(elems) => {
             4u8.hash(hasher);
             elems.len().hash(hasher);
             for e in elems.iter() {
-                hash_pattern_resolution(e, hasher);
+                hash_pattern_resolution(e, identity, hasher);
             }
         }
         crate::match_semantics::PatternResolution::List(list) => {
             5u8.hash(hasher);
             list.prefix.len().hash(hasher);
             for p in list.prefix.iter() {
-                hash_pattern_resolution(p, hasher);
+                hash_pattern_resolution(p, identity, hasher);
             }
             list.rest.is_some().hash(hasher);
             if let Some(ref r) = list.rest {
-                hash_pattern_resolution(r, hasher);
+                hash_pattern_resolution(r, identity, hasher);
             }
         }
         crate::match_semantics::PatternResolution::Record(fields) => {
@@ -2508,7 +2827,7 @@ fn hash_pattern_resolution<R: Hash, S: Hash, K: Hash>(pat: &crate::match_semanti
             fields.len().hash(hasher);
             for f in fields.iter() {
                 f.label.hash(hasher);
-                hash_pattern_resolution(&f.child, hasher);
+                hash_pattern_resolution(&f.child, identity, hasher);
             }
         }
         crate::match_semantics::PatternResolution::Map(entries) => {
@@ -2516,7 +2835,7 @@ fn hash_pattern_resolution<R: Hash, S: Hash, K: Hash>(pat: &crate::match_semanti
             entries.len().hash(hasher);
             for e in entries.iter() {
                 e.key.hash(hasher);
-                hash_pattern_resolution(&e.child, hasher);
+                hash_pattern_resolution(&e.child, identity, hasher);
             }
         }
         crate::match_semantics::PatternResolution::Char(value) => {
@@ -2526,7 +2845,7 @@ fn hash_pattern_resolution<R: Hash, S: Hash, K: Hash>(pat: &crate::match_semanti
     }
 }
 
-fn hash_pattern_space_summary(space: &crate::match_semantics::PatternSpaceSummary, hasher: &mut impl Hasher) {
+fn hash_pattern_space_summary(space: &crate::match_semantics::PatternSpaceSummary, identity: &PortableIdentity<'_>, hasher: &mut impl Hasher) {
     match space {
         crate::match_semantics::PatternSpaceSummary::Empty => 0u8.hash(hasher),
         crate::match_semantics::PatternSpaceSummary::Blocked(reason) => {
@@ -2535,29 +2854,29 @@ fn hash_pattern_space_summary(space: &crate::match_semantics::PatternSpaceSummar
         }
         crate::match_semantics::PatternSpaceSummary::Opaque(ty) => {
             1u8.hash(hasher);
-            ty.hash(hasher);
+            identity.ty(*ty).hash(hasher);
         }
         crate::match_semantics::PatternSpaceSummary::Union(members) => {
             2u8.hash(hasher);
             members.len().hash(hasher);
             for m in members.iter() {
-                hash_pattern_space_summary(m, hasher);
+                hash_pattern_space_summary(m, identity, hasher);
             }
         }
         crate::match_semantics::PatternSpaceSummary::Variant { variant, exact_case, fields } => {
             3u8.hash(hasher);
             variant.hash(hasher);
-            exact_case.hash(hasher);
+            identity.ty(*exact_case).hash(hasher);
             fields.len().hash(hasher);
             for f in fields.iter() {
-                hash_pattern_space_summary(f, hasher);
+                hash_pattern_space_summary(f, identity, hasher);
             }
         }
         crate::match_semantics::PatternSpaceSummary::Tuple(elems) => {
             4u8.hash(hasher);
             elems.len().hash(hasher);
             for e in elems.iter() {
-                hash_pattern_space_summary(e, hasher);
+                hash_pattern_space_summary(e, identity, hasher);
             }
         }
         crate::match_semantics::PatternSpaceSummary::List => 5u8.hash(hasher),
@@ -2568,49 +2887,27 @@ fn hash_pattern_space_summary(space: &crate::match_semantics::PatternSpaceSummar
     }
 }
 
-fn hash_branch_proof_environment<R: Hash, K: Hash>(proof: &crate::match_semantics::BranchProofEnvironment<R, K>, hasher: &mut impl Hasher) {
-    proof.bindings.len().hash(hasher);
-    for (param, ty) in &proof.bindings {
-        param.hash(hasher);
-        ty.hash(hasher);
-    }
-    proof.equalities.len().hash(hasher);
-    for eq in proof.equalities.iter() {
-        match eq {
-            crate::types::TypeConstraint::Equal(a, b) => {
-                0u8.hash(hasher);
-                a.hash(hasher);
-                b.hash(hasher);
-            }
-            crate::types::TypeConstraint::Subtype(sub, sup) => {
-                1u8.hash(hasher);
-                sub.hash(hasher);
-                sup.hash(hasher);
-            }
-            crate::types::TypeConstraint::HasMember(ty, sel) => {
-                2u8.hash(hasher);
-                ty.hash(hasher);
-                sel.hash(hasher);
-            }
-        }
-    }
+fn hash_branch_proof_environment<R: Hash, K: Hash>(proof: &crate::match_semantics::BranchProofEnvironment<R, K>, identity: &PortableIdentity<'_>, hasher: &mut impl Hasher) {
+    identity.type_substitution(&proof.bindings).hash(hasher);
+    sequence(proof.equalities.iter().map(|constraint| identity.type_constraint(constraint))).hash(hasher);
     // Retained local (rigid-bearing) proof authority is part of the product.
-    proof.local_bindings.len().hash(hasher);
-    for (param, ty) in &proof.local_bindings {
-        param.hash(hasher);
-        ty.hash(hasher);
-    }
-    proof.local_equalities.hash(hasher);
+    unordered(
+        (&proof.local_bindings)
+            .into_iter()
+            .map(|(param, local)| keyed(&identity.type_parameter(*param), identity.local_type(local))),
+    )
+    .hash(hasher);
+    sequence(proof.local_equalities.iter().map(|constraint| identity.local_constraint(constraint))).hash(hasher);
 }
 
-fn hash_exhaustiveness_result(res: &crate::match_semantics::ExhaustivenessResult, hasher: &mut impl Hasher) {
+fn hash_exhaustiveness_result(res: &crate::match_semantics::ExhaustivenessResult, identity: &PortableIdentity<'_>, hasher: &mut impl Hasher) {
     match res {
         crate::match_semantics::ExhaustivenessResult::Proven => 0u8.hash(hasher),
         crate::match_semantics::ExhaustivenessResult::Missing(witnesses) => {
             1u8.hash(hasher);
             witnesses.len().hash(hasher);
             for w in witnesses.iter() {
-                hash_coverage_witness(w, hasher);
+                hash_coverage_witness(w, identity, hasher);
             }
         }
         crate::match_semantics::ExhaustivenessResult::Blocked(b) => {
@@ -2620,34 +2917,34 @@ fn hash_exhaustiveness_result(res: &crate::match_semantics::ExhaustivenessResult
     }
 }
 
-fn hash_coverage_witness(w: &crate::match_semantics::CoverageWitness, hasher: &mut impl Hasher) {
+fn hash_coverage_witness(w: &crate::match_semantics::CoverageWitness, identity: &PortableIdentity<'_>, hasher: &mut impl Hasher) {
     match w {
         crate::match_semantics::CoverageWitness::Variant { variant, exact_case, fields } => {
             0u8.hash(hasher);
             variant.hash(hasher);
-            exact_case.hash(hasher);
+            identity.ty(*exact_case).hash(hasher);
             fields.len().hash(hasher);
             for f in fields.iter() {
-                hash_coverage_witness(f, hasher);
+                hash_coverage_witness(f, identity, hasher);
             }
         }
         crate::match_semantics::CoverageWitness::Tuple(elems) => {
             1u8.hash(hasher);
             elems.len().hash(hasher);
             for e in elems.iter() {
-                hash_coverage_witness(e, hasher);
+                hash_coverage_witness(e, identity, hasher);
             }
         }
         crate::match_semantics::CoverageWitness::List(elems) => {
             2u8.hash(hasher);
             elems.len().hash(hasher);
             for e in elems.iter() {
-                hash_coverage_witness(e, hasher);
+                hash_coverage_witness(e, identity, hasher);
             }
         }
         crate::match_semantics::CoverageWitness::Opaque(ty) => {
             3u8.hash(hasher);
-            ty.hash(hasher);
+            identity.ty(*ty).hash(hasher);
         }
         crate::match_semantics::CoverageWitness::Wildcard => 4u8.hash(hasher),
         crate::match_semantics::CoverageWitness::Char(value) => {
@@ -3269,10 +3566,10 @@ fn hash_module_static_binding_index(index: &crate::module_bindings::ModuleStatic
         state.name.hash(hasher);
         hash_range(state.range, hasher);
         state.parameter.hash(hasher);
-        hash_binding_contract(&state.contract, hasher);
-        hash_type_knowledge(&state.current, false, hasher);
-        hash_denotation(&state.denotation, hasher);
-        hash_binding_consistency(&state.consistency, hasher);
+        hash_binding_contract(&state.contract, &RawSlots, hasher);
+        hash_type_knowledge(&state.current, false, &RawSlots, hasher);
+        hash_denotation(&state.denotation, &RawSlots, hasher);
+        hash_binding_consistency(&state.consistency, &RawSlots, hasher);
         hash_causal_invalidity(state.causal_invalidity, hasher);
         state.mutable.hash(hasher);
         state.initialization.hash(hasher);
@@ -3533,7 +3830,7 @@ mod tests {
                 )
                 .unwrap();
             let mut hasher = StableHasher::new();
-            hash_flow_summary(&summary, &mut hasher);
+            hash_flow_summary(&summary, &RawSlots, &mut hasher);
             hasher.finish()
         };
 

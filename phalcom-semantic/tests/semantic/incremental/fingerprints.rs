@@ -1792,3 +1792,114 @@ fn trait_surface_fingerprints_track_member_signature_across_stores() {
         trait_surface_input_fingerprint(&string_member, &shifted.store)
     );
 }
+
+/// Number of independent `TypeId` sites populated by [`typed_body`].
+const TYPED_BODY_SITES: usize = 7;
+
+/// Callable analysis with one `TypeId`-bearing entry per walked index.
+///
+/// Site `flip` (if any) uses the other type, so each site can be mutated
+/// independently to prove the fingerprint covers it.
+fn typed_body(types: &ShiftedTypes, flip: Option<usize>) -> CallableAnalysis {
+    let pick = |site: usize, first: TypeId, second: TypeId| if flip == Some(site) { second } else { first };
+    let (int, string) = (types.int, types.string);
+    let expression_id = fingerprint_test_expression();
+    let binding = phalcom_semantic::BindingId(1);
+    let mut analysis = callable_analysis();
+
+    let mut expression = ExpressionAnalysis::ready(
+        expression_id,
+        SourceRange { start: 1, end: 4 },
+        TypeKnowledge::established(pick(0, int, string), EvidenceOrigin::Flow),
+    );
+    expression.denotation = Some(SemanticDenotation::TypeForm(pick(1, string, int)));
+    analysis.expressions.insert_source(expression_id, expression).expect("source analysis map");
+
+    let mut state = BindingState::new(
+        binding,
+        "value",
+        SourceRange { start: 1, end: 6 },
+        None,
+        TypeKnowledge::established(pick(2, string, int), EvidenceOrigin::Flow),
+        false,
+    );
+    state.contract = Some(phalcom_semantic::checker::binding::BindingContract {
+        ty: pick(3, int, string),
+        origin: phalcom_semantic::checker::binding::BindingContractOrigin::SourceAnnotation,
+        source: None,
+    });
+    analysis.bindings.insert_source(binding, state).expect("source analysis map");
+
+    Arc::make_mut(&mut analysis.associated_resolutions)
+        .insert_source(
+            expression_id,
+            AssociatedResolution {
+                owner_form: int,
+                lookup_owner: declaration("Owner"),
+                family: None,
+                kind: AssociatedResolutionKind::ExactValue {
+                    member: fingerprint_test_member(),
+                    value_type: pick(4, string, int),
+                },
+            },
+        )
+        .expect("source analysis map");
+
+    Arc::make_mut(&mut analysis.family_applications)
+        .insert_source(
+            expression_id,
+            FamilyApplicationResolution {
+                family_type: pick(5, int, string),
+                kind: FamilyApplicationKind::Associated,
+                selection: FamilyApplicationSelection::Static {
+                    operation: FamilyOperationShape::getter(),
+                    target: None,
+                    callable_type: string,
+                    result_type: int,
+                },
+            },
+        )
+        .expect("source analysis map");
+
+    Arc::make_mut(&mut analysis.sequence_literals)
+        .insert_source(
+            expression_id,
+            phalcom_semantic::checker::analysis::SequenceLiteralResolution {
+                source_expression: expression_id,
+                source_range: SourceRange { start: 1, end: 4 },
+                family: phalcom_semantic::checker::analysis::SequenceLiteralFamily::List,
+                result_type: int,
+                element_type: pick(6, string, int),
+                extent: None,
+                construction: phalcom_semantic::checker::analysis::SequenceConstructionPlan::Expanded,
+                exact_expansions: Default::default(),
+            },
+        )
+        .expect("source analysis map");
+    analysis
+}
+
+#[test]
+fn callable_body_product_survives_type_allocation_shift() {
+    let plain = shifted_types(false);
+    let shifted = shifted_types(true);
+    assert_ne!(plain.int, shifted.int, "fixture must allocate Int in a different slot");
+    assert_eq!(
+        callable_body_product_fingerprint(&typed_body(&plain, None), &plain.store),
+        callable_body_product_fingerprint(&typed_body(&shifted, None), &shifted.store),
+        "equal analyses must fingerprint equally regardless of TypeId allocation"
+    );
+}
+
+#[test]
+fn callable_body_product_covers_every_typed_site() {
+    let shifted = shifted_types(true);
+    let base = callable_body_product_fingerprint(&typed_body(&shifted, None), &shifted.store);
+    for site in 0..TYPED_BODY_SITES {
+        assert_ne!(
+            base,
+            callable_body_product_fingerprint(&typed_body(&shifted, Some(site)), &shifted.store),
+            "changing the type at site {site} must change the product fingerprint"
+        );
+    }
+}

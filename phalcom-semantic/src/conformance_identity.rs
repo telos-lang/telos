@@ -36,7 +36,10 @@ use crate::types::family::FamilyTypeId;
 use crate::types::family::{FamilyMemberType, FamilyType};
 use crate::types::id::{AlgebraicStaticConstructorId, KindId, RecordRowId, ScopedTypeId, StaticDomainId, TypeId, TypeLambdaId, TypeParameterId, VariantTypeId};
 
+use crate::static_domain::StaticValueDomain;
+use crate::types::constraint::TypeConstraint;
 use crate::types::kind::KindData;
+use crate::types::rigid::{LocalConstraint, LocalType};
 use crate::types::outcome::{BlockReason, BudgetReport, DynamicBoundaryObligation};
 use crate::types::parameter::{GenericConstraint, GenericSignature, TypeParameterData, TypeTerm};
 use crate::types::row::{AnonymousRecordRemainder, RecordRowData, RecordRowField, RecordRowTail};
@@ -378,7 +381,7 @@ impl<'store> PortableIdentity<'store> {
 
     /// Digests a static domain. An id missing from the store is hashed raw:
     /// that mismatch fails closed instead of matching by accident.
-    fn static_domain(&self, id: StaticDomainId) -> u64 {
+    pub(crate) fn static_domain(&self, id: StaticDomainId) -> u64 {
         match self.store.static_domain(id) {
             Some(domain) => {
                 let mut hasher = StableHasher::new();
@@ -436,12 +439,12 @@ impl<'store> PortableIdentity<'store> {
     }
 
     /// Digests an ordered list of static arguments.
-    fn static_arguments(&self, arguments: &[StaticArgument]) -> u64 {
+    pub(crate) fn static_arguments(&self, arguments: &[StaticArgument]) -> u64 {
         sequence(arguments.iter().map(|argument| self.static_argument(argument)))
     }
 
     /// Digests one static argument by its category and canonical content.
-    fn static_argument(&self, argument: &StaticArgument) -> u64 {
+    pub(crate) fn static_argument(&self, argument: &StaticArgument) -> u64 {
         let mut hasher = StableHasher::new();
         match argument {
             StaticArgument::Term(ty) => {
@@ -498,7 +501,7 @@ impl<'store> PortableIdentity<'store> {
     }
 
     /// Digests a kind by its structure.
-    fn kind(&self, id: KindId) -> u64 {
+    pub(crate) fn kind(&self, id: KindId) -> u64 {
         let mut hasher = StableHasher::new();
         match self.store.get_kind(id) {
             KindData::Type => 0u8.hash(&mut hasher),
@@ -939,7 +942,7 @@ impl<'store> PortableIdentity<'store> {
 
     /// Digests type knowledge. Evidence provenance is excluded: it names
     /// source ranges and descriptions rather than the type relation.
-    fn type_knowledge(&self, knowledge: &TypeKnowledge) -> u64 {
+    pub(crate) fn type_knowledge(&self, knowledge: &TypeKnowledge) -> u64 {
         let mut hasher = StableHasher::new();
         match knowledge {
             TypeKnowledge::Known(evidence) => {
@@ -1127,7 +1130,7 @@ impl<'store> PortableIdentity<'store> {
     /// Digests an inherent specialization. Conformance provenance contributes
     /// its callee keys and source kinds. Evidence payloads are identified by
     /// their own dependency keys, not re-digested here.
-    fn inherent_specialization(&self, specialization: &InherentImplSpecialization) -> u64 {
+    pub(crate) fn inherent_specialization(&self, specialization: &InherentImplSpecialization) -> u64 {
         let InherentImplSpecialization {
             impl_id,
             receiver,
@@ -1345,6 +1348,114 @@ impl<'store> PortableIdentity<'store> {
         requirement.hash(&mut hasher);
         self.associated_binding_value(value_template).hash(&mut hasher);
         source_impl.hash(&mut hasher);
+        hasher.finish()
+    }
+}
+
+impl PortableIdentity<'_> {
+    /// Digests a local type: canonical leaves by meaning, rigid variables by
+    /// their proof ordinal (already alpha-stable), unions as a set.
+    pub(crate) fn local_type<R: Hash, K: Hash>(&self, local: &LocalType<R, K>) -> u64 {
+        let mut hasher = StableHasher::new();
+        match local {
+            LocalType::Canonical(ty) => {
+                0u8.hash(&mut hasher);
+                self.ty(*ty).hash(&mut hasher);
+            }
+            LocalType::Rigid(rigid) => {
+                1u8.hash(&mut hasher);
+                rigid.hash(&mut hasher);
+            }
+            LocalType::Applied { origin, arguments } => {
+                2u8.hash(&mut hasher);
+                self.local_type(origin).hash(&mut hasher);
+                sequence(arguments.iter().map(|argument| self.local_type(argument))).hash(&mut hasher);
+            }
+            LocalType::ExactCase { variant, enum_type } => {
+                3u8.hash(&mut hasher);
+                variant.hash(&mut hasher);
+                self.local_type(enum_type).hash(&mut hasher);
+            }
+            LocalType::Union(members) => {
+                4u8.hash(&mut hasher);
+                unordered(members.iter().map(|member| self.local_type(member))).hash(&mut hasher);
+            }
+            LocalType::Tuple(elements) => {
+                5u8.hash(&mut hasher);
+                sequence(elements.iter().map(|element| keyed(&element.label, self.local_type(&element.ty)))).hash(&mut hasher);
+            }
+            LocalType::Record(fields) => {
+                6u8.hash(&mut hasher);
+                sequence(fields.iter().map(|field| keyed(&field.key, self.local_type(&field.ty)))).hash(&mut hasher);
+            }
+            LocalType::Callable { parameters, return_type } => {
+                7u8.hash(&mut hasher);
+                sequence(
+                    parameters
+                        .iter()
+                        .map(|parameter| keyed(&(&parameter.label, parameter.rest), self.local_type(&parameter.ty))),
+                )
+                .hash(&mut hasher);
+                self.local_type(return_type).hash(&mut hasher);
+            }
+        }
+        hasher.finish()
+    }
+
+    /// Digests a local constraint; equivalence is symmetric, so its sides are
+    /// combined as a set.
+    pub(crate) fn local_constraint<R: Hash, K: Hash>(&self, constraint: &LocalConstraint<R, K>) -> u64 {
+        let mut hasher = StableHasher::new();
+        match constraint {
+            LocalConstraint::Subtype { lower, upper } => {
+                0u8.hash(&mut hasher);
+                self.local_type(lower).hash(&mut hasher);
+                self.local_type(upper).hash(&mut hasher);
+            }
+            LocalConstraint::Equivalent { left, right } => {
+                1u8.hash(&mut hasher);
+                unordered([self.local_type(left), self.local_type(right)]).hash(&mut hasher);
+            }
+        }
+        hasher.finish()
+    }
+
+    /// Digests a branch-proof type constraint.
+    pub(crate) fn type_constraint(&self, constraint: &TypeConstraint) -> u64 {
+        let mut hasher = StableHasher::new();
+        match constraint {
+            TypeConstraint::Equal(left, right) => {
+                0u8.hash(&mut hasher);
+                self.ty(*left).hash(&mut hasher);
+                self.ty(*right).hash(&mut hasher);
+            }
+            TypeConstraint::Subtype(lower, upper) => {
+                1u8.hash(&mut hasher);
+                self.ty(*lower).hash(&mut hasher);
+                self.ty(*upper).hash(&mut hasher);
+            }
+            TypeConstraint::HasMember(ty, selector) => {
+                2u8.hash(&mut hasher);
+                self.ty(*ty).hash(&mut hasher);
+                selector.hash(&mut hasher);
+            }
+        }
+        hasher.finish()
+    }
+
+    /// Digests the domain a static value inhabits.
+    pub(crate) fn static_value_domain(&self, domain: &StaticValueDomain) -> u64 {
+        let mut hasher = StableHasher::new();
+        match domain {
+            StaticValueDomain::Kind(kind) => {
+                0u8.hash(&mut hasher);
+                self.kind(*kind).hash(&mut hasher);
+            }
+            StaticValueDomain::ValueType(ty) => {
+                1u8.hash(&mut hasher);
+                self.ty(*ty).hash(&mut hasher);
+            }
+        }
         hasher.finish()
     }
 }
