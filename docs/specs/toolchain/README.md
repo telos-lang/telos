@@ -688,3 +688,20 @@ The intended system can be summarized as:
 The central invariant is:
 
 > **A Telos package is the persistent compiler-authority boundary. Archon decides which package world should exist; Telos realizes that world.**
+
+---
+
+## Implementation status
+
+| Area | Status |
+|---|---|
+| `archon check`, `build`, `run` over path-dependency graphs | Done |
+| `archon test` with `[[test]]` targets, `testkit` registration and the record protocol | Done |
+| `archon run --example`, `check`/`build` of dev targets | Done |
+| `archon bench` | Written, not exercised by any package |
+| `EmitExecutable` plan execution (`emit_executable`) | Done |
+| Dev-dependencies (root package only) | Done; a dev-dependency that depends back on the root fails as a cycle |
+| `--filter` that skips execution | Not done; results are filtered, all cases still run |
+| Lockfile, registry, cache | Deferred |
+| `new`, `add`, `remove`, `update`, `fetch`, `tree`, `publish`, `clean`, `fmt`, `doc` | Deferred |
+

@@ -52,7 +52,7 @@ their RFC 2119 meanings. Every rule carries a stable identifier (for example
 | Universe executable section (schema 1, closed world) | DONE. Built by `build_full_universe_telosc`, materialized by `bootstrap_vm`. Source-free SlotMap run passes (VER-R2), with SlotMap compiled from source in process. |
 | Package compiler artifact (`build_package_telosc`) | CODE PRESENT, TEST RED at the anchor: `IncompletePublication("limit exceeded: module 0 has empty path")` from `ModuleWorldV5` validation. |
 | Package compiler artifact loading (ARTC slice G) | NOT STARTED |
-| Everything in this folder | SPECIFIED, NOT STARTED |
+| Everything in this folder | SPECIFIED; partly started: `archon` and `telos-cli` exist, and plan execution has `emit_executable` (2026-10-25). Check each slice before assuming it is unstarted. |
 
 Implementation past slice X2 MUST NOT start before ARTC slice G's gate is
 green (see `08`, Prerequisites). Slices X0–X2 (census, wire types, capture

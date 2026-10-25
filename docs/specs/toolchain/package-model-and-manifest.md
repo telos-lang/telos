@@ -427,6 +427,16 @@ Archon harness
 
 The exact test-case declaration API is outside this manifest specification, but the target model assumes a structured Archon-managed harness.
 
+### Closed decisions (implemented in `archon`, `packages/testkit`)
+
+- **Explicit targets only.** A test exists only as a `[[test]]` entry. There are no `@test` attributes and no discovery of `tests/*.ph`. Cases are registered by a call written in Telos.
+- **Module world and source root.** A test target lives in the module world `<ns>_tests` and its source root is `<pkg>/tests`. Examples and benches use `<ns>_examples` with `<pkg>/examples` and `<ns>_benches` with `<pkg>/benches`. `Manifest::parse` rejects an entry whose namespace is not its kind's world. The overlay root package is named for its world, because the compiler requires a package name that is itself a valid namespace.
+- **Registration contract.** The `testkit` package (a dev-dependency) provides `Suite` (`case`, `skip`) and `Harness` (`register`, `run`). A test entry builds suites, registers them on one `Harness`, and calls `run`. Nothing runs before `run`.
+- **Record protocol.** `Harness.run` prints one line per case: `##archon-test`, then tab-separated kind (`pass`, `fail` or `skip`), suite, case and message. Archon peels these records off the runtime output (a sink that splits on newlines across write boundaries); every other line is ordinary program output. A malformed or unknown-kind record is program output, never a silent pass. A binary that raises, or reports zero cases, counts as crashed.
+- **Executable emission.** A development overlay may not freeze a package artifact. It is built with `emit_executable`, which builds the same full `.telosc` a freeze would, but only when the plan requests `EmitExecutable` or `FreezeArtifactAndEmitExecutable`. The package under test is an ordinary artifact dependency imported under its own namespace; only a package with a `[lib]` is visible.
+- **Overlay artifact path.** `<output>/dev/<pkg>-<ver>/<kind>-<name>.telosc`. The production `<name>-<ver>.telosc` is never touched.
+- **Filtering.** `--filter` selects which results are reported and counted. Every case still runs, because the VM has no runtime-argument channel yet.
+
 The manifest MUST NOT initially support:
 
 ```toml
