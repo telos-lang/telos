@@ -207,6 +207,30 @@ class Text {
     }
   }
 
+  /// Possibly empty run of space, tab, carriage return, or newline.
+  @class
+  whitespace -> Rule<TextSource, String> {
+    Text.takeWhile() |byte| { if byte == 32 or byte == 9 or byte == 13 or byte == 10 { true } else { false } }
+  }
+
+  /// Possibly empty run of space or tab only.
+  @class
+  horizontalSpace -> Rule<TextSource, String> {
+    Text.takeWhile() |byte| { if byte == 32 or byte == 9 { true } else { false } }
+  }
+
+  /// A line terminator: `\r\n` or `\n`.
+  @class
+  newline -> Rule<TextSource, Unit> {
+    Text.literal("\r\n").discard.orElse(Text.char("\n").discard).named("newline")
+  }
+
+  /// `rule` followed by trailing whitespace, keeping `rule`'s value.
+  @class
+  lexeme<T>(_ rule: Rule<TextSource, T>) -> Rule<TextSource, T> {
+    rule.before(Text.whitespace)
+  }
+
   /// A rule succeeding with `value` without consuming input.
   @class
   pure<T>(_ value: T) -> Rule<TextSource, T> {
