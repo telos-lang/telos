@@ -56,7 +56,7 @@ No independent redesign of language syntax, type algebra outside the incident sc
 |---|---|---|---|
 | **G0** | Baseline/toolchain evidence and ownership census | INC-001 and all plan prerequisites | P1 baseline and T1 complete; checkpoint-wide G0 remains open |
 | **P1** | Semantic publication and transactional updates | INC-007, INC-011 | `IN_PROGRESS / PARTIAL / UNVERIFIED`; T0/T1 complete, A1 adopted, T2 RED established |
-| **P2** | Relation algebra and Tuple subtyping | INC-002, INC-003, INC-008, INC-010 | Scope proposed; patch-grade plan not yet authored |
+| **P2** | Relation algebra and Tuple subtyping | INC-002, INC-003, INC-008, INC-010 | Implemented 2026-10-25 on `feat/artifact-universe-consolidation`; focused tests only, closure pending workspace gate |
 | **P3** | Dynamic generic boundary semantics | INC-009 | Scope proposed; patch-grade plan not yet authored |
 | **P4** | Canonical specialization and materialization | INC-004, INC-005 | Scope proposed; patch-grade plan not yet authored |
 | **P5** | Structural intrinsic normalization | INC-012, INC-013 | Scope proposed; patch-grade plan not yet authored |
@@ -90,15 +90,15 @@ There are **11 open source-confirmed semantic findings**, **one baseline verific
 | ID | Classification | Owning action | Initial state |
 |---|---|---|---|
 | INC-001 | Workspace/parser-test baseline evidence, including stale AST snapshots | G0 baseline; broader G6 reconciliation | OPEN / UNVERIFIED as remediation |
-| INC-002 | Tuple labeled order ignored by relation engine | P2 | OPEN / SOURCE_CONFIRMED |
-| INC-003 | Target union early `Blocked` masks later proof | P2 | OPEN / SOURCE_CONFIRMED |
+| INC-002 | Tuple labeled order ignored by relation engine | P2 | FIX_IMPLEMENTED / FOCUSED_TESTS (closure pending gate) |
+| INC-003 | Target union early `Blocked` masks later proof | P2 | FIX_IMPLEMENTED / FOCUSED_TESTS (closure pending gate) |
 | INC-004 | Tuple remainders lost in materialization | P4 | OPEN / SOURCE_CONFIRMED |
 | INC-005 | Record anonymous/captured tails incorrectly specialized | P4 | OPEN / SOURCE_CONFIRMED |
 | INC-006 | Finite product lane projection suspected of losing open tails | None | **CLEARED** — not a defect absent new consumer-specific evidence |
 | INC-007 | Failed semantic update disguised as successful snapshot | P1 | OPEN / SOURCE_CONFIRMED; executable trigger not tested |
-| INC-008 | Source union early `Blocked` masks later refutation | P2 | OPEN / SOURCE_CONFIRMED |
+| INC-008 | Source union early `Blocked` masks later refutation | P2 | FIX_IMPLEMENTED / FOCUSED_TESTS (closure pending gate) |
 | INC-009 | Dynamic generic argument hard-refuted in applied relation | P3 | OPEN / SOURCE_CONFIRMED; historically identified and revalidated |
-| INC-010 | Generic-parameter guard masks universal subtype proofs | P2 | OPEN / SOURCE_CONFIRMED |
+| INC-010 | Generic-parameter guard masks universal subtype proofs | P2 | FIX_IMPLEMENTED / FOCUSED_TESTS (closure pending gate) |
 | INC-011 | Failed infallible module update loses semantic delta | P1 | OPEN / SOURCE_CONFIRMED; retry reproduction pending |
 | INC-012 | Structural `Map` fails open Tuple/Record shape requirements | P5 | OPEN / SOURCE_CONFIRMED |
 | INC-013 | Open Tuple `Element`/`At` ignore possible remainders | P5 | OPEN / SOURCE_CONFIRMED |

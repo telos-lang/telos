@@ -256,6 +256,43 @@ impl BlockReason {
             Self::SuppressedDependency => Self::SuppressedDependency,
         })
     }
+
+    /// Deterministically joins two reasons observed for one unresolved relation.
+    ///
+    /// Quantified relations (union members, generic arguments, callable
+    /// parameters) keep evaluating past an unresolved branch, so several
+    /// reasons can be observed for one judgment. The join is commutative and
+    /// independent of observation order: the more severe reason wins, and
+    /// equal-rank reasons are ordered by their canonical debug spelling so
+    /// published analysis state never depends on member enumeration order.
+    pub(crate) fn join(self, other: Self) -> Self {
+        if let (Self::UnknownType(left), Self::UnknownType(right)) = (&self, &other) {
+            return Self::UnknownType(crate::types::evidence::join_unknown_reason(left.clone(), right.clone()));
+        }
+        let (left_rank, right_rank) = (self.rank(), other.rank());
+        if left_rank != right_rank {
+            return if left_rank > right_rank { self } else { other };
+        }
+        if format!("{self:?}") >= format!("{other:?}") { self } else { other }
+    }
+
+    /// Severity rank used by [`BlockReason::join`]; higher ranks dominate.
+    ///
+    /// The match is exhaustive on purpose: a new reason must choose its rank.
+    fn rank(&self) -> u8 {
+        match self {
+            Self::BudgetExceeded(_) => 100,
+            Self::UnavailableSemanticOwner(_) => 90,
+            Self::UnresolvedDependency(_) => 85,
+            Self::InferenceDidNotConverge => 80,
+            Self::RecursiveFixpoint => 70,
+            Self::UnknownType(_) => 60,
+            Self::InvalidAnnotation(_) => 50,
+            Self::OpaqueNative(_) => 40,
+            Self::ReflectionBoundary => 30,
+            Self::SuppressedDependency => 10,
+        }
+    }
 }
 
 /// Evidence supporting a proven relation judgment.

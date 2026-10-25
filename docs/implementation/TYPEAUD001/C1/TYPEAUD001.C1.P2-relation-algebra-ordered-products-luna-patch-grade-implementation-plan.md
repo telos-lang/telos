@@ -5,10 +5,10 @@ program: TYPEAUD001
 checkpoint: TYPEAUD001.C1
 kind: implementation-plan
 title: "Canonical Relation Algebra, Ordered Tuple/Pack Subtyping, and Parameter-Aware Proof Completeness"
-status: PROPOSED
-completion: NOT_STARTED
-verification: UNVERIFIED
-branch: main
+status: IN_PROGRESS
+completion: IMPLEMENTED
+verification: FOCUSED_TESTS_ONLY
+branch: feat/artifact-universe-consolidation
 prepared_against_revision: e2ae4a0fd360e4075ce8ad229a3e39e1531fb771
 prepared: 2026-10-13
 planner_grade: luna-patch-grade

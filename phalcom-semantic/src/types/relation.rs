@@ -3,7 +3,7 @@ use super::id::{RecordRowId, TypeId};
 use super::outcome::{BlockReason, BudgetReport, CancellationToken, DynamicBoundaryObligation, QueryBudget, RelationFailure, RelationOutcome};
 use super::row::{AnonymousRecordRemainder, RecordRowTail, StructuralMemberPresence};
 use super::specialization::project_direct_supertype;
-use super::store::{TypeData, TypeStore};
+use super::store::{AnonymousTupleRemainder, TupleTypeElement, TypeData, TypeStore};
 use super::variance::Variance;
 use crate::core_surface::CoreDeclarationIds;
 use crate::declarations::GenericSupertypeTemplate;
@@ -320,6 +320,190 @@ pub fn check_subtype_bounded(
     check_subtype_impl(store, hierarchy, sub, sup, budget, cancellation, &mut visited, 0)
 }
 
+/// Logical quantifier combining the branch relations of one compound judgment.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum RelationConnective {
+    /// Conjunction: every branch must be proven (source unions, generic
+    /// arguments, callable parameters, family members).
+    All,
+    /// Disjunction: one proven branch suffices (target unions).
+    Any,
+}
+
+/// The single authority for folding branch outcomes of a quantified relation.
+///
+/// `Blocked` and `DynamicBoundary` are epistemic: they are recorded and the
+/// fold continues, so an unresolved early branch never hides a later decisive
+/// one (`Refuted` for [`RelationConnective::All`], `Proven` for
+/// [`RelationConnective::Any`]). Operational terminals (`Cancelled`,
+/// `BudgetExceeded`, `InternalFailure`) stop the fold immediately because the
+/// computation itself cannot validly continue.
+///
+/// Unresolved precedence is isolated in [`RelationReducer::finish`]: a
+/// `Blocked` branch dominates a `DynamicBoundary` one, since a runtime check
+/// cannot discharge a branch whose static relation is still undecided.
+struct RelationReducer {
+    connective: RelationConnective,
+    /// Failure published when the connective decides falsity.
+    failure: RelationFailure,
+    blocked: Option<BlockReason>,
+    dynamic: Option<DynamicBoundaryObligation>,
+}
+
+impl RelationReducer {
+    fn new(connective: RelationConnective, failure: RelationFailure) -> Self {
+        Self {
+            connective,
+            failure,
+            blocked: None,
+            dynamic: None,
+        }
+    }
+
+    /// Folds one branch outcome; `Break` carries the decided aggregate.
+    fn observe(&mut self, outcome: RelationOutcome) -> std::ops::ControlFlow<RelationOutcome> {
+        use std::ops::ControlFlow::{Break, Continue};
+        match (self.connective, outcome) {
+            (RelationConnective::All, RelationOutcome::Proven { .. }) | (RelationConnective::Any, RelationOutcome::Refuted(_)) => Continue(()),
+            (RelationConnective::All, RelationOutcome::Refuted(_)) => Break(RelationOutcome::Refuted(self.failure.clone())),
+            (RelationConnective::Any, proven @ RelationOutcome::Proven { .. }) => Break(proven),
+            (_, RelationOutcome::Blocked(reason)) => {
+                self.blocked = Some(match self.blocked.take() {
+                    Some(previous) => previous.join(reason),
+                    None => reason,
+                });
+                Continue(())
+            }
+            (_, RelationOutcome::DynamicBoundary(obligation)) => {
+                if self.dynamic.is_none() {
+                    self.dynamic = Some(obligation);
+                }
+                Continue(())
+            }
+            (_, terminal @ (RelationOutcome::Cancelled | RelationOutcome::BudgetExceeded(_) | RelationOutcome::InternalFailure(_))) => Break(terminal),
+        }
+    }
+
+    /// Publishes the aggregate once every branch was observed without a break.
+    fn finish(self) -> RelationOutcome {
+        if let Some(reason) = self.blocked {
+            return RelationOutcome::Blocked(reason);
+        }
+        if let Some(obligation) = self.dynamic {
+            return RelationOutcome::DynamicBoundary(obligation);
+        }
+        match self.connective {
+            RelationConnective::All => RelationOutcome::proven(()),
+            RelationConnective::Any => RelationOutcome::Refuted(self.failure),
+        }
+    }
+}
+
+/// Folds `outcome` into `reducer`, returning from the enclosing function when
+/// the quantified relation is decided.
+macro_rules! observe_branch {
+    ($reducer:expr, $outcome:expr) => {
+        if let std::ops::ControlFlow::Break(decided) = $reducer.observe($outcome) {
+            return decided;
+        }
+    };
+}
+
+/// One ordered structural lane of a Tuple or Pack: required fixed entries
+/// followed by an anonymous remainder admitting zero or more further entries.
+struct OrderedLane<'a> {
+    fixed: Vec<&'a TupleTypeElement>,
+    remainder: AnonymousTupleRemainder,
+}
+
+/// The positional and labeled lanes of a Tuple or Pack, compared lane-locally.
+struct OrderedProduct<'a> {
+    positional: OrderedLane<'a>,
+    labeled: OrderedLane<'a>,
+}
+
+impl<'a> OrderedProduct<'a> {
+    fn of(elements: &'a [TupleTypeElement], positional_remainder: AnonymousTupleRemainder, labeled_remainder: AnonymousTupleRemainder) -> Self {
+        Self {
+            positional: OrderedLane {
+                fixed: elements.iter().filter(|element| element.label.is_none()).collect(),
+                remainder: positional_remainder,
+            },
+            labeled: OrderedLane {
+                fixed: elements.iter().filter(|element| element.label.is_some()).collect(),
+                remainder: labeled_remainder,
+            },
+        }
+    }
+}
+
+/// Relates two ordered products (`docs/specs/structural-products.md` §4).
+///
+/// Both lanes are ordered: target fixed entry `i` is compared with source
+/// fixed entry `i` only, and labeled entries must agree on the label at that
+/// position. A source remainder may hold zero entries, so it never satisfies
+/// a target fixed-entry deficit. Surplus source fixed entries are admitted
+/// only by the target remainder, and remainders then relate lane-locally.
+/// Shape refutations are decisive before any element relation runs, and the
+/// element relations fold through one [`RelationConnective::All`] reducer.
+#[allow(clippy::too_many_arguments)]
+fn check_ordered_product_subtype(
+    store: &mut TypeStore,
+    hierarchy: &dyn TypeHierarchy,
+    source: OrderedProduct<'_>,
+    target: OrderedProduct<'_>,
+    failure: RelationFailure,
+    budget: &mut QueryBudget,
+    cancellation: &CancellationToken,
+    visited: &mut HashSet<(TypeId, TypeId)>,
+    depth: u16,
+) -> RelationOutcome {
+    let lanes = [(&source.positional, &target.positional), (&source.labeled, &target.labeled)];
+    let mut obligations: Vec<(TypeId, TypeId)> = Vec::new();
+    for (source_lane, target_lane) in lanes {
+        let Some(lane_obligations) = ordered_lane_obligations(source_lane, target_lane) else {
+            return RelationOutcome::Refuted(failure);
+        };
+        obligations.extend(lane_obligations);
+    }
+    let mut reducer = RelationReducer::new(RelationConnective::All, failure);
+    for (sub_ty, sup_ty) in obligations {
+        observe_branch!(reducer, check_subtype_impl(store, hierarchy, sub_ty, sup_ty, budget, cancellation, visited, depth + 1));
+    }
+    reducer.finish()
+}
+
+/// Returns the element subtype obligations one lane imposes, or `None` when
+/// the lane shapes are incompatible regardless of element types.
+fn ordered_lane_obligations(source: &OrderedLane<'_>, target: &OrderedLane<'_>) -> Option<Vec<(TypeId, TypeId)>> {
+    use AnonymousTupleRemainder::{None as Closed, Typed, Unconstrained};
+    // Fixed-prefix rule: a remainder cannot establish a required entry.
+    if source.fixed.len() < target.fixed.len() {
+        return None;
+    }
+    let mut obligations = Vec::new();
+    for (source_entry, target_entry) in source.fixed.iter().zip(target.fixed.iter()) {
+        if source_entry.label != target_entry.label {
+            return None;
+        }
+        obligations.push((source_entry.ty, target_entry.ty));
+    }
+    let surplus = &source.fixed[target.fixed.len()..];
+    if !surplus.is_empty() {
+        match target.remainder {
+            Closed => return None,
+            Unconstrained => {}
+            Typed(target_elem) => obligations.extend(surplus.iter().map(|entry| (entry.ty, target_elem))),
+        }
+    }
+    match (source.remainder, target.remainder) {
+        (Closed, _) | (_, Unconstrained) => {}
+        (Typed(source_elem), Typed(target_elem)) => obligations.push((source_elem, target_elem)),
+        (Typed(_) | Unconstrained, Closed) | (Unconstrained, Typed(_)) => return None,
+    }
+    Some(obligations)
+}
+
 fn check_subtype_impl(
     store: &mut TypeStore,
     hierarchy: &dyn TypeHierarchy,
@@ -375,28 +559,20 @@ fn check_subtype_impl(
 
         match (sub_data, sup_data) {
             (TypeData::Union(members), _) => {
+                // Source union is ALL: `A | B <: T` iff `A <: T` and `B <: T`.
+                let mut reducer = RelationReducer::new(RelationConnective::All, RelationFailure::UnionMemberMismatch { actual: sub, expected: sup });
                 for &m in members.iter() {
-                    let outcome = check_subtype_impl(store, hierarchy, m, sup, budget, cancellation, visited, depth + 1);
-                    match outcome {
-                        RelationOutcome::Proven { .. } => {}
-                        RelationOutcome::Refuted(_) => {
-                            return RelationOutcome::Refuted(RelationFailure::UnionMemberMismatch { actual: sub, expected: sup });
-                        }
-                        terminal => return terminal,
-                    }
+                    observe_branch!(reducer, check_subtype_impl(store, hierarchy, m, sup, budget, cancellation, visited, depth + 1));
                 }
-                RelationOutcome::proven(())
+                reducer.finish()
             }
             (_, TypeData::Union(members)) => {
+                // Target union is ANY: `T <: A | B` iff `T <: A` or `T <: B`.
+                let mut reducer = RelationReducer::new(RelationConnective::Any, RelationFailure::TypeMismatch { actual: sub, expected: sup });
                 for &m in members.iter() {
-                    let outcome = check_subtype_impl(store, hierarchy, sub, m, budget, cancellation, visited, depth + 1);
-                    match outcome {
-                        RelationOutcome::Proven { .. } => return RelationOutcome::proven(()),
-                        RelationOutcome::Refuted(_) => {}
-                        terminal => return terminal,
-                    }
+                    observe_branch!(reducer, check_subtype_impl(store, hierarchy, sub, m, budget, cancellation, visited, depth + 1));
                 }
-                RelationOutcome::Refuted(RelationFailure::TypeMismatch { actual: sub, expected: sup })
+                reducer.finish()
             }
             (TypeData::ClassObject { declaration: sub_decl }, TypeData::ClassObject { declaration: sup_decl }) => {
                 if hierarchy.is_subclass(&sub_decl, &sup_decl) {
@@ -448,6 +624,9 @@ fn check_subtype_impl(
                             _ => None,
                         };
 
+                        // Argument-wise conjunction: every argument must relate
+                        // under its declared variance.
+                        let mut reducer = RelationReducer::new(RelationConnective::All, RelationFailure::TypeMismatch { actual: sub, expected: sup });
                         for (idx, (&a_sub, &a_sup)) in sub_args.iter().zip(sup_args.iter()).enumerate() {
                             let (Some(a_sub), Some(a_sup)) = (a_sub.as_type_id(), a_sup.as_type_id()) else {
                                 if a_sub == a_sup {
@@ -460,40 +639,25 @@ fn check_subtype_impl(
                                 .and_then(|decl| store.get_parameter_variance(decl, idx as u32))
                                 .unwrap_or(Variance::Invariant);
 
-                            let arg_outcome = match variance {
+                            match variance {
                                 Variance::Covariant => {
                                     // Covariant: a_sub <: a_sup
-                                    check_subtype_impl(store, hierarchy, a_sub, a_sup, budget, cancellation, visited, depth + 1)
+                                    observe_branch!(reducer, check_subtype_impl(store, hierarchy, a_sub, a_sup, budget, cancellation, visited, depth + 1));
                                 }
                                 Variance::Contravariant => {
                                     // Contravariant: a_sup <: a_sub
-                                    check_subtype_impl(store, hierarchy, a_sup, a_sub, budget, cancellation, visited, depth + 1)
+                                    observe_branch!(reducer, check_subtype_impl(store, hierarchy, a_sup, a_sub, budget, cancellation, visited, depth + 1));
                                 }
+                                // Invariant: a_sub == a_sup (fast-path TypeId identity or
+                                // bounded semantic equality as both directions).
+                                Variance::Invariant if a_sub == a_sup => {}
                                 Variance::Invariant => {
-                                    // Invariant: a_sub == a_sup (fast-path TypeId identity or bounded semantic equality)
-                                    if a_sub == a_sup {
-                                        RelationOutcome::proven(())
-                                    } else {
-                                        let forward = check_subtype_impl(store, hierarchy, a_sub, a_sup, budget, cancellation, visited, depth + 1);
-                                        match forward {
-                                            RelationOutcome::Proven { .. } => {
-                                                check_subtype_impl(store, hierarchy, a_sup, a_sub, budget, cancellation, visited, depth + 1)
-                                            }
-                                            other => other,
-                                        }
-                                    }
+                                    observe_branch!(reducer, check_subtype_impl(store, hierarchy, a_sub, a_sup, budget, cancellation, visited, depth + 1));
+                                    observe_branch!(reducer, check_subtype_impl(store, hierarchy, a_sup, a_sub, budget, cancellation, visited, depth + 1));
                                 }
-                            };
-
-                            match arg_outcome {
-                                RelationOutcome::Proven { .. } => {}
-                                RelationOutcome::Refuted(_) => {
-                                    return RelationOutcome::Refuted(RelationFailure::TypeMismatch { actual: sub, expected: sup });
-                                }
-                                terminal => return terminal,
                             }
                         }
-                        RelationOutcome::proven(())
+                        reducer.finish()
                     } else {
                         RelationOutcome::Refuted(RelationFailure::TypeMismatch { actual: sub, expected: sup })
                     }
@@ -541,129 +705,17 @@ fn check_subtype_impl(
             }
             (TypeData::TypeMemberProjection(_), _) | (_, TypeData::TypeMemberProjection(_)) => RelationOutcome::Blocked(BlockReason::RecursiveFixpoint),
 
-            (TypeData::Tuple(sub_tuple), TypeData::Tuple(sup_tuple)) => {
-                let sub_tuple = sub_tuple.clone();
-                let sup_tuple = sup_tuple.clone();
-
-                let sub_pos: Vec<_> = sub_tuple.elements.iter().filter(|e| e.label.is_none()).collect();
-                let sup_pos: Vec<_> = sup_tuple.elements.iter().filter(|e| e.label.is_none()).collect();
-                let sub_lab: Vec<_> = sub_tuple.elements.iter().filter(|e| e.label.is_some()).collect();
-                let sup_lab: Vec<_> = sup_tuple.elements.iter().filter(|e| e.label.is_some()).collect();
-
-                // 1. Positional lane
-                if sub_pos.len() < sup_pos.len() {
-                    return RelationOutcome::Refuted(RelationFailure::TypeMismatch { actual: sub, expected: sup });
-                }
-                for (a, b) in sub_pos.iter().take(sup_pos.len()).zip(sup_pos.iter()) {
-                    let out = check_subtype_impl(store, hierarchy, a.ty, b.ty, budget, cancellation, visited, depth + 1);
-                    if !out.is_proven() {
-                        return out;
-                    }
-                }
-                if sub_pos.len() > sup_pos.len() {
-                    match sup_tuple.positional_remainder {
-                        super::store::AnonymousTupleRemainder::None => {
-                            return RelationOutcome::Refuted(RelationFailure::TypeMismatch { actual: sub, expected: sup });
-                        }
-                        super::store::AnonymousTupleRemainder::Unconstrained => {}
-                        super::store::AnonymousTupleRemainder::Typed(target_elem) => {
-                            for extra in &sub_pos[sup_pos.len()..] {
-                                let out = check_subtype_impl(store, hierarchy, extra.ty, target_elem, budget, cancellation, visited, depth + 1);
-                                if !out.is_proven() {
-                                    return out;
-                                }
-                            }
-                        }
-                    }
-                }
-                match sup_tuple.positional_remainder {
-                    super::store::AnonymousTupleRemainder::None => {
-                        if sub_tuple.positional_remainder != super::store::AnonymousTupleRemainder::None {
-                            return RelationOutcome::Refuted(RelationFailure::TypeMismatch { actual: sub, expected: sup });
-                        }
-                    }
-                    super::store::AnonymousTupleRemainder::Unconstrained => {}
-                    super::store::AnonymousTupleRemainder::Typed(sup_elem) => match sub_tuple.positional_remainder {
-                        super::store::AnonymousTupleRemainder::None => {}
-                        super::store::AnonymousTupleRemainder::Typed(sub_elem) => {
-                            let out = check_subtype_impl(store, hierarchy, sub_elem, sup_elem, budget, cancellation, visited, depth + 1);
-                            if !out.is_proven() {
-                                return out;
-                            }
-                        }
-                        super::store::AnonymousTupleRemainder::Unconstrained => {
-                            return RelationOutcome::Refuted(RelationFailure::TypeMismatch { actual: sub, expected: sup });
-                        }
-                    },
-                }
-
-                // 2. Labeled lane
-                for target_field in sup_lab.iter() {
-                    let target_name = target_field.label.as_ref().unwrap();
-                    if let Some(source_field) = sub_lab.iter().find(|e| e.label.as_ref().unwrap() == target_name) {
-                        let out = check_subtype_impl(store, hierarchy, source_field.ty, target_field.ty, budget, cancellation, visited, depth + 1);
-                        if !out.is_proven() {
-                            return out;
-                        }
-                    } else {
-                        // Tuple fixed elements are always required — a missing labeled element is a failure
-                        // unless the source has a compatible typed remainder.
-                        match sub_tuple.labeled_remainder {
-                            super::store::AnonymousTupleRemainder::None => {
-                                return RelationOutcome::Refuted(RelationFailure::TypeMismatch { actual: sub, expected: sup });
-                            }
-                            super::store::AnonymousTupleRemainder::Typed(elem_ty) => {
-                                let out = check_subtype_impl(store, hierarchy, elem_ty, target_field.ty, budget, cancellation, visited, depth + 1);
-                                if !out.is_proven() {
-                                    return out;
-                                }
-                            }
-                            super::store::AnonymousTupleRemainder::Unconstrained => {
-                                return RelationOutcome::Refuted(RelationFailure::TypeMismatch { actual: sub, expected: sup });
-                            }
-                        }
-                    }
-                }
-                for source_field in sub_lab.iter() {
-                    let source_name = source_field.label.as_ref().unwrap();
-                    if !sup_lab.iter().any(|e| e.label.as_ref().unwrap() == source_name) {
-                        match sup_tuple.labeled_remainder {
-                            super::store::AnonymousTupleRemainder::None => {
-                                return RelationOutcome::Refuted(RelationFailure::TypeMismatch { actual: sub, expected: sup });
-                            }
-                            super::store::AnonymousTupleRemainder::Unconstrained => {}
-                            super::store::AnonymousTupleRemainder::Typed(target_elem) => {
-                                let out = check_subtype_impl(store, hierarchy, source_field.ty, target_elem, budget, cancellation, visited, depth + 1);
-                                if !out.is_proven() {
-                                    return out;
-                                }
-                            }
-                        }
-                    }
-                }
-                match sup_tuple.labeled_remainder {
-                    super::store::AnonymousTupleRemainder::None => {
-                        if sub_tuple.labeled_remainder != super::store::AnonymousTupleRemainder::None {
-                            return RelationOutcome::Refuted(RelationFailure::TypeMismatch { actual: sub, expected: sup });
-                        }
-                    }
-                    super::store::AnonymousTupleRemainder::Unconstrained => {}
-                    super::store::AnonymousTupleRemainder::Typed(sup_elem) => match sub_tuple.labeled_remainder {
-                        super::store::AnonymousTupleRemainder::None => {}
-                        super::store::AnonymousTupleRemainder::Typed(sub_elem) => {
-                            let out = check_subtype_impl(store, hierarchy, sub_elem, sup_elem, budget, cancellation, visited, depth + 1);
-                            if !out.is_proven() {
-                                return out;
-                            }
-                        }
-                        super::store::AnonymousTupleRemainder::Unconstrained => {
-                            return RelationOutcome::Refuted(RelationFailure::TypeMismatch { actual: sub, expected: sup });
-                        }
-                    },
-                }
-
-                RelationOutcome::proven(())
-            }
+            (TypeData::Tuple(sub_tuple), TypeData::Tuple(sup_tuple)) => check_ordered_product_subtype(
+                store,
+                hierarchy,
+                OrderedProduct::of(&sub_tuple.elements, sub_tuple.positional_remainder, sub_tuple.labeled_remainder),
+                OrderedProduct::of(&sup_tuple.elements, sup_tuple.positional_remainder, sup_tuple.labeled_remainder),
+                RelationFailure::TypeMismatch { actual: sub, expected: sup },
+                budget,
+                cancellation,
+                visited,
+                depth,
+            ),
             (TypeData::Record(sub_row_id), TypeData::Record(sup_row_id)) => {
                 check_record_row_subtype(store, hierarchy, sub_row_id, sup_row_id, sub, sup, budget, cancellation, visited, depth)
             }
@@ -681,127 +733,18 @@ fn check_subtype_impl(
                     RelationOutcome::Refuted(RelationFailure::TypeMismatch { actual: sub, expected: sup })
                 }
             }
-            (TypeData::Pack(sub_pack), TypeData::Pack(sup_pack)) => {
-                let sub_pack = sub_pack.clone();
-                let sup_pack = sup_pack.clone();
-
-                let sub_pos: Vec<_> = sub_pack.elements.iter().filter(|e| e.label.is_none()).collect();
-                let sup_pos: Vec<_> = sup_pack.elements.iter().filter(|e| e.label.is_none()).collect();
-                let sub_lab: Vec<_> = sub_pack.elements.iter().filter(|e| e.label.is_some()).collect();
-                let sup_lab: Vec<_> = sup_pack.elements.iter().filter(|e| e.label.is_some()).collect();
-
-                // 1. Positional lane
-                if sub_pos.len() < sup_pos.len() {
-                    return RelationOutcome::Refuted(RelationFailure::TypeMismatch { actual: sub, expected: sup });
-                }
-                for (a, b) in sub_pos.iter().take(sup_pos.len()).zip(sup_pos.iter()) {
-                    let out = check_subtype_impl(store, hierarchy, a.ty, b.ty, budget, cancellation, visited, depth + 1);
-                    if !out.is_proven() {
-                        return out;
-                    }
-                }
-                if sub_pos.len() > sup_pos.len() {
-                    match sup_pack.positional_remainder {
-                        super::store::AnonymousTupleRemainder::None => {
-                            return RelationOutcome::Refuted(RelationFailure::TypeMismatch { actual: sub, expected: sup });
-                        }
-                        super::store::AnonymousTupleRemainder::Unconstrained => {}
-                        super::store::AnonymousTupleRemainder::Typed(target_elem) => {
-                            for extra in &sub_pos[sup_pos.len()..] {
-                                let out = check_subtype_impl(store, hierarchy, extra.ty, target_elem, budget, cancellation, visited, depth + 1);
-                                if !out.is_proven() {
-                                    return out;
-                                }
-                            }
-                        }
-                    }
-                }
-                match sup_pack.positional_remainder {
-                    super::store::AnonymousTupleRemainder::None => {
-                        if sub_pack.positional_remainder != super::store::AnonymousTupleRemainder::None {
-                            return RelationOutcome::Refuted(RelationFailure::TypeMismatch { actual: sub, expected: sup });
-                        }
-                    }
-                    super::store::AnonymousTupleRemainder::Unconstrained => {}
-                    super::store::AnonymousTupleRemainder::Typed(sup_elem) => match sub_pack.positional_remainder {
-                        super::store::AnonymousTupleRemainder::None => {}
-                        super::store::AnonymousTupleRemainder::Typed(sub_elem) => {
-                            let out = check_subtype_impl(store, hierarchy, sub_elem, sup_elem, budget, cancellation, visited, depth + 1);
-                            if !out.is_proven() {
-                                return out;
-                            }
-                        }
-                        super::store::AnonymousTupleRemainder::Unconstrained => {
-                            return RelationOutcome::Refuted(RelationFailure::TypeMismatch { actual: sub, expected: sup });
-                        }
-                    },
-                }
-
-                // 2. Labeled lane
-                for target_field in sup_lab.iter() {
-                    let target_name = target_field.label.as_ref().unwrap();
-                    if let Some(source_field) = sub_lab.iter().find(|e| e.label.as_ref().unwrap() == target_name) {
-                        let out = check_subtype_impl(store, hierarchy, source_field.ty, target_field.ty, budget, cancellation, visited, depth + 1);
-                        if !out.is_proven() {
-                            return out;
-                        }
-                    } else {
-                        match sub_pack.labeled_remainder {
-                            super::store::AnonymousTupleRemainder::None => {
-                                return RelationOutcome::Refuted(RelationFailure::TypeMismatch { actual: sub, expected: sup });
-                            }
-                            super::store::AnonymousTupleRemainder::Typed(elem_ty) => {
-                                let out = check_subtype_impl(store, hierarchy, elem_ty, target_field.ty, budget, cancellation, visited, depth + 1);
-                                if !out.is_proven() {
-                                    return out;
-                                }
-                            }
-                            super::store::AnonymousTupleRemainder::Unconstrained => {
-                                return RelationOutcome::Refuted(RelationFailure::TypeMismatch { actual: sub, expected: sup });
-                            }
-                        }
-                    }
-                }
-                for source_field in sub_lab.iter() {
-                    let source_name = source_field.label.as_ref().unwrap();
-                    if !sup_lab.iter().any(|e| e.label.as_ref().unwrap() == source_name) {
-                        match sup_pack.labeled_remainder {
-                            super::store::AnonymousTupleRemainder::None => {
-                                return RelationOutcome::Refuted(RelationFailure::TypeMismatch { actual: sub, expected: sup });
-                            }
-                            super::store::AnonymousTupleRemainder::Unconstrained => {}
-                            super::store::AnonymousTupleRemainder::Typed(target_elem) => {
-                                let out = check_subtype_impl(store, hierarchy, source_field.ty, target_elem, budget, cancellation, visited, depth + 1);
-                                if !out.is_proven() {
-                                    return out;
-                                }
-                            }
-                        }
-                    }
-                }
-                match sup_pack.labeled_remainder {
-                    super::store::AnonymousTupleRemainder::None => {
-                        if sub_pack.labeled_remainder != super::store::AnonymousTupleRemainder::None {
-                            return RelationOutcome::Refuted(RelationFailure::TypeMismatch { actual: sub, expected: sup });
-                        }
-                    }
-                    super::store::AnonymousTupleRemainder::Unconstrained => {}
-                    super::store::AnonymousTupleRemainder::Typed(sup_elem) => match sub_pack.labeled_remainder {
-                        super::store::AnonymousTupleRemainder::None => {}
-                        super::store::AnonymousTupleRemainder::Typed(sub_elem) => {
-                            let out = check_subtype_impl(store, hierarchy, sub_elem, sup_elem, budget, cancellation, visited, depth + 1);
-                            if !out.is_proven() {
-                                return out;
-                            }
-                        }
-                        super::store::AnonymousTupleRemainder::Unconstrained => {
-                            return RelationOutcome::Refuted(RelationFailure::TypeMismatch { actual: sub, expected: sup });
-                        }
-                    },
-                }
-
-                RelationOutcome::proven(())
-            }
+            // Pack shares Tuple's ordered-lane relation mechanics, not its identity.
+            (TypeData::Pack(sub_pack), TypeData::Pack(sup_pack)) => check_ordered_product_subtype(
+                store,
+                hierarchy,
+                OrderedProduct::of(&sub_pack.elements, sub_pack.positional_remainder, sub_pack.labeled_remainder),
+                OrderedProduct::of(&sup_pack.elements, sup_pack.positional_remainder, sup_pack.labeled_remainder),
+                RelationFailure::TypeMismatch { actual: sub, expected: sup },
+                budget,
+                cancellation,
+                visited,
+                depth,
+            ),
             (
                 TypeData::PackFromPacks {
                     positionals: sub_p,
@@ -870,31 +813,26 @@ fn check_subtype_impl(
             }
             (TypeData::Callable(sub_call), TypeData::Callable(sup_call)) => {
                 if sub_call.parameters.len() == sup_call.parameters.len() {
+                    // Callable shape is decisive before any type relation runs.
+                    if sub_call
+                        .parameters
+                        .iter()
+                        .zip(sup_call.parameters.iter())
+                        .any(|(sub_p, sup_p)| sub_p.label != sup_p.label || sub_p.rest != sup_p.rest)
+                    {
+                        return RelationOutcome::Refuted(RelationFailure::TypeMismatch { actual: sub, expected: sup });
+                    }
+                    let mut reducer = RelationReducer::new(RelationConnective::All, RelationFailure::TypeMismatch { actual: sub, expected: sup });
                     for (sub_p, sup_p) in sub_call.parameters.iter().zip(sup_call.parameters.iter()) {
-                        if sub_p.label != sup_p.label || sub_p.rest != sup_p.rest {
-                            return RelationOutcome::Refuted(RelationFailure::TypeMismatch { actual: sub, expected: sup });
-                        }
                         // Contravariant parameters: sup_p.ty <: sub_p.ty
-                        let out = check_subtype_impl(store, hierarchy, sup_p.ty, sub_p.ty, budget, cancellation, visited, depth + 1);
-                        match out {
-                            RelationOutcome::Proven { .. } => {}
-                            RelationOutcome::Refuted(_) => {
-                                return RelationOutcome::Refuted(RelationFailure::TypeMismatch { actual: sub, expected: sup });
-                            }
-                            terminal => return terminal,
-                        }
+                        observe_branch!(reducer, check_subtype_impl(store, hierarchy, sup_p.ty, sub_p.ty, budget, cancellation, visited, depth + 1));
                     }
                     // Covariant return type: sub_call.return_type <: sup_call.return_type
-                    check_subtype_impl(
-                        store,
-                        hierarchy,
-                        sub_call.return_type,
-                        sup_call.return_type,
-                        budget,
-                        cancellation,
-                        visited,
-                        depth + 1,
-                    )
+                    observe_branch!(
+                        reducer,
+                        check_subtype_impl(store, hierarchy, sub_call.return_type, sup_call.return_type, budget, cancellation, visited, depth + 1)
+                    );
+                    reducer.finish()
                 } else {
                     RelationOutcome::Refuted(RelationFailure::TypeMismatch { actual: sub, expected: sup })
                 }
@@ -911,6 +849,7 @@ fn check_subtype_impl(
                 let sub_family = store.get_family(sub_fid).clone();
                 let sup_family = store.get_family(sup_fid).clone();
                 // Width subtyping: every required member in sup_family must be present in sub_family
+                let mut reducer = RelationReducer::new(RelationConnective::All, RelationFailure::TypeMismatch { actual: sub, expected: sup });
                 for sup_m in sup_family.members.iter() {
                     let Some(sub_m) = sub_family.find_operation(&sup_m.operation) else {
                         return RelationOutcome::Refuted(RelationFailure::TypeMismatch { actual: sub, expected: sup });
@@ -919,16 +858,9 @@ fn check_subtype_impl(
                         return RelationOutcome::Refuted(RelationFailure::TypeMismatch { actual: sub, expected: sup });
                     }
                     // Member subtyping: sub_m.ty <: sup_m.ty
-                    let out = check_subtype_impl(store, hierarchy, sub_m.ty, sup_m.ty, budget, cancellation, visited, depth + 1);
-                    match out {
-                        RelationOutcome::Proven { .. } => {}
-                        RelationOutcome::Refuted(_) => {
-                            return RelationOutcome::Refuted(RelationFailure::TypeMismatch { actual: sub, expected: sup });
-                        }
-                        terminal => return terminal,
-                    }
+                    observe_branch!(reducer, check_subtype_impl(store, hierarchy, sub_m.ty, sup_m.ty, budget, cancellation, visited, depth + 1));
                 }
-                RelationOutcome::proven(())
+                reducer.finish()
             }
             (_, TypeData::Nominal { declaration: sup_decl }) if CoreDeclarationIds::default().is_object(&sup_decl) => RelationOutcome::proven(()),
             (TypeData::Unit, TypeData::Unit) => RelationOutcome::proven(()),
@@ -1009,13 +941,19 @@ pub fn check_knowledge_against_type_bounded(
         return RelationOutcome::proven(());
     }
 
-    if matches!(store.get(actual_evidence.ty()), TypeData::Parameter(_)) || matches!(store.get(expected), TypeData::Parameter(_)) {
-        return RelationOutcome::Blocked(BlockReason::RecursiveFixpoint);
-    }
+    let parameter_sensitive = matches!(store.get(actual_evidence.ty()), TypeData::Parameter(_)) || matches!(store.get(expected), TypeData::Parameter(_));
 
     // Formal Known values are already restricted to Established/Assumed. Both
     // are valid static premises; advisory evidence must not enter this path.
-    check_subtype_bounded(store, hierarchy, actual_evidence.ty(), expected, budget, cancellation)
+    //
+    // Canonical proof runs first so universally entailed laws (`Never <: T`,
+    // `T <: Object`, `T <: T | U`) hold for open parameters. Only a canonical
+    // refutation is softened: without contextual generic evidence the engine
+    // cannot refute an open parameter relation, only fail to prove it.
+    match check_subtype_bounded(store, hierarchy, actual_evidence.ty(), expected, budget, cancellation) {
+        RelationOutcome::Refuted(_) if parameter_sensitive => RelationOutcome::Blocked(BlockReason::RecursiveFixpoint),
+        outcome => outcome,
+    }
 }
 
 /// Unbounded convenience wrapper for knowledge-to-contract checking.
@@ -1431,6 +1369,163 @@ mod tests {
     fn test_decl(name: &str) -> DeclarationId {
         let module = ModuleId::universe_root();
         DeclarationId::new(module, name.into())
+    }
+
+    /// An associated projection over a concrete subject: relating it to a
+    /// distinct nominal is undecided (`Blocked`), relating it to itself is proven.
+    fn blocked_witness(store: &mut TypeStore, subject: TypeId) -> TypeId {
+        let owner = test_decl("Abstract");
+        let trait_ref = crate::traits::TraitRef::new(owner.clone(), Vec::<TypeId>::new());
+        store.associated_projection(subject, trait_ref, crate::traits::AssociatedTypeRequirementId::new(owner, 0))
+    }
+
+    fn relate(store: &mut TypeStore, hier: &MapTypeHierarchy, sub: TypeId, sup: TypeId) -> RelationOutcome {
+        let mut budget = QueryBudget::default();
+        check_subtype_bounded(store, hier, sub, sup, &mut budget, &CancellationToken::new())
+    }
+
+    #[test]
+    fn inc003_target_union_proof_survives_earlier_blocked_member() {
+        let mut store = TypeStore::new();
+        let hier = MapTypeHierarchy::new();
+        let int = store.nominal(test_decl("Int"));
+        let projection = blocked_witness(&mut store, int);
+        assert!(relate(&mut store, &hier, projection, int).is_blocked(), "witness must block against a nominal");
+
+        for members in [[int, projection], [projection, int]] {
+            let union = store.union(&members);
+            let outcome = relate(&mut store, &hier, projection, union);
+            assert!(outcome.is_proven(), "P <: N | P must be proven for {members:?}: {outcome:?}");
+        }
+    }
+
+    #[test]
+    fn inc003_target_union_without_proof_stays_blocked() {
+        let mut store = TypeStore::new();
+        let hier = MapTypeHierarchy::new();
+        let int = store.nominal(test_decl("Int"));
+        let string = store.nominal(test_decl("String"));
+        let projection = blocked_witness(&mut store, int);
+        for members in [[int, projection], [projection, int]] {
+            let union = store.union(&members);
+            let outcome = relate(&mut store, &hier, string, union);
+            assert!(outcome.is_blocked(), "refuted + blocked alternatives must stay unresolved: {outcome:?}");
+        }
+    }
+
+    #[test]
+    fn inc008_source_union_refutation_survives_earlier_blocked_member() {
+        let mut store = TypeStore::new();
+        let hier = MapTypeHierarchy::new();
+        let int = store.nominal(test_decl("Int"));
+        // Allocate the blocked member first so canonical union order visits it
+        // before the refuted one.
+        let projection = blocked_witness(&mut store, int);
+        let string = store.nominal(test_decl("String"));
+        for members in [[projection, string], [string, projection]] {
+            let union = store.union(&members);
+            let outcome = relate(&mut store, &hier, union, int);
+            assert!(
+                matches!(outcome, RelationOutcome::Refuted(RelationFailure::UnionMemberMismatch { .. })),
+                "a refuted member decides ALL regardless of order: {outcome:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn conjunction_refutation_survives_earlier_blocked_tuple_element() {
+        let mut store = TypeStore::new();
+        let hier = MapTypeHierarchy::new();
+        let int = store.nominal(test_decl("Int"));
+        let string = store.nominal(test_decl("String"));
+        let projection = blocked_witness(&mut store, int);
+        // Tuple element relations fold through the same ALL reducer.
+        let actual = store.tuple(vec![TupleTypeElement::unlabeled(projection), TupleTypeElement::unlabeled(string)].into_boxed_slice());
+        let expected = store.tuple(vec![TupleTypeElement::unlabeled(int), TupleTypeElement::unlabeled(int)].into_boxed_slice());
+        let outcome = relate(&mut store, &hier, actual, expected);
+        assert!(outcome.is_refuted(), "later refuted element must not be hidden by an earlier blocked one: {outcome:?}");
+    }
+
+    #[test]
+    fn inc002_labeled_tuple_lane_is_ordered() {
+        let mut store = TypeStore::new();
+        let hier = MapTypeHierarchy::new();
+        let int = store.nominal(test_decl("Int"));
+        let string = store.nominal(test_decl("String"));
+        let a_then_b = store.tuple(vec![TupleTypeElement::labeled("a".into(), int), TupleTypeElement::labeled("b".into(), string)].into_boxed_slice());
+        let b_then_a = store.tuple(vec![TupleTypeElement::labeled("b".into(), string), TupleTypeElement::labeled("a".into(), int)].into_boxed_slice());
+        assert!(relate(&mut store, &hier, a_then_b, a_then_b).is_proven());
+        assert!(relate(&mut store, &hier, a_then_b, b_then_a).is_refuted(), "labels must match at corresponding positions");
+        assert!(relate(&mut store, &hier, b_then_a, a_then_b).is_refuted());
+    }
+
+    #[test]
+    fn inc002_source_remainder_cannot_supply_required_labeled_entry() {
+        let mut store = TypeStore::new();
+        let hier = MapTypeHierarchy::new();
+        let int = store.nominal(test_decl("Int"));
+        let open_source = store.intern_with_kind(
+            TypeData::Tuple(super::super::store::TupleType {
+                elements: Box::new([]),
+                positional_remainder: AnonymousTupleRemainder::None,
+                labeled_remainder: AnonymousTupleRemainder::Typed(int),
+            }),
+            KindId::TYPE,
+        );
+        let required = store.tuple(vec![TupleTypeElement::labeled("a".into(), int)].into_boxed_slice());
+        assert!(relate(&mut store, &hier, open_source, required).is_refuted(), "a remainder may hold zero entries");
+    }
+
+    fn open_parameter(store: &mut TypeStore) -> TypeId {
+        use crate::types::parameter::{TypeParameterData, TypeParameterOwner};
+        let id = store.intern_type_parameter(TypeParameterData::new(TypeParameterOwner::Declaration(test_decl("Owner")), 0, "T".to_string(), KindId::TYPE));
+        store.parameter_form(id)
+    }
+
+    fn knowledge_relation(store: &mut TypeStore, hier: &MapTypeHierarchy, actual: TypeId, expected: TypeId) -> RelationOutcome {
+        let actual = TypeKnowledge::established(actual, EvidenceOrigin::Syntax);
+        let mut budget = QueryBudget::default();
+        check_knowledge_against_type_bounded(store, hier, &actual, expected, &mut budget, &CancellationToken::new())
+    }
+
+    #[test]
+    fn inc010_canonical_proof_precedes_parameter_uncertainty() {
+        let mut store = TypeStore::new();
+        let hier = MapTypeHierarchy::new();
+        let parameter = open_parameter(&mut store);
+        let int = store.nominal(test_decl("Int"));
+        let never = store.never();
+        let parameter_or_int = store.union(&[parameter, int]);
+        assert!(knowledge_relation(&mut store, &hier, never, parameter).is_proven(), "Never is the bottom proper type");
+        assert!(knowledge_relation(&mut store, &hier, parameter, parameter_or_int).is_proven(), "T <: T | Int");
+    }
+
+    #[test]
+    fn inc010_parameter_relations_are_neither_fabricated_proof_nor_refutation() {
+        let mut store = TypeStore::new();
+        let hier = MapTypeHierarchy::new();
+        let parameter = open_parameter(&mut store);
+        let int = store.nominal(test_decl("Int"));
+        for (actual, expected) in [(parameter, int), (int, parameter)] {
+            let outcome = knowledge_relation(&mut store, &hier, actual, expected);
+            assert!(outcome.is_blocked(), "open parameter relation must stay unresolved: {outcome:?}");
+        }
+    }
+
+    #[test]
+    fn block_reason_join_is_commutative() {
+        let reasons = [
+            BlockReason::RecursiveFixpoint,
+            BlockReason::SuppressedDependency,
+            BlockReason::OpaqueNative("a".into()),
+            BlockReason::OpaqueNative("b".into()),
+            BlockReason::InferenceDidNotConverge,
+        ];
+        for left in &reasons {
+            for right in &reasons {
+                assert_eq!(left.clone().join(right.clone()), right.clone().join(left.clone()), "{left:?} vs {right:?}");
+            }
+        }
     }
 
     #[test]
