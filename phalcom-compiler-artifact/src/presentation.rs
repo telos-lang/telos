@@ -13,7 +13,7 @@ use crate::module_world::{Decode, Wire};
 use phalcom_type_meta::allocation::{AllocationBudget, AllocationError};
 use phalcom_type_meta::generic::StableAssociatedTypeRequirementRef;
 use phalcom_type_meta::identity::{
-    StableAssociatedStaticDomainDeclarationRef, StableCallableRef, StableDataComponentRef, StableDeclarationRef,
+    StableCallableRef, StableDataComponentRef, StableDeclarationRef,
     StableFieldRef, StableModuleRef, StableProjectRef, StableStaticDomainDeclarationRef, StableTypeMemberRef,
     StableVariantFieldRef, StableVariantRef,
 };
@@ -58,11 +58,14 @@ pub enum PortableDocumentationOwnerV1 {
     Variant(StableVariantRef),
     VariantField(StableVariantFieldRef),
     StaticDomainDeclaration(StableStaticDomainDeclarationRef),
-    StaticCase(StableAssociatedStaticDomainDeclarationRef),
+    /// A static case: its declared domain and canonical encoded selector.
+    StaticCase(StableStaticDomainDeclarationRef, Box<str>),
     AssociatedType(StableAssociatedTypeRequirementRef),
     TypeMember(StableTypeMemberRef),
     Binding(StableModuleRef, Box<str>),
     ModuleBinding(StableModuleRef, Box<str>),
+    /// A variant family: owning declaration and family base name.
+    VariantFamily(StableDeclarationRef, Box<str>),
 }
 
 impl Wire for PortableDocumentationOwnerV1 {
@@ -100,9 +103,10 @@ impl Wire for PortableDocumentationOwnerV1 {
                 out.write_u8(7);
                 id.write(out)?;
             }
-            Self::StaticCase(id) => {
+            Self::StaticCase(domain, selector) => {
                 out.write_u8(8);
-                id.write(out)?;
+                domain.write(out)?;
+                selector.write(out)?;
             }
             Self::AssociatedType(id) => {
                 out.write_u8(9);
@@ -122,6 +126,11 @@ impl Wire for PortableDocumentationOwnerV1 {
                 module.write(out)?;
                 name.write(out)?;
             }
+            Self::VariantFamily(owner, base_name) => {
+                out.write_u8(13);
+                owner.write(out)?;
+                base_name.write(out)?;
+            }
         }
         Ok(())
     }
@@ -136,11 +145,12 @@ impl Wire for PortableDocumentationOwnerV1 {
             5 => Ok(Self::Variant(StableVariantRef::read(input)?)),
             6 => Ok(Self::VariantField(StableVariantFieldRef::read(input)?)),
             7 => Ok(Self::StaticDomainDeclaration(StableStaticDomainDeclarationRef::read(input)?)),
-            8 => Ok(Self::StaticCase(StableAssociatedStaticDomainDeclarationRef::read(input)?)),
+            8 => Ok(Self::StaticCase(StableStaticDomainDeclarationRef::read(input)?, Box::<str>::read(input)?)),
             9 => Ok(Self::AssociatedType(StableAssociatedTypeRequirementRef::read(input)?)),
             10 => Ok(Self::TypeMember(StableTypeMemberRef::read(input)?)),
             11 => Ok(Self::Binding(StableModuleRef::read(input)?, Box::<str>::read(input)?)),
             12 => Ok(Self::ModuleBinding(StableModuleRef::read(input)?, Box::<str>::read(input)?)),
+            13 => Ok(Self::VariantFamily(StableDeclarationRef::read(input)?, Box::<str>::read(input)?)),
             other => Err(ValidationError::ReferentialIntegrity(format!("unknown portable doc owner tag {other}")).into()),
         })
     }
@@ -186,8 +196,16 @@ impl PortableDocumentationOwnerV1 {
                     out.insert(a.owner.module.project.clone());
                 }
             },
-            Self::StaticCase(sc) => {
-                out.insert(sc.owner.module.project.clone());
+            Self::StaticCase(domain, _) => match domain {
+                StableStaticDomainDeclarationRef::Nominal(d) => {
+                    out.insert(d.module.project.clone());
+                }
+                StableStaticDomainDeclarationRef::Associated(a) => {
+                    out.insert(a.owner.module.project.clone());
+                }
+            },
+            Self::VariantFamily(owner, _) => {
+                out.insert(owner.module.project.clone());
             }
             Self::AssociatedType(at) => {
                 out.insert(at.owner.module.project.clone());
@@ -284,10 +302,14 @@ impl Wire for PortableDocReferenceV1 {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u8)]
 pub enum PortableDocExampleModeV1 {
-    Check = 0,
-    Compile = 1,
-    Run = 2,
-    Skip = 3,
+    /// Compiled and executed.
+    Run = 0,
+    /// Compiled but not executed.
+    NoRun = 1,
+    /// Expected to fail compilation.
+    CompileFail = 2,
+    /// Not checked at all.
+    Ignore = 3,
 }
 
 impl Wire for PortableDocExampleModeV1 {
@@ -298,10 +320,10 @@ impl Wire for PortableDocExampleModeV1 {
 
     fn read(input: &mut Decode<'_>) -> Result<Self, ArtifactError> {
         match input.reader.read_u8()? {
-            0 => Ok(Self::Check),
-            1 => Ok(Self::Compile),
-            2 => Ok(Self::Run),
-            3 => Ok(Self::Skip),
+            0 => Ok(Self::Run),
+            1 => Ok(Self::NoRun),
+            2 => Ok(Self::CompileFail),
+            3 => Ok(Self::Ignore),
             other => Err(ValidationError::ReferentialIntegrity(format!("unknown doc example mode tag {other}")).into()),
         }
     }
