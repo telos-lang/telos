@@ -1,3 +1,8 @@
+//! Basis identities and contextual algebraic embedding.
+//!
+//! Defines basis axes [`I`], [`J`], [`K`] and embedding traits [`RealEmbeddable`]
+//! and [`BasisRealizable`].
+
 /// Nominal basis identities used by contextual algebraic realization.
 data I()
 data J()

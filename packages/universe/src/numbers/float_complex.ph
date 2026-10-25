@@ -1,3 +1,8 @@
+//! Numerical helpers for IEEE 754 floating-point complex arithmetic.
+//!
+//! Provides scaling, exponent normalization, and compensated multiplication
+//! for binary64 complex numbers.
+
 from ..math.float_kernel import FloatMathKernel as F
 
 /// Scalar-pair helpers; independent of Complex to keep the package graph acyclic.
