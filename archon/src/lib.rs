@@ -11,6 +11,7 @@
 pub mod build;
 pub mod cli;
 pub mod discovery;
+pub mod harness;
 pub mod manifest;
 pub mod target;
 pub mod toolchain;

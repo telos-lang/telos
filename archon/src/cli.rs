@@ -2,12 +2,14 @@
 
 use crate::build::{BuildError, Builder, ProjectGraph, RootRequest};
 use crate::discovery::{self, DiscoveryError};
-use crate::manifest::ManifestError;
+use crate::harness::{HarnessSink, TargetReport};
+use crate::manifest::{Manifest, ManifestError, TargetKind};
 use crate::target::{self, TargetError};
 use crate::toolchain::{Toolchain, ToolchainError};
 use clap::{Args, Parser, Subcommand};
 use phalcom_core::modules::load_package_telosc;
 use phalcom_core::toolchain::BuildAction;
+use phalcom_core::vm::RuntimeOutput;
 use std::ffi::OsString;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -32,8 +34,26 @@ pub enum Command {
     Check(Common),
     /// Build the package artifact.
     Build(Common),
-    /// Build the package and run the selected binary.
+    /// Build the package and run the selected binary (or `--example`).
     Run(Common),
+    /// Build and run the package's integration tests under the Archon harness.
+    Test(TestArgs),
+    /// Build and run the package's benchmark targets.
+    Bench(Common),
+}
+
+/// Options of `archon test`.
+#[derive(Debug, Args)]
+pub struct TestArgs {
+    /// Shared options; `--test <name>` selects one test target.
+    #[command(flatten)]
+    pub common: Common,
+    /// Only report cases whose `<target>::<suite>::<case>` name contains this text.
+    #[arg(value_name = "FILTER")]
+    pub filter: Option<String>,
+    /// Build the test targets without running them.
+    #[arg(long)]
+    pub no_run: bool,
 }
 
 /// Options shared by every command.
@@ -49,8 +69,17 @@ pub struct Common {
     #[arg(long, value_name = "DIR")]
     pub target_dir: Option<PathBuf>,
     /// Select the binary target by name.
-    #[arg(long, value_name = "NAME")]
+    #[arg(long, value_name = "NAME", conflicts_with_all = ["test", "example", "bench"])]
     pub bin: Option<String>,
+    /// Select the `[[test]]` target by name.
+    #[arg(long, value_name = "NAME", conflicts_with_all = ["example", "bench"])]
+    pub test: Option<String>,
+    /// Select the `[[example]]` target by name.
+    #[arg(long, value_name = "NAME", conflicts_with = "bench")]
+    pub example: Option<String>,
+    /// Select the `[[bench]]` target by name.
+    #[arg(long, value_name = "NAME")]
+    pub bench: Option<String>,
 }
 
 /// Any failure of an Archon command.
@@ -79,6 +108,14 @@ pub enum ArchonError {
     /// The built package could not be loaded or run.
     #[error("run failed: {0}")]
     Run(String),
+    /// At least one test case or test binary failed.
+    #[error("test run failed: {failed} failed case(s), {crashed} binary crash(es)")]
+    TestsFailed {
+        /// Failed cases.
+        failed: usize,
+        /// Test binaries that raised before reporting every case.
+        crashed: usize,
+    },
 }
 
 /// Parses `args` and runs the command; failures print to stderr and exit 1.
@@ -110,36 +147,149 @@ fn dispatch(command: Command) -> Result<(), ArchonError> {
         Command::Check(common) => act(&common, BuildAction::Check),
         Command::Build(common) => act(&common, BuildAction::Build),
         Command::Run(common) => act(&common, BuildAction::Run),
+        Command::Test(args) => test(&args),
+        Command::Bench(common) => bench(&common),
     }
 }
 
+/// The target a `--test/--example/--bench` flag names, if one was given.
+fn explicit_target(manifest: &Manifest, common: &Common) -> Result<Option<target::SelectedBuildTarget>, TargetError> {
+    let named = [(TargetKind::Test, &common.test), (TargetKind::Example, &common.example), (TargetKind::Bench, &common.bench)]
+        .into_iter()
+        .find_map(|(kind, name)| name.as_deref().map(|name| (kind, name)));
+    named.map(|(kind, name)| target::select_named_target(manifest, kind, name)).transpose()
+}
+
+/// Everything one command needs: the resolved graph and the loaded toolchain.
+struct Session {
+    graph: ProjectGraph,
+    toolchain: Toolchain,
+    output_dir: PathBuf,
+}
+
+impl Session {
+    fn open(common: &Common) -> Result<Self, ArchonError> {
+        let current_dir = std::env::current_dir().map_err(|error| ArchonError::Run(error.to_string()))?;
+        let manifest_path = discovery::locate(common.manifest_path.as_deref(), &current_dir)?;
+        let graph = ProjectGraph::load(&manifest_path)?;
+        let toolchain_dir = Toolchain::select(common.toolchain.as_deref(), std::env::var_os(TOOLCHAIN_ENV).map(PathBuf::from))?;
+        let toolchain = Toolchain::load(&toolchain_dir)?;
+        let root = &graph.nodes[graph.root()];
+        let output_dir = common.target_dir.clone().unwrap_or_else(|| root.root_dir.join("target").join("archon"));
+        Ok(Self { graph, toolchain, output_dir })
+    }
+
+    fn manifest(&self) -> &Manifest {
+        &self.graph.nodes[self.graph.root()].manifest
+    }
+
+    fn builder(&self) -> Builder<'_> {
+        Builder::new(&self.toolchain, &self.graph, self.output_dir.clone())
+    }
+}
+
+/// Loads `artifact` into a fresh VM (optionally routing its output) and runs it.
+fn run_program(toolchain: &Toolchain, artifact: &std::path::Path, dependencies: &[PathBuf], output: Option<Box<dyn RuntimeOutput>>) -> Result<(), ArchonError> {
+    let loaded = load_package_telosc(artifact, &toolchain.universe, dependencies, &toolchain.limits).map_err(|error| ArchonError::Run(error.to_string()))?;
+    let mut vm = toolchain.universe.new_vm().map_err(|error| ArchonError::Run(format!("{error:?}")))?;
+    if let Some(output) = output {
+        vm.set_output(output);
+    }
+    loaded.install_into(&mut vm).map_err(|error| ArchonError::Run(format!("{error:?}")))
+}
+
 fn act(common: &Common, action: BuildAction) -> Result<(), ArchonError> {
-    let current_dir = std::env::current_dir().map_err(|error| ArchonError::Run(error.to_string()))?;
-    let manifest_path = discovery::locate(common.manifest_path.as_deref(), &current_dir)?;
-    let graph = ProjectGraph::load(&manifest_path)?;
-    let root = &graph.nodes[graph.root()];
-
-    let target = match action {
-        BuildAction::Run => target::select_run_target(&root.manifest, common.bin.as_deref())?,
-        _ => target::select_build_target(&root.manifest, common.bin.as_deref())?,
+    let session = Session::open(common)?;
+    let manifest = session.manifest();
+    let target = match explicit_target(manifest, common)? {
+        Some(target) => target,
+        None => match action {
+            BuildAction::Run => target::select_run_target(manifest, common.bin.as_deref())?,
+            _ => target::select_build_target(manifest, common.bin.as_deref())?,
+        },
     };
-    let toolchain_dir = Toolchain::select(common.toolchain.as_deref(), std::env::var_os(TOOLCHAIN_ENV).map(PathBuf::from))?;
-    let toolchain = Toolchain::load(&toolchain_dir)?;
-    let output_dir = common.target_dir.clone().unwrap_or_else(|| root.root_dir.join("target").join("archon"));
-
-    let mut builder = Builder::new(&toolchain, &graph, output_dir);
+    let mut builder = session.builder();
     let outcome = builder.run(&RootRequest { action, target })?;
-    let name = &root.manifest.package.name;
+    let name = &manifest.package.name;
     match (action, &outcome.artifact) {
-        (BuildAction::Check, _) => println!("checked {name} {}: no errors", root.manifest.package.version),
-        (BuildAction::Run, Some(artifact)) => {
-            let loaded = load_package_telosc(artifact, &toolchain.universe, &outcome.dependency_artifacts, &toolchain.limits)
-                .map_err(|error| ArchonError::Run(error.to_string()))?;
-            let mut vm = toolchain.universe.new_vm().map_err(|error| ArchonError::Run(format!("{error:?}")))?;
-            loaded.install_into(&mut vm).map_err(|error| ArchonError::Run(format!("{error:?}")))?;
-        }
-        (_, Some(artifact)) => println!("built {name} {} -> {}", root.manifest.package.version, artifact.display()),
+        (BuildAction::Check, _) => println!("checked {name} {}: no errors", manifest.package.version),
+        (BuildAction::Run, Some(artifact)) => run_program(&session.toolchain, artifact, &outcome.dependency_artifacts, None)?,
+        (_, Some(artifact)) => println!("built {name} {} -> {}", manifest.package.version, artifact.display()),
         (_, None) => {}
+    }
+    Ok(())
+}
+
+/// `archon test`: builds each selected test overlay, runs it under the harness, and aggregates the reported cases.
+fn test(args: &TestArgs) -> Result<(), ArchonError> {
+    let session = Session::open(&args.common)?;
+    let manifest = session.manifest();
+    let targets = match &args.common.test {
+        Some(name) => vec![target::select_named_target(manifest, TargetKind::Test, name)?],
+        None => manifest.tests.iter().map(|declared| target::select_named_target(manifest, TargetKind::Test, &declared.name)).collect::<Result<Vec<_>, _>>()?,
+    };
+    if targets.is_empty() {
+        println!("no test targets in {}", manifest.package.name);
+        return Ok(());
+    }
+    let mut builder = session.builder();
+    let (mut failed, mut crashed, mut passed) = (0, 0, 0);
+    for target in targets {
+        let name = target.id.name.clone();
+        let action = if args.no_run { BuildAction::Build } else { BuildAction::Test };
+        let outcome = builder.run(&RootRequest { action, target })?;
+        let Some(artifact) = outcome.artifact else { continue };
+        if args.no_run {
+            println!("built test `{name}` -> {}", artifact.display());
+            continue;
+        }
+        println!("running test target `{name}`");
+        let sink = HarnessSink::new(std::io::stdout());
+        let handle = sink.handle();
+        let run = run_program(&session.toolchain, &artifact, &outcome.dependency_artifacts, Some(Box::new(sink)));
+        let report = TargetReport::aggregate(&name, &handle.records(), args.filter.as_deref());
+        for (case, message) in &report.failed {
+            println!("  FAIL {case}: {message}");
+        }
+        for (case, reason) in &report.skipped {
+            println!("  skip {case}: {reason}");
+        }
+        if let Err(error) = run {
+            crashed += 1;
+            println!("  CRASH test target `{name}` stopped before reporting every case: {error}");
+        }
+        println!("  {name}: {} passed, {} failed, {} skipped, {} filtered out", report.passed, report.failed.len(), report.skipped.len(), report.filtered);
+        passed += report.passed;
+        failed += report.failed.len();
+    }
+    if failed > 0 || crashed > 0 {
+        return Err(ArchonError::TestsFailed { failed, crashed });
+    }
+    if !args.no_run {
+        println!("test result: ok. {passed} passed");
+    }
+    Ok(())
+}
+
+/// `archon bench`: builds and runs each selected benchmark target; output goes straight through.
+fn bench(common: &Common) -> Result<(), ArchonError> {
+    let session = Session::open(common)?;
+    let manifest = session.manifest();
+    let targets = match &common.bench {
+        Some(name) => vec![target::select_named_target(manifest, TargetKind::Bench, name)?],
+        None => manifest.benches.iter().map(|declared| target::select_named_target(manifest, TargetKind::Bench, &declared.name)).collect::<Result<Vec<_>, _>>()?,
+    };
+    if targets.is_empty() {
+        println!("no bench targets in {}", manifest.package.name);
+        return Ok(());
+    }
+    let mut builder = session.builder();
+    for target in targets {
+        println!("running bench `{}`", target.id.name);
+        let outcome = builder.run(&RootRequest { action: BuildAction::Bench, target })?;
+        if let Some(artifact) = &outcome.artifact {
+            run_program(&session.toolchain, artifact, &outcome.dependency_artifacts, None)?;
+        }
     }
     Ok(())
 }

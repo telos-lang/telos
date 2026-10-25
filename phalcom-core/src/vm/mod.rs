@@ -1039,6 +1039,14 @@ impl VM {
         Ok(())
     }
 
+    /// Replaces this VM's output sink and returns the previous one.
+    ///
+    /// Embedders use this to capture or route the output of a VM that was
+    /// materialized from an artifact, which always starts on standard output.
+    pub fn set_output(&mut self, output: Box<dyn RuntimeOutput>) -> Box<dyn RuntimeOutput> {
+        std::mem::replace(&mut self.output, output)
+    }
+
     /// Writes Phalcom-visible output through this VM's sink.
     pub(crate) fn write_output(&mut self, bytes: &[u8]) -> crate::error::PhResult<()> {
         self.output.write(bytes).map_err(crate::error::PhError::from)

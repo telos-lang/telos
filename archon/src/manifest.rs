@@ -254,6 +254,17 @@ impl Manifest {
                 ));
             }
         }
+        for (kind, targets, suffix) in [("test", &tests, "tests"), ("example", &examples, "examples"), ("bench", &benches, "benches")] {
+            let world = development_world(&package.namespace, suffix)?;
+            for target in targets {
+                if target.entry.namespace() != &world {
+                    return Err(invalid(
+                        format!("{kind} `{}` entry", target.name),
+                        format!("a {kind} target belongs to the development module world `{world}`, not `{}`", target.entry.namespace()),
+                    ));
+                }
+            }
+        }
         if let Some(default_run) = &package.default_run
             && !bins.iter().any(|bin| &bin.name == default_run)
         {
@@ -275,6 +286,19 @@ impl Manifest {
             dev_dependencies,
         })
     }
+}
+
+/// The development module world `<namespace>_<suffix>` of a package.
+///
+/// Test, example, and bench entries live in their own world so they are
+/// development overlays and can never shadow the production package.
+///
+/// # Errors
+///
+/// Fails when the combined name is not a canonical namespace.
+pub fn development_world(namespace: &ModuleComponent, suffix: &str) -> Result<ModuleComponent, ManifestError> {
+    ModuleComponent::from_identifier(&format!("{namespace}_{suffix}"))
+        .map_err(|error| invalid("package.namespace", format!("`{namespace}_{suffix}` is not a valid development namespace: {error}")))
 }
 
 fn validate_package(raw: RawPackage) -> Result<PackageDecl, ManifestError> {

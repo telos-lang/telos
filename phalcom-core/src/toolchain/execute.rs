@@ -23,6 +23,9 @@ pub enum PlanExecutionError {
     /// The plan does not ask for a package artifact.
     #[error("the plan does not request a frozen package artifact")]
     NoPackageArtifactRequested,
+    /// The plan does not ask for an executable product.
+    #[error("the plan does not request an executable product")]
+    NoExecutableRequested,
     /// The plan selects Universe bootstrap, which this entry point does not run.
     #[error("universe bootstrap plans are not executed by package freezing")]
     BootstrapNotSupported,
@@ -75,6 +78,27 @@ pub fn freeze_package_artifact(
     let graph = realize_graph(plan, universe, limits)?;
     if !matches!(plan.plan().outputs, OutputRequest::FreezePackageArtifact { .. } | OutputRequest::FreezeArtifactAndEmitExecutable { .. }) {
         return Err(PlanExecutionError::NoPackageArtifactRequested);
+    }
+    Ok(build_full_package_telosc_from_resolved_graph(graph, universe, limits)?)
+}
+
+/// Builds the runnable product of the plan's selected target over `universe`.
+///
+/// The product is a full `.telosc` of the root world that the runtime loads
+/// and installs; for a development overlay (test, example, bench) the root
+/// world is the overlay and the package under test is one of its artifact
+/// dependencies. Unlike [`freeze_package_artifact`] this is the only output a
+/// development overlay may request, so an overlay can never be mistaken for
+/// the production package artifact.
+///
+/// # Errors
+///
+/// Fails closed on any mismatch between the plan and the objects it names, and
+/// when the plan does not request an executable.
+pub fn emit_executable(plan: &ValidatedBuildPlan, universe: &LoadedUniverseArtifact, limits: &ValidationLimits) -> Result<BuiltPackageTelosc, PlanExecutionError> {
+    let graph = realize_graph(plan, universe, limits)?;
+    if !matches!(plan.plan().outputs, OutputRequest::EmitExecutable { .. } | OutputRequest::FreezeArtifactAndEmitExecutable { .. }) {
+        return Err(PlanExecutionError::NoExecutableRequested);
     }
     Ok(build_full_package_telosc_from_resolved_graph(graph, universe, limits)?)
 }

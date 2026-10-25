@@ -5,7 +5,7 @@
 //! compiler a [`ResolvedBuildPlan`] in which every dependency is an artifact.
 //! The compiler never learns that a path or a manifest was involved.
 
-use crate::manifest::{DependencySpec, Manifest, ManifestError};
+use crate::manifest::{DependencySpec, Manifest, ManifestError, TargetKind};
 use crate::target::SelectedBuildTarget;
 use crate::toolchain::Toolchain;
 use phalcom_compiler_artifact::digest::ArtifactDigest;
@@ -15,7 +15,7 @@ use phalcom_core::modules::write_full_package_telosc;
 use phalcom_core::toolchain::{
     BuildAction, BuildRequest, DependencyKind, OutputRequest, PackageOrigin, PlanExecutionError, PlanProjectId, PlanValidationError, ProjectInputAuthority,
     ResolvedArtifactAuthority, ResolvedBuildPlan, ResolvedCompilationConfiguration, ResolvedDependencyEdge, ResolvedPackageIdentity, ResolvedProjectNode,
-    ResolvedSourceAuthority, SelectedTarget, UniverseAuthority, ValidatedBuildPlan, check_package, freeze_package_artifact,
+    ResolvedSourceAuthority, SelectedTarget, UniverseAuthority, ValidatedBuildPlan, check_package, emit_executable, freeze_package_artifact,
 };
 use phalcom_modules::ModuleComponent;
 use std::collections::{BTreeMap, BTreeSet};
@@ -65,6 +65,14 @@ pub enum BuildError {
         /// Import alias.
         alias: String,
     },
+    /// A development overlay would import the package under test and a dependency under one alias.
+    #[error("`{package}` imports the package under test as `{alias}`, which a dependency also uses")]
+    OverlayAliasConflict {
+        /// Package whose targets are being built.
+        package: String,
+        /// The colliding alias.
+        alias: String,
+    },
     /// The assembled plan was not a consistent authority graph.
     #[error(transparent)]
     Plan(#[from] PlanValidationError),
@@ -95,6 +103,9 @@ pub struct GraphNode {
     pub manifest: Manifest,
     /// Production dependency edges `(import alias, node position)`.
     pub dependencies: Vec<(ModuleComponent, usize)>,
+    /// Development dependency edges; resolved for the root package only,
+    /// because a dependency's own development world is never built.
+    pub dev_dependencies: Vec<(ModuleComponent, usize)>,
 }
 
 /// The resolved path-dependency graph, dependencies before dependents.
@@ -112,8 +123,10 @@ impl ProjectGraph {
 
     /// Resolves the package at `manifest_path` and its path dependencies.
     ///
-    /// Only production dependencies are followed. Registry dependencies are a
-    /// clear error rather than being reinterpreted as paths.
+    /// Production dependencies are followed transitively; development
+    /// dependencies only for the root, since only the root's development
+    /// targets are ever built. Registry dependencies are a clear error rather
+    /// than being reinterpreted as paths.
     ///
     /// # Errors
     ///
@@ -122,11 +135,11 @@ impl ProjectGraph {
         let mut graph = Self { nodes: Vec::new() };
         let mut positions = BTreeMap::new();
         let mut stack = Vec::new();
-        graph.visit(manifest_path, &mut positions, &mut stack)?;
+        graph.visit(manifest_path, &mut positions, &mut stack, true)?;
         Ok(graph)
     }
 
-    fn visit(&mut self, manifest_path: &Path, positions: &mut BTreeMap<PathBuf, usize>, stack: &mut Vec<PathBuf>) -> Result<usize, BuildError> {
+    fn visit(&mut self, manifest_path: &Path, positions: &mut BTreeMap<PathBuf, usize>, stack: &mut Vec<PathBuf>, is_root: bool) -> Result<usize, BuildError> {
         let canonical = manifest_path.canonicalize().map_err(|error| BuildError::Read {
             path: manifest_path.to_path_buf(),
             error: error.to_string(),
@@ -148,19 +161,46 @@ impl ProjectGraph {
             error,
         })?;
         stack.push(root_dir.clone());
-        let mut dependencies = Vec::new();
-        for (alias, spec) in &manifest.dependencies {
+        let dependencies = self.resolve_dependencies(&manifest, &root_dir, &manifest.dependencies, positions, stack)?;
+        let dev_dependencies = if is_root {
+            self.resolve_dependencies(&manifest, &root_dir, &manifest.dev_dependencies, positions, stack)?
+        } else {
+            Vec::new()
+        };
+        stack.pop();
+        let position = self.nodes.len();
+        self.nodes.push(GraphNode {
+            root_dir: root_dir.clone(),
+            manifest,
+            dependencies,
+            dev_dependencies,
+        });
+        positions.insert(root_dir, position);
+        Ok(position)
+    }
+
+    /// Resolves one dependency table of `manifest` to graph positions.
+    fn resolve_dependencies(
+        &mut self,
+        manifest: &Manifest,
+        root_dir: &Path,
+        table: &BTreeMap<ModuleComponent, DependencySpec>,
+        positions: &mut BTreeMap<PathBuf, usize>,
+        stack: &mut Vec<PathBuf>,
+    ) -> Result<Vec<(ModuleComponent, usize)>, BuildError> {
+        let mut resolved = Vec::new();
+        for (alias, spec) in table {
             match spec {
                 DependencySpec::Path { path } => {
                     let location = if path.is_absolute() { path.clone() } else { root_dir.join(path) };
-                    let position = self.visit(&location.join(crate::discovery::MANIFEST_NAME), positions, stack)?;
+                    let position = self.visit(&location.join(crate::discovery::MANIFEST_NAME), positions, stack, false)?;
                     if self.nodes[position].manifest.lib.is_none() {
                         return Err(BuildError::DependencyWithoutLibrary {
                             package: manifest.package.name.clone(),
                             alias: alias.to_string(),
                         });
                     }
-                    dependencies.push((alias.clone(), position));
+                    resolved.push((alias.clone(), position));
                 }
                 DependencySpec::Registry { package, .. } => {
                     return Err(BuildError::RegistryUnavailable {
@@ -171,11 +211,7 @@ impl ProjectGraph {
                 }
             }
         }
-        stack.pop();
-        let position = self.nodes.len();
-        self.nodes.push(GraphNode { root_dir: root_dir.clone(), manifest, dependencies });
-        positions.insert(root_dir, position);
-        Ok(position)
+        Ok(resolved)
     }
 }
 
@@ -212,6 +248,30 @@ pub struct Builder<'a> {
     built: BTreeMap<usize, BuiltPackage>,
 }
 
+/// The root node of a plan before its dependency closure is attached.
+struct RootShape {
+    package: ResolvedPackageIdentity,
+    input: ProjectInputAuthority,
+    /// `(import alias, graph position, kind)` of the root's direct dependencies.
+    edges: Vec<(ModuleComponent, usize, DependencyKind)>,
+}
+
+/// Source directory below the package root, and artifact-name suffix, of a development target kind.
+fn overlay_layout(kind: TargetKind) -> (&'static str, &'static str) {
+    match kind {
+        TargetKind::Test => ("tests", "tests"),
+        TargetKind::Example => ("examples", "examples"),
+        TargetKind::Bench => ("benches", "benches"),
+        TargetKind::Bin | TargetKind::Lib => unreachable!("only development targets are built as overlays"),
+    }
+}
+
+/// Graph positions the root of an overlay plan imports directly: the package under test, its dependencies, and its development dependencies.
+fn plan_dependencies(node: &GraphNode, root: usize) -> Vec<usize> {
+    let own = node.manifest.lib.is_some().then_some(root);
+    own.into_iter().chain(node.dependencies.iter().chain(&node.dev_dependencies).map(|(_, position)| *position)).collect()
+}
+
 fn identity(manifest: &Manifest, origin: PackageOrigin) -> ResolvedPackageIdentity {
     ResolvedPackageIdentity {
         name: manifest.package.name.clone(),
@@ -246,12 +306,75 @@ impl<'a> Builder<'a> {
         seen
     }
 
+    /// Closure of `targets` themselves plus everything they depend on, ascending.
+    fn closure_of(&self, targets: impl IntoIterator<Item = usize>) -> BTreeSet<usize> {
+        let mut seen = BTreeSet::new();
+        for target in targets {
+            seen.insert(target);
+            seen.extend(self.closure(target));
+        }
+        seen
+    }
+
     /// The compiler plan rooted at `position`, with every dependency an artifact.
     ///
     /// All of `position`'s dependencies must already be built.
     fn plan(&self, position: usize, action: BuildAction, target: &SelectedBuildTarget, outputs: OutputRequest, origin: PackageOrigin) -> ResolvedBuildPlan {
         let node = &self.graph.nodes[position];
-        let dependencies = self.closure(position);
+        let root = RootShape {
+            package: identity(&node.manifest, origin),
+            input: ProjectInputAuthority::Source(ResolvedSourceAuthority {
+                source_root: node.root_dir.join(SOURCE_DIRECTORY),
+                entry: target.entry.clone(),
+            }),
+            edges: node.dependencies.iter().map(|(alias, dependency)| (alias.clone(), *dependency, DependencyKind::Normal)).collect(),
+        };
+        self.assemble(root, action, target, outputs)
+    }
+
+    /// The plan for a development target of the root package.
+    ///
+    /// The root of the plan is the overlay (`<ns>_tests`, ...) realized from
+    /// its own source directory. The package under test is an ordinary
+    /// artifact dependency imported under its namespace, so tests see the
+    /// library surface only, next to the package's dependencies and its
+    /// development dependencies. Everything it imports must already be built.
+    fn overlay_plan(&self, action: BuildAction, target: &SelectedBuildTarget, outputs: OutputRequest) -> Result<ResolvedBuildPlan, BuildError> {
+        let root = self.graph.root();
+        let node = &self.graph.nodes[root];
+        let package = &node.manifest.package;
+        let mut edges = Vec::new();
+        if node.manifest.lib.is_some() {
+            if node.dependencies.iter().chain(&node.dev_dependencies).any(|(alias, _)| alias == &package.namespace) {
+                return Err(BuildError::OverlayAliasConflict {
+                    package: package.name.clone(),
+                    alias: package.namespace.to_string(),
+                });
+            }
+            edges.push((package.namespace.clone(), root, DependencyKind::Normal));
+        }
+        edges.extend(node.dependencies.iter().map(|(alias, dependency)| (alias.clone(), *dependency, DependencyKind::Normal)));
+        edges.extend(node.dev_dependencies.iter().map(|(alias, dependency)| (alias.clone(), *dependency, DependencyKind::Dev)));
+        let (directory, suffix) = overlay_layout(target.id.kind);
+        let shape = RootShape {
+            package: ResolvedPackageIdentity {
+                name: format!("{}-{suffix}", package.name),
+                namespace: target.entry_namespace.clone(),
+                version: package.version.to_string(),
+                origin: PackageOrigin::Workspace,
+            },
+            input: ProjectInputAuthority::Source(ResolvedSourceAuthority {
+                source_root: node.root_dir.join(directory),
+                entry: target.entry.clone(),
+            }),
+            edges,
+        };
+        Ok(self.assemble(shape, action, target, outputs))
+    }
+
+    /// Assembles a plan from a root shape; every package the shape reaches is an artifact.
+    fn assemble(&self, root: RootShape, action: BuildAction, target: &SelectedBuildTarget, outputs: OutputRequest) -> ResolvedBuildPlan {
+        let dependencies = self.closure_of(root.edges.iter().map(|(_, dependency, _)| *dependency));
         let ids = dependencies
             .iter()
             .enumerate()
@@ -270,12 +393,17 @@ impl<'a> Builder<'a> {
         let root_id = PlanProjectId::new(0);
         let mut projects = vec![ResolvedProjectNode {
             id: root_id,
-            package: identity(&node.manifest, origin),
-            input: ProjectInputAuthority::Source(ResolvedSourceAuthority {
-                source_root: node.root_dir.join(SOURCE_DIRECTORY),
-                entry: target.entry.clone(),
-            }),
-            dependencies: edges(node),
+            package: root.package,
+            input: root.input,
+            dependencies: root
+                .edges
+                .iter()
+                .map(|(alias, dependency, kind)| ResolvedDependencyEdge {
+                    alias: alias.clone(),
+                    target: ids[dependency],
+                    kind: *kind,
+                })
+                .collect(),
         }];
         for graph_position in &dependencies {
             let dependency = &self.graph.nodes[*graph_position];
@@ -339,27 +467,101 @@ impl<'a> Builder<'a> {
         })
     }
 
-    /// Builds every dependency of the root, dependencies first.
-    fn build_dependencies(&mut self) -> Result<(), BuildError> {
+    /// Builds the library artifact of every package in `positions`, dependencies first.
+    fn build_libraries(&mut self, positions: BTreeSet<usize>, root_origin: PackageOrigin) -> Result<(), BuildError> {
         let root = self.graph.root();
-        for position in self.closure(root) {
-            // `closure` is ascending and the graph is stored dependencies-first,
+        for position in positions {
+            if self.built.contains_key(&position) {
+                continue;
+            }
+            // The set is ascending and the graph is stored dependencies-first,
             // so everything a node needs is already built when it is reached.
             let node = &self.graph.nodes[position];
             let target = crate::target::library_target(&node.manifest).expect("graph loading requires dependencies to declare a library");
             let destination = self.artifact_path(&node.manifest);
-            let built = self.freeze(position, BuildAction::Build, &target, destination, PackageOrigin::Path)?;
+            let origin = if position == root { root_origin.clone() } else { PackageOrigin::Path };
+            let built = self.freeze(position, BuildAction::Build, &target, destination, origin)?;
             self.built.insert(position, built);
         }
         Ok(())
     }
 
-    /// Acts on the root package: checks it, or freezes its artifact.
+    /// Builds every dependency of the root, dependencies first.
+    fn build_dependencies(&mut self) -> Result<(), BuildError> {
+        let root = self.graph.root();
+        self.build_libraries(self.closure(root), PackageOrigin::Workspace)
+    }
+
+    /// Where the executable of a development target is written.
+    ///
+    /// Always apart from the production `<name>-<version>.telosc`, and keyed
+    /// by target kind and name, so an overlay can never replace the package.
+    pub fn executable_path(&self, target: &SelectedBuildTarget) -> PathBuf {
+        let manifest = &self.graph.nodes[self.graph.root()].manifest;
+        let kind = match target.id.kind {
+            TargetKind::Test => "test",
+            TargetKind::Example => "example",
+            TargetKind::Bench => "bench",
+            TargetKind::Bin | TargetKind::Lib => "bin",
+        };
+        self.output_dir
+            .join("dev")
+            .join(format!("{}-{}", manifest.package.name, manifest.package.version))
+            .join(format!("{kind}-{}.telosc", target.id.name))
+    }
+
+    /// Checks or builds one development target of the root package.
+    ///
+    /// The package under test and its dependencies are frozen first; the
+    /// overlay is then compiled against those artifacts and written as an
+    /// executable.
+    fn run_overlay(&mut self, request: &RootRequest) -> Result<RootOutcome, BuildError> {
+        let root = self.graph.root();
+        let node = &self.graph.nodes[root];
+        let package = node.manifest.package.name.clone();
+        let mut needed = self.closure(root);
+        for (_, dependency) in &node.dev_dependencies {
+            needed.insert(*dependency);
+            needed.extend(self.closure(*dependency));
+        }
+        if node.manifest.lib.is_some() {
+            needed.insert(root);
+        }
+        self.build_libraries(needed.clone(), PackageOrigin::Workspace)?;
+        let compile = |error| BuildError::Compile { package: package.clone(), error };
+        if request.action == BuildAction::Check {
+            let plan = ValidatedBuildPlan::new(self.overlay_plan(BuildAction::Check, &request.target, OutputRequest::CheckOnly)?)?;
+            check_package(&plan, &self.toolchain.universe, &self.toolchain.limits).map_err(compile)?;
+            return Ok(RootOutcome { artifact: None, dependency_artifacts: Vec::new() });
+        }
+        let destination = self.executable_path(&request.target);
+        let plan = ValidatedBuildPlan::new(self.overlay_plan(request.action, &request.target, OutputRequest::EmitExecutable { executable: destination.clone() })?)?;
+        let built = emit_executable(&plan, &self.toolchain.universe, &self.toolchain.limits).map_err(compile)?;
+        let dependency_artifacts = self.closure_of(plan_dependencies(&self.graph.nodes[root], root)).iter().map(|position| self.built[position].artifact.clone()).collect::<Vec<_>>();
+        let dependency_bytes = dependency_artifacts
+            .iter()
+            .map(|artifact| std::fs::read(artifact).map_err(|error| BuildError::Read { path: artifact.clone(), error: error.to_string() }))
+            .collect::<Result<Vec<_>, _>>()?;
+        if let Some(parent) = destination.parent() {
+            std::fs::create_dir_all(parent).map_err(|error| BuildError::Write { path: parent.to_path_buf(), error: error.to_string() })?;
+        }
+        write_full_package_telosc(&destination, &self.toolchain.universe, &dependency_bytes, &built)
+            .map_err(|error: TeloscArtifactError| compile(PlanExecutionError::Build(error)))?;
+        Ok(RootOutcome {
+            artifact: Some(destination),
+            dependency_artifacts,
+        })
+    }
+
+    /// Acts on the root package: checks it, freezes its artifact, or builds a development target.
     ///
     /// # Errors
     ///
     /// Fails when a dependency or the root cannot be built or checked.
     pub fn run(&mut self, request: &RootRequest) -> Result<RootOutcome, BuildError> {
+        if request.target.requested.is_development() {
+            return self.run_overlay(request);
+        }
         self.build_dependencies()?;
         let root = self.graph.root();
         let package = self.graph.nodes[root].manifest.package.name.clone();
