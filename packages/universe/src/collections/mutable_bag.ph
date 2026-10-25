@@ -1,5 +1,13 @@
+//! Mutable multiset collection tracking occurrence counts.
+//!
+//! [`MutableBag<T>`] maintains a mutable in-place multiset tracking element
+//! occurrence counts and distinct element counts.
+
 from universe.collections.iteration import Iterator as CanonicalIterator, Iterable as CanonicalIterable
 
+/// Mutable multiset collection tracking occurrence counts.
+///
+/// @typeparam T — Element type.
 native class MutableBag<T> is Collection {
   @class
   native new() -> MutableBag<T>

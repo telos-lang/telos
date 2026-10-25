@@ -1,5 +1,13 @@
+//! Hash set collection of unique elements preserving insertion order.
+//!
+//! [`Set<T>`] maintains a collection of distinct elements with amortized
+//! constant-time membership testing while preserving insertion order.
+
 from universe.collections.iteration import Iterator as CanonicalIterator, Iterable as CanonicalIterable
 
+/// Hash set collection of unique elements preserving insertion order.
+///
+/// @typeparam T — Element type.
 native class Set<T> is Collection {
   @class
   native new() -> Set<T>

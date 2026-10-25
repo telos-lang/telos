@@ -1,5 +1,14 @@
+//! Bidirectional one-to-one mapping with invertible key-value lookup.
+//!
+//! [`Bijection<K, V>`] maintains an immutable one-to-one mapping between keys and values,
+//! providing O(1) forward and inverse lookups.
+
 from universe.collections.iteration import Iterator as CanonicalIterator, Iterable as CanonicalIterable
 
+/// Bidirectional one-to-one mapping with invertible key-value lookup.
+///
+/// @typeparam K — Key type.
+/// @typeparam V — Value type.
 native class Bijection<K, V> is Collection {
   @class
   native new() -> Bijection<K, V>

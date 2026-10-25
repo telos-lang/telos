@@ -1,6 +1,14 @@
+//! Statically dimensioned homogeneous vector sequence.
+//!
+//! [`Vector<T, N>`] represents an immutable sequence of elements of type `T`
+//! with a statically verified element count `N`.
+
 from universe.collections.iteration import Iterator as CanonicalIterator, Iterable as CanonicalIterable
 
 /// An immutable homogeneous sequence with an exact static dimension.
+///
+/// @typeparam T — Element type contained in the vector.
+/// @typeparam N — Static dimension specifying the element count.
 native class Vector<T, N: Int> is Collection {
   internal native rawLength -> Int
   internal native rawAt(_ index: Int) -> T

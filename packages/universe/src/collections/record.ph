@@ -1,3 +1,8 @@
+//! Immutable structural record types with named fields.
+//!
+//! [`Record`] represents an immutable structural record carrying statically
+//! typed fields accessed by name or key.
+
 intrinsic type data RecordFields
 
 type FieldKey = Symbol | String | Int | Bool

@@ -1,6 +1,13 @@
+//! Contiguous sub-sequence slice view.
+//!
+//! [`Slice<T>`] provides a non-allocating, read-only view over a contiguous
+//! section of an underlying sequence collection.
+
 from universe.collections.iteration import Iterator as CanonicalIterator, Iterable as CanonicalIterable
 
 /// A read-only view over a fixed range of an owning collection.
+///
+/// @typeparam T — Element type visible through this slice.
 native class Slice<T> is Collection {
   internal native rawLength -> Int
   internal native rawAt(_ index: Int) -> T

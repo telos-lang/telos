@@ -1,6 +1,13 @@
+//! Bounded mutable construction buffer.
+//!
+//! [`Buffer<T>`] provides pre-allocated, bounded mutable storage optimized for
+//! incremental building of collection values.
+
 from universe.collections.iteration import Iterator as CanonicalIterator, Iterable as CanonicalIterable
 
 /// Owned bounded mutable storage used to construct collection values.
+///
+/// @typeparam T — Element type held by this buffer.
 native class Buffer<T> is Collection {
   @class
   native new(_ capacity: Int) -> Buffer<T>

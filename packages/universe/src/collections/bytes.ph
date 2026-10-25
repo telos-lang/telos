@@ -1,3 +1,8 @@
+//! Mutable sequence of raw 8-bit octets.
+//!
+//! [`Bytes`] provides efficient manipulation, slicing, mutation, and encoding
+//! operations on contiguous byte buffers.
+
 from universe.collections.iteration import Iterator as CanonicalIterator, Iterable as CanonicalIterable
 
 /// Mutable sequence of octets with byte-oriented operations.

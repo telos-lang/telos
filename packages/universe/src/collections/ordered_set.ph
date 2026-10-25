@@ -1,5 +1,13 @@
+//! Ordered set supporting position-based access and reordering.
+//!
+//! [`OrderedSet<T>`] maintains a set of unique elements with fast lookup
+//! and index-based positioning, moves, and replacements.
+
 from universe.collections.iteration import Iterator as CanonicalIterator, Iterable as CanonicalIterable
 
+/// Ordered set supporting position-based access and reordering.
+///
+/// @typeparam T — Element type.
 native class OrderedSet<T> is Collection {
   @class
   native new() -> OrderedSet<T>
