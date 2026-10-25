@@ -147,7 +147,7 @@ pub fn analyze_static_constant_initializer_with_expected(
 /// this same checker before checking the initializer. The earlier diagnostics
 /// belong to the resulting static owner and must remain in its product.
 pub fn analyze_static_constant_initializer_with_expected_and_diagnostic_start(
-    context: CheckingContext<'_>,
+    mut context: CheckingContext<'_>,
     constant_id: &crate::static_constant::StaticConstantId,
     declaration_range: SourceRange,
     initializer_range: SourceRange,
@@ -161,6 +161,13 @@ pub fn analyze_static_constant_initializer_with_expected_and_diagnostic_start(
 ) -> crate::static_constant::CheckedStaticConstantInitializer {
     let expected_type = expected.ty();
     let input_fingerprint = crate::db::fingerprint::static_constant_input_fingerprint(constant_id, initializer, annotation, expected_type, context.store);
+    // A constant initializer owns its checked static applications under the
+    // constant's own declaration identity; without an owner they are dropped
+    // and evaluation later sees an unrecorded type form.
+    context.current_static_body_owner = Some(StaticBodyId(crate::identity::DeclarationId::new(
+        constant_id.0.module.clone(),
+        constant_id.0.name.clone(),
+    )));
     let expression = analyze_static_expression_with_demands_at(context, initializer, expected, catalog, binding_states, intrinsics, diagnostic_start).0;
     crate::static_constant::CheckedStaticConstantInitializer {
         id: constant_id.clone(),
@@ -592,6 +599,7 @@ fn analyze_static_body_inner(
     intrinsics: &StaticIntrinsicRegistry,
 ) -> CheckedStaticBody {
     context.phase = crate::checker::context::EvaluationPhase::Static;
+    context.current_static_body_owner = Some(StaticBodyId(definition.id.clone()));
     let diagnostic_start = context.diagnostics.len();
     let existing_expressions = context.expressions.keys().copied().collect::<BTreeSet<_>>();
     let expression_start = context.next_local_expr_id;
