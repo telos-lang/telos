@@ -119,7 +119,7 @@ That minimizes accidental publication of secrets/build outputs.
 Regardless of a broad future include pattern:
 
 ```text
-.archon/
+.telos/
 .git/
 .hg/
 .svn/

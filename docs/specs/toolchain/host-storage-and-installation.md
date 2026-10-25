@@ -59,33 +59,62 @@ The default user installation on supported macOS and Linux hosts is:
 └── indexes/
 ```
 
-A workspace has its own independent generated directory:
+Every mutable package has its own independent generated directory, and a
+multi-package workspace root has one more for workspace-wide state:
 
 ```text
 <workspace>/
 ├── Archon.toml
 ├── Archon.lock
-├── ...
-└── .archon/
+├── .telos/                 # workspace-wide state only
+└── packages/
+    └── atlas/
+        ├── Archon.toml
+        ├── src/
+        └── .telos/         # atlas build state
 ```
+
+In a single-package project the workspace root and the package directory are
+the same directory, so there is exactly one `.telos/`.
 
 This specification deliberately does **not** define a default global:
 
 ```text
-~/.archon/
+~/.telos/
 ```
 
 directory.
 
-### HOST-I1 — `.archon` is workspace-local
+### HOST-I1 — `.telos` is package-local generated state
 
-A directory named `.archon` MUST mean generated state belonging to the containing workspace or project checkout.
+A directory named `.telos` MUST mean disposable generated state belonging to
+the directory that contains it:
 
-Archon MUST NOT use `$HOME/.archon` as its default global installation, registry, cache, configuration, or user-state root.
+- `<package>/.telos/` holds that package's build state: incremental compiler
+  generations, the source stat index, build indexes, target products, staging
+  directories, and build locks.
+- `<workspace>/.telos/` holds only state that is genuinely workspace-wide:
+  resolution, workspace topology, and publish operations.
 
-This gives `.archon` one clear developer-facing meaning:
+A package's build state MUST NOT be written into another package's `.telos/`.
+A package whose source is immutable (a registry-materialized release, the
+toolchain-installed Universe) has no writable `.telos/`; its builds use the
+global cache keyed by `BuildKey`.
 
-> **This directory belongs to this checkout and can be discarded to force reconstruction of workspace-generated state.**
+Module discovery MUST skip `.telos/`. Version control SHOULD ignore it.
+
+Archon MUST NOT use `$HOME/.telos` as its default global installation, registry, cache, configuration, or user-state root.
+
+This gives `.telos` one clear developer-facing meaning:
+
+> **This directory belongs to this package (or workspace) checkout and can be discarded to force reconstruction of its generated state.**
+
+Package-local placement, rather than one workspace-level directory, scopes
+invalidation, locking, and cleanup to the package that changed: two packages
+build concurrently without contending for one lock, a path dependency used by
+several workspaces keeps one set of reusable generations (indexed by
+`BuildKey`, so different resolutions coexist), and deleting one package's
+`.telos/` costs only that package's rebuild.
 
 ---
 
@@ -323,33 +352,44 @@ project toolchain selection
 
 ---
 
-## Workspace-local `.archon`
+## Package-local `.telos`
 
-Project-local generated state belongs under:
+Package build state belongs under:
 
 ```text
-<workspace>/.archon/
+<package>/.telos/
 ```
 
-Conceptually:
+and workspace-wide state under `<workspace>/.telos/` (HOST-I1).
+
+Conceptually, for a package:
 
 ```text
-.archon/
+.telos/
+├── SCHEMA                  # state schema version; mismatch = discard
+├── lock                    # package build lock
+├── sources.idx             # path -> (size, mtime, inode) -> source fingerprint
+├── index/                  # BuildKey -> generation id, per profile/target
+├── generations/<build-key>/manifest  # immutable; names its artifact digest
+├── current/<profile>       # one small pointer file per profile, atomically replaced
+├── objects/<ab>/<digest>   # content-addressed artifacts and products not carried by .telosc
+├── staging/<txn>/          # in-flight candidates; deleted on recovery
+└── build/<profile>/        # target products (executables, docs)
+```
+
+and for a workspace root:
+
+```text
+.telos/
 ├── state/
 │   ├── workspace/
-│   ├── resolution/
-│   └── build-index/
-├── incremental/
-│   ├── semantic/
-│   ├── queries/
-│   └── modules/
-└── build/
-    ├── debug/
-    ├── release/
-    └── dev/
+│   └── resolution/
+└── publish/<operation-id>/
 ```
 
-The exact internal shape is implementation-owned and may evolve.
+The exact internal shape is implementation-owned and may evolve; the
+normative protocol (generations, pointer publication, recovery) is in
+[incremental-compilation.md](incremental-compilation.md).
 
 It is appropriate for data whose usefulness depends on this mutable checkout, including:
 
@@ -372,7 +412,7 @@ The ordinary project command:
 archon clean
 ```
 
-means removal of workspace-generated state and outputs owned by the current workspace.
+means removal of the generated state and outputs owned by the selected package (`<package>/.telos/`) or, at a workspace root, by every member package plus `<workspace>/.telos/`.
 
 It MUST NOT remove global toolchains, registry releases, or unrelated global cache objects.
 

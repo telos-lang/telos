@@ -47,7 +47,7 @@ Default developer layout:
 It MUST NOT be placed in:
 
 ```text
-<workspace>/.archon/
+<workspace>/.telos/
 $ArchonCacheDir/
 ```
 
@@ -212,7 +212,7 @@ Always excluded:
 .git/
 .hg/
 .svn/
-.archon/
+.telos/
 target/
 compiler output directories
 editor swap/state files selected by policy

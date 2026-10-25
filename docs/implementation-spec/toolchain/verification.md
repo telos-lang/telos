@@ -41,7 +41,7 @@ default path derivation
 XDG overrides
 ARCHON_* overrides
 ARCHON_HOME hermetic derivation
-workspace .archon separation
+workspace .telos separation
 no eager side-effect creation for paths report
 ```
 
@@ -49,7 +49,7 @@ Deletion boundary:
 
 ```text
 delete cache -> toolchain/registry intact
-delete workspace .archon -> source/lock/toolchain/registry intact
+delete workspace .telos -> source/lock/toolchain/registry intact
 ```
 
 ---

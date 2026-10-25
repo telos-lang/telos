@@ -141,7 +141,7 @@ Source recovery is a new Archon action.
 
 It is not a serialized mutable workspace DB.
 
-### TBS-I8 — project `.archon` is disposable workspace state
+### TBS-I8 — project `.telos` is disposable workspace state
 
 Persistent package/toolchain authority does not live there.
 

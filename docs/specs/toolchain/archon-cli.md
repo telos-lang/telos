@@ -298,7 +298,7 @@ Normal uninstall accepts an exact version, not an ambiguous moving channel.
 Shows resolved:
 
 ```text
-project .archon
+project .telos
 bin
 config
 data

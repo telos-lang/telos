@@ -178,7 +178,7 @@ This is a mandatory architectural gate.
 Delete:
 
 ```text
-<workspace>/.archon
+<workspace>/.telos
 ```
 
 Then rebuild.

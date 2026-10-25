@@ -52,6 +52,7 @@
 | [STDL002](STDL002-standard-library-buildout/PROGRAM.md) | STDL | Standard library buildout | PROPOSED |
 | [DIAG001](diag/DIAG001-result-error-surface/PROGRAM.md) | DIAG | Result, error, and traceback surfaces | IN_PROGRESS |
 | [UNIV001](univ/UNIV001-canonical-universe-surface/PROGRAM.md) | UNIV | Canonical universe surface and intrinsic integration | PROPOSED |
+| [ARTF002](ARTF002-incremental-artifacts/PROGRAM.md) | ARTF | Incremental artifact compilation and package-local `.telos` state | PROPOSED |
 
 The index will grow as programs are migrated. A program must have one stable
 identifier and one canonical directory.

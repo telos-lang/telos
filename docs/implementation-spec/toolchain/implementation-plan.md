@@ -35,7 +35,7 @@ docs/implementation-spec/toolchain/toolchain-publication.md
 
 Primary deliverables:
 
-- no global default `~/.archon`;
+- no global default `~/.telos`;
 - user-scoped host roots;
 - stable `archon`/`telos` proxies;
 - exact immutable toolchain generations;

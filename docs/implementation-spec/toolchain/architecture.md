@@ -79,7 +79,7 @@ channel/default selection state
 Mutable and checkout-local:
 
 ```text
-<workspace>/.archon
+<workspace>/.telos
 ```
 
 ### Cache state

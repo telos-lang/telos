@@ -177,7 +177,7 @@ Use a private publish staging root outside the registry final release directory.
 Possible:
 
 ```text
-<workspace>/.archon/publish/<operation-id>/
+<workspace>/.telos/publish/<operation-id>/
 ```
 
 or:

@@ -168,14 +168,14 @@ Cache commands may create cache roots.
 
 ## Workspace path
 
-Workspace `.archon` is not a field of `ArchonHostPaths`.
+Workspace `.telos` is not a field of `ArchonHostPaths`.
 
 It derives from an explicit/discovered workspace root:
 
 ```rust
 pub struct ArchonWorkspacePaths {
     pub root: PathBuf,
-    pub generated: PathBuf, // root/.archon
+    pub generated: PathBuf, // root/.telos
 }
 ```
 
@@ -302,7 +302,7 @@ Path discovery alone creates no directories.
 
 ### Workspace separation
 
-A workspace `.archon` path never aliases a user-global Archon directory by default.
+A workspace `.telos` path never aliases a user-global Archon directory by default.
 
 ### Cache deletion invariant
 

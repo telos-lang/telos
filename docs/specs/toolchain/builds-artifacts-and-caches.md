@@ -545,37 +545,41 @@ The initial implementation may invalidate more broadly while correctness is esta
 
 ---
 
-# Project-local Archon state
+# Package-local `.telos` state
 
-Every mutable workspace may have:
-
-```text
-.archon/
-```
-
-This is disposable build state owned by Archon.
-
-A conceptual initial organization is:
+Every mutable package has:
 
 ```text
-.archon/
-├── state/
-│   ├── workspace
-│   ├── resolution
-│   └── build-index
-│
-├── cache/
-│   ├── source/
-│   ├── modules/
-│   ├── semantic/
-│   └── queries/
-│
-└── build/
-    ├── debug/
-    └── release/
+<package>/.telos/
 ```
 
-The exact filenames and encoding are implementation details unless explicitly surfaced by Archon.
+and a multi-package workspace root additionally has `<workspace>/.telos/` for
+workspace-wide state only (resolution, topology, publish operations). The
+placement rule is HOST-I1 in
+[host-storage-and-installation.md](host-storage-and-installation.md).
+
+This is disposable build state. Archon selects it and owns its lifecycle;
+Telos reads and writes it only through the explicit state directory it is
+handed (`--state <dir>`), never by discovering paths itself.
+
+A package's state is organized around immutable **generations**:
+
+```text
+<package>/.telos/
+├── SCHEMA
+├── lock
+├── sources.idx
+├── index/
+├── generations/<build-key>/manifest
+├── current/<profile>
+├── objects/<ab>/<digest>
+├── staging/<txn>/
+└── build/<profile>/
+```
+
+The generation protocol, manifest contents, and recovery rules are normative
+in [incremental-compilation.md](incremental-compilation.md). Exact filenames
+and encodings are implementation details unless explicitly surfaced by Archon.
 
 ---
 
@@ -725,7 +729,7 @@ A project-local index may point to globally stored objects.
 This permits:
 
 ```text
-project/.archon/build/debug/server
+project/.telos/build/debug/server
     -> global object digest E
 ```
 
@@ -831,6 +835,31 @@ atomic toolchain promotion
 ```
 
 The previous known-good Universe artifact remains installed until the candidate passes all promotion gates.
+
+## Development refresh versus promotion
+
+Working on the language itself needs a second, cheaper path that is not a
+toolchain promotion:
+
+```text
+packages/universe source (live tree or embedded)
+        ↓
+incremental Universe build against packages/universe/.telos
+        ↓
+validated generation
+        ↓
+atomic projection to the configured development artifact
+(artifacts/universe.telosc in this repository)
+```
+
+A development refresh uses the same incremental engine as every other
+package build and MUST produce bytes identical to a cold build of the same
+inputs. It does not run the promotion canaries and never replaces an
+installed toolchain's Universe. Promotion remains the full sequence above.
+
+Test processes are consumers, not builders: refresh happens in an explicit
+preparation step before tests start. The rules are in
+[incremental-compilation.md](incremental-compilation.md#universe-development-loop).
 
 ---
 
@@ -952,17 +981,19 @@ Registry corruption is not cache corruption and MUST fail closed according to th
 
 # `archon clean`
 
-`archon clean` removes project-local build state for the selected project/workspace.
+`archon clean` removes package-local build state for the selected package, or
+for every member package and the workspace root at a workspace root.
 
-It may remove:
+It removes:
 
 ```text
-.archon/state
-.archon/cache
-.archon/build
+<package>/.telos/
+<workspace>/.telos/state
 ```
 
-subject to future selective flags.
+subject to future selective flags. It MUST NOT remove a published output that
+lives outside `.telos/` (for example this repository's committed
+`artifacts/universe.telosc`).
 
 It MUST NOT by default remove:
 
@@ -1120,7 +1151,7 @@ This matters because package artifact import is expected to become part of norma
 
 # Incremental compiler persistence
 
-Project-local incremental persistence may eventually store reusable query/product state such as:
+Package-local incremental persistence stores reusable query/product state:
 
 ```text
 QueryKey
@@ -1130,19 +1161,30 @@ DependencyFingerprint set
 portable reusable product payload
 ```
 
-However, this feature is subordinate to the package artifact architecture.
+The previous generation's `.telosc` **is** the semantic product store. Its
+query image already carries persisted query roots, their input and product
+fingerprints, and their dependency evidence; reconstruction into a warm
+compiler session uses the same validated, budgeted import path as ordinary
+artifact loading. The `.telos/` generation manifest adds only what a portable
+artifact must not carry: host source stat data, producer fingerprints, and
+the build key. Content-addressed `objects/` hold only products the artifact
+does not already encode (for example relocatable per-module executable
+products, when they are introduced).
 
-The initial system MUST first establish:
+This design is mandatory because it keeps exactly one portable encoding of
+semantic products, so:
 
-```text
-correct package artifact freeze/thaw
-correct imported semantic authority
-correct local mutable overlay
-```
-
-before introducing a broad persistent global query cache.
+- a cache can never disagree with the artifact it accompanies;
+- there is no second serializer to keep fingerprint-portable;
+- warm start costs one artifact import, which is already on the measured
+  critical path of every artifact-backed process.
 
 A cache design MUST NOT become a second semantic database model.
+
+Persistence remains subordinate to the package artifact architecture: package
+freeze/thaw, source-free import, and the mutable overlay are prerequisites and
+already exist; only query kinds whose fingerprints are portable under
+`canonical_query_persistence` may be reused across processes.
 
 ---
 
@@ -1276,15 +1318,21 @@ Persistent wire/cache products reconstruct current compiler products; they do no
 The build/cache architecture should be introduced in this order:
 
 ```text
-1. package-level .telosc freeze/thaw correctness
-2. source-free dependency artifact import
-3. project-local build index
-4. global immutable artifact CAS
-5. local-registry source rebuild integration
-6. target-product caching
-7. persistent project-local query/module reuse
-8. profiling-driven refinement
+1. package-level .telosc freeze/thaw correctness          (exists)
+2. source-free dependency artifact import                 (exists)
+3. package-local .telos generations and build index
+4. producer fingerprints and the Unchanged fast path
+5. persistent package-local query/module reuse (warm start from the previous generation)
+6. global immutable artifact CAS
+7. local-registry source rebuild integration
+8. target-product caching
+9. profiling-driven refinement
 ```
+
+Package-local reuse (5) precedes the global CAS (6) because the Universe and
+in-tree packages are rebuilt far more often during language development than
+artifacts are shared across projects, and because package-local state never
+needs a portable cache format beyond `.telosc` itself.
 
 Do not begin by designing a highly granular global incremental database.
 
@@ -1309,7 +1357,7 @@ global immutable cache objects
 
 MUTABLE + WORKSPACE-LOCAL
 ─────────────────────────
-project .archon/ state
+project .telos/ state
 
 LIVE
 ────

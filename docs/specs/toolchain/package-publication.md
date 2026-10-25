@@ -244,7 +244,7 @@ edits the checkout
 switches branches
 moves the checkout
 deletes the checkout
-deletes .archon
+deletes .telos
 deletes the global compiler cache
 ```
 
@@ -425,7 +425,7 @@ included:
 
 excluded:
   .git/...
-  .archon/...
+  .telos/...
   target/...
 ```
 

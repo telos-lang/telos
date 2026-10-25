@@ -32,7 +32,7 @@ The toolchain distinguishes the following durable and disposable concepts.
 | `.telosc` package artifact | immutable completed compiler generation | No | Compiler authority |
 | BuildKey index | request → immutable result lookup | Yes | No |
 | global content-addressed cache | reconstructable immutable objects | No after publication | No |
-| project `.archon/` | workspace build/incremental state | Yes | No |
+| package `.telos/` | package build/incremental state (workspace root: workspace-wide state) | Yes | No |
 | artifact inspection report | extracted/read-only information | No | No |
 | diagnostic rendering | human/machine presentation | No | No |
 
@@ -70,15 +70,18 @@ The default local developer model is lifecycle-specific:
     downloads/
     indexes/
 
-<workspace>/.archon/
-    state/
-    incremental/
+<package>/.telos/
+    generations/
+    objects/
     build/
+
+<workspace>/.telos/
+    state/
 ```
 
-The toolchain MUST NOT use one default global `~/.archon` directory for unrelated lifetimes.
+The toolchain MUST NOT use one default global `~/.telos` directory for unrelated lifetimes.
 
-`.archon/` means workspace-local generated state.
+`.telos/` means disposable generated state of the package (or workspace root) that contains it. See [host-storage-and-installation.md](host-storage-and-installation.md) HOST-I1 and [incremental-compilation.md](incremental-compilation.md).
 
 Installed toolchains and registry releases are persistent data.
 

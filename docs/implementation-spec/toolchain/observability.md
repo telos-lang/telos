@@ -361,7 +361,7 @@ When inside a project:
 Archon.toml valid
 Archon.lock consistency
 project toolchain selector valid
-workspace .archon writable
+workspace .telos writable
 ```
 
 Doctor should be read-only by default.
