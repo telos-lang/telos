@@ -6221,11 +6221,7 @@ pub(crate) fn coverage_subject_for_expression(
     ctx: &mut CheckingContext<'_>,
     typed: &TypedExpression,
 ) -> (crate::checker::coverage::CoverageSubject, Option<crate::types::outcome::BlockReason>) {
-    let knowledge_block = match &typed.knowledge {
-        TypeKnowledge::Unknown(reason) => Some(crate::types::outcome::BlockReason::UnknownType(reason.clone())),
-        TypeKnowledge::Dynamic(_) => Some(crate::types::outcome::BlockReason::ReflectionBoundary),
-        TypeKnowledge::Known(_) => None,
-    };
+    let knowledge_block = crate::checker::pattern::subject_knowledge_block(&typed.knowledge);
     let original_ty = typed.knowledge.ty().unwrap_or_else(|| ctx.store.unit());
     let refinement = {
         let empty_surfaces = crate::traits::TraitSurfaceTable::new();

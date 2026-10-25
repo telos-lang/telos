@@ -40,6 +40,55 @@ pub(crate) fn resolve_pattern(
     resolve_pattern_with_mode(ctx, pattern, subject, bindings, BindingMode::Live)
 }
 
+/// Resolves a pattern against a subject whose knowledge may be unavailable.
+///
+/// A known subject resolves exactly like [`resolve_pattern`]. An unknown or
+/// dynamic subject has no established type to decompose: the pattern structure
+/// is still resolved against the conservative `subject` so the pattern site
+/// stays complete, but each binding it introduces is committed with the
+/// subject's own epistemic reason instead of a fabricated decomposition fact.
+/// Unknown and dynamic knowledge decompose to themselves, so every component
+/// binding carries the same reason.
+pub(crate) fn resolve_pattern_for_knowledge(
+    ctx: &mut CheckingContext<'_>,
+    pattern: &Pattern,
+    subject: &CoverageSubject,
+    knowledge: &TypeKnowledge,
+    bindings: &mut Vec<PatternBindingResolution>,
+) -> PatternResolution {
+    if matches!(knowledge, TypeKnowledge::Known(_)) {
+        return resolve_pattern(ctx, pattern, subject, bindings);
+    }
+    let mut detached = Vec::new();
+    let mut resolution = resolve_pattern_with_mode(ctx, pattern, subject, &mut detached, BindingMode::Detached);
+    let mut replacements = BTreeMap::new();
+    for binding in detached {
+        let live = declare_pattern_binding(ctx, &binding.name, binding.source, knowledge, BindingMode::Live);
+        replacements.insert(binding.name.to_string(), (live, knowledge.clone()));
+        bindings.push(PatternBindingResolution {
+            binding: live,
+            name: binding.name,
+            knowledge: knowledge.clone(),
+            local_type: None,
+            source: binding.source,
+        });
+    }
+    remap_pattern_bindings(&mut resolution, &replacements);
+    resolution
+}
+
+/// Returns the coverage block an unavailable subject imposes on its pattern site.
+///
+/// Patterns checked against unknown or dynamic knowledge cannot be proven
+/// impossible, redundant, or exhaustive; the reason is retained instead.
+pub(crate) fn subject_knowledge_block(knowledge: &TypeKnowledge) -> Option<crate::types::outcome::BlockReason> {
+    match knowledge {
+        TypeKnowledge::Unknown(reason) => Some(crate::types::outcome::BlockReason::UnknownType(reason.clone())),
+        TypeKnowledge::Dynamic(_) => Some(crate::types::outcome::BlockReason::ReflectionBoundary),
+        TypeKnowledge::Known(_) => None,
+    }
+}
+
 fn resolve_pattern_with_mode(
     ctx: &mut CheckingContext<'_>,
     pattern: &Pattern,
