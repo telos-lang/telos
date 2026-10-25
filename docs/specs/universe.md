@@ -37,30 +37,32 @@ owned by [Runtime Typing Reflection](typing/runtime-reflection.md).
 
 ## Source authority and migration status
 
-This specification defines the approved post-migration canonical architecture. The module and declaration examples below describe the **TARGET** identity after the shadow migration is integrated unless explicitly marked **ACTIVE**. They do not claim that the current production compiler or VM already loads every target path.
+This specification defines the approved canonical architecture. The module and declaration examples below describe the **TARGET** identity unless explicitly marked **CURRENT**. A TARGET identity may already be the CURRENT owner (see the table below); where it is not, the CURRENT owner is the one in the table. They do not claim that every target path is already authored.
 
-At repository revision `a1621a7cec577952612685508a4c87c90aea86cd` on `feat/telos-collections`, the production compiler and VM still use the legacy source tree under `phalcom-core/core/universe/`. `packages/universe/` is an unregistered shadow tree. `ProjectIdentity::Universe` is the conceptual builtin identity of either source layout, but loading `packages/universe/Archon.toml` through the ordinary filesystem project loader yields a resolved filesystem project; the manifest does not activate the shadow tree as the builtin.
+The builtin Universe is authored in `packages/universe/src/`. `phalcom-modules/build.rs` derives the builtin module catalog and embedded-source lookup from that directory tree (commit `fd9bd5e0e`), so the tree is the only source of truth for `UniverseSourceProvider`, the canonical Universe program the VM bootstraps from, and the native-key paths in `phalcom-native-meta`. `ProjectIdentity::Universe` is the builtin identity of that catalog. Loading `packages/universe/Archon.toml` through the ordinary filesystem project loader yields a resolved filesystem project, not the builtin; the embedded catalog, not the manifest, is what makes the tree the Universe.
 
-| Declaration | ACTIVE production owner | TARGET canonical owner after integration |
-|---|---|---|
-| `Number` | `universe.scalar.number::Number` | `universe.scalar.number::Number` |
-| `Int` | `universe.scalar.number::Int` | `universe.scalar.int::Int` |
-| `Float` | `universe.scalar.number::Float` | `universe.scalar.float::Float` |
-| `Option` | `universe.option.option::Option` | `universe.option::Option` |
-| `Result` | `universe.errors.result::Result` | `universe.result::Result` |
-| `Unit` | `universe.option.unit::Unit` | `universe.scalar.unit::Unit` |
-| `System` | `universe.concurrency.fiber::System` | `universe.system::System` |
-| `Fiber` | `universe.concurrency.fiber::Fiber` | `universe.concurrency.fiber::Fiber` |
-| `Future` | `universe.concurrency.fiber::Future` | `universe.concurrency.future::Future` |
-| `FutureSubscription` | `universe.concurrency.fiber::FutureSubscription` | `universe.concurrency.future_subscription::FutureSubscription` |
-| `CompletionSource` | `universe.concurrency.fiber::CompletionSource` | `universe.concurrency.completion_source::CompletionSource` |
-| `Backoff` | `universe.concurrency.fiber::Backoff` | `universe.concurrency.backoff::Backoff` |
-| `Tracer` | `universe.concurrency.fiber::Tracer` | `universe.diagnostics.tracer::Tracer` |
-| `OffBehavior` | `universe.concurrency.fiber::OffBehavior` | `universe.features.off_behavior::OffBehavior` |
-| `Iterator` | `universe.collections.iterator_laws::Iterator` | `universe.collections.iteration.protocols::Iterator` (proposed; unactivated) |
-| `Iterable` | `universe.collections.iterator_laws::Iterable` | `universe.collections.iteration.protocols::Iterable` (proposed; unactivated) |
+The earlier source tree under `phalcom-core/core/universe/` is **legacy**. No Rust code, build script or script reads it; it is kept on disk only as a historical record and diverges widely from the current tree. Where this specification or `packages/universe/docs/` says "production" for the legacy tree or "shadow" for `packages/universe/`, the roles are now reversed: `packages/universe/` is the production Universe. The migration records under `packages/universe/docs/` predate this cutover and describe it in the older terms.
 
-The TARGET column names the intended single declaration owners after integration. It is not a second production Universe or a permanent alias layer. The shadow-source owner moves for `Number`, `Int`, `Float`, `Option`, `Result`, and `Unit` are approved migration targets; production remains on the ACTIVE owners until a separate integration decision. The S5 target owners record the approved System/concurrency organization. `Tracer` and `OffBehavior` are assigned to diagnostics and feature-flag policy after review of their public purposes and consumers. Source-only moves that do not depend on import-phase changes may proceed without activating those owners in production. The S4 shadow source currently authors the iteration protocols and adapters together in `universe.collections.iteration`; that cohesive placement preserves the source while the proposed `universe.collections.iteration.protocols` owner and adapter-module split remain deferred. Ordinary source imports currently carry runtime dependency edges, so the iteration and System/concurrency splits with dependency cycles must wait for a supported interface-only dependency model or another validated design. Neither the current shadow owner nor the proposed split has been activated in production. Current implementation and synchronization evidence is maintained in [`packages/universe/docs/migration-status.md`](../../packages/universe/docs/migration-status.md) and [`packages/universe/docs/identity-migration.md`](../../packages/universe/docs/identity-migration.md).
+| Declaration | CURRENT owner (`packages/universe/src`) | TARGET canonical owner | Status |
+|---|---|---|---|
+| `Number` | `universe.scalar.number::Number` | `universe.scalar.number::Number` | Reached |
+| `Int` | `universe.scalar.int::Int` | `universe.scalar.int::Int` | Reached |
+| `Float` | `universe.scalar.float::Float` | `universe.scalar.float::Float` | Reached |
+| `Option` | `universe.option::Option` | `universe.option::Option` | Reached |
+| `Result` | `universe.result::Result` | `universe.result::Result` | Reached |
+| `Unit` | `universe.scalar.unit::Unit` | `universe.scalar.unit::Unit` | Reached |
+| `System` | `universe.concurrency.fiber::System` | `universe.system::System` | Pending; blocked on the phase-aware import decision |
+| `Fiber` | `universe.concurrency.fiber::Fiber` | `universe.concurrency.fiber::Fiber` | Reached |
+| `Future` | `universe.concurrency.fiber::Future` | `universe.concurrency.future::Future` | Pending; source/runtime cycle with `System` |
+| `FutureSubscription` | `universe.concurrency.fiber::FutureSubscription` | `universe.concurrency.future_subscription::FutureSubscription` | Pending; source/runtime cycle with `System` |
+| `CompletionSource` | `universe.concurrency.completion_source::CompletionSource` | `universe.concurrency.completion_source::CompletionSource` | Reached |
+| `Backoff` | `universe.concurrency.backoff::Backoff` | `universe.concurrency.backoff::Backoff` | Reached |
+| `Tracer` | `universe.diagnostics.tracer::Tracer` | `universe.diagnostics.tracer::Tracer` | Reached |
+| `OffBehavior` | `universe.features.off_behavior::OffBehavior` | `universe.features.off_behavior::OffBehavior` | Reached |
+| `Iterator` | `universe.collections.iteration::Iterator` | `universe.collections.iteration.protocols::Iterator` (proposed) | Deferred; split would create a runtime cycle |
+| `Iterable` | `universe.collections.iteration::Iterable` | `universe.collections.iteration.protocols::Iterable` (proposed) | Deferred; split would create a runtime cycle |
+
+The TARGET column names the intended single declaration owners. It is not a second Universe or a permanent alias layer. Rows marked *Reached* are authored at their target owner today. The pending System/concurrency rows record the approved organization; `Tracer` and `OffBehavior` were assigned to diagnostics and feature-flag policy after review of their public purposes and consumers. The source authors the iteration protocols and adapters together in `universe.collections.iteration`; that cohesive placement preserves the source while the proposed `universe.collections.iteration.protocols` owner and adapter-module split remain deferred. Ordinary source imports currently carry runtime dependency edges, so the iteration and System/concurrency splits with dependency cycles must wait for a supported interface-only dependency model or another validated design. Implementation and synchronization evidence is maintained in [`packages/universe/docs/migration-status.md`](../../packages/universe/docs/migration-status.md) and [`packages/universe/docs/identity-migration.md`](../../packages/universe/docs/identity-migration.md); those files still use the older shadow/production terminology.
 
 ---
 
@@ -141,7 +143,7 @@ Universe ≠ native
 ## 3. Canonical identity model
 
 The identity mappings in this section describe the TARGET architecture. Where
-an owner differs from the current build, the ACTIVE production owner is shown
+an owner differs from the current build, the CURRENT owner is shown
 in the source-authority table above.
 
 ### 3.1 Project identity
@@ -166,7 +168,7 @@ A Universe module is identified by:
 ProjectIdentity::Universe + ModulePath
 ```
 
-TARGET module-path examples:
+Module-path examples (all CURRENT):
 
 ```text
 universe:<root>
@@ -195,7 +197,7 @@ The exact API is implementation-specific; the semantics are not.
 
 ### 3.3 Declaration identity
 
-Every source-visible builtin declaration is owned by the exact module in which it is authored. Each identity shown below is a TARGET identity:
+Every source-visible builtin declaration is owned by the exact module in which it is authored. Each identity shown below is the TARGET identity; the source-authority table marks which are not yet the CURRENT owner:
 
 ```text
 universe.scalar.number::Number
@@ -239,7 +241,7 @@ UniverseKey::Ordering
 
 These keys are runtime/native associations, not a second declaration database. Each key maps to the
 canonical source declaration or to an explicitly internal runtime-support identity. The mappings
-below describe TARGET associations after integration; current ACTIVE paths are listed above:
+below describe the TARGET associations; where a path differs from the CURRENT owner it is listed in the table above:
 
 ```text
 UniverseKey::Int
@@ -434,7 +436,7 @@ Root-level convenience re-exports do not change the defining declaration's ident
 The prelude is a visibility policy over canonical declarations. It is not an alternate declaration
 namespace.
 
-The conceptual bindings below describe the TARGET prelude after integration. The current ACTIVE production prelude still resolves through the owners in the source-authority table.
+The conceptual bindings below describe the TARGET prelude. The current prelude resolves through the CURRENT owners in the source-authority table.
 
 Conceptually:
 
@@ -567,7 +569,7 @@ Universe body.
 
 ### 7.1 Identity convergence
 
-For the TARGET identity, the compiler should obtain the same declaration no matter which canonical route reaches it:
+For the canonical identity, the compiler should obtain the same declaration no matter which canonical route reaches it:
 
 ```text
 UniverseKey::Result
@@ -703,9 +705,9 @@ regardless of how `Some(42)` is encoded in `Value`.
 
 ## 10. Runtime bootstrap and nominal identity
 
-This section specifies the TARGET bootstrap model for the single canonical
-Universe authority. At the current repository revision, production bootstrap
-continues to use the ACTIVE legacy owners listed in the source-authority table.
+This section specifies the bootstrap model for the single canonical
+Universe authority. Bootstrap uses the CURRENT owners listed in the
+source-authority table.
 
 Some runtime objects must exist before authored Universe source can execute. Primordial allocation
 is therefore legitimate for the object/class/metaclass substrate and other runtime-critical
