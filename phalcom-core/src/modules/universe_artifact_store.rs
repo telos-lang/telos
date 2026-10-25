@@ -77,12 +77,12 @@ pub fn configured_universe_artifact_path() -> Option<PathBuf> {
     std::env::var_os(UNIVERSE_ARTIFACT_ENV).filter(|value| !value.is_empty()).map(PathBuf::from)
 }
 
-/// Digest of the canonical Universe source embedded in this binary.
+/// Digest of the canonical Universe source served by this binary's provider.
 ///
 /// Matches the `source_digest` a source-built `universe.telosc` records in its
 /// header: every Universe module with source text, in module-id order, hashed
 /// as length-prefixed module id and source text under [`DOMAIN_SOURCE`].
-pub fn embedded_universe_source_digest() -> ArtifactDigest {
+pub fn universe_source_digest() -> ArtifactDigest {
     let provider = UniverseSourceProvider::new();
     let sources = provider
         .nodes()
@@ -107,6 +107,12 @@ pub fn embedded_universe_source_digest() -> ArtifactDigest {
         hasher.write(source.as_bytes());
     }
     hasher.finalize()
+}
+
+/// Deprecated alias for [`universe_source_digest`].
+#[deprecated(note = "use universe_source_digest instead")]
+pub fn embedded_universe_source_digest() -> ArtifactDigest {
+    universe_source_digest()
 }
 
 /// Rebuilds the canonical Universe artifact from embedded source and
@@ -156,7 +162,7 @@ fn load_fresh(path: &Path, expected_source: ArtifactDigest) -> Result<Arc<Loaded
 
 fn resolve_configured_universe_artifact() -> Option<Arc<LoadedUniverseArtifact>> {
     let path = configured_universe_artifact_path()?;
-    let expected_source = embedded_universe_source_digest();
+    let expected_source = universe_source_digest();
     let stale = match load_fresh(&path, expected_source) {
         Ok(artifact) => return Some(artifact),
         Err(reason) => reason,

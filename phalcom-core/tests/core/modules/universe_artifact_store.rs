@@ -11,6 +11,7 @@ use phalcom_core::modules::canonical_artifact::build_full_universe_telosc;
 use phalcom_core::modules::canonical_universe::canonical_universe_program;
 use phalcom_core::modules::universe_artifact_store::{
     UNIVERSE_ARTIFACT_STRICT_ENV, configured_universe_artifact_path, embedded_universe_source_digest, regenerate_universe_artifact,
+    universe_source_digest,
 };
 
 #[test]
@@ -26,8 +27,15 @@ fn committed_universe_artifact_is_current() {
         .clone();
     assert_eq!(
         header.source_digest,
-        embedded_universe_source_digest(),
-        "embedded_universe_source_digest must reproduce the digest a source build records, or every load is reported stale"
+        universe_source_digest(),
+        "universe_source_digest must reproduce the digest a source build records, or every load is reported stale"
+    );
+    #[allow(deprecated)]
+    let embedded = embedded_universe_source_digest();
+    assert_eq!(
+        universe_source_digest(),
+        embedded,
+        "deprecated embedded_universe_source_digest alias must agree with universe_source_digest"
     );
 
     let committed = std::fs::read(&path).unwrap_or_default();

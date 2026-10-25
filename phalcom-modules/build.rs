@@ -119,16 +119,39 @@ fn quoted(path: &[String]) -> String {
 fn main() {
     let modules_root = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
     let manifest = modules_root.join("../packages/universe/Archon.toml");
+    println!("cargo:rerun-if-env-changed=PHALCOM_UNIVERSE_SOURCE");
     println!("cargo:rerun-if-changed={}", manifest.display());
     validate_builtin_manifest(&manifest);
     let root = modules_root.join("../packages/universe/src");
     let root = root.canonicalize().expect("packages/universe/src exists");
+
+    let source_mode = std::env::var("PHALCOM_UNIVERSE_SOURCE").unwrap_or_else(|_| "embedded".to_string());
+    let out = PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("universe_catalog.rs");
+
+    if source_mode == "live" {
+        println!("cargo:rerun-if-changed=build.rs");
+        let content = format!(
+            "pub const UNIVERSE_SOURCE_MODE: &str = \"live\";\n\
+             pub const UNIVERSE_ROOT_PATH: &str = {:?};\n\
+             pub const EMBEDDED_UNIVERSE_NODES: &[UniverseNodeSpec] = &[];\n\
+             fn embedded_source(_components: &[&str]) -> Option<&'static str> {{\n    None\n}}\n",
+            root.display().to_string()
+        );
+        fs::write(out, content).expect("write universe catalog");
+        return;
+    }
+
     println!("cargo:rerun-if-changed={}", root.display());
     let mut nodes = Vec::new();
     walk(&root, Vec::new(), &mut nodes);
     nodes.sort_by(|a, b| a.path.cmp(&b.path));
 
-    let mut catalog = String::from("pub const UNIVERSE_NODES: &[UniverseNodeSpec] = &[\n");
+    let mut catalog = format!(
+        "pub const UNIVERSE_SOURCE_MODE: &str = \"embedded\";\n\
+         pub const UNIVERSE_ROOT_PATH: &str = {:?};\n\
+         pub const EMBEDDED_UNIVERSE_NODES: &[UniverseNodeSpec] = &[\n",
+        root.display().to_string()
+    );
     let mut lookup = String::from("fn embedded_source(components: &[&str]) -> Option<&'static str> {\n    match components {\n");
     for node in &nodes {
         let kind = if node.package { "ModuleKind::Package" } else { "ModuleKind::Module" };
@@ -144,6 +167,5 @@ fn main() {
     }
     catalog.push_str("];\n");
     lookup.push_str("        _ => None,\n    }\n}\n");
-    let out = PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("universe_catalog.rs");
     fs::write(out, format!("{catalog}\n{lookup}")).expect("write universe catalog");
 }

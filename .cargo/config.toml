@@ -23,4 +23,7 @@ RUST_MIN_STACK = "33554432"
 # place under a lock; set PHALCOM_UNIVERSE_ARTIFACT_STRICT=1 to fail instead.
 # See phalcom-core/src/modules/universe_artifact_store.rs.
 PHALCOM_UNIVERSE_ARTIFACT = { value = "artifacts/universe.telosc", relative = true }
+PHALCOM_UNIVERSE_STATE = { value = "packages/universe/.telos", relative = true }
+# Local development uses live Universe source; CI and toolchain release export embedded.
+PHALCOM_UNIVERSE_SOURCE = "live"
 #RUST_MIN_STACK = "8388608"

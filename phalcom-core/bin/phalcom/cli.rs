@@ -917,7 +917,8 @@ pub fn cmd_disasm(args: DisasmArgs) -> Result<()> {
 }
 
 pub fn cmd_version() -> Result<()> {
-    println!("Phalcom {}", env!("CARGO_PKG_VERSION"));
+    let mode = phalcom_modules::builtin::universe_source_mode();
+    println!("Phalcom {} (universe: {mode})", env!("CARGO_PKG_VERSION"));
     Ok(())
 }
 

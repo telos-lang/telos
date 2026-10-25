@@ -3,9 +3,17 @@
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use std::path::PathBuf;
 
+fn version_string() -> &'static str {
+    static VERSION: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+        let mode = phalcom_modules::builtin::universe_source_mode();
+        format!("{} (universe: {mode})", env!("CARGO_PKG_VERSION"))
+    });
+    &VERSION
+}
+
 /// `telos`: compile an already-resolved package world.
 #[derive(Debug, Parser)]
-#[command(name = "telos", version, about)]
+#[command(name = "telos", version = version_string(), about)]
 pub struct Cli {
     /// The operation to perform.
     #[command(subcommand)]

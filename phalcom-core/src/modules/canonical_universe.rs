@@ -235,7 +235,13 @@ fn build_canonical_universe_program() -> Result<CanonicalUniverseProgram, Canoni
     let descriptors = PRIMITIVES.iter().collect::<Vec<_>>();
     #[cfg(test)]
     NATIVE_CONTRACT_VERIFICATIONS.fetch_add(1, Ordering::Relaxed);
-    verify_native_contracts(&source_index, &descriptors).map_err(|error| CanonicalUniverseBuildError::NativeContracts(error.to_string()))?;
+    verify_native_contracts(&source_index, &descriptors).map_err(|error| {
+        let mut message = error.to_string();
+        if phalcom_modules::builtin::universe_source_mode() == phalcom_modules::builtin::UniverseSourceMode::Live {
+            message.push_str("; binary built before the Universe edit? rebuild with cargo");
+        }
+        CanonicalUniverseBuildError::NativeContracts(message)
+    })?;
 
     let project_universe = Arc::new(ProjectUniverse::new());
     let filesystem = FilesystemSourceProvider::new();

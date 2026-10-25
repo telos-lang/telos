@@ -17,6 +17,8 @@ env:
   RUSTC_WRAPPER: ""
   # A stale committed artifacts/universe.telosc must fail CI, not be rebuilt.
   PHALCOM_UNIVERSE_ARTIFACT_STRICT: "1"
+  # CI builds embed Universe source; live mode is for local development.
+  PHALCOM_UNIVERSE_SOURCE: "embedded"
 
 jobs:
   test:

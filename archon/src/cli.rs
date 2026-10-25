@@ -18,9 +18,17 @@ use thiserror::Error;
 /// Environment variable naming the toolchain directory.
 pub const TOOLCHAIN_ENV: &str = "ARCHON_TOOLCHAIN";
 
+fn version_string() -> &'static str {
+    static VERSION: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+        let mode = phalcom_modules::builtin::universe_source_mode();
+        format!("{} (universe: {mode})", env!("CARGO_PKG_VERSION"))
+    });
+    &VERSION
+}
+
 /// `archon`: the Telos package manager.
 #[derive(Debug, Parser)]
-#[command(name = "archon", version, about)]
+#[command(name = "archon", version = version_string(), about)]
 pub struct Cli {
     /// The operation to perform.
     #[command(subcommand)]

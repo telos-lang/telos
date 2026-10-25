@@ -30,7 +30,10 @@ pub mod topology;
 
 // Re-export common types
 pub use artifact::{PackageArtifactProvider, ResolvedPackageArtifact, ResolvedPackageId as PublishedPackageId};
-pub use builtin::{UNIVERSE_NODES, UniverseNodeSpec, UniverseSourceProvider};
+pub use builtin::{
+    ToolchainPublicationModeError, UNIVERSE_NODES, UniverseNodeSpec, UniverseSourceMode, UniverseSourceProvider, universe_source_mode,
+    validate_toolchain_publication_source_mode,
+};
 pub use canonical_products::{CanonicalExternalModuleWorld, CanonicalModuleProducts};
 pub use compiler_artifact::{
     load_module_world, load_module_world_with_allocation_budget, load_module_world_with_prefix_authority, load_module_world_with_project_catalog_and_allocation_budget,
