@@ -223,7 +223,7 @@ portably"). Plan and slice list: [`fingerprint-l3-plan.md`](fingerprint-l3-plan.
 - **Why unstable:** on the legacy and synthetic paths, the same project graph
   loaded in a different order gets different IDs, and therefore different
   fingerprints.
-- **Replacement:** a local fix in this function is not enough. `ModuleId`
+- **Replacement (superseded in part by ruling Y below):** a local fix in this function is not enough. `ModuleId`
   carries `ProjectIdentity::Resolved(ResolvedProjectId)`, so every
   `DeclarationId`, `ModuleId` and `ImplId` hash in the tree inherits the same
   slot. (`persistent_project` is only a `bool`, and `ResolvedProject` stores no
@@ -233,14 +233,14 @@ portably"). Plan and slice list: [`fingerprint-l3-plan.md`](fingerprint-l3-plan.
   make `allocate_project_id` default to `package_project_id`, and derive
   `load_synthetic_root`'s ID from `(name, "0.0.0-synthetic")` or an equivalent
   stable key. Keep sequential numbering only behind an explicit
-  test/REPL-only opt-out. This is a policy flip for the main implementer, not a
-  drive-by edit.
+  test/REPL-only opt-out. The later ruling selected typed namespaces and the
+  durable-boundary guard instead; option A remains deferred.
 - **Scope:** small code, wide blast radius (fixture fingerprints, ID-collision
   diagnostics). **Collision:** HIGH (`project.rs`).
 - **Tests:** load two synthetic roots in order A,B and in order B,A, and assert
   the same per-project interface fingerprint.
 
-### L6 status (2026-10-25): step B landed, numbering ruling pending
+### L6 status (2026-10-25): step B landed; ruling Y follows
 
 Commits on `agent/fp-l6`: `9ca8a4215` (guard), `53781cce9` (id-order hashing).
 
@@ -291,10 +291,11 @@ turns that convention into a checked invariant.
   (stale against `ModuleWorldV5`), also independent of this work.
 - Artifact bytes are unchanged; `universe.telosc` needed no regeneration.
 
-**Not done (awaiting ruling):** options A (flip the default), Y (typed stable vs
-ephemeral namespaces; B's predicate is its enforcement half) and Z (digest by
-meaning). The audit supports Y: no sequential id leaks past the boundary today,
-so Z's blast radius is not justified yet.
+**State at the step-B handoff (later superseded by ruling Y):** options A (flip
+the default), Y (typed stable vs ephemeral namespaces; B's predicate is its
+enforcement half) and Z (digest by meaning) were open. The audit supported Y:
+no sequential id leaks past the boundary today, so Z's blast radius was not
+justified.
 
 ### L6 ruling (2026-10-25): Y, namespaces typed
 
@@ -337,6 +338,25 @@ Landed:
 - 31-bit digests can collide across unrelated identities. In-universe collisions
   are detected (`PackageProjectIdCollision`); `stable_project_id` documents that
   callers admitting identities must check.
+
+### L6 source logical-URI consumer check (2026-10-25)
+
+There is no durable consumer of a source-keyed `ResolvedProjectId` yet, so this
+track stops without declaring a source-project URI scheme.
+
+- Non-package compilation builds `SemanticMetadataBundle` values with
+  `MetadataExporter::with_project_universe`, which can contain
+  `SourceArtifact` references. Those bundles remain in the in-memory
+  `CompiledProgram` path.
+- The only production bundle serializers are `build_package_telosc`, which
+  rejects `SourceArtifact` external projects, and `build_universe_telosc`,
+  whose canonical Universe contains no source project. No serialized artifact
+  persists a source-project number.
+- `stable_project_id`'s `SourceArtifact` arm therefore remains a tested
+  derivation contract. Do not change
+  `to_stable_project_with_context` or `resolve_stable_project` until a durable
+  producer exists and the user chooses how source projects declare their
+  logical URI.
 
 ## L7: module static binding index hashes raw slots on purpose (documented)
 
