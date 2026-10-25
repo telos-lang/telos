@@ -7653,6 +7653,18 @@ mod durable_numbering_tests {
         let message = require_durable_numbering(&StableIdentityContext::new(&sequential)).expect_err("sequential").to_string();
         assert!(message.contains("sequential") && message.contains("proj#1"), "{message}");
     }
+
+    #[test]
+    fn package_numbered_universe_fingerprints_do_not_depend_on_registration_order() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let forward = package_universe(temp.path(), &["alpha", "beta"]);
+        let reversed = package_universe(temp.path(), &["beta", "alpha"]);
+        let entry = ModuleId::resolved(package_project_id("alpha", "1.0.0"), ModulePath::from_components(vec![component("alpha")]));
+        let fingerprint = |universe: &ProjectUniverse| {
+            crate::db::fingerprint::semantic_component_input_fingerprint(&entry, universe, &BTreeMap::new(), &BTreeMap::new())
+        };
+        assert_eq!(fingerprint(&forward), fingerprint(&reversed));
+    }
 }
 
 pub(crate) fn portable_query_owner_key(

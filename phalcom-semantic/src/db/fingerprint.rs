@@ -32,7 +32,7 @@ use phalcom_modules::graph::{ReferenceKind, RuntimeDependencyReason, SemanticEdg
 use phalcom_modules::interface::{LinkedModuleInterface, UnlinkedModuleInterface};
 use phalcom_modules::linker::{LinkedProgram, LinkedReadSpec};
 use phalcom_modules::manifest::{DependencySpec, ValidatedProjectManifest};
-use phalcom_modules::project::ProjectUniverse;
+use phalcom_modules::project::{ProjectUniverse, ResolvedProject};
 use phalcom_modules::source::ModuleKind;
 use phalcom_type_meta::stable_hash::StableHasher;
 use std::collections::BTreeMap;
@@ -1544,9 +1544,20 @@ fn hash_callable_analysis_status(status: CallableAnalysisStatus, incidents: &[In
     }
 }
 
+/// The universe's projects in ascending id order.
+///
+/// Registration order is load history, not identity: hashing in that order
+/// would make two universes holding the same package-numbered projects
+/// fingerprint differently.
+fn projects_by_id(universe: &ProjectUniverse) -> Vec<&ResolvedProject> {
+    let mut projects = universe.projects().iter().collect::<Vec<_>>();
+    projects.sort_by_key(|project| project.id);
+    projects
+}
+
 fn hash_project_universe_semantics(universe: &ProjectUniverse, hasher: &mut impl Hasher) {
     universe.projects().len().hash(hasher);
-    for project in universe.projects() {
+    for project in projects_by_id(universe) {
         project.id.hash(hasher);
         project.name.hash(hasher);
         project.namespace.hash(hasher);
@@ -1603,7 +1614,7 @@ fn hash_validated_manifest(manifest: &ValidatedProjectManifest, hasher: &mut imp
 
 fn hash_project_universe_input(universe: &ProjectUniverse, hasher: &mut impl Hasher) {
     hash_project_universe_semantics(universe, hasher);
-    for project in universe.projects() {
+    for project in projects_by_id(universe) {
         project.root_dir.hash(hasher);
         project.source_root.hash(hasher);
         project.source_identity.hash(hasher);
