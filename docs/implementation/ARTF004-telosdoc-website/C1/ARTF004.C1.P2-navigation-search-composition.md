@@ -78,6 +78,10 @@ T1/T2/T5/T6 stay inside `telos-doc-site`.
 4. Kind badges and the coverage meter on the index page, derived from `DocumentationCoverageV1`.
 5. Tests: sidebar entries equal the set of generated module and declaration pages; every nav `href` resolves (reuse P1 relative-link checker); nav content is independent of record order (SITE-I3/I4).
 
+### T7 outcome
+
+`telos-cli/src/site_writer.rs`: manifest schema 2 (BLAKE3), incremental writer with `WriteReport`, removal of omitted files, path validation before writes, `check()`; `telos doc check-site DIR` (deviation: a `doc` source, because `doc` requires a subcommand). Contract §14. Tests: unchanged rewrite writes nothing, changed/removed counts, user file survives, tampered manifest rejected, digest tamper detected. Not done: exact changed-page-set test through a one-record change, `check-site` CLI integration test, schema 1 upgrade test, `--check-site` spelled as flag.
+
 ### T6 outcome
 
 Sidebar is a `<details open>` disclosure collapsed by `site.js` below 50rem, summary hidden above it; focus ring on inputs; reduced-motion; light-mode comment color darkened from 4.27:1 to pass AA. Test `t6_*` (lang, landmarks, unique ids, empty links, disclosure). Contrast ratios computed, recorded in the contract. Not verified: 375px layout and no-horizontal-scroll in a browser, keyboard-only pass, screen readers.

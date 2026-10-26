@@ -4,6 +4,11 @@
 //! system. A directory is written only when it is absent, empty, or already a
 //! `telos doc` site (it holds the marker file); nothing else is overwritten, and
 //! every file is replaced atomically by rename.
+//!
+//! The marker doubles as a manifest (schema 2): every generated file with its
+//! BLAKE3 digest. A rewrite touches only files that are new or whose digest
+//! changed, removes files the previous manifest listed and the new site omits,
+//! and never touches anything the manifest does not list.
 
 use crate::error::CliError;
 use std::fs;
@@ -17,7 +22,7 @@ pub const MARKER: &str = ".telosdoc-site";
 const GENERATOR: &str = "telos-doc-site";
 
 /// Current marker schema.
-const SCHEMA: u64 = 1;
+const SCHEMA: u64 = 2;
 
 fn io_error(path: &Path, error: impl std::fmt::Display) -> CliError {
     CliError::io(format!("{}: {error}", path.display()))
@@ -97,25 +102,215 @@ fn write_atomic(target: &Path, bytes: &[u8]) -> Result<(), CliError> {
     })
 }
 
-/// Writes `site` into `dir` and returns the number of generated files written
-/// (the marker is not counted).
-pub fn write(dir: &Path, site: &SiteFiles) -> Result<usize, CliError> {
+/// What a [`write`] did.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct WriteReport {
+    /// Files created or replaced.
+    pub written: usize,
+    /// Files already up to date.
+    pub unchanged: usize,
+    /// Files of the previous site that the new one omits.
+    pub removed: usize,
+}
+
+impl WriteReport {
+    /// The number of files in the site.
+    pub fn total(&self) -> usize {
+        self.written + self.unchanged
+    }
+}
+
+fn digest_of(bytes: &[u8]) -> String {
+    blake3::hash(bytes).to_hex().to_string()
+}
+
+/// A manifest path is a relative path of plain components, never `..`, absolute, or the marker.
+fn safe_relative(path: &str) -> bool {
+    !path.is_empty()
+        && path != MARKER
+        && !path.contains('\\')
+        && path.split('/').all(|part| !part.is_empty() && part != "." && part != ".." && !part.ends_with(".telosdoc-tmp"))
+}
+
+/// The files the marker in `dir` lists, with their digests (`None` for a schema 1 marker).
+fn read_manifest(dir: &Path) -> Result<Vec<(String, Option<String>)>, CliError> {
+    let marker = dir.join(MARKER);
+    let Ok(text) = fs::read_to_string(&marker) else {
+        return Ok(Vec::new());
+    };
+    let value: serde_json::Value = serde_json::from_str(&text).map_err(|_| CliError::usage(format!("{} is not a valid site marker", marker.display())))?;
+    let mut files = Vec::new();
+    match &value["files"] {
+        serde_json::Value::Array(paths) => {
+            for path in paths {
+                files.push((path.as_str().unwrap_or_default().to_owned(), None));
+            }
+        }
+        serde_json::Value::Object(map) => {
+            for (path, digest) in map {
+                files.push((path.clone(), digest.as_str().map(str::to_owned)));
+            }
+        }
+        _ => {}
+    }
+    if let Some((path, _)) = files.iter().find(|(path, _)| !safe_relative(path)) {
+        return Err(CliError::usage(format!("{}: manifest path `{path}` is not a plain relative path", marker.display())));
+    }
+    Ok(files)
+}
+
+/// Writes `site` into `dir`.
+///
+/// Only new or changed files are written; files the previous manifest listed and `site` omits are
+/// removed, with the directories that empties; files the manifest does not list are never touched.
+/// The manifest is rewritten last.
+pub fn write(dir: &Path, site: &SiteFiles) -> Result<WriteReport, CliError> {
     check_target(dir)?;
+    // Validate the previous manifest before anything is written.
+    let previous = read_manifest(dir)?;
     fs::create_dir_all(dir).map_err(|error| io_error(dir, error))?;
     let root = dir.canonicalize().map_err(|error| io_error(dir, error))?;
+    let previous_digest: std::collections::BTreeMap<&str, Option<&str>> = previous.iter().map(|(path, digest)| (path.as_str(), digest.as_deref())).collect();
+    let mut report = WriteReport::default();
+    let mut manifest = serde_json::Map::new();
     for (path, body) in &site.files {
+        let digest = digest_of(body);
         let target = root.join(path.as_str());
-        if let Some(parent) = target.parent() {
-            ensure_dir(&root, parent)?;
+        let current = previous_digest.get(path.as_str()).copied().flatten() == Some(digest.as_str()) && target.is_file();
+        if current {
+            report.unchanged += 1;
+        } else {
+            if let Some(parent) = target.parent() {
+                ensure_dir(&root, parent)?;
+            }
+            write_atomic(&target, body)?;
+            report.written += 1;
         }
-        write_atomic(&target, body)?;
+        manifest.insert(path.as_str().to_owned(), serde_json::Value::String(digest));
     }
-    let files = site.files.keys().map(|path| path.as_str()).collect::<Vec<_>>();
-    let marker = serde_json::json!({ "generator": GENERATOR, "schema": SCHEMA, "files": files });
+    for (path, _) in &previous {
+        if manifest.contains_key(path) {
+            continue;
+        }
+        let target = root.join(path);
+        // A listed path below a symbolic link is left alone.
+        let mut parent = target.parent();
+        let mut linked = false;
+        while let Some(directory) = parent.filter(|directory| directory.starts_with(&root) && *directory != root) {
+            linked |= fs::symlink_metadata(directory).is_ok_and(|metadata| metadata.file_type().is_symlink());
+            parent = directory.parent();
+        }
+        if linked {
+            continue;
+        }
+        if fs::remove_file(&target).is_ok() {
+            report.removed += 1;
+        }
+        let mut parent = target.parent();
+        while let Some(directory) = parent.filter(|directory| directory.starts_with(&root) && *directory != root) {
+            if fs::remove_dir(directory).is_err() {
+                break;
+            }
+            parent = directory.parent();
+        }
+    }
+    let marker = serde_json::json!({ "generator": GENERATOR, "schema": SCHEMA, "files": manifest });
     let mut text = serde_json::to_string_pretty(&marker).expect("marker is serializable");
     text.push('\n');
     write_atomic(&root.join(MARKER), text.as_bytes())?;
-    Ok(site.files.len())
+    Ok(report)
+}
+
+/// Verifies a generated site in `dir` using its manifest: every listed file exists with its recorded
+/// digest, and every relative `href`/`src` in a listed page resolves to a listed file and, with a
+/// fragment, to an `id` in it. Returns the problems found.
+pub fn check(dir: &Path) -> Result<Vec<String>, CliError> {
+    refuse_symlink(dir)?;
+    let files = read_manifest(dir)?;
+    if files.is_empty() {
+        return Err(CliError::usage(format!("{} holds no `telos doc` site manifest", dir.display())));
+    }
+    let listed: std::collections::BTreeSet<&str> = files.iter().map(|(path, _)| path.as_str()).collect();
+    let mut problems = Vec::new();
+    let mut ids: std::collections::BTreeMap<String, std::collections::BTreeSet<String>> = std::collections::BTreeMap::new();
+    let mut pages: Vec<(String, String)> = Vec::new();
+    for (path, digest) in &files {
+        let Ok(bytes) = fs::read(dir.join(path)) else {
+            problems.push(format!("{path}: listed in the manifest but missing"));
+            continue;
+        };
+        if let Some(digest) = digest
+            && digest_of(&bytes) != *digest
+        {
+            problems.push(format!("{path}: content differs from the manifest digest"));
+        }
+        if path.ends_with(".html") {
+            let html = String::from_utf8_lossy(&bytes).into_owned();
+            ids.insert(path.clone(), attribute_values(&html, "id").into_iter().map(str::to_owned).collect());
+            pages.push((path.clone(), html));
+        }
+    }
+    for (path, html) in &pages {
+        for attribute in ["href", "src"] {
+            for value in attribute_values(html, attribute) {
+                if value.contains(':') || value.starts_with("//") {
+                    continue;
+                }
+                let (target, fragment) = resolve(path, value);
+                let Some(target) = target else {
+                    problems.push(format!("{path}: {attribute}=\"{value}\" escapes the site"));
+                    continue;
+                };
+                if !listed.contains(target.as_str()) {
+                    problems.push(format!("{path}: {attribute}=\"{value}\" -> missing {target}"));
+                } else if let Some(fragment) = fragment
+                    && let Some(set) = ids.get(&target)
+                    && !set.contains(&fragment)
+                {
+                    problems.push(format!("{path}: {attribute}=\"{value}\" -> no id `{fragment}` in {target}"));
+                }
+            }
+        }
+    }
+    Ok(problems)
+}
+
+fn attribute_values<'a>(html: &'a str, attribute: &str) -> Vec<&'a str> {
+    let needle = format!(" {attribute}=\"");
+    let mut values = Vec::new();
+    let mut rest = html;
+    while let Some(start) = rest.find(&needle) {
+        let after = &rest[start + needle.len()..];
+        let Some(end) = after.find('"') else { break };
+        values.push(&after[..end]);
+        rest = &after[end..];
+    }
+    values
+}
+
+/// Resolves `reference` against the page at `from`; `None` when it climbs out of the site.
+fn resolve(from: &str, reference: &str) -> (Option<String>, Option<String>) {
+    let (path, fragment) = match reference.split_once('#') {
+        Some((path, fragment)) => (path, Some(fragment.to_owned())),
+        None => (reference, None),
+    };
+    if path.is_empty() {
+        return (Some(from.to_owned()), fragment);
+    }
+    let mut segments: Vec<&str> = from.split('/').collect();
+    segments.pop();
+    for part in path.split('/') {
+        match part {
+            ".." => {
+                if segments.pop().is_none() {
+                    return (None, fragment);
+                }
+            }
+            "." | "" => {}
+            other => segments.push(other),
+        }
+    }
+    (Some(segments.join("/")), fragment)
 }
 
 #[cfg(test)]
@@ -149,11 +344,13 @@ mod tests {
     fn writes_a_new_directory_and_rewrites_an_owned_one_identically() {
         let scratch = tempfile::tempdir().unwrap();
         let target = scratch.path().join("out").join("site");
-        assert_eq!(write(&target, &site()).unwrap(), 6);
+        let first_report = write(&target, &site()).unwrap();
+        assert_eq!(first_report.total(), site().files.len());
         let first = fs::read(target.join("index.html")).unwrap();
         assert!(target.join("assets/site.css").is_file() && target.join("assets/nav.js").is_file() && target.join("assets/site.js").is_file());
         assert!(fs::read_to_string(target.join(MARKER)).unwrap().contains("\"telos-doc-site\""));
-        assert_eq!(write(&target, &site()).unwrap(), 6);
+        let again = write(&target, &site()).unwrap();
+        assert_eq!((again.written, again.removed), (0, 0), "a no-op regeneration writes nothing");
         assert_eq!(fs::read(target.join("index.html")).unwrap(), first);
         assert!(
             fs::read_dir(&target)
@@ -216,5 +413,43 @@ mod tests {
         symlink(&outside, owned.join("assets")).unwrap();
         assert!(write(&owned, &site()).is_err());
         assert_eq!(fs::read_dir(&outside).unwrap().count(), 0, "nothing was written through the link");
+    }
+
+    #[test]
+    fn regeneration_rewrites_changed_files_removes_omitted_ones_and_spares_user_files() {
+        let scratch = tempfile::tempdir().unwrap();
+        let target = scratch.path().join("site");
+        let mut first = site();
+        let extra = telos_doc_site::SitePath::new("deep/dir/page.html", 200).unwrap();
+        first.files.insert(extra.clone(), b"<p>x</p>".to_vec());
+        write(&target, &first).unwrap();
+        fs::write(target.join("mine.txt"), "keep").unwrap();
+        let mut second = site();
+        let index = telos_doc_site::SitePath::new("index.html", 200).unwrap();
+        second.files.get_mut(&index).unwrap().extend_from_slice(b"<!-- changed -->");
+        let report = write(&target, &second).unwrap();
+        assert_eq!((report.written, report.removed), (1, 1));
+        assert!(!target.join("deep").exists(), "emptied directories go too");
+        assert_eq!(fs::read_to_string(target.join("mine.txt")).unwrap(), "keep");
+        assert!(check(&target).unwrap().is_empty());
+        fs::write(target.join("assets/site.css"), "tampered").unwrap();
+        assert_eq!(check(&target).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_manifest_path_escaping_the_directory_is_rejected_before_any_write() {
+        let scratch = tempfile::tempdir().unwrap();
+        let target = scratch.path().join("site");
+        write(&target, &site()).unwrap();
+        fs::write(scratch.path().join("outside.txt"), "keep").unwrap();
+        let marker = fs::read_to_string(target.join(MARKER)).unwrap();
+        let mut value: serde_json::Value = serde_json::from_str(&marker).unwrap();
+        value["files"]["../outside.txt"] = serde_json::Value::String("00".into());
+        fs::write(target.join(MARKER), value.to_string()).unwrap();
+        let mut changed = site();
+        changed.files.clear();
+        assert!(write(&target, &changed).is_err());
+        assert_eq!(fs::read_to_string(scratch.path().join("outside.txt")).unwrap(), "keep");
+        assert!(target.join("index.html").is_file(), "nothing was removed");
     }
 }

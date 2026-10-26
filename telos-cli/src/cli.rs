@@ -159,6 +159,12 @@ pub enum DocSource {
     },
     /// Extract all documentation from resolved package sources.
     Source(Box<InputArgs>),
+    /// Verify a generated site directory: manifest digests and every relative link and anchor.
+    /// Exits with status 1 and lists the problems when any exist.
+    CheckSite {
+        /// The site directory written by `telos doc --format site`.
+        dir: PathBuf,
+    },
 }
 
 /// Arguments of `telos doc`.

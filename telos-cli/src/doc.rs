@@ -322,6 +322,13 @@ fn emit(rendered: &str, output: Option<&Path>, format: DocFormat) -> Result<(), 
 
 /// `telos doc`.
 pub fn doc(args: &DocArgs) -> Result<(), CliError> {
+    if let DocSource::CheckSite { dir } = &args.source {
+        let problems = crate::site_writer::check(dir)?;
+        for problem in &problems {
+            eprintln!("{problem}");
+        }
+        return if problems.is_empty() { Ok(()) } else { Err(CliError::documentation(format!("{} site problem(s)", problems.len()))) };
+    }
     let limits = ValidationLimits::default();
     let model = match &args.source {
         DocSource::Artifact { artifact } => {
@@ -336,6 +343,7 @@ pub fn doc(args: &DocArgs) -> Result<(), CliError> {
             let package = PackageLabel { name: input.name.clone(), version: input.version.clone() };
             model_of(format!("{} {}", input.name, input.version), package, &documentation.section, documentation.diagnostics)
         }
+        DocSource::CheckSite { .. } => unreachable!("handled above"),
     };
 
     if args.check {
@@ -385,8 +393,9 @@ fn deliver(model: &DocModel, args: &DocArgs) -> Result<(), CliError> {
     for diagnostic in &site.diagnostics {
         eprintln!("warning: {} [{}] {}", diagnostic.owner, diagnostic.code, diagnostic.message);
     }
-    let written = crate::site_writer::write(output, &site)?;
-    println!("wrote {written} files to {}", output.display());
+    let report = crate::site_writer::write(output, &site)?;
+    eprintln!("site: {} written, {} unchanged, {} removed", report.written, report.unchanged, report.removed);
+    println!("wrote {} files to {}", report.total(), output.display());
     Ok(())
 }
 

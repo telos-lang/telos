@@ -21,6 +21,7 @@ phalcom-compiler-artifact = { path = "../phalcom-compiler-artifact" }
 phalcom-repl = { path = "../phalcom-repl" }
 telos-doc-site = { path = "../telos-doc-site" }
 serde_json = { workspace = true }
+blake3 = { workspace = true }
 
 [dev-dependencies]
 tempfile = "3"

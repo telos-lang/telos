@@ -529,3 +529,25 @@ print hides the header navigation, search and sidebar. Palette contrast (WCAG
 2.x ratios, computed): body text 16.6:1 light / 16.0:1 dark, muted text 6.4 /
 6.5, links 7.6 / 9.7; code classes at least 5.0 light (keyword 5.05, comment
 5.9 after darkening) and 5.6 dark.
+
+---
+
+## 14. Regeneration and site check
+
+The marker `.telosdoc-site` is a manifest, schema 2: `{"generator","schema":2,"files":{path: BLAKE3 hex}}`
+(a schema 1 file list is accepted; every file is then rewritten once and the manifest upgraded).
+Writing into an existing site:
+
+1. Every previously listed path must be a plain relative path (no `..`, no absolute, no empty or
+   `.` component); otherwise the write is refused before anything changes.
+2. Only files that are new, differ in digest, or are missing on disk are written (atomically).
+3. Files the previous manifest listed and the new site omits are removed, with directories that
+   empties, unless the path passes through a symbolic link. Files the manifest does not list are never
+   touched.
+4. The manifest is written last. `telos doc` prints `site: N written, N unchanged, N removed` on stderr.
+
+`telos doc check-site DIR` (a `doc` source, not a flag, since `doc` requires one) verifies a site
+without network: every listed file exists with its recorded digest, and every relative `href`/`src`
+in a listed page resolves to a listed file and, with a fragment, to an `id` in it. It prints the
+problems and exits 1 when there are any. `--base-url` is intentionally not offered: links are
+relative, so a base URL would only add a way to be wrong.
