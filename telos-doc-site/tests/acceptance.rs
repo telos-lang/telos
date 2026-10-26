@@ -223,7 +223,9 @@ fn without_fixed_scripts(path: &str, html: &str) -> String {
         let element = &tail[..end + "</script>".len()];
         let ok = element.starts_with("<script src=\"")
             && element.ends_with("\" defer=\"\"></script>")
-            && ["nav.js", "site.js", "search-index.js", "search.js"].iter().any(|name| element.contains(&format!("assets/{name}\"")))
+            && ["nav.js", "site.js", "search-index.js", "search.js"]
+                .iter()
+                .any(|name| element.contains(&format!("assets/{name}\"")))
             && element.matches('<').count() == 2;
         assert!(ok, "{path}: unexpected script element {element}");
         rest = &tail[element.len()..];
@@ -1232,11 +1234,19 @@ fn t4_dependencies_are_subtrees_and_qualified_links_cross_into_them() {
     )]);
     let files = composed(
         &primary,
-        &[dependency("liba", "liba", Some(&dep_a)), dependency("libb", "libb", Some(&dep_b)), dependency("libc", "libc", None)],
+        &[
+            dependency("liba", "liba", Some(&dep_a)),
+            dependency("libb", "libb", Some(&dep_b)),
+            dependency("libc", "libc", None),
+        ],
     );
     let names: Vec<_> = files.files.keys().map(|p| p.as_str().to_owned()).collect();
     assert!(names.iter().any(|n| n == "deps/liba-2~2E0~2E0/index.html"), "{names:?}");
-    assert!(files.files.contains_key(&SitePath::new("deps/libb-2~2E0~2E0/types/counter.Counter.html", 200).unwrap()));
+    assert!(
+        files
+            .files
+            .contains_key(&SitePath::new("deps/libb-2~2E0~2E0/types/counter.Counter.html", 200).unwrap())
+    );
     assert!(!files.files.keys().any(|path| path.as_str().starts_with("deps/libc")));
     let page = text(&files, "types/app.Main.html");
     assert!(page.contains("href=\"../deps/liba-2~2E0~2E0/types/counter.Counter.html\""), "{page}");
@@ -1264,9 +1274,15 @@ fn t6_pages_have_lang_unique_ids_no_empty_links_and_a_collapsible_sidebar() {
             rest = &tail[end..];
         }
         for (at, _) in html.match_indices("</a>") {
-            assert!(!html[..at].ends_with('>') || html[..at].rfind('<').is_some_and(|open| !html[open..at].starts_with("<a ")), "{path}: empty link");
+            assert!(
+                !html[..at].ends_with('>') || html[..at].rfind('<').is_some_and(|open| !html[open..at].starts_with("<a ")),
+                "{path}: empty link"
+            );
         }
-        assert!(html.contains("<details class=\"sidebar-details\" open=\"\"><summary>Modules</summary>"), "{path}: sidebar disclosure");
+        assert!(
+            html.contains("<details class=\"sidebar-details\" open=\"\"><summary>Modules</summary>"),
+            "{path}: sidebar disclosure"
+        );
         for landmark in ["<header", "<nav", "<main", "<footer"] {
             assert!(html.contains(landmark), "{path}: {landmark}");
         }

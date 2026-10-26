@@ -253,9 +253,15 @@ fn reference_html(w: &mut HtmlWriter, ctx: &mut PageCtx<'_>, entry: &Entry<'_>, 
         Resolution::External(url) => {
             w.open("a", &[("rel", "noopener noreferrer nofollow"), ("href", &url)]).text(&label).close();
         }
-        Resolution::Unresolved(reason) if let Some(Ok(url)) = crate::compose::reference_text(reference).and_then(|text| ctx.cross.resolve_text(ctx.from, &text)) => {
+        Resolution::Unresolved(reason)
+            if let Some(Ok(url)) = crate::compose::reference_text(reference).and_then(|text| ctx.cross.resolve_text(ctx.from, &text)) =>
+        {
             let _ = reason;
-            w.open("a", &[("class", "semantic"), ("href", &url)]).open("code", &[]).text(&label).close().close();
+            w.open("a", &[("class", "semantic"), ("href", &url)])
+                .open("code", &[])
+                .text(&label)
+                .close()
+                .close();
         }
         Resolution::Unresolved(reason) => {
             ctx.diagnostics.push(SiteDiagnostic {
