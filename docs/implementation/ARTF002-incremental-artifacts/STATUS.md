@@ -105,8 +105,10 @@ Still open:
 
 - Universe edit matrix (body, interface, module add/rename/delete, revert)
   passes byte equivalence with cold builds. Recomputation is not scoped: a
-  one-line body edit recomputed 9570 queries, so the `UIC-02` subset bound
-  is unmet and no incremental speedup exists.
+  one-line body edit still recomputes 9189 queries (9570 before a fixed
+  diagnostics-fingerprint mismatch), so the `UIC-02` subset bound is unmet and
+  no speedup exists. Most remaining recompute is unpersisted query kinds by
+  design; see the walkthrough diagnosis.
 - Package-owned semantic identity rebasing and warning/diagnostic replay remain
   unimplemented. A changed package rebuilds cold; it is not reported as semantic
   incremental reuse.

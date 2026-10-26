@@ -124,10 +124,28 @@ one-line body edit reported 9570 recomputed and 2856 revalidated queries, with
 revalidated. Warm builds took 113–117 s against 109–114 s cold. The other
 steps recompute the same families (9573–9589 queries). So `UIC-02` (recomputed
 keys limited to the edited module's dependents) is **not met**: seeded
-resumption currently reruns essentially all analysis. Likely cause, unverified:
-seeded products or their input fingerprints still carry store identity or
-revision state that does not match the rebuilt session, so every row fails
-validation. Diagnose this by query kind before any speedup work.
+resumption currently reruns essentially all analysis. Diagnosis (temporary reuse tracing, reverted):
+
+- **Fixed bug.** `CallableSignature` was published with two input-fingerprint
+  formulas: bootstrap used the plain digest, source formation wrapped it with
+  the diagnostics count even when empty. After a resume each path rejected the
+  other's rows (1914 of 2140 source-path visits). `input_fingerprint_with_diagnostics`
+  now returns its input for an empty list. One-line-edit effect: recomputed
+  9570 to 9189, revalidated 2856 to 3657. The matrix was re-run and passed
+  again (1 test, 1530 s) with the fix.
+- **Design limit.** About 8,300 rejections were `no-state`: the key was never
+  persisted. `CallableBody`, `ConformanceDispatch`, `TraitDispatchBucket`,
+  `GenericConformance` and `CheckedStaticBody` are `OpenWorld`; `SourceStructure`,
+  `SourceFormalAttachment` and `ConstructorInitialization` are `Unsupported`.
+  Resumption cannot skip them, so it cannot be faster than cold unless body
+  checking is not the dominant cost (unprofiled) or those kinds gain persistence.
+- **Open.** Some persisted-eligible kinds are partly absent (`CallableSignature`
+  1806, `HierarchyEdge` 328); a closure rule dropping rows with non-persisted
+  dependencies is the unverified hypothesis. Remaining `input-fp` mismatches
+  (`CallableBody` 1344, `CallableDefinition` 578, `DeclarationSurface` 289,
+  `HierarchyEdge` 215, `DeclarationShell` 181) occur in unrelated modules; raw
+  `KindId`/`TypeId` in the declaration-shell hash are the suspects, unverified.
+  Counts predate the fix.
 
 ## Architectural amendment
 
