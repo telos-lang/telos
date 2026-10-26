@@ -574,6 +574,53 @@ fn every_page_is_a_self_contained_offline_document() {
     assert!(!css.contains("http:") && !css.contains("https:") && !css.contains("@import") && !css.contains("url("));
 }
 
+/// Not a gate: `cargo test -p telos-doc-site --test acceptance --release -- --ignored --nocapture scale_probe`
+/// prints generation time and output size for a synthetic 5,500-record section.
+#[test]
+#[ignore = "measurement, not a gate; timings on a shared machine are indicative only"]
+fn scale_probe() {
+    let mut records = Vec::new();
+    for module_index in 0..25 {
+        let module_name = format!("m{module_index}");
+        for declaration_index in 0..20 {
+            let decl = declaration(&[&module_name], &[&format!("T{declaration_index}")]);
+            records.push(record(
+                PortableDocumentationOwnerV1::Declaration(decl.clone()),
+                Some("A synthetic declaration used to measure generation."),
+                "A synthetic declaration used to measure generation.\n\nWith a *second* paragraph, `code`, and a [`T0`] link.\n\n- one\n- two\n",
+            ));
+            for member in 0..10 {
+                let side = if member % 2 == 0 {
+                    StableDispatchSide::Instance
+                } else {
+                    StableDispatchSide::Class
+                };
+                let mut entry = record(
+                    callable(&decl, side, &format!("member{member}(_)")),
+                    Some("Does a thing."),
+                    "Does a thing, in some detail.\n\nSee [`#member0(_)`].",
+                );
+                entry.directives = Box::new([PortableDocDirectiveV1::Param {
+                    authored_name: "x".into(),
+                    description: "An input.".into(),
+                }]);
+                records.push(entry);
+            }
+        }
+    }
+    let count = records.len();
+    let section = section(records);
+    let start = std::time::Instant::now();
+    let files = site(&section);
+    let elapsed = start.elapsed();
+    let bytes: usize = files.files.values().map(Vec::len).sum();
+    println!(
+        "scale_probe: {count} records -> {} files, {bytes} bytes, {elapsed:?}, {} site diagnostics",
+        files.files.len(),
+        files.diagnostics.len()
+    );
+}
+
 #[test]
 fn nested_member_kinds_land_on_their_declaration_pages() {
     let option = declaration(&["opt"], &["Option"]);

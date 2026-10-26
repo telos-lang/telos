@@ -105,19 +105,15 @@ pulldown-cmark's HTML writer, so escaping and link rewriting stay local.
 
 ```rust
 pub struct SiteInput<'a> {
-    pub package: PackageLabel,           // name + version for titles
+    pub package: PackageLabel,                   // name + version for titles
     pub section: &'a PresentationSectionV1,
-    pub diagnostics: &'a [SiteDiagnosticInput],
-    pub options: SiteOptions,
-}
-
-pub struct SiteOptions {
+    pub diagnostics: &'a [CompilerDiagnostic],   // the compiler's doc diagnostics
     pub limits: SiteLimits,
 }
 
 pub struct SiteFiles {
-    pub files: BTreeMap<SitePath, Vec<u8>>,
-    pub diagnostics: Vec<SiteDiagnostic>,
+    pub files: BTreeMap<SitePath, Vec<u8>>,      // never includes the marker
+    pub diagnostics: Vec<SiteDiagnostic>,        // sorted, de-duplicated
 }
 
 pub fn generate(input: &SiteInput<'_>) -> Result<SiteFiles, SiteError>;
@@ -140,14 +136,19 @@ Every portable owner maps to exactly one `Placement`:
 | Owner | Page | Section |
 |---|---|---|
 | `Module` | module page | page header |
-| `Declaration`, `StaticDomainDeclaration(Nominal)`, `VariantFamily` | declaration page of that declaration | page header |
-| `StaticDomainDeclaration(Associated)` | declaration page of the associated owner | member |
-| `Callable` on `Declaration` owner | that declaration's page | member |
-| `Callable` on `Variant` owner | the variant's declaration page | member under the variant |
+| `Declaration` | declaration page of that declaration | page header |
+| `StaticDomainDeclaration`, `StaticCase` | declaration page of the nominal owner, or of the associated owner | member (static) |
+| `VariantFamily` | declaration page of its owner | member (variants) |
+| `Callable` on `Declaration` owner | that declaration's page | member (class or instance side) |
+| `Callable` on `Variant` owner | the variant's declaration page | member (variants), after its variant |
 | `Callable` on `Conformance` owner | module page of the implementing module | implementations |
-| `Field`, `DataComponent`, `StaticCase`, `AssociatedType`, `TypeMember` | owning declaration page | member |
-| `Variant`, `VariantField` | owning declaration page | member |
+| `Field`, `DataComponent`, `AssociatedType`, `TypeMember` | owning declaration page | member |
+| `Variant`, `VariantField` | owning declaration page | member (variants) |
 | `Binding`, `ModuleBinding` | module page | bindings |
+
+Only `Module` and `Declaration` records are page headers: a declaration page
+has exactly one header, so owners that merely belong to a declaration are
+members.
 
 A record whose owner module has no `Module` record still gets a module page
 (synthesised, empty header) so navigation is total. Placement is a pure
@@ -156,8 +157,15 @@ function of the owner; it never consults other records.
 ### 5.1 Member anchors
 
 ```text
-anchor = <kind-tag>-<side-tag>-<escaped selector or name>[-<index>]
+anchor = <escaped part>(.<escaped part>)*      e.g. callable.instance.value
+                                                    callable.class.call~28_~29
+                                                    variant.Some.callable.instance.map~28_~29
 ```
+
+Parts are the owner's kind tag, side, and name/selector; indexes are
+zero-padded to ten digits so that anchors sort numerically. Because `.` is
+escaped inside a part, `.` is an unambiguous separator and anchors are
+injective in the owner. Anchor order is also display order inside a group.
 
 Anchors are derived from the owner, are unique within a page, and use the
 same escape function as file names (§6).
@@ -179,12 +187,13 @@ assets/site.css
 
 Slugs:
 
-- module slug: dot-joined module path; the root module is `_root`;
+- module slug: dot-joined escaped module path; the root module is `~root`, which no escaped name can equal (an escape is always `~` plus two hex digits);
 - declaration slug: `<module-slug>.<dot-joined declaration path>`.
 
-Escape: bytes outside `[A-Za-z0-9_-]` and `.` become `~XX` (uppercase hex of
-each UTF-8 byte). Operator selectors such as `+` and `[]` therefore have a
-reversible, filesystem-safe form.
+Escape: bytes outside `[A-Za-z0-9_-]` become `~XX` (uppercase hex of each
+UTF-8 byte), **including `.`**, so the `.` that joins components never collides
+with a dot inside one. Operator selectors such as `+` and `[]` therefore have a
+reversible, filesystem-safe form (`~2B`).
 
 Collision rule: file paths are compared case-folded. When two distinct
 identities fold to the same path (macOS and Windows file systems), the
@@ -192,14 +201,15 @@ identity that sorts first in canonical owner order keeps the path and each
 later one receives `~~N` (N starting at 1). The rule is deterministic and
 independent of insertion order.
 
-The `.telosdoc-site` file is a small JSON manifest written last:
+The `.telosdoc-site` file is a small JSON marker the **writer** produces and
+writes last (it is not part of `SiteFiles`):
 
 ```json
 { "generator": "telos-doc-site", "schema": 1, "files": ["assets/site.css", ...] }
 ```
 
-It lists generated paths (not their digests in P1; ARTF004.C1.P2 adds
-digests) and is the writer's proof of ownership (SITE-I6).
+It lists generated paths (no digests in P1; ARTF004.C1.P2 adds them) and is the
+writer's proof of ownership (SITE-I6).
 
 ---
 
@@ -212,8 +222,11 @@ Rules:
 - event stream from `pulldown-cmark`; `Html` and `InlineHtml` events are
   emitted as escaped text;
 - images are not fetched; an image renders as its alt text in a `<span>`;
-- heading levels in authored bodies are shifted down so that no authored
-  heading is above `h3`;
+- heading levels in authored bodies are shifted down by two (`#` becomes `h3`;
+  levels 4–6 become `h6`), so no authored heading is above `h3`;
+- summaries render in inline mode (paragraph tags dropped);
+- container nesting beyond 48 levels degrades the whole text to a preformatted
+  block and records `site.markdown.too_deep`;
 - fenced code: the info string's first word is used as a class only when it
   matches `[a-z0-9_+-]{1,32}`, otherwise omitted;
 - link destinations: `http`, `https`, `mailto`, and fragment-only (`#...`)
@@ -234,7 +247,10 @@ resolved targets. The site therefore performs a conservative,
 **exact-match** resolution over the owners present in the same section. It is
 presentation only and does not claim semantic authority.
 
-A reference resolves only when exactly one candidate matches:
+A reference resolves only when exactly one candidate matches. The module-relative
+form shadows the fully qualified one: if the relative form finds any owner the
+qualified form is not consulted, so a name in the documented owner's own module
+always wins:
 
 1. lexical path: exact equality with a declaration's qualified label, tried
    first relative to the documented owner's module, then as a fully
@@ -294,6 +310,9 @@ contain no script. Every page includes:
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
 ```
 
+(The generator HTML-escapes every attribute value, so `'` is written `&#39;`;
+browsers decode it before applying the policy.)
+
 Pages use relative links only, so a site works from `file://`, any static
 host, or any path prefix.
 
@@ -320,12 +339,14 @@ Nothing is truncated or silently dropped (SITE-I10).
 
 `telos-cli` owns writing:
 
-1. resolve the target directory; reject an existing non-directory;
+1. resolve the target directory; reject an existing non-directory or a symbolic link;
 2. if the directory exists and is non-empty and has no `.telosdoc-site`
    manifest, fail with a documentation-class error and write nothing;
 3. if a manifest exists, parse it; files it lists may be overwritten;
-4. write every new file to a sibling temporary name and rename into place;
-5. write the manifest last.
+4. create each parent directory one component at a time, refusing to pass
+   through a symbolic link, then write every file to a sibling temporary name
+   and rename it into place;
+5. write the marker last.
 
 P1 does not delete stale files. ARTF004.C1.P2 adds manifest-driven stale
 removal.

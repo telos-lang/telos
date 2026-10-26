@@ -1,8 +1,8 @@
 ---
 id: ARTF004
 status: IN_PROGRESS
-completion: NOT_STARTED
-verification: UNVERIFIED
+completion: PARTIAL
+verification: FOCUSED_TESTED
 ---
 
 # ARTF004 status
@@ -11,9 +11,9 @@ Updated 2026-10-26.
 
 | Plan | State |
 |---|---|
-| ARTF004.C1.P1 | Planned in detail (T0–T8). Execution begins at T0. |
-| ARTF004.C1.P2 | Planned in detail (T1–T8). Not started; gated on P1. |
+| ARTF004.C1.P1 | COMPLETE / IMPLEMENTED / FOCUSED_TESTED. `telos doc --format site` works from source and from a source-free artifact. |
+| ARTF004.C1.P2 | PROPOSED. Planned in detail (T1–T8); not started. |
 
-Branch: `feat/artf004-telosdoc-site` (worktree `.claude/worktrees/artf004-telosdoc-site`).
+Branch: `feat/artf004-telosdoc-site` (worktree `.claude/worktrees/artf004-telosdoc-site`), not merged, not pushed.
 
-Authoritative detail: [C1/CHECKPOINT.md](C1/CHECKPOINT.md).
+Authoritative detail: [C1/CHECKPOINT.md](C1/CHECKPOINT.md) and [C1/ARTF004.C1.P1-walkthrough.md](C1/ARTF004.C1.P1-walkthrough.md).

@@ -3,8 +3,8 @@ id: ARTF004
 category: ARTF
 kind: implementation
 status: IN_PROGRESS
-completion: NOT_STARTED
-verification: UNVERIFIED
+completion: PARTIAL
+verification: FOCUSED_TESTED
 ---
 
 # ARTF004 — Telosdoc website
@@ -56,7 +56,7 @@ resolves no links. It stays unchanged (SITE-I8); the site is a new format.
 
 | Plan | Title | Depends on | Status |
 |---|---|---|---|
-| [ARTF004.C1.P1](C1/ARTF004.C1.P1-site-generator-core.md) | Site generator core: model, routing, inert Markdown, pages, CLI, safe writer | — | IN_PROGRESS |
+| [ARTF004.C1.P1](C1/ARTF004.C1.P1-site-generator-core.md) | Site generator core: model, routing, inert Markdown, pages, CLI, safe writer | — | COMPLETE (focused-tested; see walkthrough) |
 | [ARTF004.C1.P2](C1/ARTF004.C1.P2-navigation-search-composition.md) | Navigation, search, cross-package composition, incremental regeneration | P1 | PROPOSED |
 
 Sequencing rule: P2 does not start until P1's exit gate passes. This program
@@ -77,12 +77,20 @@ run stops at the end of P1.
 Per plan, always:
 
 ```sh
-cargo fmt --all --check
-cargo clippy -p telos-doc-site -p telos-cli --all-targets -- -D warnings
-cargo test -p telos-doc-site
-cargo test -p telos-cli
+cargo fmt -p telos-doc-site --check
+cargo clippy -p telos-doc-site -p telos-doc -p telos-cli --all-targets    # no warning may point into these crates
+cargo test -p telos-doc-site -p telos-doc
+PHALCOM_TEST_FULL_TELOSC_PATH=<prebuilt universe.telosc> cargo test -p telos-cli
 RUSTDOCFLAGS="-D warnings" cargo doc -p telos-doc-site --no-deps
 ```
+
+Two gates are scoped rather than workspace-wide because the baseline is not
+clean: `cargo clippy -- -D warnings` fails inside `phalcom-ast`,
+`phalcom-type-meta`, and `phalcom-compiler-artifact` before reaching these
+crates, and `telos-cli` files this program did not touch (`error.rs`,
+`input.rs`) are not rustfmt-clean at `d28420746`. New files and the new crate
+are formatted; existing `telos-cli` files were not reformatted, to keep the diff
+reviewable.
 
 Rustdoc is mandatory on every public item of the new crate
 ([guidelines](../../rust-documentation-guidelines.md)).

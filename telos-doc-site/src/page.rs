@@ -275,6 +275,20 @@ fn render_examples(w: &mut HtmlWriter, entry: &Entry<'_>) {
     }
 }
 
+/// Removes a leading copy of `summary` from `body`, comparing words so that line breaks inside
+/// the summary paragraph do not defeat the match.
+fn strip_summary<'a>(body: &'a str, summary: &str) -> &'a str {
+    let mut rest = body;
+    for word in summary.split_whitespace() {
+        rest = rest.trim_start();
+        match rest.strip_prefix(word) {
+            Some(after) if after.is_empty() || after.starts_with(char::is_whitespace) => rest = after,
+            Some(_) | None => return body,
+        }
+    }
+    rest.trim_start()
+}
+
 /// The documentation of one entry: summary, body, directives, examples.
 fn render_documentation(w: &mut HtmlWriter, ctx: &mut PageCtx<'_>, entry: &Entry<'_>) {
     let summary = entry.record.summary.as_deref().filter(|summary| !summary.is_empty());
@@ -285,7 +299,7 @@ fn render_documentation(w: &mut HtmlWriter, ctx: &mut PageCtx<'_>, entry: &Entry
     // A body that repeats its own summary is shown once.
     let body = entry.record.body_markdown.trim();
     let body = match summary {
-        Some(summary) => body.strip_prefix(summary).unwrap_or(body).trim_start(),
+        Some(summary) => strip_summary(body, summary),
         None => body,
     };
     if !body.is_empty() {
@@ -578,4 +592,31 @@ pub(crate) fn render_diagnostics(
             w.close().newline();
         }
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::strip_summary;
+
+    #[test]
+    fn a_summary_repeated_across_line_breaks_is_stripped_once() {
+        assert_eq!(
+            strip_summary(
+                "Ordered choice over\nalternatives, folded.\n\nMore.",
+                "Ordered choice over alternatives, folded."
+            ),
+            "More."
+        );
+        assert_eq!(strip_summary("Same words.", "Same words."), "");
+    }
+
+    #[test]
+    fn a_body_that_only_starts_like_the_summary_is_kept() {
+        assert_eq!(
+            strip_summary("Ordered choice differs here.", "Ordered choice over"),
+            "Ordered choice differs here."
+        );
+        assert_eq!(strip_summary("Unrelated body.", "Summary"), "Unrelated body.");
+        assert_eq!(strip_summary("Orderedx more", "Ordered"), "Orderedx more", "a word prefix is not a word match");
+    }
 }

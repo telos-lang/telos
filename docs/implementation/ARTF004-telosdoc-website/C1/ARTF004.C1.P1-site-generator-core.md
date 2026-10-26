@@ -3,9 +3,9 @@ id: ARTF004.C1.P1
 program: ARTF004
 checkpoint: ARTF004.C1
 kind: plan
-status: IN_PROGRESS
-completion: NOT_STARTED
-verification: UNVERIFIED
+status: COMPLETE
+completion: IMPLEMENTED
+verification: FOCUSED_TESTED
 ---
 
 # ARTF004.C1.P1 — Site generator core
@@ -25,8 +25,8 @@ All of:
 
 1. the acceptance matrix (T8) is green;
 2. legacy-format goldens are byte-identical to their T0 capture (SITE-I8);
-3. `cargo fmt --all --check`, `cargo clippy -p telos-doc-site -p telos-cli --all-targets -- -D warnings`, `cargo test -p telos-doc-site -p telos-cli`, and `RUSTDOCFLAGS="-D warnings" cargo doc -p telos-doc-site --no-deps` pass;
-4. a site generated from the `DOCUMENTED_COUNTER` fixture and from a larger corpus opens from `file://` in the built-in browser with working relative navigation (recorded in the walkthrough);
+3. the gate commands in [PROGRAM.md](../PROGRAM.md#verification-gates) pass (scoped: the workspace baseline is not clippy- or fmt-clean);
+4. a site generated from the `DOCUMENTED_COUNTER` fixture and from a larger real package is viewed in the built-in browser with working relative navigation (served over local HTTP: the pane renders `file://` pages as static snapshots without their stylesheet; recorded in the walkthrough);
 5. STATUS.md and CHECKPOINT.md state what is and is not verified.
 
 Non-goals: sidebar tree, search, syntax highlighting, dependency
