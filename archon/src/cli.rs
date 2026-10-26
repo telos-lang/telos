@@ -443,8 +443,8 @@ fn serve_docs(root: &std::path::Path, options: &DocServeArgs, open: bool) -> Res
         let response = if let Some(file) = file.filter(|file| file.is_file()) {
             let body = std::fs::read(&file).map_err(|error| ArchonError::Documentation(format!("{}: {error}", file.display())))?;
             format!(
-                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n",
-                body.len()
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nContent-Type: {}\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n",
+                body.len(), content_type(&file)
             )
             .into_bytes()
             .into_iter()
@@ -471,6 +471,21 @@ fn resolve_site_file(root: &std::path::Path, target: &str) -> Option<PathBuf> {
     }
     let file = root.join(path);
     Some(if file.is_dir() { file.join("index.html") } else { file })
+}
+
+fn content_type(path: &std::path::Path) -> &'static str {
+    match path.extension().and_then(|extension| extension.to_str()) {
+        Some("html") => "text/html; charset=utf-8",
+        Some("css") => "text/css; charset=utf-8",
+        Some("js") | Some("mjs") => "text/javascript; charset=utf-8",
+        Some("json") => "application/json; charset=utf-8",
+        Some("svg") => "image/svg+xml",
+        Some("png") => "image/png",
+        Some("jpg") | Some("jpeg") => "image/jpeg",
+        Some("webp") => "image/webp",
+        Some("woff2") => "font/woff2",
+        _ => "application/octet-stream",
+    }
 }
 
 /// Opens a verified local documentation URL with the platform's default browser.
@@ -506,6 +521,12 @@ mod documentation_server_tests {
         assert_eq!(resolve_site_file(root.path(), "/packages/app/0.1.0/").as_deref(), Some(route.join("index.html").as_path()));
         assert!(resolve_site_file(root.path(), "/../secret").is_none());
         assert!(resolve_site_file(root.path(), "/packages/../../secret").is_none());
+    }
+
+    #[test]
+    fn static_server_marks_modules_and_styles_with_browser_safe_types() {
+        assert_eq!(super::content_type(std::path::Path::new("site.js")), "text/javascript; charset=utf-8");
+        assert_eq!(super::content_type(std::path::Path::new("site.css")), "text/css; charset=utf-8");
     }
 }
 
