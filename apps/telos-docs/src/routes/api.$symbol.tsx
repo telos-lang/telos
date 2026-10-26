@@ -1,7 +1,7 @@
 import { Link, createFileRoute, notFound } from "@tanstack/react-router";
 import { ApiSignature } from "~/components/docs/api-signature";
 import { DocumentationBody } from "~/components/docs/documentation-body";
-import { GROUPS, MemberList } from "~/components/docs/member-list";
+import { MemberList, memberSections } from "~/components/docs/member-list";
 import { PageToc, type TocItem } from "~/components/docs/page-toc";
 import { SymbolKind } from "~/components/docs/symbol-kind";
 import { Badge } from "~/components/ui/badge";
@@ -21,7 +21,7 @@ export const Route = createFileRoute("/api/$symbol")({
 function SymbolPage() {
   const { symbol: id } = Route.useParams();
   const symbol = symbolsById.get(id)!;
-  const groups = GROUPS.map((group) => ({ ...group, members: symbol.members.filter((member) => member.group === group.id) })).filter((group) => group.members.length > 0);
+  const groups = memberSections(symbol.members);
   const toc: TocItem[] = [
     { id: "overview", label: "Overview" },
     ...groups.map((group) => ({ id: group.id, label: group.title })),

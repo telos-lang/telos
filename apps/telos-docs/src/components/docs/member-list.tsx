@@ -18,6 +18,18 @@ export const GROUPS: { id: Member["group"]; title: string }[] = [
   { id: "typeMembers", title: "Type members" },
 ];
 
+/** Display sections in order. Methods split by side, so instance and class methods are separate sections. */
+export function memberSections(members: Member[]) {
+  const sections = GROUPS.flatMap((group) => {
+    if (group.id !== "methods") return [{ id: group.id as string, title: group.title, members: members.filter((member) => member.group === group.id) }];
+    return [
+      { id: "instanceMethods", title: "Instance methods", members: members.filter((member) => member.group === "methods" && member.side !== "class") },
+      { id: "classMethods", title: "Class methods", members: members.filter((member) => member.group === "methods" && member.side === "class") },
+    ];
+  });
+  return sections.filter((section) => section.members.length > 0);
+}
+
 /** One group of members, separated by rules rather than cards (spec §14). */
 export function MemberList({ id, title, members }: { id: string; title: string; members: Member[] }) {
   return (

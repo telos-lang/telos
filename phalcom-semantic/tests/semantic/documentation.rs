@@ -204,3 +204,107 @@ trait Doable {
     // Coverage eligibility
     assert!(surface.total_eligible >= 4); // Module + 3 decls + member
 }
+
+#[test]
+fn api_surface_lists_every_enum_variant_as_an_anchored_member() {
+    let source = r#"/// A computation outcome.
+data Outcome<T, E> {
+    /// Successful computation.
+    ///
+    /// @param value The value computed.
+    Success(_ value: T)
+
+    Failure(_ err: E)
+
+    Pending
+
+    Request { method: Int, path: String }
+}
+"#;
+
+    let parsed = parse(source, 0);
+    assert!(parsed.errors.is_empty(), "parser errors: {:?}", parsed.errors);
+    let module_id = ModuleId::universe_root();
+    let analysis = analyze_single_module(module_id.clone(), Arc::from(source), Arc::new(parsed.program)).expect("analysis succeeds");
+
+    let snapshot = analysis.snapshot;
+    let surface = build_api_surface(&snapshot, &[module_id], DocumentationRetentionV1::All, &|_, _| true);
+
+    let outcome = surface.symbols.iter().find(|s| s.name.as_ref() == "Outcome").expect("Outcome symbol");
+    assert_eq!(outcome.kind, PortableApiSymbolKind::Enum);
+
+    let signature_text = |id: &str| -> String {
+        let signature = surface.signatures.iter().find(|s| s.id.as_ref() == id).expect("signature present");
+        signature.tokens.iter().map(|token| token.text.as_ref()).collect()
+    };
+    assert_eq!(signature_text(outcome.signature_id.as_deref().unwrap()), "data Outcome<T: Type, E: Type>");
+
+    // Declaration order, one anchor per variant. Anchors carry the full selector, so overloads cannot collide.
+    let anchors: Vec<&str> = outcome.members.iter().map(|member| member.anchor.as_ref()).collect();
+    assert_eq!(anchors, ["Success(_):variant", "Failure(_):variant", "Pending:variant", "Request(method,path):variant"]);
+    assert!(outcome.members.iter().all(|member| member.kind == PortableApiSymbolKind::Variant && member.side.is_none()));
+
+    let signatures: Vec<String> = outcome
+        .members
+        .iter()
+        .map(|member| signature_text(member.signature_id.as_deref().expect("variant has a signature")))
+        .collect();
+    assert_eq!(signatures, ["Success(_: T)", "Failure(_: E)", "Pending", "Request { method: Int, path: String }"]);
+
+    // Documentation attaches per variant; the undocumented variant is still listed.
+    assert_eq!(outcome.members[0].summary.as_deref(), Some("Successful computation."));
+    assert!(outcome.members[2].summary.is_none(), "undocumented variant must carry no summary");
+}
+
+#[test]
+fn api_surface_headers_show_inheritance_links_and_where_clauses() {
+    let source = r#"trait Functor<F: Type -> Type> {
+    @class map<A, B>(_ value: F<A>, _ transform: (A) -> B) -> F<B>
+}
+
+trait Applicative<F: Type -> Type>
+    where Self |= Functor<F>
+{
+    @class pure<A>(_ value: A) -> F<A>
+}
+
+class Base {}
+
+class Derived is Base {}
+"#;
+
+    let parsed = parse(source, 0);
+    assert!(parsed.errors.is_empty(), "parser errors: {:?}", parsed.errors);
+    let module_id = ModuleId::universe_root();
+    let analysis = analyze_single_module(module_id.clone(), Arc::from(source), Arc::new(parsed.program)).expect("analysis succeeds");
+
+    let snapshot = analysis.snapshot;
+    let surface = build_api_surface(&snapshot, &[module_id], DocumentationRetentionV1::All, &|_, _| true);
+
+    let signature = |id: &str| {
+        surface.signatures.iter().find(|s| s.id.as_ref() == id).expect("signature present").tokens.clone()
+    };
+    let text = |tokens: &[phalcom_compiler_artifact::presentation::PortableApiSignatureToken]| -> String {
+        tokens.iter().map(|token| token.text.as_ref()).collect()
+    };
+
+    // `class Derived is Base`: both names are linked to their declarations.
+    let derived = surface.symbols.iter().find(|s| s.name.as_ref() == "Derived").expect("Derived symbol");
+    let derived_tokens = signature(derived.signature_id.as_deref().unwrap());
+    assert_eq!(text(&derived_tokens), "class Derived is Base");
+    let linked: Vec<(&str, Option<&str>)> = derived_tokens
+        .iter()
+        .filter(|token| token.target.is_some())
+        .map(|token| (token.text.as_ref(), token.target.as_deref()))
+        .collect();
+    assert_eq!(linked, [("Derived", Some("Derived")), ("Base", Some("Base"))]);
+
+    // Trait headers and method declarations carry their `where` clauses and parameter bounds.
+    let applicative = surface.symbols.iter().find(|s| s.name.as_ref() == "Applicative").expect("Applicative symbol");
+    assert_eq!(
+        text(&signature(applicative.signature_id.as_deref().unwrap())),
+        "trait Applicative<F: Type -> Type> where Self |= Functor<F>"
+    );
+    let pure = applicative.members.iter().find(|m| m.name.as_ref() == "pure").expect("pure member");
+    assert_eq!(text(&signature(pure.signature_id.as_deref().unwrap())), "@class pure<A: Type>(_: A) -> F<A>");
+}
