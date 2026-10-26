@@ -13,8 +13,9 @@ use phalcom_core::vm::RuntimeOutput;
 use std::ffi::OsString;
 use std::io::{Read, Write};
 use std::net::TcpListener;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::time::{Duration, SystemTime};
 use telos_doc_site::{CompilerDiagnostic, PackageLabel, SiteInput, SiteLimits, generate_bundle};
 use thiserror::Error;
 
@@ -409,27 +410,33 @@ fn doc(args: &DocArgs) -> Result<(), ArchonError> {
         }
         DocCommand::Serve(options) => {
             let root = doc_build(args)?;
-            serve_docs(&root, options, args.open)
+            serve_docs(args, &root, options, args.open)
         }
     }
 }
 
 /// Serves generated files from `root` without following a request outside it.
-fn serve_docs(root: &std::path::Path, options: &DocServeArgs, open: bool) -> Result<(), ArchonError> {
-    if options.no_watch {
-        eprintln!("documentation watching is not enabled in this initial server slice");
-    } else {
-        eprintln!("documentation watching will be added with incremental collection regeneration");
-    }
+fn serve_docs(args: &DocArgs, root: &std::path::Path, options: &DocServeArgs, open: bool) -> Result<(), ArchonError> {
     let address = format!("{}:{}", options.host, options.port);
     let listener = TcpListener::bind(&address).map_err(|error| ArchonError::Documentation(format!("cannot bind {address}: {error}")))?;
+    listener.set_nonblocking(true).map_err(|error| ArchonError::Documentation(format!("cannot configure server: {error}")))?;
     let url = format!("http://{address}/");
     println!("serving documentation at {url}");
     if open {
         open_browser(&url)?;
     }
-    for stream in listener.incoming() {
-        let mut stream = stream.map_err(|error| ArchonError::Documentation(format!("server accept failed: {error}")))?;
+    let mut watched = if options.no_watch { None } else { Some(source_stamp(args)?) };
+    if watched.is_some() { eprintln!("watching package source; pass --no-watch to disable rebuilds"); }
+    loop {
+        if let Some(previous) = watched.as_mut() {
+            let current = source_stamp(args)?;
+            if current > *previous {
+                eprintln!("source changed; rebuilding documentation");
+                doc_build(args)?;
+                *previous = current;
+            }
+        }
+        let Ok((mut stream, _)) = listener.accept() else { std::thread::sleep(Duration::from_millis(150)); continue };
         let mut request = [0_u8; 4096];
         let read = stream
             .read(&mut request)
@@ -457,7 +464,24 @@ fn serve_docs(root: &std::path::Path, options: &DocServeArgs, open: bool) -> Res
             .write_all(&response)
             .map_err(|error| ArchonError::Documentation(format!("server write failed: {error}")))?;
     }
-    Ok(())
+}
+
+/// Latest modification time among package manifests and source trees. Generated `.telos` state is excluded.
+fn source_stamp(args: &DocArgs) -> Result<SystemTime, ArchonError> {
+    let current = std::env::current_dir().map_err(|error| ArchonError::Run(error.to_string()))?;
+    let manifest = discovery::locate(args.common.manifest_path.as_deref(), &current)?;
+    let mut latest = std::fs::metadata(&manifest).and_then(|m| m.modified()).unwrap_or(SystemTime::UNIX_EPOCH);
+    fn walk(dir: &Path, latest: &mut SystemTime) {
+        let Ok(entries) = std::fs::read_dir(dir) else { return };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.file_name().is_some_and(|name| name == ".telos") { continue; }
+            if path.is_dir() { walk(&path, latest); }
+            else if let Ok(modified) = entry.metadata().and_then(|m| m.modified()) { *latest = (*latest).max(modified); }
+        }
+    }
+    if let Some(root) = manifest.parent() { walk(&root.join("src"), &mut latest); }
+    Ok(latest)
 }
 
 /// Resolves a request to a generated static file without permitting traversal.
