@@ -1899,6 +1899,8 @@ dependencies = [
 name = "telos-doc-site"
 version = "0.1.0"
 dependencies = [
+ "phalcom-ast",
+ "phalcom-common",
  "phalcom-compiler-artifact",
  "phalcom-type-meta",
  "pulldown-cmark",

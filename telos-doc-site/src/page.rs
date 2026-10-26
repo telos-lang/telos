@@ -360,7 +360,16 @@ fn render_examples(w: &mut HtmlWriter, entry: &Entry<'_>) {
             Some(class) => w.open("pre", &[]).open("code", &[("class", class)]),
             None => w.open("pre", &[]).open("code", &[]),
         };
-        w.text(&example.source).close().close().close().newline();
+        let lexed = if example.language.is_empty() || crate::highlight::is_phalcom_language(&example.language) {
+            crate::highlight::highlight(&example.source)
+        } else {
+            None
+        };
+        match lexed {
+            Some(html) => w.trusted(&html),
+            None => w.text(&example.source),
+        };
+        w.close().close().close().newline();
     }
 }
 

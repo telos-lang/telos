@@ -78,6 +78,10 @@ T1/T2/T5/T6 stay inside `telos-doc-site`.
 4. Kind badges and the coverage meter on the index page, derived from `DocumentationCoverageV1`.
 5. Tests: sidebar entries equal the set of generated module and declaration pages; every nav `href` resolves (reuse P1 relative-link checker); nav content is independent of record order (SITE-I3/I4).
 
+### T5 outcome
+
+`telos-doc-site/src/highlight.rs` (lexer-driven, comments via comment capture), wired into examples and markdown fences, CSS classes, contract §12. Unit tests: classes, lossless strip, lexer failure fallback. Not verified: visual contrast, fragments the lexer accepts but mis-tokenises, an acceptance test through a full page.
+
 ### T4 outcome (partial)
 
 `telos-doc-site::{compose.rs, generate_composed}`, `telos doc --with-artifact`, contract §11. Test `t4_dependencies_are_subtrees_and_qualified_links_cross_into_them` (two same-module-path dependencies, one without presentation, qualified link, unqualified left inert). Not done: `--with-universe-docs`, CLI-level tests (digest mismatch writes nothing), search/nav across dependencies (each subtree has its own), stale `site_writer` test expecting 6 files.

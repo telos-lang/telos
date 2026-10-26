@@ -13,6 +13,7 @@ pub mod bundle;
 pub mod compose;
 pub mod error;
 pub mod generate;
+mod highlight;
 pub mod html;
 mod json;
 pub mod label;

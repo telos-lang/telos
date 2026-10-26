@@ -246,6 +246,8 @@ pub fn render(text: &str, links: &dyn SemanticLinks, mode: Mode) -> Rendered {
     let mut stack: Vec<&'static str> = Vec::new();
     let mut alignments: Vec<Alignment> = Vec::new();
     let mut in_head = false;
+    // Source of a fenced block whose language is highlighted; flushed when the block ends.
+    let mut code_source: Option<String> = None;
     let mut column = 0usize;
     let mut first_paragraph = true;
 
@@ -280,6 +282,11 @@ pub fn render(text: &str, links: &dyn SemanticLinks, mode: Mode) -> Rendered {
                     }
                     Tag::CodeBlock(kind) => {
                         out.push_str("<pre><code");
+                        if let CodeBlockKind::Fenced(info) = &kind
+                            && info.split_whitespace().next().is_some_and(crate::highlight::is_phalcom_language)
+                        {
+                            code_source = Some(String::new());
+                        }
                         if let CodeBlockKind::Fenced(info) = &kind
                             && let Some(class) = code_class(info)
                         {
@@ -420,8 +427,21 @@ pub fn render(text: &str, links: &dyn SemanticLinks, mode: Mode) -> Rendered {
                 if let TagEnd::TableHead = end {
                     in_head = false;
                 }
+                if let TagEnd::CodeBlock = end
+                    && let Some(source) = code_source.take()
+                {
+                    match crate::highlight::highlight(&source) {
+                        Some(html) => out.push_str(&html),
+                        None => push_escaped(&mut out, &source),
+                    }
+                }
                 if let Some(close) = stack.pop() {
                     out.push_str(close);
+                }
+            }
+            Event::Text(text) if code_source.is_some() => {
+                if let Some(source) = code_source.as_mut() {
+                    source.push_str(&text);
                 }
             }
             Event::Text(text) => push_escaped(&mut out, &text),

@@ -5,6 +5,8 @@ edition = "2024"
 description = "Static multi-page documentation site generated from Telosdoc PRESENTATION records."
 
 [dependencies]
+phalcom-ast = { path = "../phalcom-ast" }
+phalcom-common = { path = "../phalcom-common" }
 phalcom-compiler-artifact = { path = "../phalcom-compiler-artifact" }
 phalcom-type-meta = { path = "../phalcom-type-meta" }
 telos-doc = { path = "../telos-doc" }

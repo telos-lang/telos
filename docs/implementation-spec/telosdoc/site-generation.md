@@ -500,3 +500,16 @@ namespace, and `rest` resolves to exactly one owner in that dependency's records
 dependencies. Dependencies' own references never link out of their subtree.
 The CLI is `telos doc --format site --with-artifact NAME@VERSION=FILE[#DIGEST]`
 (repeatable); the digest is checked against the file before anything is read.
+
+---
+
+## 12. Example highlighting
+
+Example sources and fenced blocks whose first info word is `telos`, `phalcom`
+or `ph` (examples with an empty language are treated as `phalcom`, the CLI
+default) are tokenised with the `phalcom-ast` lexer and emitted as escaped text
+with `<span class="tok-kw|tok-str|tok-num|tok-com">` token-class spans only.
+Every source byte appears once, so the output with tags removed equals the
+escaped source. A snippet the lexer rejects, and every other language, is shown
+as plain escaped text; highlighting never fails a page. Colors live in
+`assets/site.css` (light and dark); there are no inline styles or scripts.
