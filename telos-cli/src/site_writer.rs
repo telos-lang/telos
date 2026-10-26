@@ -149,11 +149,11 @@ mod tests {
     fn writes_a_new_directory_and_rewrites_an_owned_one_identically() {
         let scratch = tempfile::tempdir().unwrap();
         let target = scratch.path().join("out").join("site");
-        assert_eq!(write(&target, &site()).unwrap(), 5);
+        assert_eq!(write(&target, &site()).unwrap(), 6);
         let first = fs::read(target.join("index.html")).unwrap();
         assert!(target.join("assets/site.css").is_file() && target.join("assets/nav.js").is_file() && target.join("assets/site.js").is_file());
         assert!(fs::read_to_string(target.join(MARKER)).unwrap().contains("\"telos-doc-site\""));
-        assert_eq!(write(&target, &site()).unwrap(), 5);
+        assert_eq!(write(&target, &site()).unwrap(), 6);
         assert_eq!(fs::read(target.join("index.html")).unwrap(), first);
         assert!(
             fs::read_dir(&target)

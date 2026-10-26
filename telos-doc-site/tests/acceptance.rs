@@ -280,6 +280,7 @@ fn counter_site_has_the_documented_file_set() {
         "assets/site.css",
         "assets/site.js",
         "assets/nav.js",
+        "assets/search-index.js",
         "modules/counter.html",
         "modules/util.deep.html",
         "types/counter.Counter.html",
@@ -485,10 +486,17 @@ fn root_module_and_empty_sections_are_valid() {
     let empty = site(&section(Vec::new()));
     assert_eq!(
         names(&empty),
-        ["assets/nav.js", "assets/site.css", "assets/site.js", "diagnostics.html", "index.html"]
-            .iter()
-            .map(|s| (*s).to_owned())
-            .collect()
+        [
+            "assets/nav.js",
+            "assets/search-index.js",
+            "assets/site.css",
+            "assets/site.js",
+            "diagnostics.html",
+            "index.html"
+        ]
+        .iter()
+        .map(|s| (*s).to_owned())
+        .collect()
     );
     assert_links_resolve(&empty);
 }
@@ -548,6 +556,13 @@ fn site_i10_each_limit_trips_with_its_typed_error() {
             ..SiteLimits::default()
         },
         "max_anchor_bytes",
+    );
+    trips(
+        SiteLimits {
+            max_search_entries: 3,
+            ..SiteLimits::default()
+        },
+        "max_search_entries",
     );
 }
 
@@ -973,4 +988,127 @@ fn t1_loader_has_no_markup_sinks_and_ships_verbatim() {
     assert!(source.contains("textContent"));
     let files = site(&section(counter_records()));
     assert_eq!(text(&files, "assets/site.js"), source);
+}
+
+// ---- ARTF004.C1.P2.T2: search index ----------------------------------------
+
+/// One parsed `assets/search-index.js` entry.
+#[derive(Debug, PartialEq)]
+struct IndexEntry {
+    title: String,
+    kind: String,
+    path: String,
+    anchor: Option<String>,
+    summary: String,
+}
+
+/// Reads the fixed-order JSON of the index; every string is ASCII with `\uXXXX` escapes.
+fn index_entries(files: &SiteFiles) -> Vec<IndexEntry> {
+    let script = text(files, "assets/search-index.js");
+    let body = script
+        .strip_prefix("window.TELOSDOC_INDEX={\"schema\":1,\"entries\":[")
+        .and_then(|rest| rest.strip_suffix("]};\n"))
+        .expect("index framing");
+    let mut chars = body.chars().peekable();
+    let mut strings = Vec::new();
+    let mut entries = Vec::new();
+    while let Some(c) = chars.next() {
+        match c {
+            '"' => {
+                let mut value = String::new();
+                while let Some(c) = chars.next() {
+                    match c {
+                        '"' => break,
+                        '\\' => match chars.next().unwrap() {
+                            'u' => {
+                                let hex: String = (0..4).map(|_| chars.next().unwrap()).collect();
+                                value.push(char::from_u32(u32::from_str_radix(&hex, 16).unwrap()).unwrap_or('\u{fffd}'));
+                            }
+                            'n' => value.push('\n'),
+                            other => value.push(other),
+                        },
+                        other => value.push(other),
+                    }
+                }
+                strings.push(Some(value));
+            }
+            'n' => {
+                for _ in 0..3 {
+                    chars.next();
+                }
+                strings.push(None);
+            }
+            _ => {}
+        }
+    }
+    // Keys and values alternate: key, value x5 per entry.
+    for chunk in strings.chunks(10) {
+        let value = |index: usize| chunk[index * 2 + 1].clone();
+        entries.push(IndexEntry {
+            title: value(0).unwrap(),
+            kind: value(1).unwrap(),
+            path: value(2).unwrap(),
+            anchor: value(3),
+            summary: value(4).unwrap(),
+        });
+    }
+    entries
+}
+
+#[test]
+fn t2_index_covers_pages_and_anchored_members_and_resolves() {
+    let files = site(&section(counter_records()));
+    let entries = index_entries(&files);
+    let pages = page_paths(&files);
+    let page_entries: BTreeSet<&str> = entries.iter().filter(|e| e.anchor.is_none()).map(|e| e.path.as_str()).collect();
+    assert_eq!(page_entries, pages.iter().map(String::as_str).collect::<BTreeSet<_>>());
+    assert!(entries.iter().any(|e| e.anchor.is_some()), "members are indexed");
+    for entry in &entries {
+        let html = text(&files, &entry.path);
+        if let Some(anchor) = &entry.anchor {
+            assert!(html.contains(&format!("id=\"{anchor}\"")), "{entry:?}");
+        }
+    }
+    let counter = entries.iter().find(|e| e.path == "types/counter.Counter.html" && e.anchor.is_none()).unwrap();
+    assert_eq!(counter.summary, "A counter that starts at a fixed value.");
+}
+
+#[test]
+fn t2_index_is_ascii_inert_and_independent_of_record_order() {
+    let reference = site(&section(counter_records()));
+    let script = text(&reference, "assets/search-index.js");
+    assert!(script.is_ascii());
+    let data = script.strip_prefix("window.TELOSDOC_INDEX=").unwrap();
+    for forbidden in ['<', '>', '&', '\''] {
+        assert!(!data.contains(forbidden), "{forbidden}");
+    }
+    for seed in 1..=8 {
+        let other = site(&section(shuffled(counter_records(), seed)));
+        assert_eq!(text(&other, "assets/search-index.js"), script, "seed {seed}");
+    }
+}
+
+#[test]
+fn t2_summaries_carry_no_markup_and_respect_the_bound() {
+    let hostile = "**b** <script>alert(1)</script> [l](javascript:alert(1)) \u{e9}\u{e9}\u{e9}\u{e9}\u{e9}\u{e9}\u{e9}\u{e9}";
+    let records = vec![record(
+        PortableDocumentationOwnerV1::Declaration(declaration(&["m"], &["T"])),
+        Some(hostile),
+        "",
+    )];
+    for max in [0usize, 7, 20, 240] {
+        let files = site_with(
+            &section(records.clone()),
+            &[],
+            SiteLimits {
+                max_search_summary_bytes: max,
+                ..SiteLimits::default()
+            },
+        )
+        .unwrap();
+        for entry in index_entries(&files) {
+            assert!(entry.summary.len() <= max, "{max}: {entry:?}");
+            assert!(!entry.summary.contains('<') && !entry.summary.contains("**"), "{entry:?}");
+        }
+    }
 }

@@ -26,7 +26,8 @@ dependency documentation, and incremental regeneration (P2).
 ## P2 progress
 
 - **T1 navigation: done, focused-tested** (2026-10-26). `assets/nav.js` data plus `assets/site.js` loader, bounded no-script fallback, on-this-page, pager, kind badges, coverage meter; contract §9.1 and `SITE-I11`. Outcome, measurements, and deviations are in the P2 plan under "T1 outcome".
-- T2–T8 not started.
+- **T2 search index: done, focused-tested** (2026-10-26). One file `assets/search-index.js` (`window.TELOSDOC_INDEX`, schema 1) instead of `search-index.json` (same file:// rationale as `nav.js`); contract §9.2; `max_search_entries`, `max_search_summary_bytes`. Index adds about 0.8 MB at 5,500 records (5.47 MB total at fallback cap 10). Not referenced by pages yet (T3).
+- T3–T8 not started.
 
 ## Run boundary
 

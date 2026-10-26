@@ -21,6 +21,12 @@ pub struct SiteLimits {
     /// page weight does not grow with the module count. It truncates a
     /// navigation aid, never documentation, so it is a cap and not an error.
     pub max_fallback_modules: usize,
+    /// Maximum number of entries in the search index: one per page and per anchored member.
+    pub max_search_entries: usize,
+    /// Maximum length of one search-result summary, in bytes, ellipsis included.
+    ///
+    /// Longer summaries are shortened rather than rejected: a summary is a hint, not documentation.
+    pub max_search_summary_bytes: usize,
 }
 
 impl Default for SiteLimits {
@@ -32,6 +38,8 @@ impl Default for SiteLimits {
             max_path_bytes: 200,
             max_anchor_bytes: 120,
             max_fallback_modules: 10,
+            max_search_entries: 50_000,
+            max_search_summary_bytes: 240,
         }
     }
 }

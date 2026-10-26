@@ -189,6 +189,7 @@ diagnostics.html
 assets/site.css
 assets/site.js
 assets/nav.js
+assets/search-index.js
 .telosdoc-site
 ```
 
@@ -358,6 +359,21 @@ and leaves the fallback in place when the data is absent.
   (`documented` clamped to `total`), omitted when `total` is 0, with the
   coverage sentence as its text content.
 
+### 9.2 Search index
+
+`assets/search-index.js` assigns `window.TELOSDOC_INDEX` a JSON document
+`{"schema":1,"entries":[…]}` (pure ASCII, no raw `< > & '`, loads from `file://`).
+Each entry has the fixed field order `title, kind, path, anchor, summary`:
+one entry per page and one per anchored member (members, bindings,
+implementations). `path` comes from the Router, `anchor` from placement (`null`
+for a page), and `summary` is the plain text of the record summary (the start of
+the body when there is none), whitespace-collapsed and cut on a character
+boundary to `max_search_summary_bytes` with a trailing `…` that counts toward the
+bound. Entries follow canonical page order, each page followed by its members, so
+the file depends only on the records. No ranking, scores, or HTML are stored.
+More than `max_search_entries` entries is `SiteError::LimitExceeded`. Pages do
+not reference the index until the search UI (T3).
+
 ---
 
 ## 10. Styling and security headers
@@ -390,6 +406,8 @@ SiteLimits {
     max_path_bytes: 200,
     max_anchor_bytes: 120,
     max_fallback_modules: 10,
+    max_search_entries: 50_000,
+    max_search_summary_bytes: 240,
 }
 ```
 
@@ -437,6 +455,9 @@ navigation: nav data hrefs equal the routed pages; sidebar, on-this-page,
             and pager links resolve; nav data is independent of record order
 unresolved/ambiguous links: inert code + diagnostic, never an href
 missing module record: page synthesised
+search index: entries = pages + anchored members; every path is a page and
+              every anchor an id in it; summaries carry no markup and respect the
+              bound on multi-byte text; ASCII-only, order independent
 limits: each limit trips with its typed error
 writer: non-empty foreign dir refused; owned dir rewritten
 legacy formats: human/markdown/json/html byte-identical to pre-change goldens

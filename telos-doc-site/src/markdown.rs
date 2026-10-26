@@ -147,14 +147,63 @@ fn alignment_class(alignment: Option<&Alignment>) -> &'static str {
     }
 }
 
+fn parser_options() -> Options {
+    Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS
+}
+
+/// Turns the shortcut reference ``[`Name`]`` into a link carrying the semantic marker.
+fn semantic_reference<'i>(link: BrokenLink<'i>) -> Option<(CowStr<'i>, CowStr<'i>)> {
+    let inner = link.reference.strip_prefix('`')?.strip_suffix('`')?;
+    (!inner.trim().is_empty() && !inner.contains('`')).then(|| (CowStr::from(format!("{SEMANTIC_MARKER}{}", inner.trim())), CowStr::from("")))
+}
+
+/// The readable text of Markdown `text`, on one line and at most `max_bytes` long.
+///
+/// Markup contributes nothing: emphasis, links, images, and headings keep only their text, and raw
+/// HTML is dropped. Whitespace runs become one space. A longer result is cut on a character
+/// boundary and ends in `…`, which counts toward `max_bytes`. The scan stops early on very long
+/// input, so the cost does not grow with the size of a body.
+pub fn plain_text(text: &str, max_bytes: usize) -> String {
+    let mut callback = semantic_reference;
+    let parser = Parser::new_with_broken_link_callback(text, parser_options(), Some(&mut callback));
+    let budget = max_bytes.saturating_mul(4).saturating_add(64);
+    let mut out = String::new();
+    for event in parser {
+        match event {
+            Event::Text(part) | Event::Code(part) => out.push_str(&part),
+            Event::SoftBreak | Event::HardBreak | Event::Rule | Event::End(_) => out.push(' '),
+            _ => {}
+        }
+        if out.len() > budget {
+            break;
+        }
+    }
+    let words = out.split_whitespace().collect::<Vec<_>>().join(" ");
+    truncate_with_ellipsis(words, max_bytes)
+}
+
+fn truncate_with_ellipsis(mut text: String, max_bytes: usize) -> String {
+    const ELLIPSIS: char = '…';
+    if text.len() <= max_bytes {
+        return text;
+    }
+    let keep = max_bytes.saturating_sub(ELLIPSIS.len_utf8());
+    let mut cut = keep.min(text.len());
+    while !text.is_char_boundary(cut) {
+        cut -= 1;
+    }
+    text.truncate(cut);
+    text.truncate(text.trim_end().len());
+    if max_bytes >= ELLIPSIS.len_utf8() {
+        text.push(ELLIPSIS);
+    }
+    text
+}
+
 /// Renders `text` as inert HTML.
 pub fn render(text: &str, links: &dyn SemanticLinks, mode: Mode) -> Rendered {
-    let options = Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS;
-    let mut callback = |link: BrokenLink<'_>| -> Option<(CowStr<'_>, CowStr<'_>)> {
-        let inner = link.reference.strip_prefix('`')?.strip_suffix('`')?;
-        (!inner.trim().is_empty() && !inner.contains('`')).then(|| (CowStr::from(format!("{SEMANTIC_MARKER}{}", inner.trim())), CowStr::from("")))
-    };
-    let parser = Parser::new_with_broken_link_callback(text, options, Some(&mut callback));
+    let mut callback = semantic_reference;
+    let parser = Parser::new_with_broken_link_callback(text, parser_options(), Some(&mut callback));
 
     let mut out = String::with_capacity(text.len() * 2);
     let mut semantic = Vec::new();
@@ -515,5 +564,32 @@ mod tests {
         assert!(rendered.flattened);
         assert!(rendered.html.starts_with("<pre class=\"raw-markdown\">"));
         assert!(!render("> > > x", &Fixed, Mode::Block).flattened);
+    }
+    #[test]
+    fn plain_text_keeps_only_readable_text() {
+        assert_eq!(plain_text("**b** <b>x</b> [l](u)", 240), "b x l");
+        assert_eq!(plain_text("See [`Name`] now", 240), "See Name now");
+        assert_eq!(plain_text("# Title\n\nline one\nline two", 240), "Title line one line two");
+        assert!(!plain_text("<script>alert(1)</script> [x](javascript:alert(1))", 240).contains('<'));
+    }
+
+    #[test]
+    fn plain_text_truncates_on_character_boundaries() {
+        let text = "é".repeat(200);
+        for max in 0..40 {
+            let out = plain_text(&text, max);
+            assert!(out.len() <= max, "{max}: {}", out.len());
+        }
+        let out = plain_text(&text, 11);
+        assert!(out.ends_with('…') && out.len() <= 11);
+        assert_eq!(plain_text("short", 240), "short");
+    }
+
+    #[test]
+    fn plain_text_survives_deep_nesting_and_long_input() {
+        let nested = format!("{}x", "> ".repeat(5_000));
+        assert!(plain_text(&nested, 240).len() <= 240);
+        let long = "word ".repeat(1_000_000);
+        assert!(plain_text(&long, 240).len() <= 240);
     }
 }

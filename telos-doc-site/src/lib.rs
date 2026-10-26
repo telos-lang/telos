@@ -12,6 +12,7 @@
 pub mod error;
 pub mod generate;
 pub mod html;
+mod json;
 pub mod label;
 pub mod limits;
 pub mod links;
@@ -22,6 +23,7 @@ mod page;
 pub mod path;
 pub mod placement;
 pub mod route;
+mod search;
 
 pub use error::SiteError;
 pub use generate::{CompilerDiagnostic, PackageLabel, SiteDiagnostic, SiteFiles, SiteInput, generate};

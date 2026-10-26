@@ -74,7 +74,7 @@ fn declaration_name(module: &[String], path: &[String]) -> String {
     }
 }
 
-fn page_label(key: &PageKey) -> String {
+pub(crate) fn page_label(key: &PageKey) -> String {
     match key {
         PageKey::Module(module) => module_name(module),
         PageKey::Declaration { module, path } => declaration_name(module, path),

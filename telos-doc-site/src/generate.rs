@@ -9,6 +9,7 @@ use crate::page::{PageCtx, render_declaration, render_diagnostics, render_index,
 use crate::path::SitePath;
 use crate::placement::PageKey;
 use crate::route::Router;
+use crate::search;
 use phalcom_compiler_artifact::presentation::PresentationSectionV1;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -168,9 +169,11 @@ pub fn generate(input: &SiteInput<'_>) -> Result<SiteFiles, SiteError> {
     output.insert(diagnostics_path, report.into_bytes())?;
     output.insert(SitePath::new("assets/site.css", limits.max_path_bytes)?, STYLESHEET.as_bytes().to_vec())?;
     output.insert(SitePath::new("assets/site.js", limits.max_path_bytes)?, LOADER.as_bytes().to_vec())?;
+    let root = SitePath::new("index.html", limits.max_path_bytes)?;
+    output.insert(SitePath::new("assets/nav.js", limits.max_path_bytes)?, nav.script(&router, &root).into_bytes())?;
     output.insert(
-        SitePath::new("assets/nav.js", limits.max_path_bytes)?,
-        nav.script(&router, &SitePath::new("index.html", limits.max_path_bytes)?).into_bytes(),
+        SitePath::new("assets/search-index.js", limits.max_path_bytes)?,
+        search::script(&model.pages, &router, &root, &limits)?.into_bytes(),
     )?;
 
     Ok(SiteFiles {

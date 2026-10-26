@@ -32,10 +32,17 @@ impl Router {
     /// Routes every key.
     pub fn build(keys: &BTreeSet<PageKey>, limits: &SiteLimits) -> Result<Self, SiteError> {
         check("max_pages", keys.len() + 2, limits.max_pages)?;
-        let mut taken: BTreeSet<String> = ["index.html", "diagnostics.html", "assets/site.css", "assets/site.js", "assets/nav.js"]
-            .iter()
-            .map(|path| (*path).to_owned())
-            .collect();
+        let mut taken: BTreeSet<String> = [
+            "index.html",
+            "diagnostics.html",
+            "assets/site.css",
+            "assets/site.js",
+            "assets/nav.js",
+            "assets/search-index.js",
+        ]
+        .iter()
+        .map(|path| (*path).to_owned())
+        .collect();
         let mut paths = BTreeMap::new();
         for key in keys {
             let (directory, name) = base_name(key);

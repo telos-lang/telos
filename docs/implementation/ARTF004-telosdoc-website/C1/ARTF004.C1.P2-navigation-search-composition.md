@@ -78,6 +78,10 @@ T1/T2/T5/T6 stay inside `telos-doc-site`.
 4. Kind badges and the coverage meter on the index page, derived from `DocumentationCoverageV1`.
 5. Tests: sidebar entries equal the set of generated module and declaration pages; every nav `href` resolves (reuse P1 relative-link checker); nav content is independent of record order (SITE-I3/I4).
 
+### T2 outcome
+
+Implemented in `telos-doc-site` (`src/search.rs`, `src/json.rs`, `markdown::plain_text`), contract §9.2. Deviation: one file `assets/search-index.js` (`window.TELOSDOC_INDEX=…`), not `search-index.json`, so it loads from `file://` like `nav.js`. Tests: `t2_*` (3 acceptance), `plain_text_*` (3 unit), limit trip for `max_search_entries`. `render` now shares `parser_options()` and the semantic broken-link callback with `plain_text`; markdown tests and legacy goldens (telos-cli) green. Scale probe, 5,500 records: 531 files, 5,474,167 bytes at cap 10.
+
 ### T1 outcome
 
 Implemented in `telos-doc-site` (`src/nav.rs`, `src/page.rs`, `assets/site.js`, `assets/site.css`), contract §9.1 and `SITE-I11` added.
