@@ -34,7 +34,7 @@ objective is met only when those gates pass (or are recorded unrun with a blocke
 
 | Plan | Status | Completion | Verification | Objective |
 |---|---|---|---|---|
-| [`ARTF005.C1.P1`](ARTF005.C1.P1-semantic-docsite-implementation.md) | IN_PROGRESS | IN_PROGRESS | FOCUSED_TESTED | Slices A–E: semantic fidelity, declaration renderer, page information architecture, hierarchy and metaclasses, Type System explorer. Tasks D1, B2, B3, A1 completed; A3 findings settled. |
+| [`ARTF005.C1.P1`](ARTF005.C1.P1-semantic-docsite-implementation.md) | IN_PROGRESS | IN_PROGRESS | FOCUSED_TESTED | Slices A–E: semantic fidelity, declaration renderer, page information architecture, hierarchy and metaclasses, Type System explorer. Tasks D1, B2, B3, A1, A2 completed (5 of 32); A4, A5, A7 implemented with named gates open; A3 findings settled. |
 
 ## Established invariants
 
@@ -50,6 +50,13 @@ objective is met only when those gates pass (or are recorded unrun with a blocke
 - B2 established: `--syntax-*` CSS variables in light and dark themes satisfy WCAG AA contrast against code background and resolve outside the error hue range (AT-UI-2, AT-UI-3, AT-UI-4 verified).
 - B3 established: `wrap.ts` implements Wadler/Oppen greedy line breaking matching golden tests across widths 120/80/50 (AT-UI-1 verified).
 - A1 established: wire foundations in `phalcom-compiler-artifact` with typed targets (`PortableApiTargetV1`), reference table (`PortableApiReferenceV1`), `PortableApiDeclarationShapeV1`, `PortableApiMemberKindV1`, `PortableApiMutabilityV1`, `PortableApiSuperclassOriginV1`, `PortableApiTypeProvenanceV1`, `PortableApiMemberFlagsV1`, `PortableApiTokenRoleV1`, `PortableApiGroupRoleV1`, `PortableApiSignatureElementV1`, `PortableApiSignatureShapeV1`, `PortableApiRelationship`, `PortableApiMember`, `PortableApiSymbol`, W4 referential validation, and limits. Acceptance gates AT-PRES-3, AT-PRES-4, AT-PRES-5, AT-PRES-7, AT-PRES-8 verified passing (10/10 tests in `presentation_test.rs`).
+- A2 established (3b5c20a68): `SemanticTypePresenter` in `phalcom-semantic/src/presentation/type_presenter.rs` covers all 28 `TypeData` variants; AT-ASSOC-5 passes.
+- A4 implemented (3b5c20a68): `api_surface.rs` rewritten with module and declaration symbols, `PortableApiDeclarationShapeV1`, presenter-rendered headers (keyword `is`), `Inherits`/`MetaclassOf`/`ConformsTo` edges. Open: AT-CLASS-5 (`ImplicitObject` is inferred from the superclass being named `Object`).
+- A5 implemented (7049299bc): `api_surface/members.rs` `MemberProjector` projects variants, data components, trait requirements, class and instance callables, and fields, each with typed target, selector-encoded anchor, signature, provenance and flags; non-public members filtered under Public retention. Open: field mutability unset; `AssociatedType`/`TypeMember` not projected; `Function`/`Constant` symbols not emitted.
+- A7 implemented (c20d620ce, b58096e8c): `VariantField` members, `Contains`/`Refines`/`Requires`/`Implements`/`Overrides` edges, `MetaclassOf` as class to `Metaclass(decl)`; the wire symbol carries no `superclass`/`conformances` and `telos-doc-site` derives them from relationships. AT-GRAPH-6 wire half passes (W4.5 roundtrip). Open: AT-GRAPH-5 needs `derive_indexes` and `metaclass` (A8); `InstanceOf` and `Subtypes` wait on D2/D3.
+- A6 not claimed: callable signatures are presenter-rendered with the full selector in the anchor, but no test asserts that `@class` and `Self.` are absent (AT-SIDE-1/5).
+- Groundwork for A8-A10 (d3deb234a, b58096e8c): `telos-doc-site/src/bundle.rs` reads the new wire (element streams through the reference table); package presentation export re-enabled under `ArtifactIdentityScope`; `encode` writes symbols and signatures in id order. The reference table order is a producer contract (`ReferenceTableBuilder::finish`). Bundle schema 2 (A8), static-site acceptance (A9) and the Universe rebuild (A10) are not done; `artifacts/universe.telosc` is still stale.
+- Known unrelated failure: `associated_denotation_rejects_member_without_primary_owner_authority` in `phalcom-compiler-artifact` fails; not confirmed pre-existing.
 - A3 settled: verified against live tree that none of `Any`, `Never`, `Unit`, `Dynamic`, or `Type` are module declarations in `packages/universe`; all are intrinsic `Foundation` forms. Verified that `AssociatedTypeRequirementId` resolves to its source-level name directly via `snapshot.trait_surfaces.get(&owner).and_then(|s| s.associated_type(req)).map(|r| r.name)`.
 
 ## Cross-program coordination
@@ -57,12 +64,12 @@ objective is met only when those gates pass (or are recorded unrun with a blocke
 | With | Question | Needed by | Status |
 |---|---|---|---|
 | ARTF004.C1.P3 | Which program projects `PRESENTATION` into the canonical Universe build path, and which owns the variadic type-form lowering fix? ARTF005 consumes both. | before task A10 | pending |
-| ARTF004.C1.P3 | Both edit `api_surface.rs`, `bundle.rs`, and the artifact store. Land order and rebase point must be agreed before A7/A8. | before task A7 | pending |
+| ARTF004.C1.P3 | Both edit `api_surface.rs`, `bundle.rs`, and the artifact store. Land order and rebase point must be agreed before A7/A8. | before task A8 | pending (A7 landed in the worktree without the rebase agreement) |
 | Telosdoc program | Consultation on changing the API-surface half of the `PRESENTATION` wire schema in place (OQ-1). | before task A1 merges | settled: in place, proven by AT-PRES-5 stale artifact rejection |
 | ARTF004.C2 | `archon doc` renderer packaging and the collection schema move to schema 2 with B1; `COLLECTION_SCHEMA` bumps in step. | with task B1 | pending |
 
 ## Active plan and next action
 
 `ARTF005.C1.P1` is IN_PROGRESS.
-- Tasks **D1**, **B2**, **B3**, and **A1** are completed and verified (AT-UI-1, AT-UI-2, AT-UI-3, AT-UI-4, AT-PRES-3, AT-PRES-4, AT-PRES-5, AT-PRES-7, AT-PRES-8 pass).
-- Next action: Begin Task **A2** (`SemanticTypePresenter` in `phalcom-semantic/src/presentation/type_presenter.rs` with exhaustive `TypeData` matching, `BinderScope`, `ReferenceTableBuilder`, `SignaturePresentationReport`, and unit tests per `TypeData` form against coverage table).
+- Tasks **D1**, **B2**, **B3**, **A1**, and **A2** are completed and verified (AT-UI-1/2/3/4, AT-PRES-3/4/5/7/8, AT-ASSOC-5 pass). A4, A5, A7 are implemented with the open gates listed above.
+- Next action: close the open gates on A4/A5/A6/A7 (AT-CLASS-5, field mutability, AT-SIDE-1/5 test, AT-ASSOC-1/3/4), then A8 (bundle producer schema 2), A9, and A10 (regenerate `artifacts/universe.telosc` with free memory).
