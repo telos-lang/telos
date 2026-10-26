@@ -121,6 +121,7 @@ TLD-I10 stripping PRESENTATION is execution-inert
 | `lsp-integration.md` | Retire raw-source Phaldoc rescanning |
 | `native-documentation.md` | Source/native documentation precedence and unification |
 | `cli-and-tooling.md` | `telos doc`, inspect presentation, verify, retention flags |
+| `site-generation.md` | Multi-page static documentation site (`telos doc --format site`, ARTF004) |
 | `observability.md` | Counters and zero-work invariants |
 
 ### Execution program
