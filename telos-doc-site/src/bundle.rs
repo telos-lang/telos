@@ -252,7 +252,7 @@ fn binding_symbol(entry: &Entry<'_>, module: &[String], index: &LinkIndex) -> Op
 
 /// Projects `input` into an `ApiDocBundle`.
 ///
-/// Fails like [`generate`](crate::generate) on duplicate owners and over-long anchors.
+/// Fails like [`generate`](crate::generate()) on duplicate owners and over-long anchors.
 pub fn generate_bundle(input: &SiteInput<'_>) -> Result<Bundle, SiteError> {
     let model = SiteModel::build(&input.section.records, &input.limits)?;
     let index = LinkIndex::build(input.section.records.iter().map(|record| &record.owner));
