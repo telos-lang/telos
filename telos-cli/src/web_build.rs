@@ -1,6 +1,6 @@
 //! Builds the React documentation site from a projected `ApiDocBundle` (`telos doc --format web`).
 //!
-//! The bundle is written to `target/.telos/doc-build/<package>/<version>/api-docs.json`, the
+//! The bundle is written beneath the requested documentation output, the
 //! `apps/telos-docs` build reads it through `TELOS_DOCS_BUNDLE`, and the prerendered output is
 //! copied into the output directory. The output is written only when it is absent, empty, or a
 //! previous web build (it holds the marker file); the app never inspects source (spec §4).
@@ -63,7 +63,12 @@ pub fn build(app: &Path, output: &Path, package: &PackageLabel, bundle: &str) ->
         return Err(CliError::usage(format!("{} is not the telos-docs app (no package.json); pass --web-app", app.display())));
     }
     check_target(output)?;
-    let input_dir: PathBuf = Path::new("target/.telos/doc-build").join(safe_component(&package.name)).join(safe_component(&package.version));
+    let input_dir: PathBuf = output
+        .parent()
+        .ok_or_else(|| CliError::usage(format!("{} has no parent documentation directory", output.display())))?
+        .join(".build")
+        .join(safe_component(&package.name))
+        .join(safe_component(&package.version));
     fs::create_dir_all(&input_dir).map_err(|error| io_error(&input_dir, error))?;
     let bundle_file = input_dir.join("api-docs.json");
     fs::write(&bundle_file, bundle).map_err(|error| io_error(&bundle_file, error))?;
