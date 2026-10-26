@@ -15,6 +15,8 @@ use phalcom_compiler_artifact::presentation::{
 };
 use phalcom_modules::ModuleId;
 
+mod members;
+
 use crate::documentation::DocumentationOwnerId;
 use crate::identity::DeclarationId;
 use crate::metadata::stable_identity::to_stable_declaration;
@@ -67,7 +69,7 @@ fn metaclass_ref(refs: &mut ReferenceTableBuilder, decl: &DeclarationId) -> u32 
 }
 
 /// Generic signature of a declaration, whichever table owns it.
-fn declaration_generics<'a>(snapshot: &'a SemanticSnapshot, decl: &DeclarationId) -> Option<&'a GenericSignature> {
+pub(self) fn declaration_generics<'a>(snapshot: &'a SemanticSnapshot, decl: &DeclarationId) -> Option<&'a GenericSignature> {
     snapshot
         .declarations
         .get(decl)
@@ -245,6 +247,23 @@ pub fn build_api_surface(
                 },
             );
 
+            let mut projector = members::MemberProjector {
+                snapshot,
+                owner: decl_id,
+                symbol_id: &symbol_id,
+                retention,
+                refs: &mut refs,
+                report: &mut report,
+                signatures: &mut signatures,
+                total_eligible: &mut total_eligible,
+                members: Vec::new(),
+            };
+            projector.variants();
+            projector.data_components();
+            projector.trait_requirements();
+            projector.surface_members();
+            let members = projector.members;
+
             symbols.push(PortableApiSymbol {
                 id: symbol_id.into(),
                 module: module_boxed.clone(),
@@ -256,7 +275,7 @@ pub fn build_api_surface(
                 signature_id: Some(sig_id),
                 summary: decl_doc.and_then(|d| d.summary.clone()),
                 body_markdown: decl_doc.map(|d| d.body_markdown.clone()),
-                members: Box::new([]),
+                members: members.into_boxed_slice(),
             });
         }
     }
