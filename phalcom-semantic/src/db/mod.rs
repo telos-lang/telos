@@ -75,6 +75,7 @@ pub struct SemanticDb {
     revision_revalidated: BTreeSet<QueryKey>,
     transaction: Option<SemanticDbUndoJournal>,
     query_recompute_started: BTreeMap<QueryKey, Instant>,
+    incremental: Option<crate::incremental::IncrementalRevision>,
 }
 
 #[derive(Debug)]
@@ -139,6 +140,7 @@ impl SemanticDb {
             revision_revalidated: BTreeSet::new(),
             transaction: None,
             query_recompute_started: BTreeMap::new(),
+            incremental: None,
         }
     }
 
@@ -158,6 +160,7 @@ impl SemanticDb {
             revision_revalidated: BTreeSet::new(),
             transaction: None,
             query_recompute_started: BTreeMap::new(),
+            incremental: None,
         }
     }
 
@@ -589,6 +592,47 @@ impl SemanticDb {
             }
         }
         None
+    }
+
+    /// Starts persisted red/green evaluation over the previous generation's
+    /// evidence graph, replacing any revision already in progress.
+    pub fn begin_incremental_revision(&mut self, previous: Arc<crate::incremental::IncrementalQueryGraphV1>) {
+        self.incremental = Some(crate::incremental::IncrementalRevision::new(previous));
+    }
+
+    /// The persisted red/green revision in progress, if any.
+    pub fn incremental_revision(&self) -> Option<&crate::incremental::IncrementalRevision> {
+        self.incremental.as_ref()
+    }
+
+    /// Ends the persisted red/green revision, returning it for publication.
+    pub fn take_incremental_revision(&mut self) -> Option<crate::incremental::IncrementalRevision> {
+        self.incremental.take()
+    }
+
+    /// Decides from the previous generation's evidence graph whether `key`
+    /// is still valid, without running its provider.
+    ///
+    /// Without a revision in progress, for a session-only family
+    /// ([`crate::incremental::incremental_query_persistence`]), or for a key
+    /// with no portable encoding, the result is `NeedsEvaluation(NoPrior)`.
+    /// Dependencies are validated recursively; `oracle` supplies their current
+    /// inputs and runs their providers only when they cannot be marked green.
+    pub fn try_mark_green(
+        &mut self,
+        key: &QueryKey,
+        current_input: QueryFingerprint,
+        identity: &crate::metadata::stable_identity::StableIdentityContext<'_>,
+        oracle: &mut dyn crate::incremental::GreenOracle,
+    ) -> crate::incremental::GreenResult {
+        let no_prior = crate::incremental::GreenResult::NeedsEvaluation(InvalidationReason::NoPrior);
+        if !crate::incremental::incremental_query_persistence(key.kind()).persists_evidence() {
+            return no_prior;
+        }
+        let (Some(revision), Some(stable)) = (self.incremental.as_mut(), crate::incremental::StableQueryKeyV1::from_query_key(key, identity)) else {
+            return no_prior;
+        };
+        revision.try_mark_green(&stable, current_input, oracle)
     }
 
     /// Ready local query states with their recorded dependency edges, in key

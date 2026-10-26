@@ -245,6 +245,7 @@ fn compile_universe_candidate(prior: Option<&PriorBuild<'_>>, limits: &Validatio
     }
 
     let mut stats = BuildStats::default();
+    let mut incremental_graph = None;
     let formal_image = if prior.disposition == Disposition::Relowered {
         stats.queries_reused = query_kind_counts(loaded.formal_image.query_image().entries().map(|(key, _)| key));
         loaded.formal_image.clone()
@@ -260,10 +261,22 @@ fn compile_universe_candidate(prior: Option<&PriorBuild<'_>>, limits: &Validatio
             Ok(session) => session.with_product_request(phalcom_semantic::request::SemanticProductRequest::canonical_compiler_image()),
             Err(error) => return cold_universe_candidate(limits, Some(error.to_string())),
         };
+        if let Some(previous) = prior.incremental_graph {
+            session.db_mut().begin_incremental_revision(std::sync::Arc::new(previous.clone()));
+        }
         let t_sem = std::time::Instant::now();
         let image = phalcom_semantic::canonical_image::rebuild_universe_formal_image(&provider, &mut session, module_graph_changed)
             .map_err(|error| format!("incremental Universe analysis failed: {error}"))?;
         let sem_ns = t_sem.elapsed().as_nanos() as u64;
+        // A prior is offered only under the current semantic producer, so its
+        // manifest names the producer the next load validates against.
+        // Universe owners are builtin, so an empty project universe suffices.
+        let graph = phalcom_semantic::incremental::capture_incremental_graph(
+            session.db(),
+            &phalcom_modules::project::ProjectUniverse::new(),
+            prior.manifest.producer_fingerprints.semantic.0,
+        );
+        incremental_graph = Some(graph.encode());
         stats.phase_timings.semantic_ns = sem_ns;
 
         let recomputed = session.db().revision_recomputed_keys().cloned().collect::<std::collections::BTreeSet<_>>();
@@ -301,7 +314,7 @@ fn compile_universe_candidate(prior: Option<&PriorBuild<'_>>, limits: &Validatio
     load_universe_telosc_from_bytes(&built.bytes, limits).map_err(|error| format!("Universe candidate validation failed: {error}"))?;
     stats.phase_timings.validate_ns += t_val.elapsed().as_nanos() as u64;
 
-    Ok(CompiledArtifact { bytes: built.bytes, stats, source_digest: None, warm_start_rejection: None, incremental_graph: None })
+    Ok(CompiledArtifact { bytes: built.bytes, stats, source_digest: None, warm_start_rejection: None, incremental_graph })
 }
 
 fn query_kind_counts<'a>(keys: impl IntoIterator<Item = &'a phalcom_semantic::db::QueryKey>) -> BTreeMap<phalcom_semantic::db::QueryKind, usize> {

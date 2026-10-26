@@ -7,6 +7,7 @@
 //! producer, or budget failure discards the graph and the build continues cold.
 
 pub mod format;
+pub mod green;
 pub mod policy;
 
 pub use format::{
@@ -14,3 +15,4 @@ pub use format::{
     IncrementalQueryEvidenceV1, IncrementalQueryGraphV1, StableQueryKeyV1, capture_incremental_graph,
 };
 pub use policy::{IncrementalQueryPersistence, incremental_query_persistence};
+pub use green::{CachedValueAvailability, ExecutedQuery, GreenOracle, GreenResult, IncrementalGraphBuilder, IncrementalRevision};

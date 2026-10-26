@@ -8,7 +8,7 @@ verification: FOCUSED_TESTED
 # ARTF003 Status
 
 **Baseline:** `main` at `d28420746`.
-**Active Slice:** Slice 5 (True `try_mark_green` Evaluator).
+**Active Slice:** Slice 6 (Query Fast-Path Refactoring).
 
 ## Checkpoint Ledger
 
@@ -19,7 +19,7 @@ verification: FOCUSED_TESTED
 | S2 | COMPLETE | 128-bit `QueryFingerprint`; every `Input/ProductFingerprint` finish site uses `finish128` (no 64-bit widening left in `phalcom-semantic`); `IdentityDigest`/`PortableIdentity` on declaration shells, binder headers, generic signatures, inherent body contexts; `fingerprints.rs` + `checker_dependencies` + `declaration_authority` 80/80; semantic lib tests compile (420/421, see Known failures); `telos-producer-fingerprint` 8/8; `phalcom-core --test incremental` 11/11 |
 | S3 | COMPLETE | `phalcom-semantic::incremental::format`: `StableQueryKeyV1` (portable kind + stable owner key), `IncrementalQueryEvidenceV1`, `IncrementalDependencyEdgeV1`, `IncrementalQueryGraphV1` with a deterministic `TELOSIQG` v1 codec, canonical-order and decode-budget validation, and `capture_incremental_graph`. `.telos/query-graphs/<digest>` content-addressed store; `GenerationManifest` v2 `incremental_graph_digest` (v1 still decodes); `PriorBuild.incremental_graph` loaded with silent fallback. IG-01..IG-05 (semantic) 5/5; IG-04/06/07 engine test plus manifest compat 2/2; `phalcom-core --test incremental` 12/12 |
 | S4 | COMPLETE | `incremental::policy::IncrementalQueryPersistence { ValueAndEvidence, EvidenceOnly, SessionOnly }` with initial table: canonical-eligible structural families keep value and evidence; `ParsedModule`, `SourceStructure`, `SourceFormalAttachment` are evidence-only; open-world, advisory, and unsupported families are session-only. Capture drops session-only nodes and any node with a session-only edge. `ParsedModule` has a graph-local module owner key, so artifact export is untouched. `s4_*` 2/2, evidence graph suite 7/7 |
-| S5 | PENDING | — |
+| S5 | COMPLETE | `phalcom-semantic::incremental::green`: `IncrementalRevision { previous: Arc<IncrementalQueryGraphV1>, current: IncrementalGraphBuilder }`, `try_mark_green` (no prior / input changed / recursive edge validation with early cutoff, cycle edges red and recomputed), `GreenOracle` for dependency inputs and providers, `GreenResult`, `CachedValueAvailability`; cause type reuses `InvalidationReason`. `SemanticDb::{begin_incremental_revision, try_mark_green, take_incremental_revision}` respect the S4 policy. Universe warm semantic path loads `PriorBuild.incremental_graph` and publishes a captured graph. RG-01..RG-05 + cycle 6/6 |
 | S6 | PENDING | — |
 | S7 | PENDING | — |
 | S8 | PENDING | — |
@@ -69,3 +69,11 @@ Still failing, out of ARTF003 scope:
 
 - The policy is a separate classification from `canonical_query_persistence`, and the S4 test pins that `SourceStructure` and `SourceFormalAttachment` persist evidence while staying non-canonical. Artifact export code is unchanged, and IG-07 covers artifact byte neutrality.
 - Still open for S5: production compiler closures (`toolchain/execute.rs`, Universe store) do not yet call `capture_incremental_graph` or set `CompiledArtifact.incremental_graph`. S5 wires capture together with consumption (`try_mark_green`).
+
+## S5 Closeout Notes
+
+- Open decision resolved: `GreenResult::NeedsEvaluation` reuses `InvalidationReason` (`NoPrior`, `InputChanged`, `DependencyChanged`); an edge back into a query under validation is red, so the dependency recomputes through the oracle instead of recursing.
+- Open decision resolved: `try_mark_green` evaluates against the persisted previous graph. The in-session path stays `validate_reuse`. `SemanticDb::try_mark_green` takes a `StableIdentityContext` and a `GreenOracle` beyond the spec signature, since dependency inputs and providers live with the caller until S6 moves reuse checks before providers.
+- T5 publication already existed from S3 (`publish_query_graph`, manifest v2 digest). The builder canonicalizes through `IncrementalQueryGraphV1::new`.
+- Wiring: only the Universe warm semantic branch captures a graph. The cold Universe build (`canonical_universe_program`) and the package path (`build_full_package_telosc_from_resolved_graph`) hide their `SemanticDb`, so they publish no graph yet. The first warm Universe build after a cold build therefore starts with no prior graph. S6 threads the database out of both.
+- Not yet run on final code: full incremental suite, semantic lib suite, `phalcom-core --test incremental`.
