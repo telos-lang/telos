@@ -105,6 +105,30 @@ from a single debug run. Mutable resumption is not presently a demonstrated
 speedup. The cold fixture was written outside the repository for focused
 consumer tests; the committed Universe artifact was not regenerated.
 
+## Universe edit matrix
+
+`telos-cli/tests/universe_edits.rs` (ignored; about 26 minutes) copies the
+Universe tree, injects it through `PHALCOM_UNIVERSE_LIVE_ROOT` (live-source
+binaries only), and at every step builds the tree incrementally against one
+persistent state and cold (`--fresh`) against another. One run passed: 1 test,
+1582 s, debug binary. Every step's incremental artifact is byte-identical to
+the cold artifact of the same tree: base, body-only edit (`math/reduction.ph`),
+new public method on `FloatReduction`, module add, module rename, module
+delete, then revert of both remaining edits, which reproduced the base bytes.
+All warm steps reported `Incremental`; the delete step retired 6 query roots
+and the body edit retired none.
+
+Correctness is established for this matrix. Scoping is not. `--explain` for the
+one-line body edit reported 9570 recomputed and 2856 revalidated queries, with
+`ParsedModule=177` (every module) and `CallableBody=1591` recomputed versus 3
+revalidated. Warm builds took 113–117 s against 109–114 s cold. The other
+steps recompute the same families (9573–9589 queries). So `UIC-02` (recomputed
+keys limited to the edited module's dependents) is **not met**: seeded
+resumption currently reruns essentially all analysis. Likely cause, unverified:
+seeded products or their input fingerprints still carry store identity or
+revision state that does not match the rebuilt session, so every row fails
+validation. Diagnose this by query kind before any speedup work.
+
 ## Architectural amendment
 
 The final re-lowering comparison isolated generic evidence slot numbering:
@@ -135,7 +159,7 @@ same allocation-permutation regression.
 
 ## Deferred acceptance
 
-S4 source-edit/deletion/history fixtures and S6 real-package acceptance are still
-open. Package-owned query rebasing is not implemented. S5 is deferred under the
+S4 recomputation scoping (`UIC-02`/`UIC-03` subset bounds) and S6 real-package
+acceptance are still open. Package-owned query rebasing is not implemented. S5 is deferred under the
 plan's optional measured-cost rule, based on the focused timings in STATUS.md.
 S7 is untouched. No release-complete claim is made.

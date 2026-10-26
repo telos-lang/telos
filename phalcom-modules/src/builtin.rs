@@ -76,6 +76,26 @@ impl std::fmt::Display for UniverseSourceMode {
     }
 }
 
+/// Environment variable redirecting the live Universe source root.
+///
+/// Honored only when the binary was built in [`UniverseSourceMode::Live`]; embedded
+/// binaries always serve their compiled-in source. It exists so edit fixtures can
+/// mutate a copy of the Universe tree instead of the checkout.
+pub const UNIVERSE_LIVE_ROOT_ENV: &str = "PHALCOM_UNIVERSE_LIVE_ROOT";
+
+/// Returns the directory holding the Universe source this binary serves.
+///
+/// In live mode this is [`UNIVERSE_LIVE_ROOT_ENV`] when set and non-empty, else the
+/// checkout's `packages/universe/src` recorded at build time.
+pub fn universe_source_root() -> PathBuf {
+    if universe_source_mode() == UniverseSourceMode::Live {
+        if let Some(root) = std::env::var_os(UNIVERSE_LIVE_ROOT_ENV).filter(|value| !value.is_empty()) {
+            return PathBuf::from(root);
+        }
+    }
+    PathBuf::from(UNIVERSE_ROOT_PATH)
+}
+
 /// Returns the Universe source mode compiled into this binary.
 pub fn universe_source_mode() -> UniverseSourceMode {
     match UNIVERSE_SOURCE_MODE {
@@ -276,7 +296,7 @@ impl UniverseSourceProvider {
         let source = match universe_source_mode() {
             UniverseSourceMode::Embedded => Source::Embedded,
             UniverseSourceMode::Live => Source::Live {
-                root: PathBuf::from(UNIVERSE_ROOT_PATH),
+                root: universe_source_root(),
                 tree: Arc::clone(&GLOBAL_LIVE_TREE),
             },
         };
@@ -309,7 +329,7 @@ impl UniverseSourceProvider {
             source: match universe_source_mode() {
                 UniverseSourceMode::Embedded => Source::Embedded,
                 UniverseSourceMode::Live => Source::Live {
-                    root: PathBuf::from(UNIVERSE_ROOT_PATH),
+                    root: universe_source_root(),
                     tree: Arc::clone(&GLOBAL_LIVE_TREE),
                 },
             },

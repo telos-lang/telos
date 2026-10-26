@@ -145,7 +145,7 @@ pub fn build_universe_artifact(
     force_cold: bool,
     explain: bool,
 ) -> Result<BuildReport, BuildError> {
-    let universe_root = PathBuf::from(phalcom_modules::builtin::UNIVERSE_ROOT_PATH);
+    let universe_root = phalcom_modules::builtin::universe_source_root();
     let request = BuildRequest {
         package_root: &universe_root,
         package_name: "universe".to_string(),

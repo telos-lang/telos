@@ -109,14 +109,15 @@ work encountered after this delivery.
 
 1. Preserve the passing same-input Universe warm-mode comparison. Its three
    paths match every section and whole cold bytes; keep the oracle intact.
-2. Add focused S4 fixtures for body-only/interface edits and module
-   addition/deletion/rename. Compare cold with each relevant warm history and
-   inspect retirement/query counts. Existing same-input equivalence does not
-   prove this acceptance matrix. The observed mutable rebuild took roughly
-   125–130 seconds versus about 119 seconds for cold analysis and capture;
-   do not infer a speedup from resumption. Inspect recomputation by query kind,
-   including source-body input fingerprints that still contain store identity,
-   before making performance claims.
+2. Edit-matrix fixture exists (`telos-cli/tests/universe_edits.rs`, ignored) and
+   passes byte equivalence for body, interface, add, rename, delete, and revert.
+   It exposed that resumption recomputes nearly all queries after a one-line
+   body edit (9570 recomputed, `ParsedModule` 177 of 177). Diagnose by query
+   kind with `telos universe build --explain`: which seeded rows fail
+   validation first, and why (store identity or revision state in source-body
+   input fingerprints is the leading suspect, unverified). Then tighten the
+   test to assert `UIC-02`/`UIC-03` subset bounds. Do not claim a speedup
+   before that.
 3. Implement package-owned mutable query reconstruction. A published package
    identity includes a source-derived fingerprint, so old owned identities must
    be explicitly rebased into the current source world while dependency

@@ -38,7 +38,7 @@ Recorded in this pass:
 | S1 | COMPLETE | Commit `b1ed9993d`; tests LS-01..LS-04 passed |
 | S2 | COMPLETE | Commit `647f90493`; tests PF-01..PF-04, IC-01, IC-11, IC-16..IC-19 passed |
 | S3 | COMPLETE | `098aada2e`, records `db5959de8`; focused UIC evidence retained |
-| S4 | IN_PROGRESS / PARTIAL | Mutable prior-query seeding, retirement-aware export, Universe stage selection, and reconstructed-image re-lowering implemented; focused acceptance remains open |
+| S4 | IN_PROGRESS / PARTIAL | Mutable prior-query seeding, retirement-aware export, Universe stage selection, reconstructed-image re-lowering, and the edit-matrix byte-equivalence test implemented; query recomputation is not yet scoped to dependents |
 | S5 | DEFERRED | Optional under S5's measured-cost clause; no per-module executable cache implemented |
 | S6 | IN_PROGRESS / PARTIAL | Package state, no-op reuse, container reassembly, output placement, and clean implemented; source edits still compile packages cold |
 | S7 | NOT_STARTED | — |
@@ -103,8 +103,10 @@ no incremental performance improvement is claimed.
 
 Still open:
 
-- Universe source-body/interface edits, module addition/deletion/rename, and
-  history independence have not completed the S4 acceptance matrix.
+- Universe edit matrix (body, interface, module add/rename/delete, revert)
+  passes byte equivalence with cold builds. Recomputation is not scoped: a
+  one-line body edit recomputed 9570 queries, so the `UIC-02` subset bound
+  is unmet and no incremental speedup exists.
 - Package-owned semantic identity rebasing and warning/diagnostic replay remain
   unimplemented. A changed package rebuilds cold; it is not reported as semantic
   incremental reuse.
@@ -117,6 +119,7 @@ Still open:
   The user authorized targeted verification only.
   Committed Universe artifact freshness was not certified.
 
-Next action: consume [S4-S6-handoff.md](S4-S6-handoff.md), finish the outstanding
-S4 focused cases, then address package-owned query resumption. Preserve the
+Next action: consume [S4-S6-handoff.md](S4-S6-handoff.md); find why seeded
+queries are recomputed rather than revalidated after a one-module edit, then
+address package-owned query resumption. Preserve the
 established loader authority and full artifact validation boundaries.

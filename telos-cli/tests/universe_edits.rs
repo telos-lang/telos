@@ -1,0 +1,163 @@
+//! S4 edit matrix for the incremental Universe build (ARTF002 `UIC-02`, `UIC-03`).
+//!
+//! Each step edits a private copy of the Universe tree, builds it incrementally
+//! against a persistent state directory, builds the same tree cold into a second
+//! state directory, and requires byte-identical artifacts. The sequence ends by
+//! reverting every edit, which must reproduce the first artifact regardless of
+//! the history that led there.
+//!
+//! The matrix needs minutes per step, so it is `#[ignore]`d. Run it with
+//! `cargo test -p telos-cli --test universe_edits -- --ignored --nocapture`. It
+//! requires a `telos` binary built with live Universe source (the workspace
+//! default), because the edited tree is injected through
+//! `PHALCOM_UNIVERSE_LIVE_ROOT`.
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+/// Environment variable that redirects the live Universe source root.
+const LIVE_ROOT_ENV: &str = "PHALCOM_UNIVERSE_LIVE_ROOT";
+
+const REDUCTION: &str = "math/reduction.ph";
+const MATH_PACKAGE: &str = "math/package.ph";
+const SUM_MESSAGE: &str = "Float sum is outside the finite binary64 range";
+const SUM_MESSAGE_EDITED: &str = "Float sum is outside the finite binary64 range.";
+const LOG_ADD_EXP_ANCHOR: &str = "  /// Computes stable log-add-exp";
+const IDENTITY_METHOD: &str = "  /// Returns the additive identity of stable reductions.\n  @class\n  identity -> Float { return 0.0 }\n\n";
+const EXPOSE_ANCHOR: &str = "expose .complex\n";
+const FIXTURE_MODULE: &str = "//! Fixture module for the S4 edit matrix.\n\n/// Reports a fixture failure.\nclass NumericalFixtureError is Error {}\n\nexport NumericalFixtureError\n";
+
+/// The result of one `telos universe build` invocation.
+struct Built {
+    bytes: Vec<u8>,
+    /// Lines `telos --explain` wrote to stderr.
+    explain: String,
+}
+
+impl Built {
+    /// First explain line, e.g. `universe: Incremental (generation ...)`.
+    fn disposition(&self) -> &str {
+        self.explain.lines().find(|line| line.starts_with("universe: ")).expect("explain reports a disposition")
+    }
+
+    /// Total of a `queries <label>: <total> ...` explain line.
+    fn queries(&self, label: &str) -> usize {
+        let prefix = format!("queries {label}: ");
+        let line = self.explain.lines().find(|line| line.starts_with(&prefix)).unwrap_or_else(|| panic!("explain lacks `{prefix}`"));
+        line[prefix.len()..].split_whitespace().next().and_then(|total| total.parse().ok()).expect("numeric query total")
+    }
+}
+
+fn copy_tree(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).expect("create tree");
+    for entry in std::fs::read_dir(from).expect("read tree") {
+        let entry = entry.expect("tree entry");
+        let target = to.join(entry.file_name());
+        if entry.file_type().expect("entry type").is_dir() {
+            copy_tree(&entry.path(), &target);
+        } else {
+            std::fs::copy(entry.path(), &target).expect("copy source");
+        }
+    }
+}
+
+fn checkout_universe_root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../packages/universe/src").canonicalize().expect("checkout Universe source")
+}
+
+/// Runs `telos universe build` over `root`, writing artifact and state under `work`.
+fn build(root: &Path, work: &Path, label: &str, fresh: bool) -> Built {
+    let output = work.join(format!("{label}.telosc"));
+    let mut command = Command::new(env!("CARGO_BIN_EXE_telos"));
+    command
+        .args(["universe", "build", "--explain", "--state"])
+        .arg(work.join(format!("{label}-state")))
+        .arg("--output")
+        .arg(&output)
+        .env(LIVE_ROOT_ENV, root)
+        .env_remove("PHALCOM_UNIVERSE_ARTIFACT");
+    if fresh {
+        command.arg("--fresh");
+    }
+    let started = std::time::Instant::now();
+    let result = command.output().expect("run telos");
+    let explain = String::from_utf8_lossy(&result.stderr).into_owned();
+    assert!(result.status.success(), "{label} build failed:\n{explain}");
+    eprintln!("[{label}] {:?}\n{explain}", started.elapsed());
+    Built { bytes: std::fs::read(&output).expect("read artifact"), explain }
+}
+
+fn edit(root: &Path, file: &str, change: impl FnOnce(String) -> String) {
+    let path = root.join(file);
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("read {}: {error}", path.display()));
+    std::fs::write(&path, change(text)).expect("write edited source");
+}
+
+fn replace_once(text: String, from: &str, to: &str) -> String {
+    assert_eq!(text.matches(from).count(), 1, "anchor `{from}` must occur exactly once");
+    text.replacen(from, to, 1)
+}
+
+/// Builds `root` incrementally and cold, requiring identical bytes.
+fn step(root: &Path, work: &Path, label: &str) -> Built {
+    let warm = build(root, work, "incremental", false);
+    let cold = build(root, work, &format!("cold-{label}"), true);
+    assert!(warm.bytes == cold.bytes, "{label}: incremental artifact differs from a cold build of the same tree");
+    warm
+}
+
+#[test]
+#[ignore = "builds the Universe cold and incrementally at every step; takes tens of minutes"]
+fn universe_edit_matrix_matches_cold_builds() {
+    let version = Command::new(env!("CARGO_BIN_EXE_telos")).arg("--version").output().expect("run telos");
+    if !String::from_utf8_lossy(&version.stdout).contains("universe: live") {
+        eprintln!("skipped: telos was not built with PHALCOM_UNIVERSE_SOURCE=live");
+        return;
+    }
+    let scratch = tempfile::tempdir().expect("scratch");
+    let root = scratch.path().join("src");
+    copy_tree(&checkout_universe_root(), &root);
+    let work = scratch.path();
+
+    let base = step(&root, work, "base");
+    assert!(base.disposition().starts_with("universe: Cold"), "first build is cold: {}", base.disposition());
+    let base_bytes = base.bytes;
+
+    // Body-only edit: no interface or retirement effects.
+    edit(&root, REDUCTION, |text| replace_once(text, SUM_MESSAGE, SUM_MESSAGE_EDITED));
+    let body = step(&root, work, "body");
+    assert!(body.disposition().starts_with("universe: Incremental"), "{}", body.disposition());
+    assert_eq!(body.queries("retired"), 0, "a body edit retires nothing");
+    assert!(body.queries("recomputed") > 0, "the edited body must be recomputed");
+
+    // Public interface edit: a new method on an existing class.
+    edit(&root, REDUCTION, |text| replace_once(text, LOG_ADD_EXP_ANCHOR, &format!("{IDENTITY_METHOD}{LOG_ADD_EXP_ANCHOR}")));
+    let interface = step(&root, work, "interface");
+    assert!(interface.disposition().starts_with("universe: Incremental"), "{}", interface.disposition());
+    assert!(interface.queries("recomputed") >= body.queries("recomputed"), "an interface edit does at least a body edit's work");
+
+    // Module addition.
+    std::fs::write(root.join("math/extra.ph"), FIXTURE_MODULE).expect("write fixture module");
+    edit(&root, MATH_PACKAGE, |text| replace_once(text, EXPOSE_ANCHOR, &format!("{EXPOSE_ANCHOR}expose .extra\n")));
+    let added = step(&root, work, "add");
+    assert!(added.disposition().starts_with("universe: Incremental"), "{}", added.disposition());
+
+    // Module rename.
+    std::fs::rename(root.join("math/extra.ph"), root.join("math/extra_errors.ph")).expect("rename fixture module");
+    edit(&root, MATH_PACKAGE, |text| replace_once(text, "expose .extra\n", "expose .extra_errors\n"));
+    let renamed = step(&root, work, "rename");
+    assert!(renamed.disposition().starts_with("universe: Incremental"), "{}", renamed.disposition());
+
+    // Module deletion retires the module's products.
+    std::fs::remove_file(root.join("math/extra_errors.ph")).expect("delete fixture module");
+    edit(&root, MATH_PACKAGE, |text| replace_once(text, "expose .extra_errors\n", ""));
+    let deleted = step(&root, work, "delete");
+    assert!(deleted.disposition().starts_with("universe: Incremental"), "{}", deleted.disposition());
+    assert!(deleted.queries("retired") > 0, "deleting a module retires its products");
+
+    // History independence: undoing both remaining edits reproduces the first artifact.
+    edit(&root, REDUCTION, |text| replace_once(text, IDENTITY_METHOD, ""));
+    edit(&root, REDUCTION, |text| replace_once(text, SUM_MESSAGE_EDITED, SUM_MESSAGE));
+    let reverted = step(&root, work, "revert");
+    assert!(reverted.bytes == base_bytes, "reverting every edit must reproduce the base artifact");
+}
