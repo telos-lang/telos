@@ -1,6 +1,6 @@
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { DocumentationBody } from "~/components/docs/documentation-body";
-import { bundle, moduleLabel, moduleSlug, modules } from "~/lib/bundle";
+import { bundle, collection, moduleLabel, moduleSlug, modules, packageViews } from "~/lib/bundle";
 
 export const Route = createFileRoute("/")({ component: Overview });
 
@@ -21,6 +21,19 @@ function Overview() {
         </div>
       )}
       <div className="mt-6"><DocumentationBody>{pkg.readme}</DocumentationBody></div>
+      {collection && (
+        <section className="mt-10">
+          <h2 className="border-b pb-2 text-xl font-semibold tracking-tight">Packages</h2>
+          <ul className="divide-y">
+            {packageViews.map((view) => (
+              <li key={view.basePath} className="py-3">
+                <a href={`${view.basePath}/`} className="font-mono text-sm font-medium text-primary hover:underline">{view.bundle.package.name} {view.bundle.package.version}</a>
+                {view.bundle.package.summary && <p className="text-sm text-muted-foreground">{view.bundle.package.summary}</p>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <h2 className="mt-10 border-b pb-2 text-xl font-semibold tracking-tight">Modules</h2>
       <ul className="divide-y">
         {modules.map((module) => (

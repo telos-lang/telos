@@ -43,6 +43,8 @@ resolved root-package extraction, package-local output, a selected-toolchain
 renderer path, a loopback static server, and browser opening. Focused
 `cargo check -p archon` and an end-to-end build using the checked-in renderer
 completed. `archon doc --dependencies` now emits one bundle per resolved
-package and passes a validated collection to the renderer; package/version
-route selection, watching/reload, and installed-renderer packaging remain
-active work.
+package and passes a validated collection to the renderer. The static site
+generates package/version routes, a package selector, scoped navigation, and
+scoped search for every resolved package. Cross-package symbol references are
+not yet encoded by `ApiDocBundle`; watching/reload and installed-renderer
+packaging remain active work.

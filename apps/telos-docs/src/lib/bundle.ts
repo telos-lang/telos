@@ -15,26 +15,82 @@ const ROOT = "~root";
 export const moduleSlug = (path: readonly string[]) => (path.length === 0 ? ROOT : path.join("."));
 export const moduleLabel = (path: readonly string[]) => (path.length === 0 ? "(root)" : path.join("."));
 
-export const symbolsById = new Map(bundle.symbols.map((symbol) => [symbol.id, symbol]));
-
-export function symbolsOf(path: readonly string[]): ApiSymbol[] {
-  const slug = moduleSlug(path);
-  return bundle.symbols.filter((symbol) => moduleSlug(symbol.module) === slug).sort((a, b) => a.name.localeCompare(b.name));
+export interface PackageView {
+  bundle: typeof bundle;
+  /** Empty for the legacy single-package routes; otherwise the package/version URL prefix. */
+  basePath: string;
+  modules: ApiModule[];
+  symbolsById: Map<string, ApiSymbol>;
+  searchEntries: SearchEntry[];
 }
 
-export function moduleBySlug(slug: string): ApiModule | undefined {
-  return modules.find((module) => moduleSlug(module.path) === slug);
+function packageBase(name: string, version: string) {
+  return `/packages/${encodeURIComponent(name)}/${encodeURIComponent(version)}`;
 }
 
-/** Every module, including ones that only appear through their symbols. */
-export const modules: ApiModule[] = (() => {
-  const known = new Map(bundle.modules.map((module) => [moduleSlug(module.path), module]));
-  for (const symbol of bundle.symbols) {
+function makePackageView(packageBundle: typeof bundle, basePath = ""): PackageView {
+  const symbolsById = new Map(packageBundle.symbols.map((symbol) => [symbol.id, symbol]));
+  const known = new Map(packageBundle.modules.map((module) => [moduleSlug(module.path), module]));
+  for (const symbol of packageBundle.symbols) {
     const slug = moduleSlug(symbol.module);
     if (!known.has(slug)) known.set(slug, { path: symbol.module, summary: "", body: "" });
   }
-  return [...known.values()].sort((a, b) => moduleLabel(a.path).localeCompare(moduleLabel(b.path)));
-})();
+  const modules = [...known.values()].sort((a, b) => moduleLabel(a.path).localeCompare(moduleLabel(b.path)));
+  const searchEntries = packageBundle.symbols.flatMap((symbol) => [
+    { title: symbol.name, kind: symbol.kind, to: symbol.id, detail: `${moduleLabel(symbol.module)}.${symbol.name}`, summary: symbol.summary },
+    ...symbol.members.map((member) => ({
+      title: member.name,
+      kind: member.kind,
+      to: symbol.id,
+      hash: member.anchor,
+      detail: `${symbol.name}#${member.name}`,
+      summary: member.summary,
+    })),
+  ]);
+  return { bundle: packageBundle, basePath, modules, symbolsById, searchEntries };
+}
+
+export const defaultView = makePackageView(bundle);
+
+export const packageViews = (collection?.packages ?? []).map((packageBundle) =>
+  makePackageView(packageBundle, packageBase(packageBundle.package.name, packageBundle.package.version)),
+);
+
+/** Finds a package from a collection route, rejecting unknown package/version pairs. */
+export function packageView(name: string, version: string): PackageView | undefined {
+  return packageViews.find((view) => view.bundle.package.name === name && view.bundle.package.version === version);
+}
+
+export function href(view: PackageView, suffix = "/"): string {
+  return `${view.basePath}${suffix}`;
+}
+
+function symbolsIn(view: PackageView, path: readonly string[]): ApiSymbol[] {
+  const slug = moduleSlug(path);
+  return view.bundle.symbols.filter((symbol) => moduleSlug(symbol.module) === slug).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+function moduleIn(view: PackageView, slug: string): ApiModule | undefined {
+  return view.modules.find((module) => moduleSlug(module.path) === slug);
+}
+
+/** Compatibility exports for the legacy single-package routes. */
+export const symbolsById = defaultView.symbolsById;
+
+export function symbolsOf(path: readonly string[]): ApiSymbol[];
+export function symbolsOf(view: PackageView, path: readonly string[]): ApiSymbol[];
+export function symbolsOf(viewOrPath: PackageView | readonly string[], path?: readonly string[]): ApiSymbol[] {
+  return symbolsIn(path ? viewOrPath as PackageView : defaultView, path ?? viewOrPath as readonly string[]);
+}
+
+export function moduleBySlug(slug: string): ApiModule | undefined;
+export function moduleBySlug(view: PackageView, slug: string): ApiModule | undefined;
+export function moduleBySlug(viewOrSlug: PackageView | string, slug?: string): ApiModule | undefined {
+  return moduleIn(slug ? viewOrSlug as PackageView : defaultView, slug ?? viewOrSlug as string);
+}
+
+/** Every module, including ones that only appear through their symbols. */
+export const modules = defaultView.modules;
 
 export interface SearchEntry {
   title: string;
@@ -46,14 +102,4 @@ export interface SearchEntry {
 }
 
 /** Client search index: one entry per symbol and per member, built from the bundle only. */
-export const searchEntries: SearchEntry[] = bundle.symbols.flatMap((symbol) => [
-  { title: symbol.name, kind: symbol.kind, to: symbol.id, detail: `${moduleLabel(symbol.module)}.${symbol.name}`, summary: symbol.summary },
-  ...symbol.members.map((member) => ({
-    title: member.name,
-    kind: member.kind,
-    to: symbol.id,
-    hash: member.anchor,
-    detail: `${symbol.name}#${member.name}`,
-    summary: member.summary,
-  })),
-]);
+export const searchEntries = defaultView.searchEntries;

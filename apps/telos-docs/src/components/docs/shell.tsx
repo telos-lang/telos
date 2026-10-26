@@ -1,17 +1,23 @@
-import { Link } from "@tanstack/react-router";
 import { Menu } from "lucide-react";
 import { useState } from "react";
 import { Button } from "~/components/ui/button";
 import { ScrollArea } from "~/components/ui/scroll-area";
 import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from "~/components/ui/sheet";
-import { bundle } from "~/lib/bundle";
+import { packageViews } from "~/lib/bundle";
 import { ModuleTree } from "./module-tree";
+import { PackageProvider, usePackageView } from "./package-context";
 import { Search } from "./search";
 import { ThemeToggle } from "./theme-toggle";
 
 /** Three-column shell: sidebar (Sheet below lg), content, and a per-page TOC rendered by pages. */
 export function Shell({ children }: { children: React.ReactNode }) {
+  return <PackageProvider><ShellContents>{children}</ShellContents></PackageProvider>;
+}
+
+function ShellContents({ children }: { children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
+  const view = usePackageView();
+  const { bundle } = view;
   return (
     <div className="min-h-screen">
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-50 focus:rounded-md focus:bg-background focus:px-3 focus:py-2 focus:shadow">Skip to content</a>
@@ -26,10 +32,18 @@ export function Shell({ children }: { children: React.ReactNode }) {
             <ScrollArea className="flex-1"><ModuleTree onNavigate={() => setOpen(false)} /></ScrollArea>
           </SheetContent>
         </Sheet>
-        <Link to="/" className="flex items-baseline gap-2 font-semibold tracking-tight">
+        <a href={`${view.basePath}/`} className="flex items-baseline gap-2 font-semibold tracking-tight">
           <span>Telos</span><span className="text-muted-foreground">/</span><span>{bundle.package.name}</span>
-        </Link>
+        </a>
         <span className="rounded-md border px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground">{bundle.package.version}</span>
+        {packageViews.length > 1 && (
+          <details className="relative">
+            <summary className="cursor-pointer list-none rounded-md border px-2 py-1 text-xs text-muted-foreground hover:bg-accent">Packages</summary>
+            <div className="absolute left-0 top-full z-50 mt-1 min-w-52 rounded-md border bg-background p-1 shadow-md">
+              {packageViews.map((candidate) => <a key={candidate.basePath} href={`${candidate.basePath}/`} className="block rounded px-2 py-1.5 text-sm hover:bg-accent"><span className="font-medium">{candidate.bundle.package.name}</span> <span className="font-mono text-xs text-muted-foreground">{candidate.bundle.package.version}</span></a>)}
+            </div>
+          </details>
+        )}
         <div className="ml-auto flex items-center gap-1.5"><Search /><ThemeToggle /></div>
       </header>
       <div className="mx-auto grid max-w-[90rem] lg:grid-cols-[17rem_minmax(0,1fr)]">

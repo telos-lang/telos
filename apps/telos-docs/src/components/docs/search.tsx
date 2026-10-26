@@ -1,15 +1,14 @@
-import { useNavigate } from "@tanstack/react-router";
 import { Search as SearchIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "~/components/ui/button";
 import { CommandDialog, CommandEmpty, CommandInput, CommandItem, CommandList } from "~/components/ui/command";
-import { searchEntries } from "~/lib/bundle";
+import { usePackageView } from "./package-context";
 import { SymbolKind } from "./symbol-kind";
 
 /** Command palette over the bundle-derived index. Opens with `/` or Cmd/Ctrl+K. */
 export function Search() {
   const [open, setOpen] = useState(false);
-  const navigate = useNavigate();
+  const view = usePackageView();
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const typing = event.target instanceof HTMLElement && /^(INPUT|TEXTAREA)$/.test(event.target.tagName);
@@ -32,13 +31,13 @@ export function Search() {
         <CommandInput placeholder="Search symbols and members…" />
         <CommandList>
           <CommandEmpty>No results.</CommandEmpty>
-          {searchEntries.map((entry) => (
+          {view.searchEntries.map((entry) => (
             <CommandItem
               key={`${entry.to}#${entry.hash ?? ""}`}
               value={`${entry.title} ${entry.detail} ${entry.summary}`}
               onSelect={() => {
                 setOpen(false);
-                void navigate({ to: "/api/$symbol", params: { symbol: entry.to }, hash: entry.hash });
+                window.location.assign(`${view.basePath}/api/${encodeURIComponent(entry.to)}${entry.hash ? `#${encodeURIComponent(entry.hash)}` : ""}`);
               }}
             >
               <span className="min-w-0">

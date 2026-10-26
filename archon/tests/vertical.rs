@@ -146,6 +146,9 @@ fn doc_dependencies_emits_a_bundle_for_every_resolved_package() {
     let bundles = scratch.path().join("app/.telos/doc/bundles");
     assert!(bundles.join("app-0.1.0.json").is_file());
     assert!(bundles.join("util-0.2.0.json").is_file());
+    let site = scratch.path().join("app/.telos/doc/site/packages");
+    assert!(site.join("app/0.1.0/index.html").is_file(), "the root site links the application package route");
+    assert!(site.join("util/0.2.0/index.html").is_file(), "the root site links every dependency package route");
 }
 
 fn app_with_path_dependency(root: &Path) -> PathBuf {

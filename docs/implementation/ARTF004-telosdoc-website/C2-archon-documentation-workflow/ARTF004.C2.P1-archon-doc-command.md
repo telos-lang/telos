@@ -35,7 +35,9 @@ authority and output boundaries in the approved command contract.
 
 The React application owns `DocumentationCollection` schema 1. It contains a
 default resolved package identity and unique `ApiDocBundle` entries; Archon
-will produce this document only after package/version-scoped routes consume it.
+produces this document for `--dependencies`, and the site uses canonical
+`/packages/<package>/<version>/…` routes with a package selector. Cross-package
+symbol references still need a package-qualified compiler link representation.
 
 ## Acceptance
 
