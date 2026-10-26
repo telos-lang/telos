@@ -21,6 +21,10 @@ pub struct ValidationLimits {
     pub max_metadata_bytes: u64,
     pub max_presentation_bytes: u64,
     pub max_documentation_records: usize,
+    pub max_presentation_references: usize,
+    pub max_elements_per_signature: usize,
+    pub max_signature_group_depth: usize,
+    pub max_presentation_relationships: usize,
     pub max_recursion_depth: usize,
 }
 
@@ -44,6 +48,10 @@ impl Default for ValidationLimits {
             max_metadata_bytes: 64 * 1024 * 1024,     // 64 MiB
             max_presentation_bytes: 64 * 1024 * 1024, // 64 MiB
             max_documentation_records: 100_000,
+            max_presentation_references: 100_000,
+            max_elements_per_signature: 10_000,
+            max_signature_group_depth: 32,
+            max_presentation_relationships: 100_000,
             max_recursion_depth: 256,
         }
     }

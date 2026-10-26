@@ -63,12 +63,11 @@ Rules:
 - **T3.** `Metaclass(d)` exists exactly when the compiler's hierarchy publishes a class
   object for `d` (OQ-5 settles which declaration kinds qualify; the default assumes classes
   and any declaration with class-side callables the hierarchy reifies).
-- **T4.** `Foundation` is for entities that are not module declarations. Which of `Any`,
-  `Never`, `Unit`, and `Type` are Universe declarations versus intrinsic `TypeData` nodes
-  is [O]; task A3 records the answer and moves any Universe-declared entity to
-  `Declaration` so there is one identity per entity. `Dynamic` is included because it is
-  referenced by signatures, but it carries `lattice_position: Outside` in the graph
-  (DS-I8, [06](06-hierarchy-and-type-system-explorer.md) §6).
+- **T4.** `Foundation` is for entities that are not module declarations.
+  Task A3 verified live source: none of `Any`, `Never`, `Unit`, `Dynamic`, or the kind `Type`
+  are module declarations in `packages/universe`. All are compiler intrinsic / foundational
+  forms and map directly to `PortableApiTargetV1::Foundation(PortableApiFoundationV1::...)`.
+  `Dynamic` carries `lattice_position: Outside` in the graph (DS-I8, [06](06-hierarchy-and-type-system-explorer.md) §6).
 - **T5.** Targets are totally ordered (derive `Ord`) so reference tables encode
   deterministically (DS-I10).
 
