@@ -1,4 +1,8 @@
+use std::sync::Arc;
+
 use phalcom_modules::{DeclarationId, ModuleId};
+use phalcom_semantic::analyze_single_module;
+use phalcom_semantic::diagnostic::DiagnosticCode;
 use phalcom_semantic::types::id::KindId;
 use phalcom_semantic::types::parameter::{TypeParameterData, TypeParameterOwner};
 use phalcom_semantic::types::relation::{MapTypeHierarchy, check_subtype_bounded};
@@ -208,4 +212,22 @@ fn parameter_contract_derives_canonical_body_pack_types() {
         panic!("expected Pack");
     };
     assert_eq!(u_pack.positional_remainder, AnonymousTupleRemainder::Unconstrained);
+}
+
+#[test]
+fn ordinary_variadic_data_rejects_remainder_syntax_with_user_diagnostic() {
+    // `***:` is reserved for the intrinsic Pack. An ordinary variadic data type
+    // must report the annotation diagnostic, not an internal publication failure.
+    let module = ModuleId::universe_root();
+    let source: Arc<str> = Arc::from("data Pack2<***Es>(***Es)\n\ntype CompletePackProbe<T: Type> = Pack2<***: T>\n");
+    let parsed = phalcom_ast::parse(&source, 0);
+    assert!(parsed.errors.is_empty(), "parse errors: {:?}", parsed.errors);
+
+    let analysis = analyze_single_module(module, source, Arc::new(parsed.program))
+        .expect("remainder misuse is a user diagnostic, not a semantic update failure");
+    assert!(
+        analysis.snapshot.all_diagnostics().any(|diagnostic| diagnostic.code == DiagnosticCode::AnnotationUnsupported),
+        "expected AnnotationUnsupported, got {:#?}",
+        analysis.snapshot.diagnostics
+    );
 }

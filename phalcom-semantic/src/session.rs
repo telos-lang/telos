@@ -8755,26 +8755,25 @@ impl SemanticWorkspaceSession {
                 .or_default()
                 .extend(checked_body.diagnostics.iter().cloned());
             let canonical_program = if self.product_request.canonical_static_programs {
-                Some(
-                    definition_product
-                        .canonical_program
-                        .as_ref()
-                        .filter(|program| {
-                            program.input_fingerprint == checked_body.input_fingerprint
-                                && program.module_binding_fingerprint == checked_body.module_binding_fingerprint
-                        })
-                        .cloned()
-                        .map(Ok)
-                        .unwrap_or_else(|| {
-                            crate::static_definition::CanonicalStaticProgram::from_checked_body(
-                                &checked_body,
-                                Arc::make_mut(&mut self.static_values),
-                                &self.store,
-                            )
-                            .map(Arc::new)
-                            .map_err(|error| QueryOutcome::Failed(format!("failed to publish canonical static program for {definition_id:?}: {error:?}")))
-                        })?,
-                )
+                let reusable = definition_product
+                    .canonical_program
+                    .as_ref()
+                    .filter(|program| {
+                        program.input_fingerprint == checked_body.input_fingerprint && program.module_binding_fingerprint == checked_body.module_binding_fingerprint
+                    })
+                    .cloned();
+                match reusable {
+                    Some(program) => Some(program),
+                    None => match crate::static_definition::CanonicalStaticProgram::from_checked_body(&checked_body, Arc::make_mut(&mut self.static_values), &self.store) {
+                        Ok(program) => Some(Arc::new(program)),
+                        // A body already blocked by a user-facing error has no executable
+                        // form. Its published diagnostic is the outcome, not the lowering failure.
+                        Err(_) if checked_body.diagnostics.iter().any(|diagnostic| diagnostic.severity == crate::diagnostic::DiagnosticSeverity::Error) => None,
+                        Err(error) => {
+                            return Err(QueryOutcome::Failed(format!("failed to publish canonical static program for {definition_id:?}: {error:?}")));
+                        }
+                    },
+                }
             } else {
                 definition_product.canonical_program.clone()
             };
