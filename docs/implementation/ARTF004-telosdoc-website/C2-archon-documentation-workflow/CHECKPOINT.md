@@ -42,5 +42,7 @@ remains active and is recorded in its own checkpoint.
 resolved root-package extraction, package-local output, a selected-toolchain
 renderer path, a loopback static server, and browser opening. Focused
 `cargo check -p archon` and an end-to-end build using the checked-in renderer
-completed. Dependency collections, watching/reload, and installed-renderer
-packaging remain active work.
+completed. `archon doc --dependencies` now emits one bundle per resolved
+package and passes a validated collection to the renderer; package/version
+route selection, watching/reload, and installed-renderer packaging remain
+active work.
