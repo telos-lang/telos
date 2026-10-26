@@ -11,8 +11,11 @@ use phalcom_core::modules::load_package_telosc;
 use phalcom_core::toolchain::BuildAction;
 use phalcom_core::vm::RuntimeOutput;
 use std::ffi::OsString;
+use std::io::{Read, Write};
+use std::net::TcpListener;
 use std::path::PathBuf;
 use std::process::ExitCode;
+use telos_doc_site::{CompilerDiagnostic, PackageLabel, SiteInput, SiteLimits, generate_bundle};
 use thiserror::Error;
 
 /// Environment variable naming the toolchain directory.
@@ -48,8 +51,63 @@ pub enum Command {
     Test(TestArgs),
     /// Build and run the package's benchmark targets.
     Bench(Common),
+    /// Build, serve, or remove modern package documentation.
+    Doc(DocArgs),
     /// Remove the selected package's local build and incremental state.
     Clean(CleanArgs),
+}
+
+/// Project-selection options shared by commands which do not select an executable target.
+#[derive(Debug, Args)]
+pub struct ProjectCommon {
+    /// Use this `Archon.toml` instead of discovering the nearest one.
+    #[arg(long, value_name = "FILE", global = true)]
+    pub manifest_path: Option<PathBuf>,
+    /// Toolchain directory (default: $ARCHON_TOOLCHAIN).
+    #[arg(long, value_name = "DIR", global = true)]
+    pub toolchain: Option<PathBuf>,
+    /// Where this package's generated products go (default: package-local `.telos`).
+    #[arg(long, value_name = "DIR", global = true)]
+    pub target_dir: Option<PathBuf>,
+}
+
+/// Arguments of `archon doc`.
+#[derive(Debug, Args)]
+pub struct DocArgs {
+    /// Package and toolchain authority.
+    #[command(flatten)]
+    pub common: ProjectCommon,
+    /// Documentation operation. Omitting it means `build`.
+    #[command(subcommand)]
+    pub command: Option<DocCommand>,
+}
+
+/// Documentation operations.
+#[derive(Debug, Subcommand)]
+pub enum DocCommand {
+    /// Generate the current package's documentation website.
+    Build,
+    /// Generate and locally serve the documentation website.
+    Serve(DocServeArgs),
+    /// Remove only generated documentation products.
+    Clean,
+}
+
+/// Local-server options for `archon doc serve`.
+#[derive(Debug, Args)]
+pub struct DocServeArgs {
+    /// Interface to bind (defaults to loopback only).
+    #[arg(long, default_value = "127.0.0.1")]
+    pub host: String,
+    /// TCP port to bind.
+    #[arg(long, default_value_t = 4000)]
+    pub port: u16,
+    /// Open the local documentation URL after the listener is ready.
+    #[arg(long)]
+    pub open: bool,
+    /// Do not watch and regenerate documentation when sources change.
+    #[arg(long)]
+    pub no_watch: bool,
 }
 
 /// Cleanup does not need an installed toolchain or dependency resolution.
@@ -137,6 +195,9 @@ pub enum ArchonError {
         /// Test binaries that raised before reporting every case.
         crashed: usize,
     },
+    /// Documentation generation or rendering failed.
+    #[error("documentation failed: {0}")]
+    Documentation(String),
 }
 
 /// Parses `args` and runs the command; failures print to stderr and exit 1.
@@ -170,6 +231,7 @@ fn dispatch(command: Command) -> Result<(), ArchonError> {
         Command::Run(common) => act(&common, BuildAction::Run),
         Command::Test(args) => test(&args),
         Command::Bench(common) => bench(&common),
+        Command::Doc(args) => doc(&args),
         Command::Clean(args) => clean(&args),
     }
 }
@@ -197,9 +259,13 @@ fn clean(args: &CleanArgs) -> Result<(), ArchonError> {
 
 /// The target a `--test/--example/--bench` flag names, if one was given.
 fn explicit_target(manifest: &Manifest, common: &Common) -> Result<Option<target::SelectedBuildTarget>, TargetError> {
-    let named = [(TargetKind::Test, &common.test), (TargetKind::Example, &common.example), (TargetKind::Bench, &common.bench)]
-        .into_iter()
-        .find_map(|(kind, name)| name.as_deref().map(|name| (kind, name)));
+    let named = [
+        (TargetKind::Test, &common.test),
+        (TargetKind::Example, &common.example),
+        (TargetKind::Bench, &common.bench),
+    ]
+    .into_iter()
+    .find_map(|(kind, name)| name.as_deref().map(|name| (kind, name)));
     named.map(|(kind, name)| target::select_named_target(manifest, kind, name)).transpose()
 }
 
@@ -218,7 +284,24 @@ impl Session {
         let toolchain_dir = Toolchain::select(common.toolchain.as_deref(), std::env::var_os(TOOLCHAIN_ENV).map(PathBuf::from))?;
         let toolchain = Toolchain::load(&toolchain_dir)?;
         let root = &graph.nodes[graph.root()];
-        let output_dir = common.target_dir.clone().unwrap_or_else(|| root.root_dir.join(".telos").join("build").join("debug"));
+        let output_dir = common
+            .target_dir
+            .clone()
+            .unwrap_or_else(|| root.root_dir.join(".telos").join("build").join("debug"));
+        Ok(Self { graph, toolchain, output_dir })
+    }
+
+    fn open_project(common: &ProjectCommon) -> Result<Self, ArchonError> {
+        let current_dir = std::env::current_dir().map_err(|error| ArchonError::Run(error.to_string()))?;
+        let manifest_path = discovery::locate(common.manifest_path.as_deref(), &current_dir)?;
+        let graph = ProjectGraph::load(&manifest_path)?;
+        let toolchain_dir = Toolchain::select(common.toolchain.as_deref(), std::env::var_os(TOOLCHAIN_ENV).map(PathBuf::from))?;
+        let toolchain = Toolchain::load(&toolchain_dir)?;
+        let root = &graph.nodes[graph.root()];
+        let output_dir = common
+            .target_dir
+            .clone()
+            .unwrap_or_else(|| root.root_dir.join(".telos").join("build").join("debug"));
         Ok(Self { graph, toolchain, output_dir })
     }
 
@@ -229,6 +312,133 @@ impl Session {
     fn builder(&self) -> Builder<'_> {
         Builder::new(&self.toolchain, &self.graph, self.output_dir.clone())
     }
+}
+
+/// Returns the documentation root controlled by the selected package output policy.
+fn doc_root(session: &Session, common: &ProjectCommon) -> PathBuf {
+    common
+        .target_dir
+        .clone()
+        .unwrap_or_else(|| session.graph.nodes[session.graph.root()].root_dir.join(".telos"))
+        .join("doc")
+}
+
+/// Builds the current package's modern static documentation website.
+fn doc_build(args: &DocArgs) -> Result<PathBuf, ArchonError> {
+    let session = Session::open_project(&args.common)?;
+    let renderer = session.toolchain.docsite.as_deref().ok_or_else(|| {
+        ArchonError::Documentation("the selected toolchain has no `docsite` renderer; configure `docsite = \"share/telos/docsite\"` in toolchain.toml".into())
+    })?;
+    let target = target::select_build_target(session.manifest(), None)?;
+    let package = session.manifest().package.name.to_string();
+    let version = session.manifest().package.version.to_string();
+    let documentation = session.builder().document(&target)?;
+    let diagnostics = documentation
+        .diagnostics
+        .iter()
+        .map(|diagnostic| CompilerDiagnostic {
+            module: diagnostic.module.clone(),
+            line: diagnostic.line,
+            column: diagnostic.column,
+            code: diagnostic.code.clone(),
+            severity: diagnostic.severity.clone(),
+            message: diagnostic.message.clone(),
+        })
+        .collect::<Vec<_>>();
+    let input = SiteInput {
+        package: PackageLabel {
+            name: package.clone(),
+            version: version.clone(),
+        },
+        section: &documentation.section,
+        diagnostics: &diagnostics,
+        limits: SiteLimits::default(),
+    };
+    let bundle = generate_bundle(&input).map_err(|error| ArchonError::Documentation(error.to_string()))?;
+    let root = doc_root(&session, &args.common);
+    let bundles = root.join("bundles");
+    std::fs::create_dir_all(&bundles).map_err(|error| ArchonError::Documentation(format!("{}: {error}", bundles.display())))?;
+    let bundle_path = bundles.join(format!("{package}-{version}.json"));
+    std::fs::write(&bundle_path, &bundle.json).map_err(|error| ArchonError::Documentation(format!("{}: {error}", bundle_path.display())))?;
+    let site = root.join("site");
+    telos_cli::web_build::build(renderer, &site, &PackageLabel { name: package, version }, &bundle.json)
+        .map_err(|error| ArchonError::Documentation(error.to_string()))?;
+    println!("documentation: {}", site.display());
+    Ok(site)
+}
+
+/// Runs one Archon documentation operation.
+fn doc(args: &DocArgs) -> Result<(), ArchonError> {
+    match args.command.as_ref().unwrap_or(&DocCommand::Build) {
+        DocCommand::Build => {
+            doc_build(args)?;
+            Ok(())
+        }
+        DocCommand::Clean => {
+            let current = std::env::current_dir().map_err(|error| ArchonError::Run(error.to_string()))?;
+            let manifest = discovery::locate(args.common.manifest_path.as_deref(), &current)?;
+            let package_root = manifest.parent().expect("a manifest file has a parent");
+            let root = args.common.target_dir.clone().unwrap_or_else(|| package_root.join(".telos")).join("doc");
+            if root.exists() {
+                std::fs::remove_dir_all(&root).map_err(|error| ArchonError::Documentation(format!("{}: {error}", root.display())))?;
+            }
+            println!("cleaned {}", root.display());
+            Ok(())
+        }
+        DocCommand::Serve(options) => {
+            let root = doc_build(args)?;
+            serve_docs(&root, options)
+        }
+    }
+}
+
+/// Serves generated files from `root` without following a request outside it.
+fn serve_docs(root: &std::path::Path, options: &DocServeArgs) -> Result<(), ArchonError> {
+    if options.no_watch {
+        eprintln!("documentation watching is not enabled in this initial server slice");
+    } else {
+        eprintln!("documentation watching will be added with incremental collection regeneration");
+    }
+    let address = format!("{}:{}", options.host, options.port);
+    let listener = TcpListener::bind(&address).map_err(|error| ArchonError::Documentation(format!("cannot bind {address}: {error}")))?;
+    println!("serving documentation at http://{address}/");
+    if options.open {
+        eprintln!("opening a browser is not available in this initial server slice; open the URL above");
+    }
+    for stream in listener.incoming() {
+        let mut stream = stream.map_err(|error| ArchonError::Documentation(format!("server accept failed: {error}")))?;
+        let mut request = [0_u8; 4096];
+        let read = stream
+            .read(&mut request)
+            .map_err(|error| ArchonError::Documentation(format!("server read failed: {error}")))?;
+        let target = std::str::from_utf8(&request[..read])
+            .ok()
+            .and_then(|text| text.lines().next())
+            .and_then(|line| line.split_whitespace().nth(1))
+            .unwrap_or("/");
+        let relative = target.split('?').next().unwrap_or("/").trim_start_matches('/');
+        let relative = if relative.is_empty() { "index.html" } else { relative };
+        let path = std::path::Path::new(relative);
+        let safe = path.components().all(|part| matches!(part, std::path::Component::Normal(_)));
+        let file = root.join(path);
+        let response = if safe && file.is_file() {
+            let body = std::fs::read(&file).map_err(|error| ArchonError::Documentation(format!("{}: {error}", file.display())))?;
+            format!(
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n",
+                body.len()
+            )
+            .into_bytes()
+            .into_iter()
+            .chain(body)
+            .collect::<Vec<_>>()
+        } else {
+            b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_vec()
+        };
+        stream
+            .write_all(&response)
+            .map_err(|error| ArchonError::Documentation(format!("server write failed: {error}")))?;
+    }
+    Ok(())
 }
 
 /// Loads `artifact` into a fresh VM (optionally routing its output) and runs it.
@@ -269,7 +479,11 @@ fn test(args: &TestArgs) -> Result<(), ArchonError> {
     let manifest = session.manifest();
     let targets = match &args.common.test {
         Some(name) => vec![target::select_named_target(manifest, TargetKind::Test, name)?],
-        None => manifest.tests.iter().map(|declared| target::select_named_target(manifest, TargetKind::Test, &declared.name)).collect::<Result<Vec<_>, _>>()?,
+        None => manifest
+            .tests
+            .iter()
+            .map(|declared| target::select_named_target(manifest, TargetKind::Test, &declared.name))
+            .collect::<Result<Vec<_>, _>>()?,
     };
     if targets.is_empty() {
         println!("no test targets in {}", manifest.package.name);
@@ -308,7 +522,13 @@ fn test(args: &TestArgs) -> Result<(), ArchonError> {
             }
             Ok(()) => {}
         }
-        println!("  {name}: {} passed, {} failed, {} skipped, {} filtered out", report.passed, report.failed.len(), report.skipped.len(), report.filtered);
+        println!(
+            "  {name}: {} passed, {} failed, {} skipped, {} filtered out",
+            report.passed,
+            report.failed.len(),
+            report.skipped.len(),
+            report.filtered
+        );
         passed += report.passed;
         failed += report.failed.len();
     }
@@ -327,7 +547,11 @@ fn bench(common: &Common) -> Result<(), ArchonError> {
     let manifest = session.manifest();
     let targets = match &common.bench {
         Some(name) => vec![target::select_named_target(manifest, TargetKind::Bench, name)?],
-        None => manifest.benches.iter().map(|declared| target::select_named_target(manifest, TargetKind::Bench, &declared.name)).collect::<Result<Vec<_>, _>>()?,
+        None => manifest
+            .benches
+            .iter()
+            .map(|declared| target::select_named_target(manifest, TargetKind::Bench, &declared.name))
+            .collect::<Result<Vec<_>, _>>()?,
     };
     if targets.is_empty() {
         println!("no bench targets in {}", manifest.package.name);
@@ -336,7 +560,10 @@ fn bench(common: &Common) -> Result<(), ArchonError> {
     let mut builder = session.builder();
     for target in targets {
         println!("running bench `{}`", target.id.name);
-        let outcome = builder.run(&RootRequest { action: BuildAction::Bench, target })?;
+        let outcome = builder.run(&RootRequest {
+            action: BuildAction::Bench,
+            target,
+        })?;
         if let Some(artifact) = &outcome.artifact {
             run_program(&session.toolchain, artifact, &outcome.dependency_artifacts, None)?;
         }

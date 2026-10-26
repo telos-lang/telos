@@ -21,6 +21,8 @@ toml = { workspace = true }
 phalcom-core = { path = "../phalcom-core" }
 phalcom-modules = { path = "../phalcom-modules" }
 phalcom-compiler-artifact = { path = "../phalcom-compiler-artifact" }
+telos-cli = { path = "../telos-cli" }
+telos-doc-site = { path = "../telos-doc-site" }
 
 [dev-dependencies]
 tempfile = "3"

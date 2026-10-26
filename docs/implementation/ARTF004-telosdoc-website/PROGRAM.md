@@ -51,6 +51,7 @@ resolves no links. It stays unchanged (SITE-I8); the site is a new format.
 | Checkpoint | Title | Status |
 |---|---|---|
 | [ARTF004.C1](C1/CHECKPOINT.md) | Static site generator: core, then navigation/search/composition | IN_PROGRESS |
+| [ARTF004.C2](C2-archon-documentation-workflow/CHECKPOINT.md) | Archon-owned modern documentation build and local serving workflow | IN_PROGRESS |
 
 ### ARTF004.C1 plans
 
@@ -61,6 +62,12 @@ resolves no links. It stays unchanged (SITE-I8); the site is a new format.
 
 Sequencing rule: P2 does not start until P1's exit gate passes. This program
 run stops at the end of P1.
+
+### ARTF004.C2 plans
+
+| Plan | Title | Depends on | Status |
+|---|---|---|---|
+| [ARTF004.C2.P1](C2-archon-documentation-workflow/ARTF004.C2.P1-archon-doc-command.md) | Archon documentation commands | Existing `ApiDocBundle` projection and React renderer | IN_PROGRESS |
 
 ## Ownership boundaries
 

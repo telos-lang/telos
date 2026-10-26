@@ -54,7 +54,10 @@ fn toolchain(root: &Path) -> PathBuf {
     write(
         &directory,
         "toolchain.toml",
-        &format!("id = \"test-toolchain\"\ncompatibility = \"test-compat\"\nuniverse = \"{}\"\n", path(universe_path())),
+        &format!(
+            "id = \"test-toolchain\"\ncompatibility = \"test-compat\"\nuniverse = \"{}\"\n",
+            path(universe_path())
+        ),
     );
     directory
 }
@@ -87,6 +90,26 @@ fn clean_removes_only_selected_package_state_without_a_toolchain() {
     assert_eq!(archon(&["clean", "--manifest-path", path(&manifest)]), 0, "cleanup is idempotent");
 }
 
+#[test]
+fn doc_clean_removes_only_documentation_without_a_toolchain() {
+    let scratch = tempfile::tempdir().expect("scratch");
+    let manifest = standalone_app(scratch.path());
+    write(scratch.path(), "solo/.telos/doc/site/index.html", "documentation");
+    write(scratch.path(), "solo/.telos/build/debug/solo.telosc", "generated");
+    assert_eq!(archon(&["doc", "clean", "--manifest-path", path(&manifest)]), 0);
+    assert!(!scratch.path().join("solo/.telos/doc").exists());
+    assert!(scratch.path().join("solo/.telos/build/debug/solo.telosc").is_file(), "documentation cleanup must preserve build state");
+}
+
+#[test]
+fn doc_build_requires_a_renderer_from_the_selected_toolchain_before_writing_output() {
+    let scratch = tempfile::tempdir().expect("scratch");
+    let manifest = standalone_app(scratch.path());
+    let toolchain = toolchain(scratch.path());
+    assert_eq!(archon(&["doc", "build", "--manifest-path", path(&manifest), "--toolchain", path(&toolchain)]), 1);
+    assert!(!scratch.path().join("solo/.telos/doc").exists(), "a missing renderer must leave no partial documentation output");
+}
+
 fn app_with_path_dependency(root: &Path) -> PathBuf {
     write(
         root,
@@ -101,7 +124,11 @@ fn app_with_path_dependency(root: &Path) -> PathBuf {
         "[package]\nname = \"app\"\nnamespace = \"app\"\nversion = \"0.1.0\"\n\n[[bin]]\nname = \"app\"\nentry = \"app.main\"\n\n[dependencies]\nutil = { path = \"../util\" }\n",
     );
     write(root, "app/src/package.ph", "expose .main\n");
-    write(root, "app/src/main.ph", "from util.key import Key\n\nSystem.print(\"app \\(Key.call(3).value)\")\n");
+    write(
+        root,
+        "app/src/main.ph",
+        "from util.key import Key\n\nSystem.print(\"app \\(Key.call(3).value)\")\n",
+    );
     root.join("app/Archon.toml")
 }
 
@@ -129,7 +156,10 @@ fn a_path_dependency_is_built_first_and_imported_as_an_artifact() {
     let mut run = vec!["run"];
     run.extend(common);
     assert_eq!(archon(&run), 0);
-    assert!(scratch.path().join("util/.telos/build/debug/util-0.2.0.telosc").is_file(), "the dependency was frozen below its own package");
+    assert!(
+        scratch.path().join("util/.telos/build/debug/util-0.2.0.telosc").is_file(),
+        "the dependency was frozen below its own package"
+    );
     assert!(scratch.path().join("app/.telos/build/debug/app-0.1.0.telosc").is_file());
 
     // Source is irrelevant to the second build of an unchanged graph's plan:
@@ -154,7 +184,10 @@ fn resolution_and_selection_failures_stop_before_the_compiler() {
     assert_eq!(archon(&["build", "--manifest-path", path(&manifest), "--toolchain", path(&empty)]), 1);
 
     // An unknown binary is an Archon error.
-    assert_eq!(archon(&["run", "--manifest-path", path(&manifest), "--toolchain", path(&toolchain), "--bin", "ghost"]), 1);
+    assert_eq!(
+        archon(&["run", "--manifest-path", path(&manifest), "--toolchain", path(&toolchain), "--bin", "ghost"]),
+        1
+    );
 
     // A registry dependency is reported, not reinterpreted as a path.
     write(
@@ -166,7 +199,16 @@ fn resolution_and_selection_failures_stop_before_the_compiler() {
     assert_eq!(archon(&["check", "--manifest-path", path(&registry), "--toolchain", path(&toolchain)]), 1);
 
     // A missing explicit manifest never falls back to discovery.
-    assert_eq!(archon(&["check", "--manifest-path", path(&scratch.path().join("nope/Archon.toml")), "--toolchain", path(&toolchain)]), 1);
+    assert_eq!(
+        archon(&[
+            "check",
+            "--manifest-path",
+            path(&scratch.path().join("nope/Archon.toml")),
+            "--toolchain",
+            path(&toolchain)
+        ]),
+        1
+    );
 }
 
 /// A package `calc` with a library, a `runtime` test target over `cases`, and
@@ -182,17 +224,24 @@ fn calc_with_tests(root: &Path, cases: &str) -> PathBuf {
         ),
     );
     write(root, "calc/src/package.ph", "expose .math\n");
-    write(root, "calc/src/math.ph", "class Math {\n  @class\n  double(_ n: Int) -> Int { n * 2 }\n}\n\nexport Math\n");
+    write(
+        root,
+        "calc/src/math.ph",
+        "class Math {\n  @class\n  double(_ n: Int) -> Int { n * 2 }\n}\n\nexport Math\n",
+    );
     write(root, "calc/tests/package.ph", "expose .main\n");
     write(
         root,
         "calc/tests/main.ph",
-        &format!("from testkit.suite import Suite\nfrom testkit.harness import Harness\nfrom calc.math import Math\n\nlet suite = Suite.new(\"math\")\n{cases}\nlet harness = Harness.new()\nharness.register(suite)\nharness.run\n"),
+        &format!(
+            "from testkit.suite import Suite\nfrom testkit.harness import Harness\nfrom calc.math import Math\n\nlet suite = Suite.new(\"math\")\n{cases}\nlet harness = Harness.new()\nharness.register(suite)\nharness.run\n"
+        ),
     );
     root.join("calc/Archon.toml")
 }
 
-const PASSING_CASES: &str = "suite.case(\"doubles\") || {\n  if Math.double(2) != 4 {\n    throw Error.new(\"expected 4\")\n  }\n}\nsuite.skip(\"later\", reason: \"not yet\")\n";
+const PASSING_CASES: &str =
+    "suite.case(\"doubles\") || {\n  if Math.double(2) != 4 {\n    throw Error.new(\"expected 4\")\n  }\n}\nsuite.skip(\"later\", reason: \"not yet\")\n";
 
 fn archon_test(manifest: &Path, toolchain: &Path, extra: &[&str]) -> u8 {
     let mut args = vec!["test", "--manifest-path", path(manifest), "--toolchain", path(toolchain)];
@@ -212,7 +261,11 @@ fn a_registered_test_target_runs_under_the_harness_and_leaves_the_production_art
     let overlay = target.join("dev/calc-0.1.0/test-runtime.telosc");
     assert!(library.is_file(), "the package under test was frozen as an ordinary library artifact");
     assert!(overlay.is_file(), "the overlay is written below dev/, keyed by kind and name");
-    assert_ne!(std::fs::read(&library).unwrap(), std::fs::read(&overlay).unwrap(), "the overlay is not the production artifact");
+    assert_ne!(
+        std::fs::read(&library).unwrap(),
+        std::fs::read(&overlay).unwrap(),
+        "the overlay is not the production artifact"
+    );
 }
 
 #[test]
@@ -220,10 +273,16 @@ fn a_failing_case_a_crash_and_a_binary_that_reports_nothing_all_fail_the_run() {
     let scratch = tempfile::tempdir().expect("scratch");
     let toolchain = toolchain(scratch.path());
 
-    let failing = calc_with_tests(&scratch.path().join("failing"), "suite.case(\"wrong\") || {\n  if Math.double(2) != 5 {\n    throw Error.new(\"expected 5\")\n  }\n}\n");
+    let failing = calc_with_tests(
+        &scratch.path().join("failing"),
+        "suite.case(\"wrong\") || {\n  if Math.double(2) != 5 {\n    throw Error.new(\"expected 5\")\n  }\n}\n",
+    );
     assert_eq!(archon_test(&failing, &toolchain, &[]), 1, "a raising case fails the run");
 
-    let crashing = calc_with_tests(&scratch.path().join("crashing"), "suite.case(\"fine\") || { }\nthrow Error.new(\"escaped registration\")\n");
+    let crashing = calc_with_tests(
+        &scratch.path().join("crashing"),
+        "suite.case(\"fine\") || { }\nthrow Error.new(\"escaped registration\")\n",
+    );
     assert_eq!(archon_test(&crashing, &toolchain, &[]), 1, "an error outside any case fails the run");
 
     // Negative control for the two above: the same shape with a passing body succeeds.
@@ -258,10 +317,18 @@ fn a_development_dependency_is_visible_to_tests_and_invisible_to_production_code
     let toolchain = toolchain(scratch.path());
     let manifest = calc_with_tests(scratch.path(), PASSING_CASES);
     assert_eq!(archon_test(&manifest, &toolchain, &["--test", "runtime"]), 0, "tests import testkit");
-    assert_eq!(archon_test(&manifest, &toolchain, &["--test", "ghost"]), 1, "an unknown test target is an error");
+    assert_eq!(
+        archon_test(&manifest, &toolchain, &["--test", "ghost"]),
+        1,
+        "an unknown test target is an error"
+    );
 
     // The library tries to import the development-only dependency.
-    write(scratch.path(), "calc/src/math.ph", "from testkit.suite import Suite\n\nclass Math {\n  @class\n  double(_ n: Int) -> Int { n * 2 }\n}\n\nexport Math\n");
+    write(
+        scratch.path(),
+        "calc/src/math.ph",
+        "from testkit.suite import Suite\n\nclass Math {\n  @class\n  double(_ n: Int) -> Int { n * 2 }\n}\n\nexport Math\n",
+    );
     let status = archon(&["check", "--manifest-path", path(&manifest), "--toolchain", path(&toolchain)]);
     assert_eq!(status, 1, "production code cannot see a dev-dependency");
 }

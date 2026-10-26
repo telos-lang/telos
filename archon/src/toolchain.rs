@@ -51,6 +51,8 @@ struct RawToolchain {
     id: String,
     compatibility: String,
     universe: PathBuf,
+    /// Prepared documentation renderer supplied by this toolchain.
+    docsite: Option<PathBuf>,
 }
 
 /// A selected toolchain with its Universe loaded and authenticated.
@@ -63,6 +65,8 @@ pub struct Toolchain {
     pub universe: Arc<LoadedUniverseArtifact>,
     /// Limits every artifact is validated under.
     pub limits: ValidationLimits,
+    /// Optional prepared `telos-docs` renderer, resolved from the selected toolchain.
+    pub docsite: Option<PathBuf>,
 }
 
 impl Toolchain {
@@ -90,7 +94,11 @@ impl Toolchain {
         if raw.id.is_empty() || raw.compatibility.is_empty() {
             return Err(ToolchainError::Invalid("`id` and `compatibility` must not be empty".into()));
         }
-        let universe_path = if raw.universe.is_absolute() { raw.universe } else { directory.join(raw.universe) };
+        let universe_path = if raw.universe.is_absolute() {
+            raw.universe
+        } else {
+            directory.join(raw.universe)
+        };
         let limits = ValidationLimits::default();
         let universe_error = |error: String| ToolchainError::Universe {
             path: universe_path.clone(),
@@ -102,6 +110,7 @@ impl Toolchain {
             .header()
             .artifact_digest;
         let universe = load_universe_telosc(&universe_path, &limits).map_err(|error| universe_error(error.to_string()))?;
+        let docsite = raw.docsite.map(|path| if path.is_absolute() { path } else { directory.join(path) });
         Ok(Self {
             authority: ResolvedToolchainAuthority {
                 id: raw.id,
@@ -114,6 +123,7 @@ impl Toolchain {
             },
             universe,
             limits,
+            docsite,
         })
     }
 }
@@ -125,7 +135,11 @@ mod tests {
     #[test]
     fn selection_is_explicit_and_never_searched() {
         assert!(matches!(Toolchain::select(None, None), Err(ToolchainError::NotSelected)));
-        assert_eq!(Toolchain::select(Some(Path::new("/a")), Some(PathBuf::from("/b"))).unwrap(), PathBuf::from("/a"), "the flag beats the environment");
+        assert_eq!(
+            Toolchain::select(Some(Path::new("/a")), Some(PathBuf::from("/b"))).unwrap(),
+            PathBuf::from("/a"),
+            "the flag beats the environment"
+        );
         assert_eq!(Toolchain::select(None, Some(PathBuf::from("/b"))).unwrap(), PathBuf::from("/b"));
     }
 
@@ -133,12 +147,23 @@ mod tests {
     fn a_missing_or_malformed_toolchain_fails_without_bootstrapping() {
         let temp = tempfile::tempdir().expect("tempdir");
         assert!(matches!(Toolchain::load(temp.path()), Err(ToolchainError::Unreadable { .. })));
-        std::fs::write(temp.path().join(TOOLCHAIN_FILE), "id = \"t\"\ncompatibility = \"c\"\nuniverse = \"absent.telosc\"\n").expect("definition");
-        assert!(matches!(Toolchain::load(temp.path()), Err(ToolchainError::Universe { .. })), "a missing Universe is an error, not a rebuild");
+        std::fs::write(
+            temp.path().join(TOOLCHAIN_FILE),
+            "id = \"t\"\ncompatibility = \"c\"\nuniverse = \"absent.telosc\"\n",
+        )
+        .expect("definition");
+        assert!(
+            matches!(Toolchain::load(temp.path()), Err(ToolchainError::Universe { .. })),
+            "a missing Universe is an error, not a rebuild"
+        );
         std::fs::write(temp.path().join(TOOLCHAIN_FILE), "id = \"t\"\nextra = 1\n").expect("definition");
         assert!(matches!(Toolchain::load(temp.path()), Err(ToolchainError::Invalid(_))));
         std::fs::write(temp.path().join("bad.telosc"), b"not an artifact").expect("bad universe");
-        std::fs::write(temp.path().join(TOOLCHAIN_FILE), "id = \"t\"\ncompatibility = \"c\"\nuniverse = \"bad.telosc\"\n").expect("definition");
+        std::fs::write(
+            temp.path().join(TOOLCHAIN_FILE),
+            "id = \"t\"\ncompatibility = \"c\"\nuniverse = \"bad.telosc\"\n",
+        )
+        .expect("definition");
         assert!(matches!(Toolchain::load(temp.path()), Err(ToolchainError::Universe { .. })));
     }
 }

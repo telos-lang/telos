@@ -8,14 +8,14 @@
 use crate::manifest::{DependencySpec, Manifest, ManifestError, TargetKind, World};
 use crate::target::SelectedBuildTarget;
 use crate::toolchain::Toolchain;
+use phalcom_compiler_artifact::container::TeloscContainerView;
 use phalcom_compiler_artifact::digest::ArtifactDigest;
 use phalcom_core::compiler::attributes::CompileMode;
-use phalcom_core::modules::PackageBuildOptions;
-use phalcom_compiler_artifact::container::TeloscContainerView;
+use phalcom_core::modules::{PackageBuildOptions, PackageDocumentation};
 use phalcom_core::toolchain::{
     BuildAction, BuildRequest, DependencyKind, OutputRequest, PackageOrigin, PlanExecutionError, PlanProjectId, PlanValidationError, ProjectInputAuthority,
     ResolvedArtifactAuthority, ResolvedBuildPlan, ResolvedCompilationConfiguration, ResolvedDependencyEdge, ResolvedPackageIdentity, ResolvedProjectNode,
-    ResolvedSourceAuthority, SelectedTarget, UniverseAuthority, ValidatedBuildPlan, build_package_artifact_incremental, check_package,
+    ResolvedSourceAuthority, SelectedTarget, UniverseAuthority, ValidatedBuildPlan, build_package_artifact_incremental, check_package, document_package,
 };
 use phalcom_modules::ModuleComponent;
 use std::collections::{BTreeMap, BTreeSet};
@@ -148,7 +148,11 @@ impl ProjectGraph {
             return Ok(*position);
         }
         if let Some(start) = stack.iter().position(|visiting| visiting == &root_dir) {
-            let chain = stack[start..].iter().chain(std::iter::once(&root_dir)).map(|path| path.display().to_string()).collect::<Vec<_>>();
+            let chain = stack[start..]
+                .iter()
+                .chain(std::iter::once(&root_dir))
+                .map(|path| path.display().to_string())
+                .collect::<Vec<_>>();
             return Err(BuildError::Cycle(chain.join(" -> ")));
         }
         let text = std::fs::read_to_string(&canonical).map_err(|error| BuildError::Read {
@@ -258,7 +262,9 @@ struct RootShape {
 /// Graph positions the root of an overlay plan imports directly: the package under test, its dependencies, and its development dependencies.
 fn plan_dependencies(node: &GraphNode, root: usize) -> Vec<usize> {
     let own = node.manifest.lib.is_some().then_some(root);
-    own.into_iter().chain(node.dependencies.iter().chain(&node.dev_dependencies).map(|(_, position)| *position)).collect()
+    own.into_iter()
+        .chain(node.dependencies.iter().chain(&node.dev_dependencies).map(|(_, position)| *position))
+        .collect()
 }
 
 fn identity(manifest: &Manifest, origin: PackageOrigin) -> ResolvedPackageIdentity {
@@ -316,7 +322,11 @@ impl<'a> Builder<'a> {
                 source_root: node.root_dir.join(SOURCE_DIRECTORY),
                 entry: target.entry.clone(),
             }),
-            edges: node.dependencies.iter().map(|(alias, dependency)| (alias.clone(), *dependency, DependencyKind::Normal)).collect(),
+            edges: node
+                .dependencies
+                .iter()
+                .map(|(alias, dependency)| (alias.clone(), *dependency, DependencyKind::Normal))
+                .collect(),
         };
         self.assemble(root, action, target, outputs)
     }
@@ -334,7 +344,12 @@ impl<'a> Builder<'a> {
         let package = &node.manifest.package;
         let mut edges = Vec::new();
         if node.manifest.lib.is_some() {
-            if node.dependencies.iter().chain(&node.dev_dependencies).any(|(alias, _)| alias == &package.namespace) {
+            if node
+                .dependencies
+                .iter()
+                .chain(&node.dev_dependencies)
+                .any(|(alias, _)| alias == &package.namespace)
+            {
                 return Err(BuildError::OverlayAliasConflict {
                     package: package.name.to_string(),
                     alias: package.namespace.to_string(),
@@ -342,11 +357,21 @@ impl<'a> Builder<'a> {
             }
             edges.push((package.namespace.clone(), root, DependencyKind::Normal));
         }
-        edges.extend(node.dependencies.iter().map(|(alias, dependency)| (alias.clone(), *dependency, DependencyKind::Normal)));
-        edges.extend(node.dev_dependencies.iter().map(|(alias, dependency)| (alias.clone(), *dependency, DependencyKind::Dev)));
+        edges.extend(
+            node.dependencies
+                .iter()
+                .map(|(alias, dependency)| (alias.clone(), *dependency, DependencyKind::Normal)),
+        );
+        edges.extend(
+            node.dev_dependencies
+                .iter()
+                .map(|(alias, dependency)| (alias.clone(), *dependency, DependencyKind::Dev)),
+        );
         let directory = node
             .manifest
-            .source_directory(World::Development(target.id.kind.development_kind().expect("only development targets are built as overlays")))
+            .source_directory(World::Development(
+                target.id.kind.development_kind().expect("only development targets are built as overlays"),
+            ))
             .expect("a parsed manifest declares the world of each development target");
         let shape = RootShape {
             package: ResolvedPackageIdentity {
@@ -427,7 +452,9 @@ impl<'a> Builder<'a> {
                     entry: Some(target.entry.clone()),
                 },
             },
-            configuration: ResolvedCompilationConfiguration { compile_mode: CompileMode::Debug },
+            configuration: ResolvedCompilationConfiguration {
+                compile_mode: CompileMode::Debug,
+            },
             outputs,
         }
     }
@@ -443,16 +470,41 @@ impl<'a> Builder<'a> {
     }
 
     /// Freezes `position` to `destination` and returns the artifact record.
-    fn freeze(&self, position: usize, action: BuildAction, target: &SelectedBuildTarget, destination: PathBuf, origin: PackageOrigin) -> Result<BuiltPackage, BuildError> {
+    fn freeze(
+        &self,
+        position: usize,
+        action: BuildAction,
+        target: &SelectedBuildTarget,
+        destination: PathBuf,
+        origin: PackageOrigin,
+    ) -> Result<BuiltPackage, BuildError> {
         let package = self.graph.nodes[position].manifest.package.name.to_string();
-        let plan = ValidatedBuildPlan::new(self.plan(position, action, target, OutputRequest::FreezePackageArtifact { artifact: destination.clone() }, origin))?;
-        let compile = |error| BuildError::Compile { package: package.clone(), error };
+        let plan = ValidatedBuildPlan::new(self.plan(
+            position,
+            action,
+            target,
+            OutputRequest::FreezePackageArtifact { artifact: destination.clone() },
+            origin,
+        ))?;
+        let compile = |error| BuildError::Compile {
+            package: package.clone(),
+            error,
+        };
         let state = self.graph.nodes[position].root_dir.join(".telos");
-        build_package_artifact_incremental(&plan, &self.toolchain.universe, &self.toolchain.limits, &PackageBuildOptions::default(), &state, false)
-            .map_err(compile)?;
-        let bytes = std::fs::read(&destination).map_err(|error| BuildError::Read { path: destination.clone(), error: error.to_string() })?;
-        let view = TeloscContainerView::parse(&bytes, &self.toolchain.limits)
-            .map_err(|error| compile(PlanExecutionError::Build(error.into())))?;
+        build_package_artifact_incremental(
+            &plan,
+            &self.toolchain.universe,
+            &self.toolchain.limits,
+            &PackageBuildOptions::default(),
+            &state,
+            false,
+        )
+        .map_err(compile)?;
+        let bytes = std::fs::read(&destination).map_err(|error| BuildError::Read {
+            path: destination.clone(),
+            error: error.to_string(),
+        })?;
+        let view = TeloscContainerView::parse(&bytes, &self.toolchain.limits).map_err(|error| compile(PlanExecutionError::Build(error.into())))?;
         Ok(BuiltPackage {
             artifact: destination,
             digest: view.header().artifact_digest,
@@ -520,18 +572,41 @@ impl<'a> Builder<'a> {
             needed.insert(root);
         }
         self.build_libraries(needed.clone(), PackageOrigin::Workspace)?;
-        let compile = |error| BuildError::Compile { package: package.clone(), error };
+        let compile = |error| BuildError::Compile {
+            package: package.clone(),
+            error,
+        };
         if request.action == BuildAction::Check {
             let plan = ValidatedBuildPlan::new(self.overlay_plan(BuildAction::Check, &request.target, OutputRequest::CheckOnly)?)?;
             check_package(&plan, &self.toolchain.universe, &self.toolchain.limits).map_err(compile)?;
-            return Ok(RootOutcome { artifact: None, dependency_artifacts: Vec::new() });
+            return Ok(RootOutcome {
+                artifact: None,
+                dependency_artifacts: Vec::new(),
+            });
         }
         let destination = self.executable_path(&request.target);
-        let plan = ValidatedBuildPlan::new(self.overlay_plan(request.action, &request.target, OutputRequest::EmitExecutable { executable: destination.clone() })?)?;
+        let plan = ValidatedBuildPlan::new(self.overlay_plan(
+            request.action,
+            &request.target,
+            OutputRequest::EmitExecutable {
+                executable: destination.clone(),
+            },
+        )?)?;
         let state = node.root_dir.join(".telos");
-        build_package_artifact_incremental(&plan, &self.toolchain.universe, &self.toolchain.limits, &PackageBuildOptions::default(), &state, false)
-            .map_err(compile)?;
-        let dependency_artifacts = self.closure_of(plan_dependencies(&self.graph.nodes[root], root)).iter().map(|position| self.built[position].artifact.clone()).collect::<Vec<_>>();
+        build_package_artifact_incremental(
+            &plan,
+            &self.toolchain.universe,
+            &self.toolchain.limits,
+            &PackageBuildOptions::default(),
+            &state,
+            false,
+        )
+        .map_err(compile)?;
+        let dependency_artifacts = self
+            .closure_of(plan_dependencies(&self.graph.nodes[root], root))
+            .iter()
+            .map(|position| self.built[position].artifact.clone())
+            .collect::<Vec<_>>();
         Ok(RootOutcome {
             artifact: Some(destination),
             dependency_artifacts,
@@ -562,6 +637,23 @@ impl<'a> Builder<'a> {
                 Some(self.freeze(root, action, &request.target, destination, PackageOrigin::Workspace)?.artifact)
             }
         };
-        Ok(RootOutcome { artifact, dependency_artifacts })
+        Ok(RootOutcome {
+            artifact,
+            dependency_artifacts,
+        })
+    }
+
+    /// Extracts the root package's documentation after authenticating its resolved dependencies.
+    ///
+    /// # Errors
+    ///
+    /// Fails when a dependency cannot be frozen or the compiler rejects the
+    /// same resolved package world that normal Archon builds use.
+    pub fn document(&mut self, target: &SelectedBuildTarget) -> Result<PackageDocumentation, BuildError> {
+        self.build_dependencies()?;
+        let root = self.graph.root();
+        let package = self.graph.nodes[root].manifest.package.name.to_string();
+        let plan = ValidatedBuildPlan::new(self.plan(root, BuildAction::Check, target, OutputRequest::CheckOnly, PackageOrigin::Workspace))?;
+        document_package(&plan, &self.toolchain.universe, &self.toolchain.limits).map_err(|error| BuildError::Compile { package, error })
     }
 }
