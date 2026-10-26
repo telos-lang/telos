@@ -558,6 +558,7 @@ fn project_universe_documentation(
     Ok(PresentationSectionV1::with_api_surface(
         DocumentationRetentionV1::Public,
         coverage,
+        api_surface.references,
         api_surface.symbols,
         api_surface.signatures,
         api_surface.relationships,

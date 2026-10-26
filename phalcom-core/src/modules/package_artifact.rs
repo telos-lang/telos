@@ -316,6 +316,7 @@ pub fn project_documentation_section(
     Ok(Some(PresentationSectionV1::with_api_surface(
         retention,
         coverage,
+        api_surface.references,
         api_surface.symbols,
         api_surface.signatures,
         api_surface.relationships,
