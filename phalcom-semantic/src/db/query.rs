@@ -873,20 +873,25 @@ pub fn query_hierarchy_edge(
         return query_failure(db, key, format!("source declaration {class_decl:?} was not found in its parsed module"));
     }
     let superclass_syntax = class_def.and_then(|class_def| superclass_source(&unit, class_def));
-    let (super_decl, captured_dependencies) = if let Some(class_def) = class_def {
-        crate::checker::context::resolve_source_class_superclass(&class_decl, class_def, resolver)
-    } else {
-        (
-            Some(crate::core_surface::universe_declaration(phalcom_native_meta::UniverseKey::Object)),
-            BTreeSet::new(),
-        )
-    };
-    let input_fingerprint = if let Some(class_def) = class_def {
-        crate::db::fingerprint::hierarchy_edge_input_fingerprint(&class_decl, superclass_source(&unit, class_def), &super_decl)
-    } else {
-        crate::db::fingerprint::hierarchy_edge_input_fingerprint(&class_decl, Some("Object"), &super_decl)
-    };
 
+    // ARTF003 S6: reuse is decided from syntax-derived direct input before
+    // superclass resolution runs; prior resolution edges are made current
+    // first so validation can compare them.
+    match ensure_cached_semantic_dependencies_current(db, &key, Some(linked), declarations, None, Some(import_products), store) {
+        QueryOutcome::Ready(()) => {}
+        QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
+        QueryOutcome::BudgetExceeded(report) => return QueryOutcome::BudgetExceeded(report),
+        QueryOutcome::Blocked(reason) => return QueryOutcome::Blocked(reason),
+        QueryOutcome::Failed(failure) => return QueryOutcome::Failed(failure),
+    }
+    let form = if class_def.is_some() { 0 } else if enum_definition_for(&unit, &class_decl).is_some() { 1 } else { 2 };
+    let input_fingerprint = crate::db::fingerprint::hierarchy_edge_direct_input_fingerprint(
+        &class_decl,
+        form,
+        superclass_syntax,
+        db.ready_product_fingerprint(&QueryKey::LinkedInterface(class_decl.module.clone())),
+        db.ready_product_fingerprint(&QueryKey::ResolvedImports(class_decl.module.clone())),
+    );
     if validate_reuse_timed(db, &key, input_fingerprint, query_start) {
         if let Some(product) = db.product(&key).and_then(|product| product.as_hierarchy_edge()) {
             db.metrics().record_hit();
@@ -897,6 +902,25 @@ pub fn query_hierarchy_edge(
         db.discard_for_recompute(&key);
     }
     db.metrics().record_miss();
+
+    db.metrics().record_provider_execution(crate::db::QueryKind::HierarchyEdge);
+    let (super_decl, mut captured_dependencies) = if let Some(class_def) = class_def {
+        crate::checker::context::resolve_source_class_superclass(&class_decl, class_def, resolver)
+    } else {
+        (
+            Some(crate::core_surface::universe_declaration(phalcom_native_meta::UniverseKey::Object)),
+            BTreeSet::new(),
+        )
+    };
+    // The data-superclass rejection reads the superclass's declaration kind,
+    // which the resolved super's shell carries; record it so reuse sees a
+    // class-to-data change in another module.
+    if class_def.is_some()
+        && let Some(super_decl) = &super_decl
+        && super_decl != &class_decl
+    {
+        captured_dependencies.insert(crate::checker::analysis::SemanticDependency::DeclarationShell(super_decl.clone()));
+    }
 
     let mut recorder = crate::db::DependencyRecorder::new(key.clone());
     for dependency in captured_dependencies {
@@ -2686,20 +2710,11 @@ pub fn query_declaration_surface(db: &mut SemanticDb, query: DeclarationSurfaceQ
             crate::db::fingerprint::input_fingerprint_with_diagnostics(input_fingerprint, &signature_diagnostics),
             signature_diagnostics,
         )
-    } else if let Some(enum_def) = enum_def {
-        (
-            crate::db::fingerprint::declaration_surface_enum_input_fingerprint(&unit, &decl_id, enum_def),
-            Vec::new(),
-        )
+    } else if enum_def.is_some() {
+        (crate::db::fingerprint::declaration_surface_root_input_fingerprint(&decl_id, 1), Vec::new())
     } else {
-        let data_def = data_def.expect("data declaration checked above");
-        let mut hasher = StableHasher::new();
-        2_u8.hash(&mut hasher);
-        decl_id.hash(&mut hasher);
-        data_def.range.start.hash(&mut hasher);
-        data_def.range.end.hash(&mut hasher);
-        unit.text.get(data_def.range.start..data_def.range.end).hash(&mut hasher);
-        (InputFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(hasher.finish128())), Vec::new())
+        debug_assert!(data_def.is_some(), "data declaration checked above");
+        (crate::db::fingerprint::declaration_surface_root_input_fingerprint(&decl_id, 2), Vec::new())
     };
 
     match query_declaration_shell(db, Arc::new(TypeDeclarationShell::Nominal(declaration_info)), store) {

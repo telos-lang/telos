@@ -1326,7 +1326,7 @@ class Unrelated {
 /// result is then reused). Revalidation after provider execution
 /// does not count.
 #[test]
-fn s6_body_only_edit_runs_no_signature_providers() {
+fn s6_body_only_edit_runs_no_hierarchy_or_signature_providers() {
     use phalcom_semantic::db::QueryKind;
     let module = ModuleId::resolved(
         ResolvedProjectId::from_raw(61),
@@ -1349,18 +1349,21 @@ fn s6_body_only_edit_runs_no_signature_providers() {
     let field_key = QueryKey::FieldSignature(field);
     let rev1 = update1.snapshot.id.revision();
     let count = |session: &SemanticWorkspaceSession, kind: QueryKind| session.db().metrics().provider_executions().get(&kind).copied().unwrap_or(0);
-    assert!(count(&session, QueryKind::CallableSignature) > 0 && count(&session, QueryKind::FieldSignature) > 0, "cold update runs both providers");
+    assert!(
+        [QueryKind::HierarchyEdge, QueryKind::CallableSignature, QueryKind::FieldSignature].iter().all(|kind| count(&session, *kind) > 0),
+        "cold update runs every gated provider"
+    );
     assert_eq!(session.db().query_state(&signature_key).unwrap().revision(), Some(rev1));
     assert_eq!(session.db().query_state(&field_key).unwrap().revision(), Some(rev1));
 
-    let before = [QueryKind::CallableSignature, QueryKind::FieldSignature].map(|kind| count(&session, kind));
+    let before = [QueryKind::HierarchyEdge, QueryKind::CallableSignature, QueryKind::FieldSignature].map(|kind| count(&session, kind));
 
     let update2 = session
         .update(input(module.clone(), &source(2), 2))
         .expect("semantic test update should succeed");
     assert!(!update2.snapshot.has_errors());
-    let after = [QueryKind::CallableSignature, QueryKind::FieldSignature].map(|kind| count(&session, kind));
-    assert_eq!(before, after, "body-only edit must not run signature providers");
+    let after = [QueryKind::HierarchyEdge, QueryKind::CallableSignature, QueryKind::FieldSignature].map(|kind| count(&session, kind));
+    assert_eq!(before, after, "body-only edit must not run hierarchy or signature providers");
     assert_eq!(session.db().query_state(&signature_key).unwrap().revision(), Some(rev1));
     assert_eq!(session.db().query_state(&field_key).unwrap().revision(), Some(rev1));
 }

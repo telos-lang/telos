@@ -1946,6 +1946,43 @@ pub fn hierarchy_edge_input_fingerprint(
     finish_input(hasher)
 }
 
+/// Syntax-derived direct input of a `HierarchyEdge` query, computable before
+/// superclass resolution runs (ARTF003 S6).
+///
+/// `form` distinguishes class (0), enum (1) and data (2) roots. The resolved
+/// superclass is not an input: its resolution and declaration kind are
+/// recorded dependency edges, and the module's name-resolution environment
+/// is folded in through its `LinkedInterface` and `ResolvedImports` products.
+pub fn hierarchy_edge_direct_input_fingerprint(
+    class_decl: &DeclarationId,
+    form: u8,
+    superclass_syntax: Option<&str>,
+    linked_interface: Option<ProductFingerprint>,
+    resolved_imports: Option<ProductFingerprint>,
+) -> InputFingerprint {
+    let mut hasher = StableHasher::new();
+    "HierarchyEdgeDirectInput/v1".hash(&mut hasher);
+    class_decl.hash(&mut hasher);
+    form.hash(&mut hasher);
+    superclass_syntax.map(str::as_bytes).hash(&mut hasher);
+    linked_interface.hash(&mut hasher);
+    resolved_imports.hash(&mut hasher);
+    finish_input(hasher)
+}
+
+/// Direct input of an enum or data root's `DeclarationSurface`.
+///
+/// Those roots publish an empty primary surface owned by the declaration,
+/// so only the root form and identity matter; source ranges and member
+/// bodies are deliberately absent (ARTF003 S6).
+pub fn declaration_surface_root_input_fingerprint(declaration: &DeclarationId, form: u8) -> InputFingerprint {
+    let mut hasher = StableHasher::new();
+    "DeclarationSurfaceRootInput/v1".hash(&mut hasher);
+    form.hash(&mut hasher);
+    declaration.hash(&mut hasher);
+    finish_input(hasher)
+}
+
 /// Computes product fingerprint for a hierarchy edge.
 ///
 /// The direct declaration identity alone is insufficient for generic
