@@ -477,3 +477,26 @@ writer: non-empty foreign dir refused; owned dir rewritten
 legacy formats: human/markdown/json/html byte-identical to pre-change goldens
 source-free: artifact path produces the same site as source path (modulo title)
 ```
+
+---
+
+## 11. Composition
+
+`generate_composed(input, dependencies)` adds each dependency as a
+self-contained site under `deps/<name>-<version>/` (each component escaped per
+§6, so `2.0.0` is `2~2E0~2E0`): exactly the site `generate` produces for that
+package alone, with its own index and assets, rooted lower. The primary site
+keeps its layout; its overview lists the dependencies, a dependency without a
+`PRESENTATION` section being listed as "no documentation retained" with no
+subtree. Dependency bytes count toward `max_total_bytes`; two dependencies with
+the same name and version are an error. Dependency generator diagnostics are
+merged with the dependency name as owner prefix.
+
+Cross-package links: a reference in the primary package resolves into a
+dependency only when its authored path is `NAMESPACE.rest`, where `NAMESPACE`
+is that dependency's module namespace, exactly one dependency has that
+namespace, and `rest` resolves to exactly one owner in that dependency's records
+(module-qualified, no relative lookup). Unqualified names are never searched in
+dependencies. Dependencies' own references never link out of their subtree.
+The CLI is `telos doc --format site --with-artifact NAME@VERSION=FILE[#DIGEST]`
+(repeatable); the digest is checked against the file before anything is read.

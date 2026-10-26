@@ -78,6 +78,10 @@ T1/T2/T5/T6 stay inside `telos-doc-site`.
 4. Kind badges and the coverage meter on the index page, derived from `DocumentationCoverageV1`.
 5. Tests: sidebar entries equal the set of generated module and declaration pages; every nav `href` resolves (reuse P1 relative-link checker); nav content is independent of record order (SITE-I3/I4).
 
+### T4 outcome (partial)
+
+`telos-doc-site::{compose.rs, generate_composed}`, `telos doc --with-artifact`, contract §11. Test `t4_dependencies_are_subtrees_and_qualified_links_cross_into_them` (two same-module-path dependencies, one without presentation, qualified link, unqualified left inert). Not done: `--with-universe-docs`, CLI-level tests (digest mismatch writes nothing), search/nav across dependencies (each subtree has its own), stale `site_writer` test expecting 6 files.
+
 ### T3 outcome
 
 `assets/search.js` (4.7 KiB) + header wiring in `page.rs` (index then reader scripts), CSS, contract §9.3, SITE-I11 extended. Search box is script-built, so no-script pages are unchanged. Test `t3_search_script_has_no_markup_sinks_and_ships_verbatim`; fixed-script allowlist extended. Not verified: browser behavior (keyboard, hostile DOM), `node --test` of ranking, scale_probe rerun.

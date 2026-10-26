@@ -277,3 +277,34 @@ pub fn verify(args: &VerifyArgs) -> Result<(), CliError> {
     println!("external authorization: not checked (requires resolver evidence)");
     Ok(())
 }
+
+/// A dependency artifact's documentation, read source-free for `telos doc --with-artifact`.
+pub struct DocDependency {
+    /// Dependency package name.
+    pub name: String,
+    /// Dependency package version.
+    pub version: String,
+    /// Module namespace references are qualified with.
+    pub namespace: String,
+    /// Retained documentation; `None` when the artifact has no `PRESENTATION` section.
+    pub section: Option<phalcom_compiler_artifact::presentation::PresentationSectionV1>,
+}
+
+/// Loads `NAME@VERSION=FILE[#DIGEST]`, refusing a file whose digest differs from the named one.
+pub fn load_doc_dependency(spec: &str) -> Result<DocDependency, CliError> {
+    use phalcom_core::modules::{ArtifactPresentationPolicy, load_artifact_presentation};
+    let limits = ValidationLimits::default();
+    let parsed = parse_artifact_spec(spec, &limits)?;
+    let bytes = std::fs::read(&parsed.path).map_err(|error| CliError::io(format!("{}: {error}", parsed.path.display())))?;
+    let actual = TeloscContainerView::parse(&bytes, &limits)
+        .map_err(|error| CliError::artifact(format!("{}: {error}", parsed.path.display())))?
+        .header()
+        .artifact_digest;
+    if actual != parsed.digest {
+        return Err(CliError::artifact(format!("{}: artifact digest does not match the one named for `{}`", parsed.path.display(), parsed.name)));
+    }
+    let section = load_artifact_presentation(&bytes, ArtifactPresentationPolicy::Documentation, &limits)
+        .map_err(|error| CliError::artifact(format!("{}: {error}", parsed.path.display())))?;
+    let namespace = namespace_of(&parsed.name)?.to_string();
+    Ok(DocDependency { name: parsed.name, version: parsed.version, namespace, section })
+}

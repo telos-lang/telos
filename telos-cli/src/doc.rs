@@ -372,7 +372,16 @@ fn deliver(model: &DocModel, args: &DocArgs) -> Result<(), CliError> {
         .map(|d| CompilerDiagnostic { module: d.module.clone(), line: d.line, column: d.column, code: d.code.clone(), severity: d.severity.clone(), message: d.message.clone() })
         .collect::<Vec<_>>();
     let input = SiteInput { package: model.package.clone(), section: &model.section, diagnostics: &diagnostics, limits: SiteLimits::default() };
-    let site = telos_doc_site::generate(&input).map_err(|error| CliError::documentation(format!("cannot generate the site: {error}")))?;
+    let loaded = args.with_artifact.iter().map(|spec| crate::input::load_doc_dependency(spec)).collect::<Result<Vec<_>, _>>()?;
+    let dependencies = loaded
+        .iter()
+        .map(|dependency| telos_doc_site::Dependency {
+            package: PackageLabel { name: dependency.name.clone(), version: dependency.version.clone() },
+            namespace: dependency.namespace.clone(),
+            section: dependency.section.as_ref(),
+        })
+        .collect::<Vec<_>>();
+    let site = telos_doc_site::generate_composed(&input, &dependencies).map_err(|error| CliError::documentation(format!("cannot generate the site: {error}")))?;
     for diagnostic in &site.diagnostics {
         eprintln!("warning: {} [{}] {}", diagnostic.owner, diagnostic.code, diagnostic.message);
     }

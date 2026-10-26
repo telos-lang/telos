@@ -1191,3 +1191,58 @@ fn t3_search_script_has_no_markup_sinks_and_ships_verbatim() {
         );
     }
 }
+
+// ---- ARTF004.C1.P2.T4: composition -----------------------------------------
+
+fn composed(primary: &PresentationSectionV1, deps: &[telos_doc_site::Dependency<'_>]) -> SiteFiles {
+    telos_doc_site::generate_composed(
+        &SiteInput {
+            package: PackageLabel {
+                name: "app".into(),
+                version: "1.0.0".into(),
+            },
+            section: primary,
+            diagnostics: &[],
+            limits: SiteLimits::default(),
+        },
+        deps,
+    )
+    .expect("composed site")
+}
+
+fn dependency<'a>(name: &str, namespace: &str, section: Option<&'a PresentationSectionV1>) -> telos_doc_site::Dependency<'a> {
+    telos_doc_site::Dependency {
+        package: PackageLabel {
+            name: name.into(),
+            version: "2.0.0".into(),
+        },
+        namespace: namespace.into(),
+        section,
+    }
+}
+
+#[test]
+fn t4_dependencies_are_subtrees_and_qualified_links_cross_into_them() {
+    let dep_a = section(counter_records());
+    let dep_b = section(counter_records());
+    let primary = section(vec![record(
+        PortableDocumentationOwnerV1::Declaration(declaration(&["app"], &["Main"])),
+        Some("Entry."),
+        "Uses [`liba.counter.Counter`] and [`counter.Counter`] and [`libb.nothing.Else`].",
+    )]);
+    let files = composed(
+        &primary,
+        &[dependency("liba", "liba", Some(&dep_a)), dependency("libb", "libb", Some(&dep_b)), dependency("libc", "libc", None)],
+    );
+    let names: Vec<_> = files.files.keys().map(|p| p.as_str().to_owned()).collect();
+    assert!(names.iter().any(|n| n == "deps/liba-2~2E0~2E0/index.html"), "{names:?}");
+    assert!(files.files.contains_key(&SitePath::new("deps/libb-2~2E0~2E0/types/counter.Counter.html", 200).unwrap()));
+    assert!(!files.files.keys().any(|path| path.as_str().starts_with("deps/libc")));
+    let page = text(&files, "types/app.Main.html");
+    assert!(page.contains("href=\"../deps/liba-2~2E0~2E0/types/counter.Counter.html\""), "{page}");
+    assert!(!page.contains("deps/libb-2~2E0~2E0/types"), "same module path stays in its own dependency");
+    assert!(page.contains("counter.Counter"), "an unqualified name is never searched in dependencies");
+    let index = text(&files, "index.html");
+    assert!(index.contains("libc 2.0.0") && index.contains("no documentation retained"));
+    assert_links_resolve(&files);
+}

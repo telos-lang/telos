@@ -172,6 +172,11 @@ pub struct DocArgs {
     /// empty, absent, or a previous `telos doc` site.
     #[arg(long, short, value_name = "DIR|FILE", global = true)]
     pub output: Option<PathBuf>,
+    /// A dependency artifact to document as a subtree of `--format site`,
+    /// `NAME@VERSION=FILE[#DIGEST]` (repeatable). References qualified by the
+    /// dependency's module namespace link into it.
+    #[arg(long = "with-artifact", value_name = "SPEC", global = true)]
+    pub with_artifact: Vec<String>,
     /// The `apps/telos-docs` directory `--format web` builds.
     #[arg(long, value_name = "DIR", default_value = "apps/telos-docs", global = true)]
     pub web_app: PathBuf,
