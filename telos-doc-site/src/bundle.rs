@@ -253,7 +253,7 @@ fn binding_symbol(entry: &Entry<'_>, module: &[String], index: &LinkIndex) -> Op
     }))
 }
 
-fn format_api_tokens(tokens: &[PortableApiSignatureToken]) -> Value {
+fn format_api_tokens(tokens: &[PortableApiSignatureToken], resolvable: &BTreeSet<&str>) -> Value {
     Value::Array(
         tokens
             .iter()
@@ -274,8 +274,11 @@ fn format_api_tokens(tokens: &[PortableApiSignatureToken]) -> Value {
                 };
                 map.insert("kind".into(), json!(kind_str));
                 map.insert("text".into(), json!(t.text.as_ref()));
-                if let Some(target) = &t.target {
-                    map.insert("target".into(), json!(target.as_ref()));
+                // A bundle is self-contained: a target it does not publish (another
+                // package, or a Universe declaration the toolchain carries without
+                // documentation) is unlinked text, not a dangling link.
+                if let Some(target) = t.target.as_deref().filter(|target| resolvable.contains(target)) {
+                    map.insert("target".into(), json!(target));
                 }
                 Value::Object(map)
             })
@@ -341,6 +344,8 @@ fn relationship_kind_name(kind: PortableApiRelationshipKind) -> &'static str {
 
 fn generate_bundle_from_api_surface(input: &SiteInput<'_>) -> Result<Bundle, SiteError> {
     let signatures_by_id: BTreeMap<&str, &PortableApiSignature> = input.section.signatures.iter().map(|s| (s.id.as_ref(), s)).collect();
+    // Module symbols are not in the bundle's symbol list, so they are never link targets.
+    let resolvable: BTreeSet<&str> = input.section.symbols.iter().filter(|s| s.kind != PortableApiSymbolKind::Module).map(|s| s.id.as_ref()).collect();
 
     let mut relationships_by_source: BTreeMap<&str, Vec<&phalcom_compiler_artifact::presentation::PortableApiRelationship>> = BTreeMap::new();
     for rel in &input.section.relationships {
@@ -378,7 +383,7 @@ fn generate_bundle_from_api_surface(input: &SiteInput<'_>) -> Result<Bundle, Sit
         }
 
         let sig_val = match sym.signature_id.as_deref().and_then(|id| signatures_by_id.get(id)) {
-            Some(sig) => format_api_tokens(&sig.tokens),
+            Some(sig) => format_api_tokens(&sig.tokens, &resolvable),
             None => identifier(&sym.name),
         };
 
@@ -386,7 +391,7 @@ fn generate_bundle_from_api_surface(input: &SiteInput<'_>) -> Result<Bundle, Sit
         for m in sym.members.iter() {
             let (group, kind) = member_group_and_kind_api(m.kind, m.side);
             let m_sig = match m.signature_id.as_deref().and_then(|id| signatures_by_id.get(id)) {
-                Some(sig) => format_api_tokens(&sig.tokens),
+                Some(sig) => format_api_tokens(&sig.tokens, &resolvable),
                 None => identifier(&m.name),
             };
             let side_str = m.side.map(|s| match s {

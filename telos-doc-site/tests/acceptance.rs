@@ -1241,6 +1241,54 @@ fn bundle_derives_inverse_subclass_and_conformer_links() {
 }
 
 #[test]
+fn bundle_drops_signature_targets_it_cannot_resolve() {
+    let mut base = class_symbol("Base", None, &[]);
+    base.signature_id = Some("sig:shapes.Base".into());
+    let signature = PortableApiSignature {
+        id: "sig:shapes.Base".into(),
+        tokens: vec![
+            PortableApiSignatureToken {
+                kind: PortableApiTokenKind::Type,
+                text: "Local".into(),
+                target: Some("shapes.Base".into()),
+            },
+            PortableApiSignatureToken {
+                kind: PortableApiTokenKind::Type,
+                text: "Error".into(),
+                target: Some("universe.errors.Error".into()),
+            },
+        ]
+        .into_boxed_slice(),
+    };
+    let section = PresentationSectionV1::with_api_surface(
+        DocumentationRetentionV1::All,
+        Coverage {
+            documented_symbols: 0,
+            total_symbols: 1,
+        },
+        vec![base],
+        vec![signature],
+        Vec::new(),
+        Vec::new(),
+    );
+    let input = SiteInput {
+        package: PackageLabel {
+            name: "shapes".into(),
+            version: "0.1.0".into(),
+        },
+        section: &section,
+        diagnostics: &[],
+        limits: SiteLimits::default(),
+    };
+
+    let bundle: serde_json::Value = serde_json::from_str(&telos_doc_site::generate_bundle(&input).unwrap().json).unwrap();
+    let tokens = bundle["symbols"][0]["signature"].as_array().unwrap();
+    assert_eq!(tokens[0]["target"], "shapes.Base", "a target the bundle publishes stays linked");
+    assert!(tokens[1].get("target").is_none(), "an external target is unlinked text, not a dangling link");
+    assert_eq!(tokens[1]["text"], "Error");
+}
+
+#[test]
 fn bundle_projects_rich_compiler_api_surface() {
     let sym_class = PortableApiSymbol {
         id: "counter.Counter".into(),
@@ -1397,7 +1445,9 @@ fn bundle_projects_rich_compiler_api_surface() {
     assert_eq!(members[0]["group"], "methods");
     assert_eq!(members[0]["kind"], "method");
     let method_tokens = members[0]["signature"].as_array().unwrap();
-    assert_eq!(method_tokens.last().unwrap()["target"], "core.Int");
+    // `core.Int` is not a symbol of this bundle, so the type is unlinked text.
+    assert!(method_tokens.last().unwrap().get("target").is_none());
+    assert_eq!(method_tokens.last().unwrap()["text"], "Int");
 
     // Check relationships
     let relationships = counter["relationships"].as_array().unwrap();
