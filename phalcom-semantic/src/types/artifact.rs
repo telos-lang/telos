@@ -78,6 +78,7 @@ enum TypeGraphRoot {
 
 /// Guarded export context shared across all artifact sections.
 pub struct TypeExportContext<'identity> {
+    store: &'identity TypeStore,
     expected_lineage: TypeStoreLineageId,
     closed: bool,
     ids: Option<ExportIds<'identity>>,
@@ -87,8 +88,9 @@ pub struct TypeExportContext<'identity> {
 
 impl<'identity> TypeExportContext<'identity> {
     /// Creates a type projection bound to `store` and its stable owner authority.
-    pub fn new(store: &TypeStore, identity: StableIdentityContext<'identity>) -> Self {
+    pub fn new(store: &'identity TypeStore, identity: StableIdentityContext<'identity>) -> Self {
         Self {
+            store,
             expected_lineage: TypeStoreLineageId(store.id().raw()),
             closed: false,
             ids: None,
@@ -98,9 +100,10 @@ impl<'identity> TypeExportContext<'identity> {
     }
 
     /// Creates a full type projection using the caller's stable owner authority.
-    pub fn new_full(store: &TypeStore, identity: StableIdentityContext<'identity>) -> Result<Self, ArtifactError> {
+    pub fn new_full(store: &'identity TypeStore, identity: StableIdentityContext<'identity>) -> Result<Self, ArtifactError> {
         let ids = ExportIds::new_full(store, identity)?;
         Ok(Self {
+            store,
             expected_lineage: TypeStoreLineageId(store.id().raw()),
             closed: true,
             ids: Some(ids),
@@ -112,6 +115,10 @@ impl<'identity> TypeExportContext<'identity> {
     /// Returns the stable owner authority for this graph projection.
     pub fn identity_context(&self) -> &StableIdentityContext<'identity> {
         &self.identity
+    }
+
+    pub(crate) fn store(&self) -> &TypeStore {
+        self.store
     }
 
     pub fn expected_lineage(&self) -> TypeStoreLineageId {
@@ -192,12 +199,13 @@ impl<'identity> TypeExportContext<'identity> {
         self.register_root(lineage, key, TypeGraphRoot::Lambda(value))
     }
 
-    pub fn close_graph(&mut self, store: &TypeStore, limits: &ValidationLimits) -> Result<(), ArtifactError> {
+    pub fn close_graph(&mut self, store: &'identity TypeStore, limits: &ValidationLimits) -> Result<(), ArtifactError> {
         self.verify_store(store)?;
         if self.closed {
             return Err(TypeArtifactError::GraphAlreadyClosed.into());
         }
         let ids = ExportIds::from_roots(store, &self.sorted_roots, limits, self.identity)?;
+        self.store = store;
         self.ids = Some(ids);
         self.closed = true;
         Ok(())
@@ -369,26 +377,37 @@ impl<'identity> ExportIds<'identity> {
         limits: &ValidationLimits,
         identity: StableIdentityContext<'identity>,
     ) -> Result<Self, ArtifactError> {
-        let mut walker = ExportGraphWalker::new(store, limits, identity);
-        walker.visit_builtin_seed()?;
         let mut all_roots = roots.clone();
-        for ((owner, index), parameter) in store.parameter_to_id.iter() {
-            let key = CanonicalTypeRootKey {
-                family_tag: CanonicalRootFamilyTag::ParameterCurrentSlot,
-                owner: stable_parameter_owner(owner, &identity)?,
-                product_subkey: *index,
-            };
-            let root = TypeGraphRoot::Parameter(*parameter);
-            if let Some(previous) = all_roots.insert(key.clone(), root)
-                && previous != root
-            {
-                return Err(TypeArtifactError::DuplicateRootKey(key).into());
+        loop {
+            let mut walker = ExportGraphWalker::new(store, limits, identity);
+            walker.visit_builtin_seed()?;
+            for root in all_roots.values().copied() {
+                walker.visit_root(root)?;
+            }
+            // Preserve the current selection for every reachable binder slot,
+            // including a historical parameter retained by a current product.
+            // Unreachable slots in an imported prefix are not publication roots.
+            let mut extended = false;
+            for parameter in &walker.ids.parameter_order {
+                let data = store.type_parameter(*parameter);
+                let current = store.find_type_parameter_id(&data.owner, data.index)
+                    .ok_or_else(|| invalid("reachable parameter has no current binder selection"))?;
+                let key = CanonicalTypeRootKey {
+                    family_tag: CanonicalRootFamilyTag::ParameterCurrentSlot,
+                    owner: stable_parameter_owner(&data.owner, &identity)?,
+                    product_subkey: data.index,
+                };
+                let root = TypeGraphRoot::Parameter(current);
+                match all_roots.insert(key.clone(), root) {
+                    Some(previous) if previous != root => return Err(TypeArtifactError::DuplicateRootKey(key).into()),
+                    None => extended = true,
+                    _ => {}
+                }
+            }
+            if !extended {
+                return walker.finish();
             }
         }
-        for root in all_roots.values().copied() {
-            walker.visit_root(root)?;
-        }
-        walker.finish()
     }
     export_lookup!(ty: types(TypeId) -> ArtifactTypeId, kind: kinds(KindId) -> ArtifactKindId, parameter: parameters(TypeParameterId) -> ArtifactTypeParameterId, row: rows(RecordRowId) -> ArtifactRecordRowId, family: families(FamilyTypeId) -> ArtifactFamilyTypeId, variant: variants(VariantTypeId) -> ArtifactVariantTypeId, domain: domains(StaticDomainId) -> ArtifactStaticDomainId, constructor: constructors(AlgebraicStaticConstructorId) -> ArtifactStaticConstructorId, scoped: scoped(ScopedTypeId) -> ArtifactScopedTypeId, lambda: lambdas(TypeLambdaId) -> ArtifactTypeLambdaId);
     fn args(&self, values: &[StaticArgument]) -> Result<Vec<StaticArgumentV1>, ArtifactError> {
@@ -482,7 +501,11 @@ impl<'identity> ExportIds<'identity> {
                 variant: self.variant(*variant)?,
                 enum_type: self.ty(*enum_type)?,
             },
-            TypeData::Union(members) => TypeV1::Union { members: self.types(members)? },
+            TypeData::Union(members) => {
+                let mut members = self.types(members)?;
+                members.sort_unstable();
+                TypeV1::Union { members }
+            }
             TypeData::Tuple(value) => TypeV1::Tuple {
                 tuple: self.tuple(&value.elements, value.positional_remainder, value.labeled_remainder)?,
             },
@@ -611,9 +634,11 @@ impl<'identity> ExportIds<'identity> {
                 origin: self.scoped(*origin)?,
                 arguments: self.scopes(arguments)?,
             },
-            ScopedTypeData::Union(members) => ScopedTypeV1::Union {
-                members: self.scopes(members)?,
-            },
+            ScopedTypeData::Union(members) => {
+                let mut members = self.scopes(members)?;
+                members.sort_unstable();
+                ScopedTypeV1::Union { members }
+            }
             ScopedTypeData::Tuple(elements) => ScopedTypeV1::Tuple {
                 elements: self.scoped_elements(elements)?,
             },
@@ -1480,11 +1505,16 @@ impl TypeStore {
                 })
             })
             .collect::<Result<_, ArtifactError>>()?;
-        let mut current_slots = self.parameter_to_id.iter().collect::<Vec<_>>();
-        current_slots.sort_by(|a, b| a.0.cmp(b.0));
+        let mut current_slots = BTreeMap::new();
+        for parameter in &ids.parameter_order {
+            let data = self.type_parameter(*parameter);
+            let selected = self.find_type_parameter_id(&data.owner, data.index)
+                .ok_or_else(|| invalid("reachable parameter has no current binder selection"))?;
+            current_slots.insert((stable_parameter_owner(&data.owner, &ids.identity)?, data.index), selected);
+        }
         let current_parameters = current_slots
-            .iter()
-            .map(|(_, parameter)| ids.parameter(**parameter))
+            .values()
+            .map(|parameter| ids.parameter(*parameter))
             .collect::<Result<_, _>>()?;
         let rows = ids
             .row_order
@@ -1597,18 +1627,15 @@ impl TypeStore {
                 })
             })
             .collect::<Result<_, ArtifactError>>()?;
-        let mut overrides = self.parameter_variances.iter().collect::<Vec<_>>();
-        overrides.sort_by(|a, b| a.0.cmp(b.0));
-        let variance_overrides = overrides
-            .iter()
-            .map(|((owner, index), variance)| {
-                Ok(VarianceOverrideV1 {
-                    owner: declaration_out(owner, &ids.identity)?,
-                    index: *index,
-                    variance: variance_out(**variance),
-                })
-            })
-            .collect::<Result<_, ArtifactError>>()?;
+        let overrides = self.parameter_variance_bindings().collect::<BTreeMap<_, _>>();
+        let mut variance_overrides = Vec::new();
+        for ((owner, index), variance) in overrides {
+            let owner = declaration_out(&owner, &ids.identity)?;
+            if current_slots.contains_key(&(StableOwnerRef::Declaration(owner.clone()), index)) {
+                variance_overrides.push(VarianceOverrideV1 { owner, index, variance: variance_out(variance) });
+            }
+        }
+        variance_overrides.sort_unstable_by(|left, right| (&left.owner, left.index).cmp(&(&right.owner, right.index)));
         Ok(TypeGraphV1 {
             types,
             kinds,
@@ -3559,6 +3586,83 @@ mod artifact_owner_catalog_regressions {
     use crate::artifact::{StableOwnerCatalog, empty_owner_inputs};
     use phalcom_modules::{ProjectIdentity, ProjectUniverse};
     use phalcom_type_meta::fingerprint::Fingerprint128;
+
+    #[test]
+    fn frozen_parameter_selections_reexport_and_retire_by_reachability() {
+        let limits = ValidationLimits::default();
+        let projects = ProjectUniverse::new();
+        let declaration = DeclarationId::new(ModuleId::universe_root(), "FrozenBinder".into());
+        let owner = TypeParameterOwner::Declaration(declaration.clone());
+        let key = CanonicalTypeRootKey {
+            family_tag: CanonicalRootFamilyTag::GenericSignature,
+            owner: StableOwnerRef::Declaration(to_stable_declaration_with_context(&declaration, &StableIdentityContext::new(&projects))),
+            product_subkey: 0,
+        };
+        let mut source = TypeStore::new();
+        let parameter = source.intern_type_parameter(TypeParameterData::new(owner.clone(), 0, "T", KindId::TYPE));
+        let mut roots = TypeExportContext::new(&source, StableIdentityContext::new(&projects));
+        roots.register_parameter_root(roots.expected_lineage(), key.clone(), parameter).unwrap();
+        roots.close_graph(&source, &limits).unwrap();
+        let wire_parameter = roots.parameter(parameter).unwrap();
+        let cold = roots.project_graph(&source, &limits).unwrap();
+        let (imported, relocation) = TypeStore::import_type_graph(&cold, &limits).unwrap();
+        let old_parameter = relocation.parameter(wire_parameter).unwrap();
+        let export = |store: &TypeStore| {
+            let mut roots = TypeExportContext::new(store, StableIdentityContext::new(&projects));
+            roots.register_parameter_root(roots.expected_lineage(), key.clone(), old_parameter).unwrap();
+            roots.close_graph(store, &limits).unwrap();
+            roots.project_graph(store, &limits).unwrap()
+        };
+        assert_eq!(export(&imported), cold, "frozen selections are part of publication");
+        let mut fork = imported.fork_from_baseline();
+        let mut replacement_data = TypeParameterData::new(owner.clone(), 0, "U", KindId::TYPE);
+        replacement_data.variance = Variance::Covariant;
+        let replacement = fork.intern_type_parameter(replacement_data);
+        assert_ne!(replacement, old_parameter);
+        assert_eq!(fork.find_type_parameter_id(&owner, 0), Some(replacement));
+        assert_eq!(fork.type_parameters_for_owner(&owner), vec![replacement]);
+        assert_eq!(fork.get_parameter_variance(&declaration, 0), Some(Variance::Covariant));
+        assert_eq!(fork.type_parameter(old_parameter).name.as_ref(), "T", "retained historical meanings are immutable");
+        let revised = export(&fork);
+        assert_eq!(revised.parameters.len(), 2);
+        assert_eq!(revised.current_parameters.len(), 1);
+        assert_eq!(revised.parameters[revised.current_parameters[0].0 as usize].name, "U");
+        let mut retired = TypeExportContext::new(&fork, StableIdentityContext::new(&projects));
+        retired.close_graph(&fork, &limits).unwrap();
+        let retired = retired.project_graph(&fork, &limits).unwrap();
+        assert!(retired.parameters.is_empty(), "unreachable historical and current binders are retired");
+        assert!(retired.variance_overrides.is_empty());
+    }
+
+    #[test]
+    fn frozen_family_roots_survive_reexport_and_overlay_extension() {
+        let limits = ValidationLimits::default();
+        let projects = ProjectUniverse::new();
+        let owner = DeclarationId::new(ModuleId::universe_root(), "FrozenFamily".into());
+        let key = |ordinal| CanonicalTypeRootKey {
+            family_tag: CanonicalRootFamilyTag::EnumContract,
+            owner: StableOwnerRef::Declaration(to_stable_declaration_with_context(&owner, &StableIdentityContext::new(&projects))),
+            product_subkey: ordinal,
+        };
+        let mut source = TypeStore::new();
+        let family = source.family_type([FamilyMemberType::value(FamilyOperationShape::getter(), source.unit())]).unwrap();
+        let mut roots = TypeExportContext::new(&source, StableIdentityContext::new(&projects));
+        roots.register_type_root(roots.expected_lineage(), key(0), family).unwrap();
+        roots.close_graph(&source, &limits).unwrap();
+        let wire_family = roots.ty(family).unwrap();
+        let graph = roots.project_graph(&source, &limits).unwrap();
+        let (imported, relocation) = TypeStore::import_type_graph(&graph, &limits).unwrap();
+        assert_eq!(imported.family_count(), 1, "frozen entries are part of the visible arena");
+        let mut fork = imported.fork_from_baseline();
+        let family = relocation.ty(wire_family).unwrap();
+        let extra = fork.family_type([FamilyMemberType::value(FamilyOperationShape::setter(), fork.unit())]).unwrap();
+        assert_eq!(fork.family_count(), 2, "overlay entries follow the frozen prefix");
+        let mut roots = TypeExportContext::new(&fork, StableIdentityContext::new(&projects));
+        roots.register_type_root(roots.expected_lineage(), key(0), family).unwrap();
+        roots.register_type_root(roots.expected_lineage(), key(1), extra).unwrap();
+        roots.close_graph(&fork, &limits).unwrap();
+        assert_eq!(roots.project_graph(&fork, &limits).unwrap().families.len(), 2);
+    }
 
     #[test]
     fn shared_receiver_reuses_native_type_ids_on_reimport() {

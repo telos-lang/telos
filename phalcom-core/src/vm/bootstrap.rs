@@ -191,10 +191,11 @@ impl VM {
     )
     -> Result<phalcom_compiler_artifact::executable::staging::StagedExecutableSectionV1, crate::artifact::capture::ExecutableCaptureError> {
         let mut capture = crate::artifact::capture::ExecutableImageCapture::new(canonical);
-        let mut vm = Self::try_new_with_native_install_mode_and_output_capture(
+        let mut vm = Self::try_new_from_source_with_output_capture_and_program(
             NativeInstallMode::DescriptorOnly,
             Box::new(crate::artifact::capture::ArtifactBuildOutput),
             Some(&mut capture),
+            Some(canonical),
         )
         .map_err(|error| crate::artifact::capture::ExecutableCaptureError::Bootstrap(error.to_string()))?;
         let image = capture.finish(&mut vm, canonical)?;
@@ -236,7 +237,16 @@ impl VM {
     fn try_new_from_source_with_output_capture(
         native_install_mode: NativeInstallMode,
         output: Box<dyn RuntimeOutput>,
+        capture: Option<&mut crate::artifact::capture::ExecutableImageCapture>,
+    ) -> Result<Self, crate::error::VmBootstrapError> {
+        Self::try_new_from_source_with_output_capture_and_program(native_install_mode, output, capture, None)
+    }
+
+    fn try_new_from_source_with_output_capture_and_program(
+        native_install_mode: NativeInstallMode,
+        output: Box<dyn RuntimeOutput>,
         mut capture: Option<&mut crate::artifact::capture::ExecutableImageCapture>,
+        canonical: Option<&crate::modules::CanonicalUniverseProgram>,
     ) -> Result<Self, crate::error::VmBootstrapError> {
         crate::perf_span_result!(
             telos_observability::PerfPhase::VmBootstrap,
@@ -248,8 +258,11 @@ impl VM {
                 // Canonical source/native verification, linking, semantic analysis, and
                 // lowering are process-shared. Runtime installation remains fresh.
                 trace_semantic_bootstrap!("canonical universe start");
-                let canonical =
-                    crate::modules::canonical_universe_program().map_err(|error| crate::error::VmBootstrapError::CanonicalUniverse(error.to_string()))?;
+                let canonical = match canonical {
+                    Some(program) => program,
+                    None => crate::modules::canonical_universe_program()
+                        .map_err(|error| crate::error::VmBootstrapError::CanonicalUniverse(error.to_string()))?,
+                };
                 trace_semantic_bootstrap!("canonical universe complete");
                 #[cfg(any(test, feature = "test-timings"))]
                 let canonical_universe_product = canonical_started.elapsed();

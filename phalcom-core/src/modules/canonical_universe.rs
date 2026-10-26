@@ -224,6 +224,14 @@ pub fn canonical_universe_program() -> Result<&'static CanonicalUniverseProgram,
 }
 
 fn build_canonical_universe_program() -> Result<CanonicalUniverseProgram, CanonicalUniverseBuildError> {
+    build_canonical_universe_program_with_image(None)
+}
+
+/// Re-lowers current parsed sources using an already reconstructed or updated
+/// formal image. Runtime requirements and metadata are projected in full.
+pub(crate) fn build_canonical_universe_program_with_image(
+    formal_image: Option<Arc<phalcom_semantic::canonical_image::CanonicalUniverseFormalImage>>,
+) -> Result<CanonicalUniverseProgram, CanonicalUniverseBuildError> {
     if std::env::var_os("PHALCOM_DENY_SOURCE_BOOTSTRAP").is_some() {
         panic!("Canonical universe program source bootstrap attempted while denied by PHALCOM_DENY_SOURCE_BOOTSTRAP");
     }
@@ -285,15 +293,20 @@ fn build_canonical_universe_program() -> Result<CanonicalUniverseProgram, Canoni
     );
     let sources: BTreeMap<ModuleId, Arc<phalcom_modules::source::ParsedModuleUnit>> =
         source_index.units.iter().map(|unit| (unit.id.clone(), unit.clone())).collect();
-    #[cfg(test)]
-    CANONICAL_SEMANTIC_ANALYSES.fetch_add(1, Ordering::Relaxed);
-    let formal_image = phalcom_semantic::canonical_image::canonical_universe_formal_image()
-        .map_err(|error| match error {
-            phalcom_semantic::canonical_image::CanonicalImageError::SemanticUpdate(error) => CanonicalUniverseBuildError::SemanticAnalysisFailed(error),
-            phalcom_semantic::canonical_image::CanonicalImageError::BootstrapPanicked => CanonicalUniverseBuildError::SemanticAnalysisPanicked,
-            error => CanonicalUniverseBuildError::FormalImage(error.to_string()),
-        })?
-        .clone();
+    let formal_image = match formal_image {
+        Some(image) => image,
+        None => {
+            #[cfg(test)]
+            CANONICAL_SEMANTIC_ANALYSES.fetch_add(1, Ordering::Relaxed);
+            phalcom_semantic::canonical_image::canonical_universe_formal_image()
+                .map_err(|error| match error {
+                    phalcom_semantic::canonical_image::CanonicalImageError::SemanticUpdate(error) => CanonicalUniverseBuildError::SemanticAnalysisFailed(error),
+                    phalcom_semantic::canonical_image::CanonicalImageError::BootstrapPanicked => CanonicalUniverseBuildError::SemanticAnalysisPanicked,
+                    error => CanonicalUniverseBuildError::FormalImage(error.to_string()),
+                })?
+                .clone()
+        }
+    };
     let semantic = formal_image.snapshot().clone();
 
     if let Some(diagnostic) = semantic

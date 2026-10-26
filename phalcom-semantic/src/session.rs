@@ -721,6 +721,20 @@ fn contribution_delta(
 ///
 /// Owns the canonical `SemanticDb`, interner `TypeStore`, dependency index,
 /// and published immutable snapshots across source revisions.
+#[derive(Clone, Debug)]
+pub struct PriorGeneration {
+    /// Validated reconstructed semantic world and persisted query image.
+    pub image: Arc<crate::canonical_image::CanonicalUniverseFormalImage>,
+    /// Source owners in the previous generation's manifest.
+    pub sources: BTreeMap<ModuleId, phalcom_compiler_artifact::ArtifactDigest>,
+}
+
+/// A prior generation cannot be installed as mutable semantic state.
+#[derive(Debug, thiserror::Error)]
+#[error("semantic warm start rejected: {0}")]
+pub struct ResumeRejected(pub String);
+
+/// Compiler-owned mutable workspace state.
 #[derive(Debug)]
 pub struct SemanticWorkspaceSession {
     workspace: WorkspaceId,
@@ -864,6 +878,44 @@ impl SemanticWorkspaceSession {
     /// Creates a new workspace session for a specific workspace ID.
     pub fn with_workspace(workspace: WorkspaceId) -> Self {
         crate::canonical_baseline::canonical_universe_semantic_baseline().instantiate(workspace)
+    }
+
+    /// Seeds mutable query rows from a validated prior generation. No immutable
+    /// canonical authority is installed: all rows remain subject to red-green
+    /// validation against current inputs. Unsupported products and source-local
+    /// scheduling state are rebuilt by the ordinary update path.
+    pub fn resume(prior: PriorGeneration, workspace: WorkspaceId) -> Result<Self, ResumeRejected> {
+        let image = prior.image;
+        image.reader().map_err(|error| ResumeRejected(error.to_string()))?;
+        if image.modules().linked().modules.keys().any(|module| !prior.sources.contains_key(module)) {
+            return Err(ResumeRejected("prior source owners do not cover the semantic world".into()));
+        }
+        let provider = phalcom_modules::UniverseSourceProvider::new();
+        let baseline = crate::canonical_baseline::CanonicalUniverseSemanticBaseline::build_with_store(
+            provider,
+            image.snapshot().store.fork_from_baseline(),
+        );
+        let mut session = Self::from_baseline(&baseline, workspace);
+        session.static_values = image.snapshot().static_values.clone();
+        for (key, _) in image.query_image().entries() {
+            if crate::canonical_image::canonical_query_persistence(key.kind())
+                != crate::canonical_image::CanonicalQueryPersistence::EligibleStructural
+                || matches!(key, QueryKey::ParsedModule(_))
+            {
+                return Err(ResumeRejected(format!("query is not persistable: {key:?}")));
+            }
+        }
+        session.db = SemanticDb::from_prior_queries(workspace, image.query_image());
+        // The next update starts a new revision. Unrequested or deleted roots
+        // never become current and therefore cannot enter the frozen image.
+        for module in prior.sources.keys() {
+            if session.universe_source_provider.source_text(module).is_err() {
+                let seeds = session.db.query_keys_for_module(module).cloned().collect::<Vec<_>>();
+                session.db.invalidate(seeds);
+                session.db.purge_module(module);
+            }
+        }
+        Ok(session)
     }
 
     /// Creates an ordinary local workspace session over an immutable loaded
@@ -4171,7 +4223,7 @@ impl SemanticWorkspaceSession {
                     generic_signature,
                     source: crate::diagnostic::SemanticSourceSpan::new(module_id.clone(), trait_def.range),
                 });
-                let header = match crate::db::query::query_bootstrap_trait_header(&mut self.db, header) {
+                let header = match crate::db::query::query_bootstrap_trait_header(&mut self.db, header, &self.store) {
                     QueryOutcome::Ready(header) => header,
                     QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
                     QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
@@ -4284,7 +4336,7 @@ impl SemanticWorkspaceSession {
                 .surface(declaration)
                 .cloned()
                 .unwrap_or_else(|| crate::surface::DeclarationSurface::new(Some(declaration.clone())));
-            match query_bootstrap_declaration_surface(&mut self.db, declaration.clone(), Arc::new(surface)) {
+            match query_bootstrap_declaration_surface(&mut self.db, declaration.clone(), Arc::new(surface), &self.store) {
                 QueryOutcome::Ready(_) => {}
                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
@@ -6276,7 +6328,7 @@ impl SemanticWorkspaceSession {
                     crate::impls::InherentImplTarget::Declaration(target.clone()),
                     effective.conditional_members.clone(),
                 );
-                let _ = query_bootstrap_declaration_surface(&mut self.db, target.clone(), effective.surface.clone());
+                let _ = query_bootstrap_declaration_surface(&mut self.db, target.clone(), effective.surface.clone(), &self.store);
 
                 for signature in effective.native_anchors.values() {
                     match query_bootstrap_callable_signature(&mut self.db, &self.store, Arc::new(signature.clone())) {
@@ -8008,7 +8060,7 @@ impl SemanticWorkspaceSession {
             .map(|(module, bindings)| (module.clone(), bindings.clone()))
             .collect::<Vec<_>>()
         {
-            let bindings = match crate::db::query::query_module_static_bindings(&mut self.db, bindings) {
+            let bindings = match crate::db::query::query_module_static_bindings(&mut self.db, bindings, &self.store) {
                 QueryOutcome::Ready(product) => product,
                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
@@ -8548,7 +8600,7 @@ impl SemanticWorkspaceSession {
             .map(|(module, bindings)| (module.clone(), bindings.clone()))
             .collect::<Vec<_>>()
         {
-            let module_bindings = match crate::db::query::query_module_static_bindings(&mut self.db, module_bindings) {
+            let module_bindings = match crate::db::query::query_module_static_bindings(&mut self.db, module_bindings, &self.store) {
                 QueryOutcome::Ready(product) => product,
                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
@@ -8593,7 +8645,7 @@ impl SemanticWorkspaceSession {
                 return Err(QueryOutcome::Blocked(crate::types::outcome::BlockReason::SuppressedDependency));
             };
             let definition = &definition_product.definition;
-            let module_binding_fingerprint = module_bindings.product_fingerprint();
+            let module_binding_fingerprint = module_bindings.product_fingerprint(&self.store);
             let input_fingerprint = crate::db::fingerprint::checked_static_body_source_input_fingerprint(definition, Some(module_binding_fingerprint), &self.store);
             let body_id = crate::static_definition::StaticBodyId(definition_id.clone());
             let checked_body = if let Some(cached) = crate::db::query::cached_checked_static_body(&mut self.db, &body_id, input_fingerprint) {

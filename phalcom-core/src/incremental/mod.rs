@@ -5,7 +5,7 @@ pub mod manifest;
 pub mod state;
 
 pub use engine::{
-    BuildError, BuildReport, BuildRequest, BuildStats, ColdCause, Disposition, FailPoint,
+    BuildError, BuildReport, BuildRequest, BuildStats, ColdCause, CompiledArtifact, Disposition, FailPoint, PriorBuild,
     IncrementalBuilder, ResolvedDependencyArtifact, set_failpoint,
 };
 pub use manifest::{GenerationManifest, MANIFEST_MAGIC, MANIFEST_SCHEMA_VERSION, ManifestError};

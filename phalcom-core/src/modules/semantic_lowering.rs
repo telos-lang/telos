@@ -1010,6 +1010,25 @@ pub fn build_module_lowering_semantics_with_runtime_types_calls_and_conditional_
     runtime_call_environment_recipes: &BTreeMap<SourceRange, Arc<RuntimeCallEnvironmentRecipe>>,
     conditional_call_environment_recipes: &BTreeMap<(SourceRange, phalcom_semantic::identity::CallableId), Arc<RuntimeCallEnvironmentRecipe>>,
 ) -> Result<ModuleLoweringSemantics, ProjectionError> {
+    project_module_lowering_with_source(
+        module, snapshot, projects, runtime_type_roots, runtime_data_type_roots,
+        runtime_call_environment_recipes, conditional_call_environment_recipes,
+        snapshot.sources.get(module).map(|source| source.program.as_ref()),
+    )
+}
+
+/// Projects formal products using the compilation's current syntax input.
+/// Artifact snapshots deliberately do not retain source ASTs.
+pub(crate) fn project_module_lowering_with_source(
+    module: &ModuleId,
+    snapshot: &SemanticSnapshot,
+    projects: &phalcom_modules::ProjectUniverse,
+    runtime_type_roots: &BTreeMap<SourceRange, RuntimeTypeRef>,
+    runtime_data_type_roots: &BTreeMap<TypeId, RuntimeTypeRef>,
+    runtime_call_environment_recipes: &BTreeMap<SourceRange, Arc<RuntimeCallEnvironmentRecipe>>,
+    conditional_call_environment_recipes: &BTreeMap<(SourceRange, phalcom_semantic::identity::CallableId), Arc<RuntimeCallEnvironmentRecipe>>,
+    source_program: Option<&phalcom_ast::ast::Program>,
+) -> Result<ModuleLoweringSemantics, ProjectionError> {
     let source_id = if let Some(parsed_unit) = snapshot.sources.get(module) {
         parsed_unit
             .source
@@ -1186,10 +1205,8 @@ pub fn build_module_lowering_semantics_with_runtime_types_calls_and_conditional_
         if impl_id.module != *module {
             continue;
         }
-        let is_generated_delegation = snapshot
-            .sources
-            .get(&impl_id.module)
-            .and_then(|source| source.program.statements.get(impl_id.local.0 as usize))
+        let is_generated_delegation = source_program
+            .and_then(|program| program.statements.get(impl_id.local.0 as usize))
             .and_then(|statement| match statement {
                 phalcom_ast::ast::Statement::Impl(impl_def) => impl_def.members.get(definition.source_member_index),
                 _ => None,
@@ -1211,10 +1228,8 @@ pub fn build_module_lowering_semantics_with_runtime_types_calls_and_conditional_
         entry.1.push(InherentImplMemberLowering {
             callable: definition.callable.clone(),
             source_member_index: definition.source_member_index,
-            delegation_target_field: snapshot
-                .sources
-                .get(&impl_id.module)
-                .and_then(|source| source.program.statements.get(impl_id.local.0 as usize))
+            delegation_target_field: source_program
+                .and_then(|program| program.statements.get(impl_id.local.0 as usize))
                 .and_then(|statement| match statement {
                     phalcom_ast::ast::Statement::Impl(impl_def) => impl_def.members.get(definition.source_member_index),
                     _ => None,
@@ -1286,8 +1301,8 @@ pub fn build_module_lowering_semantics_with_runtime_types_calls_and_conditional_
             );
         }
     }
-    if let Some(source) = snapshot.sources.get(module) {
-        for statement in &source.program.statements {
+    if let Some(program) = source_program {
+        for statement in &program.statements {
             let phalcom_ast::ast::Statement::Trait(trait_def) = statement else { continue };
             let trait_declaration = DeclarationId::new(module.clone(), trait_def.name.clone().into());
             let Some(surface) = snapshot.trait_surfaces.get(&trait_declaration) else {
@@ -1733,10 +1748,8 @@ pub fn build_module_lowering_semantics_with_runtime_types_calls_and_conditional_
         }
     }
 
-    let anonymous_products = snapshot
-        .sources
-        .get(module)
-        .map(|source| project_anonymous_products(module, snapshot, &source.program, runtime_type_roots))
+    let anonymous_products = source_program
+        .map(|program| project_anonymous_products(module, snapshot, program, runtime_type_roots))
         .unwrap_or_default();
     let type_form_values = project_type_form_values(module, snapshot);
     let static_constants = project_static_constants(module, snapshot);

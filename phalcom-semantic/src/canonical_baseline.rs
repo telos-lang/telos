@@ -95,7 +95,14 @@ impl CanonicalUniverseSemanticBaseline {
     /// Builds a baseline for the given provider.
     #[allow(deprecated)]
     pub fn build_with_provider(provider: phalcom_modules::UniverseSourceProvider) -> Self {
-        let mut store = TypeStore::new();
+        Self::build_with_store(provider, TypeStore::new())
+    }
+
+    /// Rebuilds source-owned bootstrap tables in an existing, compatible arena.
+    /// Retained query products keep their original type indices; bootstrap
+    /// declarations are derived from the current provider rather than the prior.
+    #[allow(deprecated)]
+    pub(crate) fn build_with_store(provider: phalcom_modules::UniverseSourceProvider, mut store: TypeStore) -> Self {
 
         let mut base_declarations = bootstrap_universe_declarations(&mut store, &crate::core_surface::universe_declaration);
 

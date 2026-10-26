@@ -53,6 +53,32 @@ fn path(path: &Path) -> &str {
 }
 
 #[test]
+fn compile_state_reuses_generation_and_preserves_output_on_failure() {
+    let scratch = tempfile::tempdir().expect("scratch");
+    let source = write_package(scratch.path(), "solo", &[("package.ph", "expose .main\n"), ("main.ph", "System.print(\"one\")\n")]);
+    let output = scratch.path().join("solo.telosc");
+    let state = scratch.path().join("state");
+    let args = ["compile", "--package-root", path(&source), "--name", "solo", "--version", "0.1.0", "--entry", "main",
+        "--universe", path(universe_path()), "--output", path(&output), "--state", path(&state), "--explain"];
+    assert_eq!(telos(&args), 0, "initial build");
+    let initial = std::fs::read(&output).unwrap();
+    let modified = std::fs::metadata(&output).unwrap().modified().unwrap();
+    assert_eq!(telos(&args), 0, "unchanged build");
+    assert_eq!(std::fs::metadata(&output).unwrap().modified().unwrap(), modified, "unchanged output must not be rewritten");
+    assert!(state.join("SCHEMA").is_file());
+    std::fs::write(source.join("main.ph"), "class Broken {\n").unwrap();
+    assert_ne!(telos(&args), 0, "invalid source must fail");
+    assert_eq!(std::fs::read(&output).unwrap(), initial, "failure preserves the published artifact");
+    std::fs::write(source.join("main.ph"), "System.print(\"two\")\n").unwrap();
+    assert_eq!(telos(&args), 0, "source update");
+    let updated = std::fs::read(&output).unwrap();
+    assert_ne!(updated, initial);
+    let fresh = args.into_iter().chain(["--fresh"]).collect::<Vec<_>>();
+    assert_eq!(telos(&fresh), 0, "forced cold build");
+    assert_eq!(std::fs::read(&output).unwrap(), updated, "cached-state build and cold build agree");
+}
+
+#[test]
 fn compile_check_inspect_verify_and_run_from_explicit_inputs() {
     let universe = universe_path();
     let scratch = tempfile::tempdir().expect("scratch");

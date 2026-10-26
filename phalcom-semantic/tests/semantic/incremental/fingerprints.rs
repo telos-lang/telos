@@ -534,6 +534,7 @@ class Api {
 
 #[test]
 fn declaration_surface_product_ignores_type_evidence_provenance_but_input_tracks_it() {
+    let store = TypeStore::new();
     let owner = declaration("Surface");
     let mut left = DeclarationSurface::new(Some(owner.clone()));
     left.add_field(
@@ -548,12 +549,13 @@ fn declaration_surface_product_ignores_type_evidence_provenance_but_input_tracks
         TypeKnowledge::assumed(TypeId(1), EvidenceOrigin::DeveloperAnnotation).with_range(SourceRange { start: 101, end: 102 }),
     );
 
-    assert_eq!(declaration_surface_product_fingerprint(&left), declaration_surface_product_fingerprint(&right));
-    assert_ne!(declaration_surface_input_fingerprint(&left), declaration_surface_input_fingerprint(&right));
+    assert_eq!(declaration_surface_product_fingerprint(&left, &store), declaration_surface_product_fingerprint(&right, &store));
+    assert_ne!(declaration_surface_input_fingerprint(&left, &store), declaration_surface_input_fingerprint(&right, &store));
 }
 
 #[test]
 fn declaration_surface_product_includes_callable_generic_contract() {
+    let store = TypeStore::new();
     let owner = declaration("GenericSurface");
     let selector = Selector::getter("value").expect("selector");
     let mut left = DeclarationSurface::new(Some(owner.clone()));
@@ -581,11 +583,12 @@ fn declaration_surface_product_includes_callable_generic_contract() {
     );
     right.add_callable(DispatchSide::Instance, right_signature);
 
-    assert_ne!(declaration_surface_product_fingerprint(&left), declaration_surface_product_fingerprint(&right));
+    assert_ne!(declaration_surface_product_fingerprint(&left, &store), declaration_surface_product_fingerprint(&right, &store));
 }
 
 #[test]
 fn declaration_surface_product_includes_callable_semantic_kind() {
+    let store = TypeStore::new();
     let owner = declaration("KindSurface");
     let selector = Selector::getter("value").expect("selector");
     let mut ordinary = DeclarationSurface::new(Some(owner.clone()));
@@ -606,8 +609,8 @@ fn declaration_surface_product_includes_callable_semantic_kind() {
     );
 
     assert_ne!(
-        declaration_surface_product_fingerprint(&ordinary),
-        declaration_surface_product_fingerprint(&constructor)
+        declaration_surface_product_fingerprint(&ordinary, &store),
+        declaration_surface_product_fingerprint(&constructor, &store)
     );
 }
 

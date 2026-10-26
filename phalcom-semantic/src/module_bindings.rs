@@ -414,13 +414,13 @@ impl ModuleStaticBindingIndex {
     }
 
     /// Content fingerprint for checked binding and linked-name inputs.
-    pub fn input_fingerprint(&self) -> InputFingerprint {
-        crate::db::fingerprint::module_static_binding_input_fingerprint(self)
+    pub fn input_fingerprint(&self, store: &crate::types::store::TypeStore) -> InputFingerprint {
+        crate::db::fingerprint::module_static_binding_input_fingerprint(self, store)
     }
 
     /// Content fingerprint for the facts consumers observe.
-    pub fn product_fingerprint(&self) -> ProductFingerprint {
-        crate::db::fingerprint::module_static_binding_product_fingerprint(self)
+    pub fn product_fingerprint(&self, store: &crate::types::store::TypeStore) -> ProductFingerprint {
+        crate::db::fingerprint::module_static_binding_product_fingerprint(self, store)
     }
 
     pub fn len(&self) -> usize {

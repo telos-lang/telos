@@ -181,6 +181,88 @@ impl Fixture {
 }
 
 #[test]
+fn package_state_fingerprints_realized_source_entry() {
+    use phalcom_core::incremental::Disposition;
+    let fixture = Fixture::new();
+    std::fs::write(fixture.app_dir.join("src/package.ph"), "expose .main\nexpose .other\n").unwrap();
+    std::fs::write(fixture.app_dir.join("src/other.ph"), "System.print(\"other entry\")\n").unwrap();
+    let destination = fixture._scratch.path().join("entry-app.telosc");
+    let state = fixture.app_dir.join(".telos");
+    let mut plan = fixture.plan(fixture.keys_digest(), fixture.keys_path.clone());
+    plan.request.target.target = RequestedTarget::Package;
+    plan.request.target.entry = None;
+    plan.outputs = OutputRequest::FreezePackageArtifact { artifact: destination.clone() };
+    let options = phalcom_core::modules::PackageBuildOptions::default();
+    let first = ValidatedBuildPlan::new(plan.clone()).unwrap();
+    let first = build_package_artifact_incremental(&first, &fixture.universe, &fixture.limits, &options, &state, false).unwrap();
+    let ProjectInputAuthority::Source(source) = &mut plan.projects[0].input else { panic!("source root") };
+    source.entry = ModulePath::from_components(vec![component("other")]);
+    let second = ValidatedBuildPlan::new(plan).unwrap();
+    let second = build_package_artifact_incremental(&second, &fixture.universe, &fixture.limits, &options, &state, false).unwrap();
+    assert_ne!(second.disposition, Disposition::Unchanged, "the realized entry is a compilation input even for package-wide requests");
+    assert_ne!(second.generation, first.generation);
+    assert!(second.stats.executable_modules_rebuilt > 0);
+}
+
+#[test]
+fn package_container_change_reuses_validated_products() {
+    use phalcom_core::incremental::{Disposition, PackageStateDir};
+    use phalcom_compiler_artifact::ArtifactDigest;
+
+    let fixture = Fixture::new();
+    let destination = fixture._scratch.path().join("incremental-app.telosc");
+    let state_path = fixture.app_dir.join(".telos");
+    let mut plan = fixture.plan(fixture.keys_digest(), fixture.keys_path.clone());
+    plan.outputs = OutputRequest::FreezePackageArtifact { artifact: destination.clone() };
+    let plan = ValidatedBuildPlan::new(plan).unwrap();
+    let options = phalcom_core::modules::PackageBuildOptions::default();
+    let initial = build_package_artifact_incremental(&plan, &fixture.universe, &fixture.limits, &options, &state_path, false).unwrap();
+    assert!(matches!(initial.disposition, Disposition::Cold(_)));
+    assert!(initial.stats.executable_modules_rebuilt > 0);
+    let cold = std::fs::read(&destination).unwrap();
+    let modified = std::fs::metadata(&destination).unwrap().modified().unwrap();
+
+    // Model a prior producer differing only in its container implementation.
+    let state = PackageStateDir::open(&state_path).unwrap();
+    let mut manifest = state.read_manifest(&initial.generation).unwrap();
+    manifest.producer_fingerprints.container = ArtifactDigest([0x57; 32]);
+    state.write_manifest(&manifest).unwrap();
+    let reassembled = build_package_artifact_incremental(&plan, &fixture.universe, &fixture.limits, &options, &state_path, false).unwrap();
+    assert_eq!(reassembled.disposition, Disposition::Reassembled);
+    assert_eq!(reassembled.stats.executable_modules_rebuilt, 0);
+    assert_eq!(reassembled.stats.executable_modules_reused, initial.stats.executable_modules_rebuilt);
+    assert_eq!(std::fs::read(&destination).unwrap(), cold);
+    assert_eq!(std::fs::metadata(&destination).unwrap().modified().unwrap(), modified, "identical reassembled bytes preserve the output file");
+    let unchanged = build_package_artifact_incremental(&plan, &fixture.universe, &fixture.limits, &options, &state_path, false).unwrap();
+    assert_eq!(unchanged.disposition, Disposition::Unchanged);
+
+    // A valid compiler-only container is still not the requested executable.
+    // Even self-consistent disposable state must not make it a cache hit.
+    let view = TeloscContainerView::parse(&cold, &fixture.limits).unwrap();
+    let mut header = view.header().clone();
+    header.capabilities &= !phalcom_compiler_artifact::header::TeloscCapabilities::PORTABLE_EXECUTABLE;
+    header.section_count -= 1;
+    let mut container = phalcom_compiler_artifact::container::TeloscContainerBuilder::new(header);
+    for section in view.directory().iter().filter(|section| section.kind != phalcom_compiler_artifact::section::SectionKind::Executable) {
+        container.add_section(section.kind, section.schema_version, section.flags, view.require_section(section.kind).unwrap().to_vec());
+    }
+    let compiler_only = container.build().unwrap();
+    let loaded = phalcom_core::modules::load_package_telosc_from_bytes(&compiler_only, &fixture.universe, &[fixture.keys_bytes.clone()], &fixture.limits).unwrap();
+    assert!(!loaded.is_executable());
+    let mut manifest = state.read_manifest(&unchanged.generation).unwrap();
+    manifest.artifact_digest = ArtifactDigest::digest(&compiler_only);
+    state.publish_object(&manifest.artifact_digest, &compiler_only).unwrap();
+    state.write_manifest(&manifest).unwrap();
+    phalcom_core::incremental::set_failpoint(Some(phalcom_core::incremental::FailPoint::BeforeBuild));
+    let failed = build_package_artifact_incremental(&plan, &fixture.universe, &fixture.limits, &options, &state_path, false);
+    assert!(matches!(failed, Err(PlanExecutionError::Incremental(phalcom_core::incremental::BuildError::InjectedCrash(_)))));
+    assert_eq!(std::fs::read(&destination).unwrap(), cold, "cache rejection must precede output projection");
+    let repaired = build_package_artifact_incremental(&plan, &fixture.universe, &fixture.limits, &options, &state_path, false).unwrap();
+    assert!(matches!(repaired.disposition, Disposition::Cold(_)));
+    assert_eq!(std::fs::read(&destination).unwrap(), cold);
+}
+
+#[test]
 fn plan_and_manifest_paths_produce_byte_identical_artifacts() {
     let fixture = Fixture::new();
     let legacy = build_full_package_telosc(&fixture.app_dir, &fixture.universe, &[fixture.keys_bytes.clone()], &fixture.limits)

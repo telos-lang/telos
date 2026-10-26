@@ -116,6 +116,15 @@ pub struct CompileArgs {
     /// any semantic digest.
     #[arg(long, value_enum, default_value = "public")]
     pub documentation: Documentation,
+    /// Package-local generation state (default: <package-root>/.telos).
+    #[arg(long, value_name = "DIR")]
+    pub state: Option<PathBuf>,
+    /// Compile without reusing the current generation.
+    #[arg(long)]
+    pub fresh: bool,
+    /// Explain whether this request compiled or reused a generation.
+    #[arg(long)]
+    pub explain: bool,
 }
 
 /// Rendering of `telos doc`.

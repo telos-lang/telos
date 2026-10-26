@@ -1021,7 +1021,7 @@ impl<'a> MetadataExporter<'a> {
             Variance::Contravariant => VarianceRef::Contravariant,
             Variance::Invariant => VarianceRef::Invariant,
         };
-        let source_span = data.source.as_ref().map(|s| SourceSpanRef {
+        let source_span = data.source.as_ref().filter(|_| matches!(self.profile, MetadataProfile::ToolingDebug | MetadataProfile::Proof)).map(|s| SourceSpanRef {
             start: s.range.start as u32,
             end: s.range.end as u32,
         });
@@ -2449,7 +2449,7 @@ impl<'a> MetadataExporter<'a> {
                 GenericConstraint::Equivalent { left, right } => {
                     let l = self.export_type_term(left)?;
                     let r = self.export_type_term(right)?;
-                    constraint_refs.push(GenericConstraintRef::Equivalent { left: l, right: r });
+                    constraint_refs.push(GenericConstraintRef::Equivalent { left: l.min(r), right: l.max(r) });
                 }
                 GenericConstraint::Conforms { subject, trait_ref } => {
                     let subject = self.export_type_term(subject)?;
@@ -2468,6 +2468,7 @@ impl<'a> MetadataExporter<'a> {
                 }
             }
         }
+        constraint_refs.sort_unstable();
 
         let id = GenericSignatureRecordId(self.generic_signatures.len() as u32);
         self.generic_signatures.push(GenericSignatureRecord {
@@ -2917,6 +2918,50 @@ impl<'a> MetadataExporter<'a> {
 mod callable_owner_fingerprint_tests {
     use super::*;
     use phalcom_type_meta::identity::{StableCallableOwnerRef, StableCallableRef, StableDispatchSide, StableImplRef, StableVariantRef};
+
+    #[test]
+    fn canonical_runtime_metadata_parameter_sources_follow_profile() {
+        let mut store = TypeStore::new();
+        let parameter = store.intern_type_parameter(crate::types::parameter::TypeParameterData::new(
+            TypeParameterOwner::Declaration(crate::identity::DeclarationId::new(crate::identity::ModuleId::universe_root(), "ProfileOwner".into())),
+            0, "T", KindId::TYPE,
+        ).with_source(crate::diagnostic::SemanticSourceSpan::new(
+            crate::identity::ModuleId::universe_root(), phalcom_common::range::SourceRange::new(7, 8),
+        )));
+        for profile in [MetadataProfile::RuntimeMinimal, MetadataProfile::RuntimePublic, MetadataProfile::ToolingDebug, MetadataProfile::Proof] {
+            let mut exporter = MetadataExporter::new(&store, None, None, None, profile);
+            exporter.export_type_parameter(parameter).unwrap();
+            assert_eq!(exporter.parameters[0].source.is_some(), matches!(profile, MetadataProfile::ToolingDebug | MetadataProfile::Proof));
+        }
+    }
+
+    #[test]
+    fn canonical_runtime_metadata_constraints_ignore_native_order() {
+        let fixture = |reverse: bool| {
+            let mut store = TypeStore::new();
+            let owner = crate::identity::DeclarationId::new(crate::identity::ModuleId::universe_root(), "ConstraintOwner".into());
+            let other = crate::identity::DeclarationId::new(crate::identity::ModuleId::universe_root(), "ConstraintOther".into());
+            let (a, b) = if reverse {
+                let b = store.nominal_type(other.clone());
+                (store.nominal_type(owner.clone()), b)
+            } else {
+                let a = store.nominal_type(owner.clone());
+                (a, store.nominal_type(other.clone()))
+            };
+            let mut constraints = vec![
+                GenericConstraint::Equivalent { left: TypeTerm::Canonical(if reverse { b } else { a }), right: TypeTerm::Canonical(if reverse { a } else { b }) },
+                GenericConstraint::Subtype { lower: TypeTerm::Canonical(a), upper: TypeTerm::Canonical(b) },
+            ];
+            if reverse { constraints.reverse(); }
+            let signature = GenericSignature::with_constraints(TypeParameterOwner::Declaration(owner), Box::new([]), constraints.into_boxed_slice());
+            let mut exporter = MetadataExporter::new(&store, None, None, None, MetadataProfile::RuntimePublic);
+            exporter.export_type_form(a).unwrap();
+            exporter.export_type_form(b).unwrap();
+            let id = exporter.export_generic_signature(&signature).unwrap();
+            exporter.generic_signatures[id.0 as usize].clone()
+        };
+        assert_eq!(fixture(false), fixture(true));
+    }
 
     #[test]
     fn callable_parameter_owner_fingerprints_do_not_collapse_owner_kinds() {

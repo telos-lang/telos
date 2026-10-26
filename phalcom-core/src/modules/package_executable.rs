@@ -21,7 +21,7 @@
 use super::canonical_artifact::{LoadedUniverseArtifact, TeloscArtifactError, TeloscCapabilities};
 use phalcom_compiler_artifact::header::TeloscCapabilities as HeaderCapabilities;
 use phalcom_modules::ExternalModuleAuthority as _;
-use super::compile::{CompiledModule, CompiledProgram, EntrySelection};
+use super::compile::{CompiledModule, CompiledProgram};
 use super::package_artifact::{BuiltPackageTelosc, PackageBuildOptions, build_package_telosc_with_options};
 use super::package_image::PackageCompilerImage;
 use super::telosc_compiler_wire::{ComposedArtifactSemanticBase, StagedTeloscCompilerWire};
@@ -89,16 +89,7 @@ pub fn build_full_package_telosc_with_options(
         limits,
     )
     .map_err(executable_error)?;
-    freeze_full_package(image, prefix, universe, limits, options, |_, prefix| {
-        // Always over the admitted base, even with no dependencies: its
-        // project universe numbers the package by package identity.
-        super::compile::ProgramCompiler::compile_entry_selection_with_options_artifact_base_and_availability(
-            EntrySelection::Project(project_root.to_path_buf()),
-            Arc::clone(&prefix.base),
-            Arc::clone(universe.availability()),
-            &super::compile::ProgramCompilationOptions::default(),
-        )
-    })
+    freeze_full_package(image, prefix, universe, limits, options)
 }
 
 /// A package graph resolved before compilation.
@@ -170,15 +161,7 @@ pub(crate) fn build_full_package_telosc_from_resolved_graph(
     options: &PackageBuildOptions,
 ) -> Result<BuiltPackageTelosc, TeloscArtifactError> {
     let (image, prefix) = capture_resolved_graph(&graph, universe, limits)?;
-    freeze_full_package(image, prefix, universe, limits, options, |image, prefix| {
-        super::compile::ProgramCompiler::compile_resolved_project_with_artifact_base_and_availability(
-            Arc::clone(&image.projects),
-            image.entry.clone(),
-            Arc::clone(&prefix.base),
-            Arc::clone(universe.availability()),
-            &super::compile::ProgramCompilationOptions::default(),
-        )
-    })
+    freeze_full_package(image, prefix, universe, limits, options)
 }
 
 /// Extracts the documentation and documentation diagnostics of a resolved
@@ -242,25 +225,18 @@ pub(crate) fn check_package_from_resolved_graph(
 /// Compiles and captures the executable half of a package and assembles the
 /// full artifact from the already-built compiler `image`.
 ///
-/// `compile` produces the package's compiled program and runs inside the
-/// package's publishing identity scope; it is the only step that differs
-/// between the manifest-driven and resolved-graph entry points.
+/// Both manifest-driven and resolved-graph builds use the lowering inputs
+/// already projected from the package image's semantic generation.
 fn freeze_full_package(
     image: PackageCompilerImage,
     prefix: AdmittedPackageSet,
     universe: &LoadedUniverseArtifact,
     limits: &ValidationLimits,
     options: &PackageBuildOptions,
-    compile: impl FnOnce(&PackageCompilerImage, &AdmittedPackageSet) -> Result<CompiledProgram, super::compile::ProgramCompileError>,
 ) -> Result<BuiltPackageTelosc, TeloscArtifactError> {
     let compiler = build_package_telosc_with_options(&image, limits, options)?;
 
-    // Lowering bakes stable callable identities into bytecode recipes, so
-    // compilation itself must already export the package's published identity.
-    let compiled = {
-        let _identity = ArtifactIdentityScope::enter(image.projects.as_ref(), Some((image.project, compiler.identity.clone())));
-        compile(&image, &prefix).map_err(executable_error)?
-    };
+    let compiled = &image.compiled;
     let project = match &compiled.entry.project {
         phalcom_modules::ProjectIdentity::Resolved(project) => *project,
         _ => return Err(TeloscArtifactError::Capability("package executable entry is not a resolved package project")),
@@ -277,7 +253,7 @@ fn freeze_full_package(
         // Publishing scope: package-owned identities export as the exact
         // published package identity; upstream identities stay as published.
         let _identity = ArtifactIdentityScope::enter_with_aliases(compiled.project_universe.as_ref(), Some((project, compiler.identity.clone())), vec![image.project]);
-        capture_package_executable(&mut vm, &compiled, scope, Arc::clone(&image.snapshot))?
+        capture_package_executable(&mut vm, compiled, scope, Arc::clone(&image.snapshot))?
     };
 
     let executable_limits = ExecutableImageLimitsV1::default();

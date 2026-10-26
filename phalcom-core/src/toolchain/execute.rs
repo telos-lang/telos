@@ -18,7 +18,7 @@ use crate::modules::package_executable::{
 use phalcom_compiler_artifact::container::TeloscContainerView;
 use phalcom_compiler_artifact::limits::ValidationLimits;
 use phalcom_modules::{ResolvedProjectRealization, ResolvedProjectSpec};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use thiserror::Error;
 
 /// Why a validated plan could not be executed.
@@ -61,6 +61,157 @@ pub enum PlanExecutionError {
     /// The compiler rejected the build.
     #[error(transparent)]
     Build(#[from] TeloscArtifactError),
+    /// The package-local incremental engine could not publish a build.
+    #[error(transparent)]
+    Incremental(#[from] crate::incremental::BuildError),
+}
+
+/// Builds the requested package product through package-local generation state.
+/// Exact dependency artifacts are authenticated even on an unchanged build.
+/// Container-only changes reuse validated compiler and executable sections.
+/// Other changed inputs use the ordinary compiler until package-owned semantic
+/// query rebasing is available and report that warm-start rejection explicitly.
+pub fn build_package_artifact_incremental(
+    plan: &ValidatedBuildPlan,
+    universe: &LoadedUniverseArtifact,
+    limits: &ValidationLimits,
+    options: &PackageBuildOptions,
+    state_dir: &Path,
+    force_cold: bool,
+) -> Result<crate::incremental::BuildReport, PlanExecutionError> {
+    use crate::incremental::{BuildRequest, CompiledArtifact, Disposition, IncrementalBuilder, ResolvedDependencyArtifact};
+    use phalcom_compiler_artifact::digest::{ArtifactDigest, ArtifactHasher};
+
+    let graph = realize_graph(plan, universe, limits)?;
+    let resolved = plan.plan();
+    let root = resolved.project(resolved.root).expect("validated plan root");
+    let ProjectInputAuthority::Source(source) = &root.input else {
+        return Err(PlanExecutionError::NoPackageArtifactRequested);
+    };
+    let destination = match &resolved.outputs {
+        OutputRequest::FreezePackageArtifact { artifact } => artifact,
+        OutputRequest::EmitExecutable { executable } => executable,
+        OutputRequest::FreezeArtifactAndEmitExecutable { artifact, executable } if artifact == executable => artifact,
+        _ => return Err(PlanExecutionError::NoPackageArtifactRequested),
+    };
+    // These values contain stable package identities and aliases, never plan
+    // indexes, artifact locations or source-root host paths. Producer changes
+    // invalidate this private configuration encoding automatically.
+    let mut configuration = ArtifactHasher::new_domain("telos:package-configuration:v1");
+    configuration.write(format!("{:?}", (
+        resolved.normalized_graph(),
+        &resolved.toolchain,
+        &resolved.configuration,
+        &resolved.request.target.target,
+        &resolved.request.target.entry,
+        &source.entry,
+        options.documentation,
+    )).as_bytes());
+    let configuration = configuration.finalize();
+    let target = ArtifactDigest::digest(format!("{:?}", (
+        &resolved.request.target.target,
+        &resolved.request.target.entry,
+        &source.entry,
+        options.documentation,
+    )).as_bytes());
+    let mut dependencies = vec![
+        ResolvedDependencyArtifact {
+            name: "@universe".into(),
+            artifact_digest: universe.artifact_digest(),
+            interface_digest: universe.header().interface_digest,
+        },
+        ResolvedDependencyArtifact {
+            name: "@configuration".into(),
+            artifact_digest: configuration,
+            interface_digest: configuration,
+        },
+    ];
+    let artifact_nodes = resolved.projects.iter().filter(|node| matches!(node.input, ProjectInputAuthority::Artifact(_)));
+    for (node, bytes) in artifact_nodes.zip(&graph.dependency_artifacts) {
+        let view = TeloscContainerView::parse(bytes, limits).map_err(TeloscArtifactError::from)?;
+        dependencies.push(ResolvedDependencyArtifact {
+            name: format!("{}@{}", node.package.name, node.package.version),
+            artifact_digest: view.header().artifact_digest,
+            interface_digest: view.header().interface_digest,
+        });
+    }
+    let request = BuildRequest {
+        package_root: &source.source_root,
+        package_name: root.package.name.clone(),
+        package_namespace: Some(root.package.namespace.to_string()),
+        package_version: root.package.version.clone(),
+        profile: format!("{:?}-{target}", resolved.configuration.compile_mode).to_lowercase(),
+        state_dir,
+        projection: Some(destination),
+        dependencies: &dependencies,
+        force_cold,
+        producer_override: None,
+    };
+    let dependencies = graph.dependency_artifacts.clone();
+    let mut graph = Some(graph);
+    let mut compile = |_: &crate::incremental::BuildRequest<'_>, _: &Path, prior: Option<&crate::incremental::PriorBuild<'_>>| {
+        let mut rejection = None;
+        if let Some(prior) = prior {
+            match crate::modules::load_package_telosc_from_bytes(prior.bytes, universe, &dependencies, limits) {
+                Ok(loaded) if loaded.is_executable() && prior.disposition == Disposition::Reassembled => {
+                    let view = TeloscContainerView::parse(prior.bytes, limits).map_err(|error| error.to_string())?;
+                    if view.header().source_digest != prior.manifest.source_digest {
+                        rejection = Some("prior package source provenance disagrees with its manifest".into());
+                    } else {
+                        let mut container = phalcom_compiler_artifact::container::TeloscContainerBuilder::new(view.header().clone());
+                        for section in view.directory() {
+                            container.add_section(
+                                section.kind, section.schema_version, section.flags,
+                                view.require_section(section.kind).map_err(|error| error.to_string())?.to_vec(),
+                            );
+                        }
+                        let bytes = container.build().map_err(|error| error.to_string())?;
+                        crate::modules::load_package_telosc_from_bytes(&bytes, universe, &dependencies, limits)
+                            .map_err(|error| error.to_string())?;
+                        return Ok(CompiledArtifact {
+                            bytes, source_digest: Some(view.header().source_digest),
+                            stats: crate::incremental::BuildStats {
+                                executable_modules_reused: loaded.modules().len(),
+                                ..crate::incremental::BuildStats::default()
+                            },
+                            ..CompiledArtifact::default()
+                        });
+                    }
+                }
+                Ok(loaded) if !loaded.is_executable() => rejection = Some("prior package lacks executable products".into()),
+                Ok(_) => rejection = Some("package-owned mutable query reconstruction is not yet available".into()),
+                Err(error) => rejection = Some(error.to_string()),
+            }
+        }
+        let graph = graph.take().ok_or_else(|| "package compilation was requested twice".to_string())?;
+        let built = build_full_package_telosc_from_resolved_graph(graph, universe, limits, options)
+            .map_err(|error| error.to_string())?;
+        let loaded = crate::modules::load_package_telosc_from_bytes(&built.bytes, universe, &dependencies, limits)
+            .map_err(|error| error.to_string())?;
+        let source_digest = TeloscContainerView::parse(&built.bytes, limits)
+            .map_err(|error| error.to_string())?.header().source_digest;
+        Ok(CompiledArtifact {
+            bytes: built.bytes, source_digest: Some(source_digest), warm_start_rejection: rejection,
+            stats: crate::incremental::BuildStats {
+                executable_modules_rebuilt: loaded.modules().len(),
+                ..crate::incremental::BuildStats::default()
+            },
+            ..CompiledArtifact::default()
+        })
+    };
+    let builder = IncrementalBuilder::new();
+    Ok(builder.build_with_validated_incremental_compiler(&request, &mut compile, |manifest, bytes| {
+        let loaded = crate::modules::load_package_telosc_from_bytes(bytes, universe, &dependencies, limits)
+            .map_err(|error| error.to_string())?;
+        if !loaded.is_executable() {
+            return Err("prior package lacks executable products".into());
+        }
+        let view = TeloscContainerView::parse(bytes, limits).map_err(|error| error.to_string())?;
+        if view.header().source_digest != manifest.source_digest {
+            return Err("prior package source provenance disagrees with its manifest".into());
+        }
+        Ok(())
+    })?)
 }
 
 /// Freezes the plan's root package into a full `.telosc` over `universe`.

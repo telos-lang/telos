@@ -120,6 +120,18 @@ impl std::fmt::Display for ColdCause {
 /// Counts and metrics for a completed build.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct BuildStats {
+    /// Query products actually recomputed, grouped by semantic query kind.
+    pub queries_recomputed: BTreeMap<phalcom_semantic::db::QueryKind, usize>,
+    /// Query products reused after dependency validation.
+    pub queries_revalidated: BTreeMap<phalcom_semantic::db::QueryKind, usize>,
+    /// Persisted products still current without recomputation or revalidation.
+    pub queries_reused: BTreeMap<phalcom_semantic::db::QueryKind, usize>,
+    /// Persisted roots absent from the new published query image.
+    pub queries_retired: BTreeMap<phalcom_semantic::db::QueryKind, usize>,
+    /// Executable modules lowered in this build.
+    pub executable_modules_rebuilt: usize,
+    /// Executable modules retained without lowering.
+    pub executable_modules_reused: usize,
     /// Number of source modules changed.
     pub sources_changed: usize,
     /// Number of source modules added.
@@ -179,6 +191,25 @@ pub struct BuildReport {
     pub stats: BuildStats,
 }
 
+/// Compatible previous generation offered to a compiler under the package lock.
+pub struct PriorBuild<'a> {
+    pub manifest: &'a GenerationManifest,
+    pub bytes: &'a [u8],
+    pub disposition: Disposition,
+}
+
+/// Candidate compilation and the work performed to produce it.
+#[derive(Default)]
+pub struct CompiledArtifact {
+    pub bytes: Vec<u8>,
+    pub stats: BuildStats,
+    /// Source provenance recorded by the artifact producer. Package publication
+    /// may use a different domain and reachable-module set from source scanning.
+    pub source_digest: Option<ArtifactDigest>,
+    /// Set only when reconstructing the prior failed and a cold build succeeded.
+    pub warm_start_rejection: Option<String>,
+}
+
 /// Incremental build coordinator.
 #[derive(Default)]
 pub struct IncrementalBuilder;
@@ -198,6 +229,65 @@ impl IncrementalBuilder {
     where
         F: FnOnce(&BuildRequest<'_>, &Path) -> Result<Vec<u8>, String>,
     {
+        self.build_inner(request, false, |request, staging, _prior| {
+            compiler(request, staging).map(|bytes| CompiledArtifact { bytes, ..CompiledArtifact::default() })
+        }, |_, _| Ok(()))
+    }
+
+    /// Runs the same publication protocol with an optional compatible prior.
+    /// The compiler validates the artifact through its normal reader before
+    /// reusing products and reports reconstruction rejection after cold fallback.
+    pub fn build_with_incremental_compiler<F>(
+        &self,
+        request: &BuildRequest<'_>,
+        compiler: F,
+    ) -> Result<BuildReport, BuildError>
+    where
+        F: FnOnce(&BuildRequest<'_>, &Path, Option<&PriorBuild<'_>>) -> Result<CompiledArtifact, String>,
+    {
+        self.build_inner(request, true, compiler, |_, _| Ok(()))
+    }
+
+    /// Validates cached compiler products under the package lock before either
+    /// offering a warm prior or refreshing an unchanged output projection.
+    /// Rejection discards disposable state and leaves the prior output intact
+    /// unless a replacement successfully compiles and publishes.
+    pub fn build_with_validated_incremental_compiler<F, V>(
+        &self,
+        request: &BuildRequest<'_>,
+        compiler: F,
+        validate_cached: V,
+    ) -> Result<BuildReport, BuildError>
+    where
+        F: FnOnce(&BuildRequest<'_>, &Path, Option<&PriorBuild<'_>>) -> Result<CompiledArtifact, String>,
+        V: FnOnce(&GenerationManifest, &[u8]) -> Result<(), String>,
+    {
+        self.build_inner(request, true, compiler, validate_cached)
+    }
+
+    /// Runs a cold/no-op compiler that returns artifact provenance and metrics.
+    pub fn build_with_compiler_output<F>(
+        &self,
+        request: &BuildRequest<'_>,
+        compiler: F,
+    ) -> Result<BuildReport, BuildError>
+    where
+        F: FnOnce(&BuildRequest<'_>, &Path) -> Result<CompiledArtifact, String>,
+    {
+        self.build_inner(request, false, |request, staging, _| compiler(request, staging), |_, _| Ok(()))
+    }
+
+    fn build_inner<F, V>(
+        &self,
+        request: &BuildRequest<'_>,
+        supports_warm_start: bool,
+        compiler: F,
+        validate_cached: V,
+    ) -> Result<BuildReport, BuildError>
+    where
+        F: FnOnce(&BuildRequest<'_>, &Path, Option<&PriorBuild<'_>>) -> Result<CompiledArtifact, String>,
+        V: FnOnce(&GenerationManifest, &[u8]) -> Result<(), String>,
+    {
         // 1. Acquire <package>/.telos/lock
         let state = PackageStateDir::open(request.state_dir)?;
         let _lock = state.lock()?;
@@ -206,11 +296,43 @@ impl IncrementalBuilder {
         let previous_generation_id = state.read_current(&request.profile);
         let previous_manifest = previous_generation_id
             .as_ref()
-            .and_then(|id| state.read_manifest(id).ok());
+            .and_then(|id| state.read_manifest(id).ok().filter(|manifest| {
+                manifest.build_key == *id
+                    && manifest.package_name == request.package_name
+                    && manifest.package_namespace == request.package_namespace
+                    && manifest.package_version == request.package_version
+                    && manifest.profile == request.profile
+            }));
+        let mut prior_rejection = None;
+        let previous_bytes = if request.force_cold {
+            None
+        } else {
+            previous_manifest.as_ref().and_then(|manifest| {
+                let bytes = fs::read(state.object_path(&manifest.artifact_digest)).ok()
+                    .filter(|bytes| ArtifactDigest::digest(bytes) == manifest.artifact_digest)?;
+                match validate_cached(manifest, &bytes) {
+                    Ok(()) => Some(bytes),
+                    Err(reason) => {
+                        prior_rejection = Some(reason);
+                        None
+                    }
+                }
+            })
+        };
 
         // 3. Compute inputs: source fingerprints (via sources.idx), producer fingerprints, BuildKey
-        let (source_digest, module_fingerprints, stat_changes) =
+        let (source_digest, module_fingerprints, _) =
             self.scan_and_hash_sources(request, &state)?;
+        // Compare committed inputs rather than the stat accelerator, which may
+        // already have observed an earlier failed build of these same sources.
+        let old_modules = previous_manifest.as_ref().map(|manifest| &manifest.module_fingerprints);
+        let stat_changes = (
+            module_fingerprints.iter().filter(|(module, digest)| {
+                old_modules.and_then(|old| old.get(*module)).is_some_and(|old| old != *digest)
+            }).count(),
+            module_fingerprints.keys().filter(|module| old_modules.is_none_or(|old| !old.contains_key(*module))).count(),
+            old_modules.map_or(0, |old| old.keys().filter(|module| !module_fingerprints.contains_key(*module)).count()),
+        );
         let producer_fps = request.producer_override.unwrap_or(PRODUCER);
         let build_key = self.compute_build_key(request, &source_digest, &module_fingerprints, &producer_fps);
 
@@ -218,9 +340,9 @@ impl IncrementalBuilder {
         if !request.force_cold {
             if let Some(prev) = &previous_manifest {
                 if prev.build_key == build_key
-                    && prev.source_digest == source_digest
                     && prev.producer_fingerprints == producer_fps
-                    && state.has_object(&prev.artifact_digest)
+                    && prev.module_fingerprints == module_fingerprints
+                    && previous_bytes.is_some()
                 {
                     // Ensure output projection is synchronized if requested
                     if let Some(proj_path) = request.projection {
@@ -243,7 +365,7 @@ impl IncrementalBuilder {
             }
         }
 
-        // 5. Choose disposition from differences (S2: Cold only)
+        // 5. Hard producer invalidations precede all reusable-stage decisions.
         let cold_cause = if request.force_cold {
             ColdCause::Forced
         } else if previous_manifest.is_none() {
@@ -253,13 +375,15 @@ impl IncrementalBuilder {
                 ColdCause::Producer(ProducerFamily::Frontend)
             } else if prev.producer_fingerprints.semantic != producer_fps.semantic {
                 ColdCause::Producer(ProducerFamily::Semantic)
+            } else if prev.producer_fingerprints.shared != producer_fps.shared {
+                ColdCause::Producer(ProducerFamily::Shared)
+            } else if previous_bytes.is_none() {
+                ColdCause::WarmStartRejected(prior_rejection.unwrap_or_else(|| "previous artifact object is missing or corrupt".into()))
             } else if prev.producer_fingerprints.lowering != producer_fps.lowering {
                 ColdCause::Producer(ProducerFamily::Lowering)
             } else if prev.producer_fingerprints.container != producer_fps.container {
                 ColdCause::Producer(ProducerFamily::Container)
-            } else if prev.producer_fingerprints.shared != producer_fps.shared {
-                ColdCause::Producer(ProducerFamily::Shared)
-            } else if prev.source_digest != source_digest {
+            } else if prev.module_fingerprints != module_fingerprints {
                 ColdCause::SourceChanged
             } else {
                 ColdCause::DependencyChanged
@@ -267,14 +391,44 @@ impl IncrementalBuilder {
         } else {
             ColdCause::SourceChanged
         };
+        let mut disposition = Disposition::Cold(cold_cause);
+        let prior = previous_manifest.as_ref().zip(previous_bytes.as_deref()).and_then(|(manifest, bytes)| {
+            if !supports_warm_start || request.force_cold
+                || manifest.producer_fingerprints.frontend != producer_fps.frontend
+                || manifest.producer_fingerprints.semantic != producer_fps.semantic
+                || manifest.producer_fingerprints.shared != producer_fps.shared
+            {
+                return None;
+            }
+            let mut old_dependencies = manifest.dependencies.iter()
+                .map(|dependency| (&dependency.name, dependency.artifact_digest, dependency.interface_digest)).collect::<Vec<_>>();
+            let mut dependencies = request.dependencies.iter()
+                .map(|dependency| (&dependency.name, dependency.artifact_digest, dependency.interface_digest)).collect::<Vec<_>>();
+            old_dependencies.sort();
+            dependencies.sort();
+            disposition = if manifest.module_fingerprints != module_fingerprints
+                || old_dependencies != dependencies
+            {
+                Disposition::Incremental
+            } else if manifest.producer_fingerprints.lowering != producer_fps.lowering {
+                Disposition::Relowered
+            } else {
+                Disposition::Reassembled
+            };
+            Some(PriorBuild { manifest, bytes, disposition: disposition.clone() })
+        });
 
         // 6. Create staging/<txn>/
         let staging = state.create_staging_txn()?;
         check_failpoint(FailPoint::BeforeBuild)?;
 
-        // 7. Build (cold compilation)
-        let candidate_bytes = compiler(request, &staging.path)
-            .map_err(BuildError::Compilation)?;
+        // 7. Compile through the selected reusable stage or the cold path.
+        let compiled = compiler(request, &staging.path, prior.as_ref()).map_err(BuildError::Compilation)?;
+        if let Some(reason) = compiled.warm_start_rejection {
+            disposition = Disposition::Cold(ColdCause::WarmStartRejected(reason));
+        }
+        let candidate_bytes = compiled.bytes;
+        let artifact_source_digest = compiled.source_digest.unwrap_or(source_digest);
         check_failpoint(FailPoint::AfterBuild)?;
 
         // 8. Encode candidate into staging
@@ -319,7 +473,7 @@ impl IncrementalBuilder {
             profile: request.profile.clone(),
             build_key,
             artifact_digest,
-            source_digest,
+            source_digest: artifact_source_digest,
             module_fingerprints,
             producer_fingerprints: producer_fps,
             dependencies: request
@@ -353,7 +507,7 @@ impl IncrementalBuilder {
         staging.commit();
 
         Ok(BuildReport {
-            disposition: Disposition::Cold(cold_cause),
+            disposition,
             generation: build_key,
             artifact_digest,
             stats: BuildStats {
@@ -361,6 +515,7 @@ impl IncrementalBuilder {
                 sources_added: stat_changes.1,
                 sources_deleted: stat_changes.2,
                 artifact_written: true,
+                ..compiled.stats
             },
         })
     }
@@ -557,6 +712,9 @@ fn walk_source_files(root: &Path, current: &Path, files: &mut Vec<String>) -> Re
 }
 
 fn write_projection(dest: &Path, bytes: &[u8]) -> Result<(), std::io::Error> {
+    if fs::read(dest).is_ok_and(|existing| existing == bytes) {
+        return Ok(());
+    }
     if let Some(parent) = dest.parent().filter(|p| !p.as_os_str().is_empty()) {
         fs::create_dir_all(parent)?;
     }

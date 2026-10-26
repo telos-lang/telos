@@ -72,6 +72,21 @@ fn standalone_app(root: &Path) -> PathBuf {
     root.join("solo/Archon.toml")
 }
 
+#[test]
+fn clean_removes_only_selected_package_state_without_a_toolchain() {
+    let scratch = tempfile::tempdir().expect("scratch");
+    let manifest = standalone_app(scratch.path());
+    write(scratch.path(), "solo/.telos/build/debug/solo.telosc", "generated");
+    write(scratch.path(), "solo/published/solo.telosc", "published");
+    write(scratch.path(), "other/.telos/objects/keep", "other package");
+    assert_eq!(archon(&["clean", "--manifest-path", path(&manifest)]), 0);
+    assert!(!scratch.path().join("solo/.telos").exists());
+    assert!(scratch.path().join("solo/src/main.ph").is_file());
+    assert_eq!(std::fs::read_to_string(scratch.path().join("solo/published/solo.telosc")).unwrap(), "published");
+    assert!(scratch.path().join("other/.telos/objects/keep").is_file());
+    assert_eq!(archon(&["clean", "--manifest-path", path(&manifest)]), 0, "cleanup is idempotent");
+}
+
 fn app_with_path_dependency(root: &Path) -> PathBuf {
     write(
         root,
@@ -101,7 +116,7 @@ fn a_package_without_dependencies_checks_builds_and_runs() {
         args.extend(common);
         assert_eq!(archon(&args), 0, "archon {command}");
     }
-    let artifact = scratch.path().join("solo/target/archon/solo-0.1.0.telosc");
+    let artifact = scratch.path().join("solo/.telos/build/debug/solo-0.1.0.telosc");
     assert!(artifact.is_file(), "build wrote its artifact below the manifest's target directory");
 }
 
@@ -114,8 +129,8 @@ fn a_path_dependency_is_built_first_and_imported_as_an_artifact() {
     let mut run = vec!["run"];
     run.extend(common);
     assert_eq!(archon(&run), 0);
-    assert!(scratch.path().join("app/target/archon/util-0.2.0.telosc").is_file(), "the dependency was frozen to its own artifact");
-    assert!(scratch.path().join("app/target/archon/app-0.1.0.telosc").is_file());
+    assert!(scratch.path().join("util/.telos/build/debug/util-0.2.0.telosc").is_file(), "the dependency was frozen below its own package");
+    assert!(scratch.path().join("app/.telos/build/debug/app-0.1.0.telosc").is_file());
 
     // Source is irrelevant to the second build of an unchanged graph's plan:
     // the dependency artifact is what the compiler imports.
@@ -192,7 +207,7 @@ fn a_registered_test_target_runs_under_the_harness_and_leaves_the_production_art
     let toolchain = toolchain(scratch.path());
     assert_eq!(archon_test(&manifest, &toolchain, &[]), 0, "passing cases and a skip succeed");
 
-    let target = scratch.path().join("calc/target/archon");
+    let target = scratch.path().join("calc/.telos/build/debug");
     let library = target.join("calc-0.1.0.telosc");
     let overlay = target.join("dev/calc-0.1.0/test-runtime.telosc");
     assert!(library.is_file(), "the package under test was frozen as an ordinary library artifact");

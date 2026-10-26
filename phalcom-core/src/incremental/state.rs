@@ -449,8 +449,9 @@ impl PackageStateDir {
     /// Atomically publishes an object into content-addressed storage.
     pub fn publish_object(&self, digest: &ArtifactDigest, bytes: &[u8]) -> Result<PathBuf, StateDirError> {
         let dest = self.object_path(digest);
-        if dest.exists() {
-            // Already published and verified
+        if fs::read(&dest).is_ok_and(|stored| ArtifactDigest::digest(&stored) == *digest) {
+            // A corrupt object at the same address must be replaced, including
+            // when a cold rebuild reproduces the original artifact bytes.
             return Ok(dest);
         }
         let parent = dest.parent().unwrap();

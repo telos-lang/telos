@@ -10,12 +10,12 @@ use crate::target::SelectedBuildTarget;
 use crate::toolchain::Toolchain;
 use phalcom_compiler_artifact::digest::ArtifactDigest;
 use phalcom_core::compiler::attributes::CompileMode;
-use phalcom_core::modules::canonical_artifact::TeloscArtifactError;
-use phalcom_core::modules::write_full_package_telosc;
+use phalcom_core::modules::PackageBuildOptions;
+use phalcom_compiler_artifact::container::TeloscContainerView;
 use phalcom_core::toolchain::{
     BuildAction, BuildRequest, DependencyKind, OutputRequest, PackageOrigin, PlanExecutionError, PlanProjectId, PlanValidationError, ProjectInputAuthority,
     ResolvedArtifactAuthority, ResolvedBuildPlan, ResolvedCompilationConfiguration, ResolvedDependencyEdge, ResolvedPackageIdentity, ResolvedProjectNode,
-    ResolvedSourceAuthority, SelectedTarget, UniverseAuthority, ValidatedBuildPlan, check_package, emit_executable, freeze_package_artifact,
+    ResolvedSourceAuthority, SelectedTarget, UniverseAuthority, ValidatedBuildPlan, build_package_artifact_incremental, check_package,
 };
 use phalcom_modules::ModuleComponent;
 use std::collections::{BTreeMap, BTreeSet};
@@ -432,8 +432,14 @@ impl<'a> Builder<'a> {
         }
     }
 
-    fn artifact_path(&self, manifest: &Manifest) -> PathBuf {
-        self.output_dir.join(format!("{}-{}.telosc", manifest.package.name.as_str(), manifest.package.version))
+    fn artifact_path(&self, position: usize) -> PathBuf {
+        let node = &self.graph.nodes[position];
+        let directory = if position == self.graph.root() {
+            self.output_dir.clone()
+        } else {
+            node.root_dir.join(".telos").join("build").join("debug")
+        };
+        directory.join(format!("{}-{}.telosc", node.manifest.package.name.as_str(), node.manifest.package.version))
     }
 
     /// Freezes `position` to `destination` and returns the artifact record.
@@ -441,23 +447,15 @@ impl<'a> Builder<'a> {
         let package = self.graph.nodes[position].manifest.package.name.to_string();
         let plan = ValidatedBuildPlan::new(self.plan(position, action, target, OutputRequest::FreezePackageArtifact { artifact: destination.clone() }, origin))?;
         let compile = |error| BuildError::Compile { package: package.clone(), error };
-        let built = freeze_package_artifact(&plan, &self.toolchain.universe, &self.toolchain.limits).map_err(compile)?;
-        let dependency_bytes = self
-            .closure(position)
-            .iter()
-            .map(|dependency| {
-                let artifact = &self.built[dependency].artifact;
-                std::fs::read(artifact).map_err(|error| BuildError::Read { path: artifact.clone(), error: error.to_string() })
-            })
-            .collect::<Result<Vec<_>, _>>()?;
-        if let Some(parent) = destination.parent() {
-            std::fs::create_dir_all(parent).map_err(|error| BuildError::Write { path: parent.to_path_buf(), error: error.to_string() })?;
-        }
-        write_full_package_telosc(&destination, &self.toolchain.universe, &dependency_bytes, &built)
-            .map_err(|error: TeloscArtifactError| compile(PlanExecutionError::Build(error)))?;
+        let state = self.graph.nodes[position].root_dir.join(".telos");
+        build_package_artifact_incremental(&plan, &self.toolchain.universe, &self.toolchain.limits, &PackageBuildOptions::default(), &state, false)
+            .map_err(compile)?;
+        let bytes = std::fs::read(&destination).map_err(|error| BuildError::Read { path: destination.clone(), error: error.to_string() })?;
+        let view = TeloscContainerView::parse(&bytes, &self.toolchain.limits)
+            .map_err(|error| compile(PlanExecutionError::Build(error.into())))?;
         Ok(BuiltPackage {
             artifact: destination,
-            digest: ArtifactDigest(built.summary.artifact_digest),
+            digest: view.header().artifact_digest,
         })
     }
 
@@ -472,7 +470,7 @@ impl<'a> Builder<'a> {
             // so everything a node needs is already built when it is reached.
             let node = &self.graph.nodes[position];
             let target = crate::target::library_target(&node.manifest).expect("graph loading requires dependencies to declare a library");
-            let destination = self.artifact_path(&node.manifest);
+            let destination = self.artifact_path(position);
             let origin = if position == root { root_origin.clone() } else { PackageOrigin::Path };
             let built = self.freeze(position, BuildAction::Build, &target, destination, origin)?;
             self.built.insert(position, built);
@@ -530,17 +528,10 @@ impl<'a> Builder<'a> {
         }
         let destination = self.executable_path(&request.target);
         let plan = ValidatedBuildPlan::new(self.overlay_plan(request.action, &request.target, OutputRequest::EmitExecutable { executable: destination.clone() })?)?;
-        let built = emit_executable(&plan, &self.toolchain.universe, &self.toolchain.limits).map_err(compile)?;
+        let state = node.root_dir.join(".telos");
+        build_package_artifact_incremental(&plan, &self.toolchain.universe, &self.toolchain.limits, &PackageBuildOptions::default(), &state, false)
+            .map_err(compile)?;
         let dependency_artifacts = self.closure_of(plan_dependencies(&self.graph.nodes[root], root)).iter().map(|position| self.built[position].artifact.clone()).collect::<Vec<_>>();
-        let dependency_bytes = dependency_artifacts
-            .iter()
-            .map(|artifact| std::fs::read(artifact).map_err(|error| BuildError::Read { path: artifact.clone(), error: error.to_string() }))
-            .collect::<Result<Vec<_>, _>>()?;
-        if let Some(parent) = destination.parent() {
-            std::fs::create_dir_all(parent).map_err(|error| BuildError::Write { path: parent.to_path_buf(), error: error.to_string() })?;
-        }
-        write_full_package_telosc(&destination, &self.toolchain.universe, &dependency_bytes, &built)
-            .map_err(|error: TeloscArtifactError| compile(PlanExecutionError::Build(error)))?;
         Ok(RootOutcome {
             artifact: Some(destination),
             dependency_artifacts,
@@ -567,7 +558,7 @@ impl<'a> Builder<'a> {
                 None
             }
             action => {
-                let destination = self.artifact_path(&self.graph.nodes[root].manifest);
+                let destination = self.artifact_path(root);
                 Some(self.freeze(root, action, &request.target, destination, PackageOrigin::Workspace)?.artifact)
             }
         };

@@ -746,6 +746,9 @@ impl TypeStore {
     }
 
     pub fn get_parameter_variance(&self, decl: &DeclarationId, index: u32) -> Option<Variance> {
+        if let Some(&variance) = self.parameter_variances.get(&(decl.clone(), index)) {
+            return Some(variance);
+        }
         if let Some(frozen) = &self.frozen {
             if let Ok(idx) = frozen
                 .parameter_variances
@@ -755,24 +758,15 @@ impl TypeStore {
                 return Some(frozen.parameter_variances.as_entries()[idx].1);
             }
         }
-        if !self.parameter_variances.is_empty() {
-            let key = (decl.clone(), index);
-            if let Some(&variance) = self.parameter_variances.get(&key) {
-                return Some(variance);
-            }
-        }
         None
     }
 
     pub fn find_type_parameter_id(&self, owner: &TypeParameterOwner, index: u32) -> Option<TypeParameterId> {
+        if let Some(&id) = self.parameter_to_id.get(&(owner.clone(), index)) {
+            return Some(id);
+        }
         if let Some(frozen) = &self.frozen {
             if let Some(id) = frozen.find_parameter(owner, index) {
-                return Some(id);
-            }
-        }
-        if !self.parameter_to_id.is_empty() {
-            let key = (owner.clone(), index);
-            if let Some(&id) = self.parameter_to_id.get(&key) {
                 return Some(id);
             }
         }
@@ -781,7 +775,10 @@ impl TypeStore {
 
     pub fn parameter_bindings(&self) -> impl Iterator<Item = (&TypeParameterOwner, u32, TypeParameterId)> {
         let frozen_bindings = self.frozen.as_ref().map(|f| {
-            f.parameter_to_id.iter().map(|&id| {
+            f.parameter_to_id.iter().filter(|&&id| {
+                let param = &f.type_parameters[id.index()];
+                self.parameter_to_id.get(&(param.owner.clone(), param.index)).is_none()
+            }).map(|&id| {
                 let param = &f.type_parameters[id.index()];
                 (&param.owner, param.index, id)
             })
@@ -1145,19 +1142,10 @@ impl TypeStore {
 
     /// Returns declaration parameters in source order for metadata validation.
     pub fn type_parameters_for_owner(&self, owner: &TypeParameterOwner) -> Vec<TypeParameterId> {
-        let mut parameters = Vec::new();
-        if let Some(frozen) = &self.frozen {
-            for (index, param) in frozen.type_parameters.iter().enumerate() {
-                if param.owner == *owner {
-                    parameters.push((param.index, TypeParameterId(index as u32)));
-                }
-            }
-        }
-        for ((parameter_owner, index), parameter) in self.parameter_to_id.iter() {
-            if parameter_owner == owner {
-                parameters.push((*index, *parameter));
-            }
-        }
+        let mut parameters = self.parameter_bindings()
+            .filter(|(parameter_owner, _, _)| *parameter_owner == owner)
+            .map(|(_, index, parameter)| (index, parameter))
+            .collect::<Vec<_>>();
         parameters.sort_by_key(|(index, _)| *index);
         parameters.into_iter().map(|(_, parameter)| parameter).collect()
     }
@@ -2246,7 +2234,8 @@ impl TypeStore {
     }
 
     pub fn family_count(&self) -> usize {
-        self.family_arena.len()
+        let frozen_len = self.frozen.as_ref().map_or(0, |f| f.family_arena.len());
+        frozen_len + self.family_arena.len()
     }
 
     /// Interns a `List<T>` applied type.

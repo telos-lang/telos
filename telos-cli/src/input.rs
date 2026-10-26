@@ -12,11 +12,11 @@ use phalcom_compiler_artifact::limits::ValidationLimits;
 use phalcom_core::compiler::attributes::CompileMode;
 use phalcom_core::modules::canonical_artifact::load_universe_telosc;
 use phalcom_compiler_artifact::presentation::DocumentationRetentionV1;
-use phalcom_core::modules::{PackageBuildOptions, PackageDocumentation, load_package_telosc, load_package_telosc_from_bytes, write_full_package_telosc};
+use phalcom_core::modules::{PackageBuildOptions, PackageDocumentation, load_package_telosc, load_package_telosc_from_bytes};
 use phalcom_core::toolchain::{
     BuildAction, BuildRequest, DependencyKind, OutputRequest, PackageOrigin, PlanProjectId, ProjectInputAuthority, RequestedTarget, ResolvedArtifactAuthority,
     ResolvedBuildPlan, ResolvedCompilationConfiguration, ResolvedDependencyEdge, ResolvedPackageIdentity, ResolvedProjectNode, ResolvedSourceAuthority,
-    ResolvedToolchainAuthority, ResolvedUniverseArtifact, SelectedTarget, UniverseAuthority, ValidatedBuildPlan, check_package, document_package, freeze_package_artifact_with_options,
+    ResolvedToolchainAuthority, ResolvedUniverseArtifact, SelectedTarget, UniverseAuthority, ValidatedBuildPlan, build_package_artifact_incremental, check_package, document_package,
 };
 use phalcom_modules::{ModuleComponent, ModulePath};
 use std::path::{Path, PathBuf};
@@ -98,7 +98,6 @@ struct Prepared {
     plan: ValidatedBuildPlan,
     universe: std::sync::Arc<phalcom_core::modules::canonical_artifact::LoadedUniverseArtifact>,
     limits: ValidationLimits,
-    dependency_paths: Vec<PathBuf>,
 }
 
 fn prepare(input: &InputArgs, action: BuildAction, target: RequestedTarget, outputs: OutputRequest) -> Result<Prepared, CliError> {
@@ -195,7 +194,6 @@ fn prepare(input: &InputArgs, action: BuildAction, target: RequestedTarget, outp
         plan: ValidatedBuildPlan::new(plan)?,
         universe,
         limits,
-        dependency_paths: artifacts.iter().map(|artifact| artifact.path.clone()).collect(),
     })
 }
 
@@ -215,14 +213,12 @@ pub fn compile(args: &CompileArgs) -> Result<(), CliError> {
             Documentation::All => DocumentationRetentionV1::All,
         },
     };
-    let built = freeze_package_artifact_with_options(&prepared.plan, &prepared.universe, &prepared.limits, &options)?;
-    let dependencies = prepared
-        .dependency_paths
-        .iter()
-        .map(|path| std::fs::read(path).map_err(|error| CliError::io(format!("{}: {error}", path.display()))))
-        .collect::<Result<Vec<_>, _>>()?;
-    write_full_package_telosc(&args.output, &prepared.universe, &dependencies, &built)?;
-    println!("wrote {} ({} bytes)", args.output.display(), built.bytes.len());
+    let state = args.state.clone().unwrap_or_else(|| args.input.package_root.join(".telos"));
+    let report = build_package_artifact_incremental(&prepared.plan, &prepared.universe, &prepared.limits, &options, &state, args.fresh)?;
+    if args.explain {
+        eprintln!("{}: {:?} (generation {})", args.input.name, report.disposition, report.generation);
+    }
+    println!("{} -> {}", args.input.name, args.output.display());
     Ok(())
 }
 

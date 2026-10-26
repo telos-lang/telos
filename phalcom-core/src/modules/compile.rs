@@ -2774,6 +2774,18 @@ impl ProgramCompiler {
             };
             StableTypeParameterRef { owner, index: data.index }
         };
+        let stable_binding_key = |key: &str, parameter| {
+            let prefix = key.rsplit_once('-').map_or(key, |(prefix, _)| prefix);
+            let mut digest = phalcom_compiler_artifact::digest::ArtifactHasher::new_domain("telos:runtime-binding-root:v1");
+            digest.write(format!("{:?}", stable_parameter(parameter)).as_bytes());
+            format!("{prefix}-{}", digest.finalize())
+        };
+        for (_, _, _, parameter, _, key) in &mut runtime_call_root_specs {
+            *key = stable_binding_key(key, *parameter);
+        }
+        for (_, _, _, _, parameter, _, key) in &mut runtime_trait_root_specs {
+            *key = stable_binding_key(key, *parameter);
+        }
         runtime_root_specs.sort_by_cached_key(|(module, range, _, key)| (stable_module(module), range.start, range.end, key.clone()));
         runtime_data_root_specs.sort_by_cached_key(|(module, _, key)| (stable_module(module), key.clone()));
         runtime_call_root_specs.sort_by_cached_key(|(module, range, callable, parameter, _, key)| {
@@ -3652,7 +3664,7 @@ impl ProgramCompiler {
             } else {
                 (None, None)
             };
-            let mut lowering = super::semantic_lowering::build_module_lowering_semantics_with_runtime_types_calls_and_conditional_calls(
+            let mut lowering = super::semantic_lowering::project_module_lowering_with_source(
                 id,
                 &analyzed.semantic,
                 &analyzed.project_universe,
@@ -3660,6 +3672,7 @@ impl ProgramCompiler {
                 runtime_data_type_roots.get(id).unwrap_or(&BTreeMap::new()),
                 runtime_call_environment_recipes.get(id).unwrap_or(&BTreeMap::new()),
                 conditional_call_environment_recipes.get(id).unwrap_or(&BTreeMap::new()),
+                analyzed.sources.get(id).map(|source| source.program.as_ref()),
             )
             .map_err(|e| ProgramCompileError::Io(format!("lowering projection error in {id}: {e}")))?;
             if let Some(environments) = runtime_trait_environment_bindings.get(id) {

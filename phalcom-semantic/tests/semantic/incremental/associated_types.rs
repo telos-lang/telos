@@ -377,8 +377,8 @@ fn incremental_read_write_delegation_to_getter_only_removes_only_setter() {
     let second_surface = second.snapshot.surfaces.get(&declaration).expect("updated Counter surface");
     let cold_surface = cold_result.snapshot.surfaces.get(&declaration).expect("cold Counter surface");
     assert_eq!(
-        declaration_surface_product_fingerprint(second_surface),
-        declaration_surface_product_fingerprint(cold_surface)
+        declaration_surface_product_fingerprint(second_surface, &second.snapshot.store),
+        declaration_surface_product_fingerprint(cold_surface, &cold_result.snapshot.store)
     );
 }
 

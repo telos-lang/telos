@@ -267,9 +267,8 @@ fn hash_linked_interface(interface: &LinkedModuleInterface, include_ranges: bool
 /// How arena ids are written into a fingerprint.
 ///
 /// [`PortableIdentity`] writes the meaning of an id and is the only
-/// implementation durable products may use. [`RawSlots`] writes the slot and
-/// exists for the one consumer that has no `TypeStore` in scope yet (the module
-/// static binding index; fingerprint-raw-id-ledger L7).
+/// implementation durable products may use. Test-only raw slot hashing remains
+/// available to discriminate the portability regression itself.
 pub(crate) trait IdentityDigest {
     /// Writes a canonical type.
     fn hash_ty(&self, ty: TypeId, hasher: &mut impl Hasher);
@@ -280,8 +279,10 @@ pub(crate) trait IdentityDigest {
 }
 
 /// [`IdentityDigest`] that writes arena slots. Allocation-order sensitive.
+#[cfg(test)]
 pub(crate) struct RawSlots;
 
+#[cfg(test)]
 impl IdentityDigest for RawSlots {
     fn hash_ty(&self, ty: TypeId, hasher: &mut impl Hasher) {
         ty.hash(hasher);
@@ -519,7 +520,7 @@ impl DeclarationShellFingerprintInput for TypeDeclarationShell {
     }
 }
 
-fn hash_dispatch_callable_signature(signature: &crate::dispatch::CallableSignature, include_provenance: bool, hasher: &mut impl Hasher) {
+fn hash_dispatch_callable_signature(signature: &crate::dispatch::CallableSignature, include_provenance: bool, identity: &PortableIdentity<'_>, hasher: &mut impl Hasher) {
     signature.selector.hash(hasher);
     match signature.kind {
         crate::dispatch::CallableSemanticKind::Ordinary => 0u8.hash(hasher),
@@ -531,30 +532,30 @@ fn hash_dispatch_callable_signature(signature: &crate::dispatch::CallableSignatu
         parameter.external_label.hash(hasher);
         parameter.local_name.hash(hasher);
         parameter.rest.hash(hasher);
-        hash_type_knowledge(&parameter.ty, include_provenance, &RawSlots, hasher);
+        hash_type_knowledge(&parameter.ty, include_provenance, identity, hasher);
     }
-    hash_type_knowledge(&signature.return_type, include_provenance, &RawSlots, hasher);
+    hash_type_knowledge(&signature.return_type, include_provenance, identity, hasher);
     match &signature.generics {
         Some(generics) => {
             1u8.hash(hasher);
-            hash_generic_signature(generics, hasher);
+            hash_generic_signature_portable(generics, identity, hasher);
         }
         None => 0u8.hash(hasher),
     }
 }
 
-fn hash_member_surface(surface: &crate::surface::MemberSurface, include_provenance: bool, hasher: &mut impl Hasher) {
+fn hash_member_surface(surface: &crate::surface::MemberSurface, include_provenance: bool, identity: &PortableIdentity<'_>, hasher: &mut impl Hasher) {
     surface.fields.len().hash(hasher);
     for_each_surface_entry(&surface.fields, |name, knowledge| {
         name.hash(hasher);
-        hash_type_knowledge(knowledge, include_provenance, &RawSlots, hasher);
+        hash_type_knowledge(knowledge, include_provenance, identity, hasher);
         surface.field_visibility.get(name).copied().unwrap_or_default().hash(hasher);
     });
 
     surface.callable_signatures.len().hash(hasher);
     for_each_surface_entry(&surface.callable_signatures, |selector, signature| {
         selector.hash(hasher);
-        hash_dispatch_callable_signature(signature, include_provenance, hasher);
+        hash_dispatch_callable_signature(signature, include_provenance, identity, hasher);
         surface.callable_visibility.get(selector).copied().unwrap_or_default().hash(hasher);
     });
 }
@@ -579,12 +580,12 @@ where
     }
 }
 
-fn hash_declaration_surface(surface: &DeclarationSurface, include_provenance: bool, hasher: &mut impl Hasher) {
+fn hash_declaration_surface(surface: &DeclarationSurface, include_provenance: bool, identity: &PortableIdentity<'_>, hasher: &mut impl Hasher) {
     surface.id.hash(hasher);
     0u8.hash(hasher);
-    hash_member_surface(&surface.instance, include_provenance, hasher);
+    hash_member_surface(&surface.instance, include_provenance, identity, hasher);
     1u8.hash(hasher);
-    hash_member_surface(&surface.class, include_provenance, hasher);
+    hash_member_surface(&surface.class, include_provenance, identity, hasher);
 }
 
 fn hash_source_span(span: &SemanticSourceSpan, hasher: &mut impl Hasher) {
@@ -1758,9 +1759,9 @@ pub fn declaration_shell_product_fingerprint<T: DeclarationShellFingerprintInput
 }
 
 /// Computes the provenance-sensitive input identity of a declaration surface.
-pub fn declaration_surface_input_fingerprint(surface: &DeclarationSurface) -> InputFingerprint {
+pub fn declaration_surface_input_fingerprint(surface: &DeclarationSurface, store: &TypeStore) -> InputFingerprint {
     let mut hasher = StableHasher::new();
-    hash_declaration_surface(surface, true, &mut hasher);
+    hash_declaration_surface(surface, true, &PortableIdentity::new(store), &mut hasher);
     finish_input(hasher)
 }
 
@@ -1770,9 +1771,9 @@ pub fn declaration_surface_input_fingerprint(surface: &DeclarationSurface) -> In
 /// the same semantic `Unknown` surface while their source ranges or explanatory details move.
 /// They deliberately do not participate in the declaration-surface product fingerprint, so
 /// diagnostic-only refreshes do not invalidate semantic consumers.
-pub fn declaration_surface_query_input_fingerprint(surface: &DeclarationSurface, diagnostics: &[SemanticDiagnostic]) -> InputFingerprint {
+pub fn declaration_surface_query_input_fingerprint(surface: &DeclarationSurface, diagnostics: &[SemanticDiagnostic], store: &TypeStore) -> InputFingerprint {
     let mut hasher = StableHasher::new();
-    hash_declaration_surface(surface, true, &mut hasher);
+    hash_declaration_surface(surface, true, &PortableIdentity::new(store), &mut hasher);
     diagnostics.len().hash(&mut hasher);
     for diagnostic in diagnostics {
         hash_semantic_diagnostic(diagnostic, &mut hasher);
@@ -1781,9 +1782,9 @@ pub fn declaration_surface_query_input_fingerprint(surface: &DeclarationSurface,
 }
 
 /// Computes semantic product fingerprint for a declaration surface.
-pub fn declaration_surface_product_fingerprint(surface: &DeclarationSurface) -> ProductFingerprint {
+pub fn declaration_surface_product_fingerprint(surface: &DeclarationSurface, store: &TypeStore) -> ProductFingerprint {
     let mut hasher = StableHasher::new();
-    hash_declaration_surface(surface, false, &mut hasher);
+    hash_declaration_surface(surface, false, &PortableIdentity::new(store), &mut hasher);
     finish_product(hasher)
 }
 
@@ -1916,7 +1917,7 @@ pub fn hierarchy_edge_product_fingerprint(
 /// Computes the source-contract input identity for a trait header. The
 /// header product deliberately excludes member bodies; member contract shape
 /// belongs to the separate TraitSurface product.
-pub fn trait_header_input_fingerprint(header: &crate::traits::TraitHeader) -> InputFingerprint {
+pub fn trait_header_input_fingerprint(header: &crate::traits::TraitHeader, store: &TypeStore) -> InputFingerprint {
     let mut hasher = StableHasher::new();
     header.declaration.hash(&mut hasher);
     header.source.module.hash(&mut hasher);
@@ -1924,7 +1925,7 @@ pub fn trait_header_input_fingerprint(header: &crate::traits::TraitHeader) -> In
     match &header.generic_signature {
         Some(signature) => {
             1u8.hash(&mut hasher);
-            hash_generic_signature(signature, &mut hasher);
+            hash_generic_signature_portable(signature, &PortableIdentity::new(store), &mut hasher);
         }
         None => 0u8.hash(&mut hasher),
     }
@@ -1932,13 +1933,13 @@ pub fn trait_header_input_fingerprint(header: &crate::traits::TraitHeader) -> In
 }
 
 /// Computes semantic identity for a trait header without source coordinates.
-pub fn trait_header_product_fingerprint(header: &crate::traits::TraitHeader) -> ProductFingerprint {
+pub fn trait_header_product_fingerprint(header: &crate::traits::TraitHeader, store: &TypeStore) -> ProductFingerprint {
     let mut hasher = StableHasher::new();
     header.declaration.hash(&mut hasher);
     match &header.generic_signature {
         Some(signature) => {
             1u8.hash(&mut hasher);
-            hash_generic_signature(signature, &mut hasher);
+            hash_generic_signature_portable(signature, &PortableIdentity::new(store), &mut hasher);
         }
         None => 0u8.hash(&mut hasher),
     }
@@ -1993,7 +1994,16 @@ fn hash_trait_surface(surface: &crate::traits::TraitSurface, include_source: boo
     for (requirement, associated_type) in &surface.associated_types {
         requirement.hash(hasher);
         associated_type.name.hash(hasher);
-        associated_type.domain.hash(hasher);
+        match associated_type.domain {
+            crate::types::type_member::TypeMemberDomain::Kind(kind) => {
+                0u8.hash(hasher);
+                identity.kind(kind).hash(hasher);
+            }
+            crate::types::type_member::TypeMemberDomain::ValueType(ty) => {
+                1u8.hash(hasher);
+                identity.ty(ty).hash(hasher);
+            }
+        }
         if include_source {
             associated_type.source.hash(hasher);
         }
@@ -3627,7 +3637,7 @@ fn hash_operational_optional(node: Option<&crate::static_definition::Operational
     node.is_some().hash(hasher); if let Some(node) = node { hash_operational_node(node, semantic, hasher)?; } Ok(())
 }
 
-fn hash_module_static_binding_index(index: &crate::module_bindings::ModuleStaticBindingIndex, hasher: &mut impl Hasher) {
+fn hash_module_static_binding_index(index: &crate::module_bindings::ModuleStaticBindingIndex, identity: &PortableIdentity<'_>, hasher: &mut impl Hasher) {
     index.module().hash(hasher);
     for (visible_name, fact) in index.visible_bindings() {
         visible_name.hash(hasher);
@@ -3639,10 +3649,10 @@ fn hash_module_static_binding_index(index: &crate::module_bindings::ModuleStatic
         state.name.hash(hasher);
         hash_range(state.range, hasher);
         state.parameter.hash(hasher);
-        hash_binding_contract(&state.contract, &RawSlots, hasher);
-        hash_type_knowledge(&state.current, false, &RawSlots, hasher);
-        hash_denotation(&state.denotation, &RawSlots, hasher);
-        hash_binding_consistency(&state.consistency, &RawSlots, hasher);
+        hash_binding_contract(&state.contract, identity, hasher);
+        hash_type_knowledge(&state.current, false, identity, hasher);
+        hash_denotation(&state.denotation, identity, hasher);
+        hash_binding_consistency(&state.consistency, identity, hasher);
         hash_causal_invalidity(state.causal_invalidity, hasher);
         state.mutable.hash(hasher);
         state.initialization.hash(hasher);
@@ -3653,17 +3663,17 @@ fn hash_module_static_binding_index(index: &crate::module_bindings::ModuleStatic
 
 /// Fingerprints the source-facing name mapping and checked facts used to seed
 /// ordinary module bindings in static-body analysis.
-pub fn module_static_binding_input_fingerprint(index: &crate::module_bindings::ModuleStaticBindingIndex) -> InputFingerprint {
+pub fn module_static_binding_input_fingerprint(index: &crate::module_bindings::ModuleStaticBindingIndex, store: &TypeStore) -> InputFingerprint {
     let mut hasher = StableHasher::new();
-    hash_module_static_binding_index(index, &mut hasher);
+    hash_module_static_binding_index(index, &PortableIdentity::new(store), &mut hasher);
     finish_input(hasher)
 }
 
 /// Fingerprints stable identities, phase categories, and checked binding
 /// states published to semantic consumers.
-pub fn module_static_binding_product_fingerprint(index: &crate::module_bindings::ModuleStaticBindingIndex) -> ProductFingerprint {
+pub fn module_static_binding_product_fingerprint(index: &crate::module_bindings::ModuleStaticBindingIndex, store: &TypeStore) -> ProductFingerprint {
     let mut hasher = StableHasher::new();
-    hash_module_static_binding_index(index, &mut hasher);
+    hash_module_static_binding_index(index, &PortableIdentity::new(store), &mut hasher);
     finish_product(hasher)
 }
 

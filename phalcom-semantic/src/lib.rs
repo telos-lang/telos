@@ -166,6 +166,7 @@ pub use resolver::LinkedTypeResolver;
 pub use scope::ScopeTable;
 pub use semantic_shard::ModuleSemanticStructureShard;
 pub use session::{
+    PriorGeneration, ResumeRejected,
     SemanticPublicationEffects, SemanticUpdateFailure, SemanticUpdateStats, SemanticWorkspacePublication, SemanticWorkspaceSession, SemanticWorkspaceUpdate,
     SemanticWorkspaceUpdateError,
 };

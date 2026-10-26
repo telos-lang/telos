@@ -1022,10 +1022,11 @@ pub fn query_bootstrap_declaration_surface(
     db: &mut SemanticDb,
     declaration: DeclarationId,
     surface: Arc<crate::surface::DeclarationSurface>,
+    store: &TypeStore,
 ) -> QueryOutcome<Arc<crate::surface::DeclarationSurface>> {
     let key = QueryKey::DeclarationSurface(declaration);
     let diagnostics = Arc::<[SemanticDiagnostic]>::from(Vec::new());
-    let input_fingerprint = crate::db::fingerprint::declaration_surface_query_input_fingerprint(&surface, &diagnostics);
+    let input_fingerprint = crate::db::fingerprint::declaration_surface_query_input_fingerprint(&surface, &diagnostics, store);
     if db.validate_reuse(&key, input_fingerprint) {
         if let Some(product) = db.product(&key).and_then(|product| product.as_declaration_surface()) {
             db.metrics().record_hit();
@@ -1040,7 +1041,7 @@ pub fn query_bootstrap_declaration_surface(
     }
     db.metrics().record_miss();
 
-    let product_fingerprint = crate::db::fingerprint::declaration_surface_product_fingerprint(&surface);
+    let product_fingerprint = crate::db::fingerprint::declaration_surface_product_fingerprint(&surface, store);
     let product = Arc::new(DeclarationSurfaceProduct::new(surface.clone(), diagnostics));
     if let Err(error) = publish_current_product(
         db,
@@ -1057,9 +1058,9 @@ pub fn query_bootstrap_declaration_surface(
 
 /// Publishes one canonical trait header product. Trait headers are semantic
 /// contract metadata and deliberately have no nominal declaration-shell edge.
-pub fn query_bootstrap_trait_header(db: &mut SemanticDb, header: Arc<crate::traits::TraitHeader>) -> QueryOutcome<Arc<crate::traits::TraitHeader>> {
+pub fn query_bootstrap_trait_header(db: &mut SemanticDb, header: Arc<crate::traits::TraitHeader>, store: &TypeStore) -> QueryOutcome<Arc<crate::traits::TraitHeader>> {
     let key = QueryKey::TraitHeader(header.declaration.clone());
-    let input_fingerprint = crate::db::fingerprint::trait_header_input_fingerprint(&header);
+    let input_fingerprint = crate::db::fingerprint::trait_header_input_fingerprint(&header, store);
     if db.validate_reuse(&key, input_fingerprint) {
         if let Some(cached) = db.product(&key).and_then(|product| product.as_trait_header()) {
             db.metrics().record_hit();
@@ -1074,7 +1075,7 @@ pub fn query_bootstrap_trait_header(db: &mut SemanticDb, header: Arc<crate::trai
         db,
         key.clone(),
         input_fingerprint,
-        crate::db::fingerprint::trait_header_product_fingerprint(&header),
+        crate::db::fingerprint::trait_header_product_fingerprint(&header, store),
         SemanticProduct::TraitHeader(header.clone()),
         Vec::new(),
     ) {
@@ -1281,9 +1282,10 @@ pub fn query_module_static_binding_catalog(
 pub fn query_module_static_bindings(
     db: &mut SemanticDb,
     product: Arc<crate::module_bindings::ModuleStaticBindingIndex>,
+    store: &TypeStore,
 ) -> QueryOutcome<Arc<crate::module_bindings::ModuleStaticBindingIndex>> {
     let key = QueryKey::ModuleStaticBindings(product.module().clone());
-    let input_fingerprint = product.input_fingerprint();
+    let input_fingerprint = product.input_fingerprint(store);
     if db.validate_reuse(&key, input_fingerprint) {
         if let Some(cached) = db.product(&key).and_then(|value| value.as_module_static_bindings()) {
             db.metrics().record_hit();
@@ -1294,7 +1296,7 @@ pub fn query_module_static_bindings(
         db.discard_for_recompute(&key);
     }
     db.metrics().record_miss();
-    let product_fingerprint = product.product_fingerprint();
+    let product_fingerprint = product.product_fingerprint(store);
     if let Err(error) = publish_current_product(
         db,
         key.clone(),
@@ -2741,7 +2743,7 @@ pub fn query_declaration_surface(db: &mut SemanticDb, query: DeclarationSurfaceQ
     }
 
     let surface = Arc::new(computed_surface);
-    let product_fingerprint = crate::db::fingerprint::declaration_surface_product_fingerprint(&surface);
+    let product_fingerprint = crate::db::fingerprint::declaration_surface_product_fingerprint(&surface, store);
     let product = Arc::new(DeclarationSurfaceProduct::new(
         surface.clone(),
         Arc::from(computed_diagnostics.into_boxed_slice()),

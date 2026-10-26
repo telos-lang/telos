@@ -715,8 +715,8 @@ fn product_and_fingerprints(
                 .get_surface(declaration)
                 .ok_or_else(|| incomplete("missing declaration surface product for portable owner"))?;
             let surface = surface.clone_with_allocation_budget(allocations).map_err(allocation_error)?;
-            let product_fingerprint = fp::declaration_surface_product_fingerprint(&surface);
-            let input_fingerprint = fp::declaration_surface_query_input_fingerprint(&surface, &[]);
+            let product_fingerprint = fp::declaration_surface_product_fingerprint(&surface, &snapshot.store);
+            let input_fingerprint = fp::declaration_surface_query_input_fingerprint(&surface, &[], &snapshot.store);
             let product = DeclarationSurfaceProduct {
                 surface: allocations.arc(surface).map_err(allocation_error)?,
                 diagnostics: empty_diagnostics,
@@ -778,8 +778,8 @@ fn product_and_fingerprints(
                 .get(declaration)
                 .cloned()
                 .ok_or_else(|| incomplete("missing trait header product for portable owner"))?;
-            let product_fingerprint = fp::trait_header_product_fingerprint(&header);
-            let input_fingerprint = fp::trait_header_input_fingerprint(&header);
+            let product_fingerprint = fp::trait_header_product_fingerprint(&header, &snapshot.store);
+            let input_fingerprint = fp::trait_header_input_fingerprint(&header, &snapshot.store);
             (SemanticProduct::TraitHeader(header), product_fingerprint, input_fingerprint)
         }
         QueryKey::TraitSurface(declaration) => {
@@ -886,8 +886,8 @@ fn product_and_fingerprints(
                 .get(module)
                 .cloned()
                 .ok_or_else(|| incomplete("missing module static bindings product for portable owner"))?;
-            let product_fingerprint = product.product_fingerprint();
-            let input_fingerprint = product.input_fingerprint();
+            let product_fingerprint = product.product_fingerprint(&snapshot.store);
+            let input_fingerprint = product.input_fingerprint(&snapshot.store);
             (SemanticProduct::ModuleStaticBindings(product), product_fingerprint, input_fingerprint)
         }
         QueryKey::HierarchyEdge(class_decl) => {

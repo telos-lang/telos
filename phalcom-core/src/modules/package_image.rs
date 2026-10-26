@@ -58,6 +58,8 @@ pub struct PackageCompilerImage {
     pub source_digest: phalcom_compiler_artifact::ArtifactDigest,
     pub(crate) entry: ModuleId,
     pub(crate) sources: BTreeMap<ModuleId, Arc<phalcom_modules::source::ParsedModuleUnit>>,
+    /// Lowering inputs projected from this exact semantic generation.
+    pub(crate) compiled: super::compile::CompiledProgram,
     pub(crate) identity_external_projects: Vec<StableProjectRef>,
     base_header: Arc<TeloscHeaderV2>,
     base: Arc<ComposedArtifactSemanticBase>,
@@ -315,6 +317,9 @@ impl PackageCompilerImage {
             runtime_modules,
             entry: entry.clone(),
         };
+        let _publishing_identity = phalcom_semantic::metadata::stable_identity::artifact_scope::ArtifactIdentityScope::enter(
+            projects.as_ref(), Some((project, identity.clone())),
+        );
         let compiled = ProgramCompiler::project_analyzed_for_package_image(
             &analyzed,
             &ProgramCompilationOptions::default(),
@@ -322,8 +327,9 @@ impl PackageCompilerImage {
             identity_context,
             source_fingerprint,
         )?;
+        drop(_publishing_identity);
         let metadata = compiled
-            .semantic_metadata
+            .semantic_metadata.clone()
             .ok_or_else(|| PackageCompilerImageError::Metadata("package projection produced no metadata bundle".into()))?;
 
         Ok(Self {
@@ -342,6 +348,7 @@ impl PackageCompilerImage {
             source_digest,
             entry,
             sources,
+            compiled,
             identity_external_projects,
             base_header,
             base,

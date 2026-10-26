@@ -33,6 +33,62 @@ fn dummy_compiler(req: &BuildRequest<'_>, _staging_dir: &Path) -> Result<Vec<u8>
     Ok(bytes)
 }
 
+#[test]
+fn engine_stage_selection_and_corrupt_object_recovery() {
+    use phalcom_core::incremental::CompiledArtifact;
+    let temp = tempfile::tempdir().unwrap();
+    let (pkg_root, state_dir, projection) = setup_test_package(temp.path());
+    let builder = IncrementalBuilder::new();
+    let mut request = BuildRequest {
+        package_root: &pkg_root, package_name: "my_package".into(), package_namespace: None,
+        package_version: "0.1.0".into(), profile: "debug".into(), state_dir: &state_dir,
+        projection: Some(&projection), dependencies: &[], force_cold: false, producer_override: None,
+    };
+    let provenance = ArtifactDigest([0x33; 32]);
+    let initial = builder.build_with_incremental_compiler(&request, |req, staging, prior| {
+        assert!(prior.is_none());
+        Ok(CompiledArtifact { bytes: dummy_compiler(req, staging)?, source_digest: Some(provenance), ..CompiledArtifact::default() })
+    }).unwrap();
+    let unchanged = builder.build_with_incremental_compiler(&request, |_, _, _| panic!("unchanged inputs must not compile")).unwrap();
+    assert_eq!(unchanged.disposition, Disposition::Unchanged, "producer provenance can differ from scanner digest");
+    assert_eq!(unchanged.generation, initial.generation);
+    fs::write(pkg_root.join("main.ph"), "class Main { static edited() {} }\n").unwrap();
+    let failed = builder.build_with_incremental_compiler(&request, |_, _, _| Err("source failure".into()));
+    assert!(matches!(failed, Err(BuildError::Compilation(_))));
+    let incremental = builder.build_with_incremental_compiler(&request, |req, staging, prior| {
+        let prior = prior.expect("source update retains a compatible prior");
+        assert_eq!(prior.disposition, Disposition::Incremental);
+        assert_eq!(prior.manifest.source_digest, provenance);
+        Ok(CompiledArtifact { bytes: dummy_compiler(req, staging)?, ..CompiledArtifact::default() })
+    }).unwrap();
+    assert_eq!(incremental.disposition, Disposition::Incremental);
+    assert_eq!(incremental.stats.sources_changed, 1, "failed scans do not consume committed source changes");
+    let mut producers = PRODUCER;
+    producers.lowering = ArtifactDigest([0x44; 32]);
+    request.producer_override = Some(producers);
+    let relowered = builder.build_with_incremental_compiler(&request, |req, staging, prior| {
+        assert_eq!(prior.unwrap().disposition, Disposition::Relowered);
+        Ok(CompiledArtifact { bytes: dummy_compiler(req, staging)?, ..CompiledArtifact::default() })
+    }).unwrap();
+    assert_eq!(relowered.disposition, Disposition::Relowered);
+    producers.container = ArtifactDigest([0x55; 32]);
+    request.producer_override = Some(producers);
+    let reassembled = builder.build_with_incremental_compiler(&request, |req, staging, prior| {
+        assert_eq!(prior.unwrap().disposition, Disposition::Reassembled);
+        Ok(CompiledArtifact { bytes: dummy_compiler(req, staging)?, ..CompiledArtifact::default() })
+    }).unwrap();
+    assert_eq!(reassembled.disposition, Disposition::Reassembled);
+    let state = PackageStateDir::open(&state_dir).unwrap();
+    let object = state.object_path(&reassembled.artifact_digest);
+    fs::write(&object, b"corrupt").unwrap();
+    let recovered = builder.build_with_incremental_compiler(&request, |req, staging, prior| {
+        assert!(prior.is_none(), "corrupt bytes are never offered as reusable products");
+        Ok(CompiledArtifact { bytes: dummy_compiler(req, staging)?, ..CompiledArtifact::default() })
+    }).unwrap();
+    assert!(matches!(recovered.disposition, Disposition::Cold(ColdCause::WarmStartRejected(_))));
+    assert_eq!(ArtifactDigest::digest(&fs::read(object).unwrap()), recovered.artifact_digest, "same-address corrupt object was replaced");
+}
+
 /// IC-01: unchanged build -> Unchanged; no write (mtime/inode unchanged).
 #[test]
 fn ic_01_unchanged_build() {

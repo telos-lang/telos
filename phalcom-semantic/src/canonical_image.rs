@@ -1769,15 +1769,37 @@ fn build(provider: &UniverseSourceProvider) -> Result<Arc<CanonicalUniverseForma
         private = CanonicalUniverseSemanticBaseline::build_with_provider(provider.clone());
         &private
     };
-    let modules = Arc::new(CanonicalModuleProducts::capture(provider, foundation.linked.clone()).map_err(CanonicalImageError::ModuleProducts)?);
+    let mut session = SemanticWorkspaceSession::from_baseline(foundation, WorkspaceId::from_raw(1))
+        .with_product_request(crate::request::SemanticProductRequest::canonical_compiler_image());
+    build_with_session(provider, &mut session, false)
+}
+
+/// Rebuilds the canonical formal image through an explicitly owned mutable
+/// session. The caller may seed that session from a validated prior artifact.
+/// Publication validation, query freeze and dependency closure are identical
+/// to the cold path.
+pub fn rebuild_universe_formal_image(
+    provider: &UniverseSourceProvider,
+    session: &mut SemanticWorkspaceSession,
+    module_graph_changed: bool,
+) -> Result<Arc<CanonicalUniverseFormalImage>, CanonicalImageError> {
+    let _guard = BootstrapGuard::enter()?;
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| build_with_session(provider, session, module_graph_changed)))
+        .map_err(|_| CanonicalImageError::BootstrapPanicked)?
+}
+
+fn build_with_session(
+    provider: &UniverseSourceProvider,
+    session: &mut SemanticWorkspaceSession,
+    module_graph_changed: bool,
+) -> Result<Arc<CanonicalUniverseFormalImage>, CanonicalImageError> {
+    let modules = Arc::new(CanonicalModuleProducts::capture(provider, crate::session::canonical_universe_linked_program(provider))
+        .map_err(CanonicalImageError::ModuleProducts)?);
     let semantic_linked = canonical_semantic_linked_program(provider, &modules)?;
     let world = CanonicalSemanticWorldId::for_source_world(
         modules.source_fingerprint(),
         Arc::new(modules.sources().iter().map(|(module, unit)| (module.clone(), unit.text.clone())).collect()),
     );
-    // Explicit foundation path: never ordinary image-backed session creation.
-    let mut session = SemanticWorkspaceSession::from_baseline(foundation, WorkspaceId::from_raw(1))
-        .with_product_request(crate::request::SemanticProductRequest::canonical_compiler_image());
     let interfaces = modules
         .interfaces()
         .iter()
@@ -1800,7 +1822,7 @@ fn build(provider: &UniverseSourceProvider) -> Result<Arc<CanonicalUniverseForma
         sources: modules.sources().clone(),
         interfaces: Arc::new(modules.interfaces().iter().map(|(m, i)| (m.clone(), i.clone())).collect()),
         import_products: Arc::new(BTreeMap::new()),
-        module_graph_changed: false,
+        module_graph_changed,
         import_sites_by_module: Arc::new(BTreeMap::new()),
         require_canonical_import_products: false,
         attribute_execution_mode: crate::attribute_analysis::AttributeExecutionMode::Debug,
@@ -1859,7 +1881,7 @@ pub(crate) fn aggregate_structural_fingerprint(snapshot: &SemanticSnapshot, key:
         }
         QueryKey::CallableSignature(id) => snapshot.callable_signatures.get(id).map(|signature| fingerprint::callable_signature_product_fingerprint(signature, &snapshot.store)),
         QueryKey::FieldSignature(id) => snapshot.field_signatures.get(id).map(|signature| fingerprint::field_signature_product_fingerprint(signature, &snapshot.store)),
-        QueryKey::DeclarationSurface(id) => snapshot.dispatch.get_surface(id).map(fingerprint::declaration_surface_product_fingerprint),
+        QueryKey::DeclarationSurface(id) => snapshot.dispatch.get_surface(id).map(|surface| fingerprint::declaration_surface_product_fingerprint(surface, &snapshot.store)),
         QueryKey::TypeMemberDeclaration(id) => snapshot
             .type_member_declarations
             .get(id)
@@ -1922,7 +1944,7 @@ fn aggregate_dependency_fingerprints_with_scope(
     for (id, surface) in snapshot.dispatch.surfaces().iter() {
         let key = QueryKey::DeclarationSurface(id.clone());
         if scope.owns_query(&key) {
-            fingerprints.insert(key, fingerprint::declaration_surface_product_fingerprint(surface));
+            fingerprints.insert(key, fingerprint::declaration_surface_product_fingerprint(surface, &snapshot.store));
         }
     }
     for (id, product) in snapshot.type_member_declarations.iter() {
@@ -2680,7 +2702,7 @@ mod tests {
         let image = canonical_universe_formal_image().unwrap();
         let (id, surface) = image.snapshot().dispatch.surfaces().iter().next().unwrap();
         let key = QueryKey::DeclarationSurface(id.clone());
-        let fingerprint = crate::db::fingerprint::declaration_surface_product_fingerprint(surface);
+        let fingerprint = crate::db::fingerprint::declaration_surface_product_fingerprint(surface, &image.snapshot().store);
         let mut db = SemanticDb::with_workspace(WorkspaceId::from_raw(92));
         let publish_surface = |db: &mut SemanticDb, fingerprint| {
             db.publish_product_ready(

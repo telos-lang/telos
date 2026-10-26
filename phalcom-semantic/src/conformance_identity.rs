@@ -906,8 +906,9 @@ impl<'store> PortableIdentity<'store> {
             }
             GenericConstraint::Equivalent { left, right } => {
                 1u8.hash(&mut hasher);
-                self.type_term(left).hash(&mut hasher);
-                self.type_term(right).hash(&mut hasher);
+                let (left, right) = (self.type_term(left), self.type_term(right));
+                left.min(right).hash(&mut hasher);
+                left.max(right).hash(&mut hasher);
             }
             GenericConstraint::Conforms { subject, trait_ref } => {
                 2u8.hash(&mut hasher);

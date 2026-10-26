@@ -73,7 +73,7 @@ pub struct StableTraitApplicationRef {
     pub arguments: Box<[TypeNodeId]>,
 }
 
-#[derive(Clone, Debug, Eq, Hash, PartialEq, Deserialize, Serialize, phalcom_type_meta_derive::BudgetDecode)]
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Deserialize, Serialize, phalcom_type_meta_derive::BudgetDecode)]
 pub enum GenericConstraintRef {
     Subtype {
         lower: crate::type_node::TypeNodeId,

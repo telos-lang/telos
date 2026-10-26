@@ -4236,7 +4236,7 @@ fn resolve_type_member_projection(
 
 /// Resolves generic parameters and where constraints into a [`GenericSignature`].
 // Each argument is a separate scope/type-resolution input, so grouping them would obscure ownership.
-fn generic_constraint_shape(store: &TypeStore, constraint: &GenericConstraint) -> Box<str> {
+pub(crate) fn generic_constraint_shape(store: &TypeStore, constraint: &GenericConstraint) -> Box<str> {
     fn term_shape(store: &TypeStore, term: &TypeTerm) -> String {
         match term {
             TypeTerm::Canonical(ty) => store.format_type(*ty),

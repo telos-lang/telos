@@ -167,10 +167,14 @@ pub fn export_constraint(constraint: &GenericConstraint, types: &TypeExportConte
             lower: export_type_term(lower, types)?,
             upper: export_type_term(upper, types)?,
         },
-        GenericConstraint::Equivalent { left, right } => GenericConstraintV1::Equivalent {
-            left: export_type_term(left, types)?,
-            right: export_type_term(right, types)?,
-        },
+        GenericConstraint::Equivalent { left, right } => {
+            let mut left = export_type_term(left, types)?;
+            let mut right = export_type_term(right, types)?;
+            if left.canonical_order_key()? > right.canonical_order_key()? {
+                std::mem::swap(&mut left, &mut right);
+            }
+            GenericConstraintV1::Equivalent { left, right }
+        }
         GenericConstraint::Conforms { subject, trait_ref } => GenericConstraintV1::Conforms {
             subject: export_type_term(subject, types)?,
             trait_ref: TraitRefV1 {
@@ -188,8 +192,23 @@ pub fn export_generic_signature(sig: &GenericSignature, types: &TypeExportContex
     let parameter_kind_shapes = sig.parameter_kind_shapes.to_vec();
     let parameter_variances = sig.parameter_variances.iter().map(|&v| export_variance(v)).collect();
     let parameter_modes = sig.parameter_modes.iter().map(|&m| export_mode(m)).collect();
-    let constraint_shapes = sig.constraint_shapes.to_vec();
-    let constraints = sig.constraints.iter().map(|c| export_constraint(c, types)).collect::<Result<Vec<_>, _>>()?;
+    // Constraints form a conjunction; equality is symmetric. Native TypeId
+    // ordering is local to one arena and cannot determine portable ordering.
+    let mut rows = Vec::with_capacity(sig.constraints.len());
+    for constraint in &sig.constraints {
+        let mut normalized = constraint.clone();
+        if let GenericConstraint::Equivalent { left, right } = &mut normalized {
+            if export_type_term(left, types)?.canonical_order_key()? > export_type_term(right, types)?.canonical_order_key()? {
+                std::mem::swap(left, right);
+            }
+        }
+        let portable = export_constraint(&normalized, types)?;
+        let shape = crate::types::annotation::generic_constraint_shape(types.store(), &normalized);
+        rows.push((portable.canonical_order_key()?, portable, shape));
+    }
+    rows.sort_by(|left, right| left.0.cmp(&right.0));
+    let constraint_shapes = if sig.constraint_shapes.is_empty() { Vec::new() } else { rows.iter().map(|row| row.2.clone()).collect() };
+    let constraints = rows.into_iter().map(|row| row.1).collect();
 
     Ok(GenericSignatureV1 {
         owner,
@@ -612,6 +631,47 @@ mod structural_type_roots_tests {
     use crate::declarations::NominalDeclarationHeader;
     use crate::identity::{DeclarationId, ModuleId};
     use crate::types::store::TypeStore;
+
+    #[test]
+    fn portable_unions_and_generic_constraints_ignore_native_allocation_order() {
+        fn fixture(reverse: bool) -> (phalcom_compiler_artifact::semantic::type_store::TypeGraphV1, GenericSignatureV1) {
+            let projects = phalcom_modules::ProjectUniverse::new();
+            let mut store = TypeStore::new();
+            let a_owner = DeclarationId::new(ModuleId::universe_root(), "OrderA".into());
+            let b_owner = DeclarationId::new(ModuleId::universe_root(), "OrderB".into());
+            let (a, b) = if reverse {
+                let b = store.nominal_type(b_owner.clone());
+                (store.nominal_type(a_owner.clone()), b)
+            } else {
+                let a = store.nominal_type(a_owner.clone());
+                (a, store.nominal_type(b_owner.clone()))
+            };
+            let union = store.union(&[a, b]);
+            let mut constraints = vec![
+                GenericConstraint::Equivalent { left: TypeTerm::Canonical(if reverse { b } else { a }), right: TypeTerm::Canonical(if reverse { a } else { b }) },
+                GenericConstraint::Subtype { lower: TypeTerm::Canonical(a), upper: TypeTerm::Canonical(b) },
+            ];
+            if reverse { constraints.reverse(); }
+            let shapes = constraints.iter().map(|constraint| crate::types::annotation::generic_constraint_shape(&store, constraint)).collect::<Vec<_>>();
+            let signature = GenericSignature::with_constraints(TypeParameterOwner::Declaration(a_owner.clone()), Box::new([]), constraints.into_boxed_slice())
+                .with_constraint_shapes(shapes.into_boxed_slice());
+            let mut roots = TypeExportContext::new(&store, crate::metadata::stable_identity::StableIdentityContext::new(&projects));
+            for (owner, ty, subkey) in [(&a_owner, a, 0), (&b_owner, b, 0), (&a_owner, union, 1)] {
+                let key = CanonicalTypeRootKey {
+                    family_tag: CanonicalRootFamilyTag::DeclarationShell,
+                    owner: StableOwnerRef::Declaration(to_stable_declaration_with_context(owner, roots.identity_context())),
+                    product_subkey: subkey,
+                };
+                roots.register_type_root(roots.expected_lineage(), key, ty).unwrap();
+            }
+            roots.close_graph(&store, &ValidationLimits::default()).unwrap();
+            (roots.project_graph(&store, &ValidationLimits::default()).unwrap(), export_generic_signature(&signature, &roots).unwrap())
+        }
+        let cold = fixture(false);
+        let reordered = fixture(true);
+        assert_eq!(cold.0, reordered.0, "portable union members ignore native allocation order");
+        assert_eq!(cold.1, reordered.1, "conjunction order and equality orientation are portable");
+    }
 
     #[test]
     fn declaration_shell_roots_retain_class_object_types_in_the_frozen_prefix() {
@@ -3508,7 +3568,7 @@ fn export_callable_definition(
                             return Err(referential("covering impl substitution is not an owner-correct, kind-preserving bijection"));
                         }
                     }
-                    let impl_to_decl = forward_native
+                    let mut impl_to_decl = forward_native
                         .into_iter()
                         .map(|(impl_parameter, declaration_parameter)| {
                             Ok(CoveringImplParameterBindingV1 {
@@ -3517,7 +3577,7 @@ fn export_callable_definition(
                             })
                         })
                         .collect::<Result<Vec<_>, ArtifactError>>()?;
-                    let decl_to_impl = inverse_native
+                    let mut decl_to_impl = inverse_native
                         .into_iter()
                         .map(|(impl_parameter, declaration_parameter)| {
                             Ok(CoveringImplParameterBindingV1 {
@@ -3526,6 +3586,10 @@ fn export_callable_definition(
                             })
                         })
                         .collect::<Result<Vec<_>, ArtifactError>>()?;
+                    // Rooted export assigns portable coordinates independently of
+                    // native allocation order, especially after a warm import.
+                    impl_to_decl.sort_unstable_by_key(|binding| binding.impl_parameter);
+                    decl_to_impl.sort_unstable_by_key(|binding| binding.declaration_parameter);
                     Ok(CoveringImplSubstitutionV1 { impl_to_decl, decl_to_impl })
                 })
                 .transpose()?;

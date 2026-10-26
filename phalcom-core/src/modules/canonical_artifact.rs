@@ -383,20 +383,8 @@ pub fn build_universe_telosc(view: &CanonicalCompilerImageView<'_>, limits: &Val
         .map_err(|e| TeloscArtifactError::CanonicalImage(CanonicalImageError::IncompletePublication(e.to_string())))?;
 
     // 4. METADATA
-    let preflight_limits = MetadataPreflightLimits {
-        max_metadata_bytes: limits.max_metadata_bytes as usize,
-        max_token_count: u32::try_from(limits.max_semantic_entries_per_family).unwrap_or(u32::MAX),
-        max_container_count: u32::try_from(limits.max_semantic_entries_per_family).unwrap_or(u32::MAX),
-        max_nesting_depth: u16::try_from(limits.max_recursion_depth).unwrap_or(u16::MAX),
-    };
-    let bundle_limits = phalcom_type_meta::ValidationLimits::default();
     let package_identity = TeloscPackageIdentity::universe();
-    let package_digest = *package_identity.digest().as_bytes();
-    let metadata_section =
-        MetadataSectionV1::from_bundle(view.metadata, package_digest, &preflight_limits, &bundle_limits).map_err(TeloscArtifactError::Metadata)?;
-    let metadata_bytes = metadata_section
-        .encode()
-        .map_err(|e| TeloscArtifactError::CanonicalImage(CanonicalImageError::IncompletePublication(e.to_string())))?;
+    let metadata_bytes = encode_universe_metadata(view.metadata, limits)?;
 
     // Header:
     let source_digest = canonical_source_digest(view.formal)?;
@@ -470,6 +458,25 @@ pub fn build_universe_telosc(view: &CanonicalCompilerImageView<'_>, limits: &Val
     Ok(BuiltUniverseTelosc { bytes: built_bytes, summary })
 }
 
+fn encode_universe_metadata(metadata: &SemanticMetadataBundle, limits: &ValidationLimits) -> Result<Vec<u8>, TeloscArtifactError> {
+    let preflight_limits = MetadataPreflightLimits {
+        max_metadata_bytes: limits.max_metadata_bytes as usize,
+        max_token_count: u32::try_from(limits.max_semantic_entries_per_family).unwrap_or(u32::MAX),
+        max_container_count: u32::try_from(limits.max_semantic_entries_per_family).unwrap_or(u32::MAX),
+        max_nesting_depth: u16::try_from(limits.max_recursion_depth).unwrap_or(u16::MAX),
+    };
+    let bundle_limits = phalcom_type_meta::ValidationLimits::default();
+    let package_identity = TeloscPackageIdentity::universe();
+    let package_digest = *package_identity.digest().as_bytes();
+    let metadata_section =
+        MetadataSectionV1::from_bundle(metadata, package_digest, &preflight_limits, &bundle_limits).map_err(TeloscArtifactError::Metadata)?;
+    let metadata_bytes = metadata_section
+        .encode()
+        .map_err(|e| TeloscArtifactError::CanonicalImage(CanonicalImageError::IncompletePublication(e.to_string())))?;
+
+    Ok(metadata_bytes)
+}
+
 /// Builds a deterministic compiler+executable Universe artifact from one
 /// canonical source product. The executable capability is granted only after
 /// core validation against that same product's compiler authority.
@@ -481,6 +488,26 @@ pub fn build_full_universe_telosc(
         .compiler_image_view()
         .ok_or(TeloscArtifactError::Capability("canonical Universe product has no compiler image"))?;
     let compiler = build_universe_telosc(&view, limits)?;
+    // Executable evidence slots must use the published graph's coordinates,
+    // including on a cold build. Source-arena allocation order is not an ABI.
+    let loaded = load_universe_telosc_from_bytes(&compiler.bytes, limits)?;
+    let published = crate::modules::canonical_universe::build_canonical_universe_program_with_image(Some(loaded.formal_image.clone()))
+        .map_err(|error| TeloscArtifactError::Executable(error.to_string()))?;
+    relower_full_universe_telosc(&published, &compiler.bytes, limits)
+}
+
+/// Reuses validated semantic compiler sections while regenerating metadata
+/// and bytecode from their reconstructed formal world and current source ASTs.
+/// Loaded formal images intentionally lack source-only export attachments.
+pub(crate) fn relower_full_universe_telosc(
+    canonical: &crate::modules::CanonicalUniverseProgram,
+    compiler_bytes: &[u8],
+    limits: &ValidationLimits,
+) -> Result<BuiltUniverseTelosc, TeloscArtifactError> {
+    let view = canonical.compiler_image_view()
+        .ok_or(TeloscArtifactError::Capability("canonical Universe product has no compiler image"))?;
+    let compiler_view = TeloscContainerView::parse(compiler_bytes, limits)?;
+    let metadata_bytes = encode_universe_metadata(view.metadata, limits)?;
     let staged = crate::artifact::capture::capture_canonical_universe_executable(canonical)
         .map_err(|error| TeloscArtifactError::Executable(error.to_string()))?;
     let executable_limits = ExecutableImageLimitsV1::default();
@@ -489,23 +516,23 @@ pub fn build_full_universe_telosc(
     crate::artifact::validate::validate_executable_image(image, view.linked.as_program(), view.formal, view.metadata, &executable_limits)
         .map_err(|error| TeloscArtifactError::Executable(error.to_string()))?;
 
-    let compiler_view = TeloscContainerView::parse(&compiler.bytes, limits)?;
     let mut header = compiler_view.header().clone();
     header.capabilities |= phalcom_compiler_artifact::header::TeloscCapabilities::PORTABLE_EXECUTABLE;
     header.artifact_digest = ArtifactDigest::ZERO;
     header.section_count = 5;
+    header.metadata_digest = ArtifactDigest::digest_domain(DOMAIN_METADATA, &metadata_bytes);
     let mut builder = TeloscContainerBuilder::new(header);
     for (kind, schema) in [
         (SectionKind::ModuleWorld, MODULE_WORLD_SCHEMA_V4),
         (SectionKind::SemanticWorld, SEMANTIC_WORLD_SCHEMA_V4),
         (SectionKind::QueryImage, QUERY_IMAGE_SCHEMA_V4),
-        (SectionKind::Metadata, METADATA_SECTION_SCHEMA_V1),
     ] {
         let payload = compiler_view
             .require_section(kind)
             .map_err(phalcom_compiler_artifact::ArtifactError::from)?;
         builder.add_section(kind, schema, SectionFlags::REQUIRED, payload.to_vec());
     }
+    builder.add_section(SectionKind::Metadata, METADATA_SECTION_SCHEMA_V1, SectionFlags::REQUIRED, metadata_bytes.clone());
     builder.add_section(
         SectionKind::Executable,
         staged.schema_version(),
@@ -517,10 +544,10 @@ pub fn build_full_universe_telosc(
     Ok(BuiltUniverseTelosc {
         summary: TeloscBuildSummary {
             capabilities: TeloscCapabilities::full_v1(),
-            module_world_bytes: compiler.summary.module_world_bytes,
-            semantic_world_bytes: compiler.summary.semantic_world_bytes,
-            query_image_bytes: compiler.summary.query_image_bytes,
-            metadata_bytes: compiler.summary.metadata_bytes,
+            module_world_bytes: compiler_view.require_section(SectionKind::ModuleWorld).map_err(phalcom_compiler_artifact::ArtifactError::from)?.len(),
+            semantic_world_bytes: compiler_view.require_section(SectionKind::SemanticWorld).map_err(phalcom_compiler_artifact::ArtifactError::from)?.len(),
+            query_image_bytes: compiler_view.require_section(SectionKind::QueryImage).map_err(phalcom_compiler_artifact::ArtifactError::from)?.len(),
+            metadata_bytes: metadata_bytes.len(),
             executable_bytes: staged.payload().len(),
             artifact_digest: *parsed.header().artifact_digest.as_bytes(),
         },

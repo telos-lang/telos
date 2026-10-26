@@ -165,6 +165,30 @@ impl SemanticDb {
         }
     }
 
+    /// Restores validated persisted rows into an ordinary mutable database.
+    /// Seeding is neither query computation nor reuse in the next revision.
+    pub(crate) fn from_prior_queries(
+        workspace: WorkspaceId,
+        queries: &crate::canonical_image::CanonicalSemanticQueryImage,
+    ) -> Self {
+        let mut db = Self::with_workspace(workspace);
+        db.revision = SemanticRevision::from_raw(0);
+        for (key, entry) in queries.entries() {
+            db.index_query_key(key);
+            db.index.replace_dependencies_with_leaves(key.clone(), entry.dependencies.iter().cloned(), |_| false);
+            db.query_states.insert(key.clone(), QueryState::Ready {
+                revision: db.revision,
+                validated_revision: db.revision,
+                input_fingerprint: entry.input_fingerprint,
+                product_fingerprint: entry.product_fingerprint,
+                value: entry.product.to_query_value(),
+            });
+            db.products.insert(key.clone(), entry.product.clone());
+            db.last_known_good.insert(key.clone(), entry.product.clone());
+        }
+        db
+    }
+
     /// Creates a local database over the immutable Universe image. This
     /// compatibility constructor preserves the existing API while routing all
     /// immutable reads through the generic authority layer.

@@ -26,5 +26,5 @@ pub use plan::{
     ResolvedPackageIdentity, ResolvedProjectNode, ResolvedSourceAuthority, ResolvedToolchainAuthority, ResolvedUniverseArtifact, SelectedTarget, TargetName,
     UniverseAuthority,
 };
-pub use execute::{PlanExecutionError, check_package, document_package, emit_executable, freeze_package_artifact, freeze_package_artifact_with_options};
+pub use execute::{PlanExecutionError, build_package_artifact_incremental, check_package, document_package, emit_executable, freeze_package_artifact, freeze_package_artifact_with_options};
 pub use validate::{PlanValidationError, ValidatedBuildPlan};

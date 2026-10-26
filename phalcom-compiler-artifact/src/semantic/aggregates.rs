@@ -751,6 +751,15 @@ pub(crate) fn validate_signature(signature: &GenericSignatureV1, limits: &Valida
     Ok(())
 }
 
+impl GenericConstraintV1 {
+    /// Artifact-local ordering key for canonical conjunction publication.
+    pub fn canonical_order_key(&self) -> Result<Vec<u8>, ArtifactError> {
+        let mut bytes = BinaryWriter::new();
+        self.write(&mut bytes)?;
+        Ok(bytes.into_vec())
+    }
+}
+
 fn validate_constraint_list(constraints: &[GenericConstraintV1], limits: &ValidationLimits) -> Result<(), ArtifactError> {
     if constraints.len() > limits.max_semantic_entries_per_family {
         return Err(invalid("structural constraint budget exceeded"));
@@ -778,6 +787,13 @@ fn validate_constraint_list(constraints: &[GenericConstraintV1], limits: &Valida
 }
 
 impl TypeTermV1 {
+    /// Artifact-local ordering key, independent of native arena coordinates.
+    pub fn canonical_order_key(&self) -> Result<Vec<u8>, ArtifactError> {
+        let mut bytes = BinaryWriter::new();
+        self.write(&mut bytes)?;
+        Ok(bytes.into_vec())
+    }
+
     fn terms(&self) -> usize {
         match self {
             Self::Canonical { .. } | Self::SelfType { .. } => 1,

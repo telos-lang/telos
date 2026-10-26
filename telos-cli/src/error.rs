@@ -89,6 +89,10 @@ impl From<PlanExecutionError> for CliError {
             | PlanExecutionError::NoPackageArtifactRequested
             | PlanExecutionError::NoExecutableRequested => Self::artifact(error.to_string()),
             PlanExecutionError::Build(inner) => inner.into(),
+            PlanExecutionError::Incremental(inner) => match inner {
+                phalcom_core::incremental::BuildError::Io(error) => Self::io(error.to_string()),
+                other => Self { class: ExitClass::SourceCompilation, message: other.to_string() },
+            },
         }
     }
 }

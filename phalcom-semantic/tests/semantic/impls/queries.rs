@@ -87,7 +87,7 @@ fn impl_callable(owner_name: &str, selector: Selector) -> CallableId {
 }
 
 fn surface_fingerprint(output: &SemanticWorkspaceUpdate, declaration: &DeclarationId) -> u64 {
-    phalcom_semantic::db::fingerprint::declaration_surface_product_fingerprint(output.snapshot.surfaces().get(declaration).expect("declaration surface")).raw()
+    phalcom_semantic::db::fingerprint::declaration_surface_product_fingerprint(output.snapshot.surfaces().get(declaration).expect("declaration surface"), &output.snapshot.store).raw()
 }
 
 #[test]

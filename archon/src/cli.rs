@@ -48,6 +48,16 @@ pub enum Command {
     Test(TestArgs),
     /// Build and run the package's benchmark targets.
     Bench(Common),
+    /// Remove the selected package's local build and incremental state.
+    Clean(CleanArgs),
+}
+
+/// Cleanup does not need an installed toolchain or dependency resolution.
+#[derive(Debug, Args)]
+pub struct CleanArgs {
+    /// Use this `Archon.toml` instead of discovering the nearest one.
+    #[arg(long, value_name = "FILE")]
+    pub manifest_path: Option<PathBuf>,
 }
 
 /// Options of `archon test`.
@@ -73,7 +83,7 @@ pub struct Common {
     /// Toolchain directory (default: $ARCHON_TOOLCHAIN).
     #[arg(long, value_name = "DIR")]
     pub toolchain: Option<PathBuf>,
-    /// Where build outputs go (default: `target/archon` beside the manifest).
+    /// Where this package's build outputs go (default: `.telos/build/debug`).
     #[arg(long, value_name = "DIR")]
     pub target_dir: Option<PathBuf>,
     /// Select the binary target by name.
@@ -93,6 +103,9 @@ pub struct Common {
 /// Any failure of an Archon command.
 #[derive(Debug, Error)]
 pub enum ArchonError {
+    /// Package-local state could not be removed.
+    #[error("cannot clean {path}: {error}")]
+    Clean { path: PathBuf, error: std::io::Error },
     /// No manifest.
     #[error(transparent)]
     Discovery(#[from] DiscoveryError),
@@ -157,7 +170,29 @@ fn dispatch(command: Command) -> Result<(), ArchonError> {
         Command::Run(common) => act(&common, BuildAction::Run),
         Command::Test(args) => test(&args),
         Command::Bench(common) => bench(&common),
+        Command::Clean(args) => clean(&args),
     }
+}
+
+fn clean(args: &CleanArgs) -> Result<(), ArchonError> {
+    let current = std::env::current_dir().map_err(|error| ArchonError::Run(error.to_string()))?;
+    let manifest = discovery::locate(args.manifest_path.as_deref(), &current)?;
+    let manifest = manifest.canonicalize().map_err(|error| ArchonError::Clean { path: manifest, error })?;
+    let state = manifest.parent().expect("a manifest file has a parent").join(".telos");
+    match std::fs::symlink_metadata(&state) {
+        Ok(metadata) => {
+            let removed = if metadata.is_dir() && !metadata.file_type().is_symlink() {
+                std::fs::remove_dir_all(&state)
+            } else {
+                std::fs::remove_file(&state)
+            };
+            removed.map_err(|error| ArchonError::Clean { path: state.clone(), error })?;
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(ArchonError::Clean { path: state, error }),
+    }
+    println!("cleaned {}", state.display());
+    Ok(())
 }
 
 /// The target a `--test/--example/--bench` flag names, if one was given.
@@ -183,7 +218,7 @@ impl Session {
         let toolchain_dir = Toolchain::select(common.toolchain.as_deref(), std::env::var_os(TOOLCHAIN_ENV).map(PathBuf::from))?;
         let toolchain = Toolchain::load(&toolchain_dir)?;
         let root = &graph.nodes[graph.root()];
-        let output_dir = common.target_dir.clone().unwrap_or_else(|| root.root_dir.join("target").join("archon"));
+        let output_dir = common.target_dir.clone().unwrap_or_else(|| root.root_dir.join(".telos").join("build").join("debug"));
         Ok(Self { graph, toolchain, output_dir })
     }
 
