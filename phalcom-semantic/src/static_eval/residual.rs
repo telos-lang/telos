@@ -12,8 +12,8 @@ use crate::static_eval::application::{StaticSpecializationEnvironmentKey, Static
 use crate::static_value::StaticValueRef;
 use crate::types::id::TypeId;
 use crate::types::outcome::{BudgetReport, QueryBudget};
-use std::collections::HashMap;
 use phalcom_type_meta::stable_hash::StableHasher;
+use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
 use std::sync::atomic::{AtomicU64, Ordering};
 

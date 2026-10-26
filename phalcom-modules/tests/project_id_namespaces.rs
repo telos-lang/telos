@@ -26,7 +26,11 @@ fn manifest_project(root: &Path, name: &str, version: &str) -> std::path::PathBu
     let dir = root.join(name);
     std::fs::create_dir_all(dir.join("src")).unwrap();
     std::fs::write(dir.join("src/package.ph"), "").unwrap();
-    std::fs::write(dir.join("Archon.toml"), format!("[package]\nname = \"{name}\"\nnamespace = \"{name}\"\nversion = \"{version}\"\n\n[lib]\n")).unwrap();
+    std::fs::write(
+        dir.join("Archon.toml"),
+        format!("[package]\nname = \"{name}\"\nnamespace = \"{name}\"\nversion = \"{version}\"\n\n[lib]\n"),
+    )
+    .unwrap();
     dir.join("Archon.toml")
 }
 
@@ -42,7 +46,11 @@ fn package_ids_are_pinned_to_an_independent_fnv_oracle() {
 fn stable_ids_come_from_the_identity_not_the_artifact_fingerprint() {
     let id = stable_project_id(&package("app", "1.0.0", 1)).unwrap();
     assert_eq!(id, package_project_id("app", "1.0.0"));
-    assert_eq!(id, stable_project_id(&package("app", "1.0.0", 2)).unwrap(), "rebuilding the artifact must not renumber the package");
+    assert_eq!(
+        id,
+        stable_project_id(&package("app", "1.0.0", 2)).unwrap(),
+        "rebuilding the artifact must not renumber the package"
+    );
     assert_ne!(id, stable_project_id(&package("app", "1.0.1", 1)).unwrap());
     assert_eq!(id.namespace(), ProjectIdNamespace::Stable);
 }
@@ -51,7 +59,11 @@ fn stable_ids_come_from_the_identity_not_the_artifact_fingerprint() {
 fn source_ids_follow_the_logical_uri_alone() {
     let id = stable_project_id(&source("phalcom://workspace/app", 1)).unwrap();
     assert_eq!(id.namespace(), ProjectIdNamespace::Stable);
-    assert_eq!(id, stable_project_id(&source("phalcom://workspace/app", 2)).unwrap(), "an edit changes the source fingerprint, not the id");
+    assert_eq!(
+        id,
+        stable_project_id(&source("phalcom://workspace/app", 2)).unwrap(),
+        "an edit changes the source fingerprint, not the id"
+    );
     assert_ne!(id, stable_project_id(&source("phalcom://workspace/other", 1)).unwrap());
     assert_ne!(
         stable_project_id(&source("pkg:app", 1)).unwrap(),
@@ -62,7 +74,15 @@ fn source_ids_follow_the_logical_uri_alone() {
 
 #[test]
 fn physical_locations_are_not_logical_uris() {
-    for physical in ["/Users/someone/proj", "relative/path", "C:\\proj", "file:///Users/someone/proj", "FILE:///x", "phalcom:", ""] {
+    for physical in [
+        "/Users/someone/proj",
+        "relative/path",
+        "C:\\proj",
+        "file:///Users/someone/proj",
+        "FILE:///x",
+        "phalcom:",
+        "",
+    ] {
         assert!(
             matches!(stable_project_id(&source(physical, 1)), Err(StableProjectIdError::PhysicalLocation(_))),
             "{physical:?} must be rejected"
@@ -118,8 +138,15 @@ fn manifest_projects_are_stable_and_synthetic_or_standalone_roots_are_ephemeral(
 fn artifact_locator_cannot_alias_another_package() {
     let namespace = phalcom_modules::ModuleComponent::from_identifier("alpha").unwrap();
     let mut projects = ProjectUniverse::new();
-    let id = projects.register_artifact_package("alpha", "1.0.0", namespace.clone(), "local-artifact").unwrap();
-    assert_eq!(projects.register_artifact_package("alpha", "1.0.0", namespace.clone(), "local-artifact").unwrap(), id);
+    let id = projects
+        .register_artifact_package("alpha", "1.0.0", namespace.clone(), "local-artifact")
+        .unwrap();
+    assert_eq!(
+        projects
+            .register_artifact_package("alpha", "1.0.0", namespace.clone(), "local-artifact")
+            .unwrap(),
+        id
+    );
     for (name, version) in [("beta", "1.0.0"), ("alpha", "2.0.0")] {
         assert!(projects.register_artifact_package(name, version, namespace.clone(), "local-artifact").is_err());
     }

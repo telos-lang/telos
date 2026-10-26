@@ -982,13 +982,21 @@ fn tuple_linear_index(tuple: &TupleType, idx: &num_bigint::BigInt) -> TupleIndex
     // Offset from the addressed end: `i` from the front, `-i - 1` from the back.
     let offset = if from_end { -idx - 1 } else { idx.clone() };
     let Ok(offset) = usize::try_from(&offset) else {
-        return if positional_closed && labeled_closed { TupleIndex::OutOfBounds(total) } else { TupleIndex::Undetermined };
+        return if positional_closed && labeled_closed {
+            TupleIndex::OutOfBounds(total)
+        } else {
+            TupleIndex::Undetermined
+        };
     };
     // From the back the labeled remainder is the outermost region.
     if from_end && !labeled_closed {
         return TupleIndex::Undetermined;
     }
-    let (near, near_closed, far) = if from_end { (&labeled, labeled_closed, &positional) } else { (&positional, positional_closed, &labeled) };
+    let (near, near_closed, far) = if from_end {
+        (&labeled, labeled_closed, &positional)
+    } else {
+        (&positional, positional_closed, &labeled)
+    };
     if let Some(&entry) = if from_end { near.iter().rev().nth(offset) } else { near.get(offset) } {
         return TupleIndex::Entry(entry);
     }
@@ -1003,7 +1011,11 @@ fn tuple_linear_index(tuple: &TupleType, idx: &num_bigint::BigInt) -> TupleIndex
     if let Some(&entry) = if from_end { far.iter().rev().nth(far_offset) } else { far.get(far_offset) } {
         return TupleIndex::Entry(entry);
     }
-    if positional_closed && labeled_closed { TupleIndex::OutOfBounds(total) } else { TupleIndex::Undetermined }
+    if positional_closed && labeled_closed {
+        TupleIndex::OutOfBounds(total)
+    } else {
+        TupleIndex::Undetermined
+    }
 }
 
 fn normalize_intrinsic_projection(
@@ -1389,7 +1401,10 @@ mod tuple_index_tests {
         assert!(matches!(at(&open, 2), TupleIndex::Undetermined), "remainder may precede the labeled lane");
         assert!(matches!(at(&open, 7), TupleIndex::Undetermined), "an open Tuple has no concrete bound");
         assert_eq!(entry(at(&open, -1)), Some(TypeId(3)), "closed labeled suffix stays addressable from the back");
-        assert!(matches!(at(&open, -2), TupleIndex::Undetermined), "the positional remainder sits behind the labeled suffix");
+        assert!(
+            matches!(at(&open, -2), TupleIndex::Undetermined),
+            "the positional remainder sits behind the labeled suffix"
+        );
     }
 
     #[test]
@@ -1397,6 +1412,9 @@ mod tuple_index_tests {
         let open = tuple(AnonymousTupleRemainder::None, AnonymousTupleRemainder::Typed(TypeId(9)));
         assert_eq!(entry(at(&open, 2)), Some(TypeId(3)), "fixed labeled entry follows a closed positional lane");
         assert!(matches!(at(&open, 3), TupleIndex::Undetermined));
-        assert!(matches!(at(&open, -1), TupleIndex::Undetermined), "the labeled remainder is the outermost region");
+        assert!(
+            matches!(at(&open, -1), TupleIndex::Undetermined),
+            "the labeled remainder is the outermost region"
+        );
     }
 }

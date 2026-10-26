@@ -1224,13 +1224,22 @@ pub fn register_semantic_world_roots_scoped(
         if !scope.owns_declaration(id) {
             continue;
         }
-        Roots::new(types, StableOwnerRef::Declaration(to_stable_declaration_with_context(id, types.identity_context())), Family::GenericSignature).generic(&info.generic_signature)?;
+        Roots::new(
+            types,
+            StableOwnerRef::Declaration(to_stable_declaration_with_context(id, types.identity_context())),
+            Family::GenericSignature,
+        )
+        .generic(&info.generic_signature)?;
     }
     for (id, info) in snapshot.data_semantics.data_decls.iter() {
         if !scope.owns_declaration(id) {
             continue;
         }
-        let mut r = Roots::new(types, StableOwnerRef::Declaration(to_stable_declaration_with_context(id, types.identity_context())), Family::DataContract);
+        let mut r = Roots::new(
+            types,
+            StableOwnerRef::Declaration(to_stable_declaration_with_context(id, types.identity_context())),
+            Family::DataContract,
+        );
         r.generic(&info.generic_signature)?;
         r.static_data(&info.static_data)?;
         for c in &info.components {
@@ -1251,7 +1260,11 @@ pub fn register_semantic_world_roots_scoped(
         if !scope.owns_declaration(id) {
             continue;
         }
-        let mut r = Roots::new(types, StableOwnerRef::Declaration(to_stable_declaration_with_context(id, types.identity_context())), Family::EnumContract);
+        let mut r = Roots::new(
+            types,
+            StableOwnerRef::Declaration(to_stable_declaration_with_context(id, types.identity_context())),
+            Family::EnumContract,
+        );
         r.generic(&info.generic_signature)?;
         r.static_data(&info.static_data)?;
         r.ty(info.default_result_type)?;
@@ -1260,7 +1273,11 @@ pub fn register_semantic_world_roots_scoped(
         if !scope.owns_variant(id) {
             continue;
         }
-        let mut r = Roots::new(types, StableOwnerRef::Variant(to_stable_variant_with_context(id, types.identity_context())), Family::VariantContract);
+        let mut r = Roots::new(
+            types,
+            StableOwnerRef::Variant(to_stable_variant_with_context(id, types.identity_context())),
+            Family::VariantContract,
+        );
         for f in &info.fields {
             r.fact(&f.declared_type)?;
         }
@@ -1328,7 +1345,11 @@ pub fn register_semantic_world_roots_scoped(
         if !scope.owns_impl(id) {
             continue;
         }
-        let mut r = Roots::new(types, StableOwnerRef::Impl(to_stable_impl_with_context(id, types.identity_context())), Family::TraitAndConformance);
+        let mut r = Roots::new(
+            types,
+            StableOwnerRef::Impl(to_stable_impl_with_context(id, types.identity_context())),
+            Family::TraitAndConformance,
+        );
         r.ty(head.target_head)?;
         r.generic(&head.generic_signature)?;
         for &ty in &head.trait_ref.arguments {
@@ -1339,7 +1360,11 @@ pub fn register_semantic_world_roots_scoped(
         if !scope.owns_declaration(decl_id) {
             continue;
         }
-        let mut r = Roots::new(types, StableOwnerRef::Declaration(to_stable_declaration_with_context(decl_id, types.identity_context())), Family::SurfaceAndDispatch);
+        let mut r = Roots::new(
+            types,
+            StableOwnerRef::Declaration(to_stable_declaration_with_context(decl_id, types.identity_context())),
+            Family::SurfaceAndDispatch,
+        );
         for (_, field_sig) in snapshot.field_signatures.iter_owner(decl_id) {
             r.fact(&field_sig.declared_type)?;
         }
@@ -1354,7 +1379,11 @@ pub fn register_semantic_world_roots_scoped(
         if !scope.owns_declaration(id) {
             continue;
         }
-        let mut r = Roots::new(types, StableOwnerRef::Declaration(to_stable_declaration_with_context(id, types.identity_context())), Family::TraitAndConformance);
+        let mut r = Roots::new(
+            types,
+            StableOwnerRef::Declaration(to_stable_declaration_with_context(id, types.identity_context())),
+            Family::TraitAndConformance,
+        );
         r.generic(&surface.generic_signature)?;
         for (_, member) in surface.iter() {
             r.callable_signature(&member.signature)?;
@@ -1401,7 +1430,11 @@ pub fn register_semantic_world_roots_scoped(
             }
             match impl_roots.entry(member.impl_id.clone()) {
                 std::collections::btree_map::Entry::Vacant(entry) => {
-                    let mut roots = Roots::new(types, StableOwnerRef::Impl(to_stable_impl_with_context(&member.impl_id, types.identity_context())), Family::SurfaceAndDispatch);
+                    let mut roots = Roots::new(
+                        types,
+                        StableOwnerRef::Impl(to_stable_impl_with_context(&member.impl_id, types.identity_context())),
+                        Family::SurfaceAndDispatch,
+                    );
                     roots.inherent_impl_domain(&member.domain)?;
                     entry.insert((member.domain.as_ref(), roots.next_ordinal()));
                 }
@@ -1540,7 +1573,11 @@ pub fn register_semantic_world_roots_scoped(
         if id != &plan.impl_id {
             return Err(ArtifactError::LimitExceeded("conformance witness table key disagrees with its owner".into()));
         }
-        let mut r = Roots::new(types, StableOwnerRef::Impl(to_stable_impl_with_context(id, types.identity_context())), Family::ConstructorContract);
+        let mut r = Roots::new(
+            types,
+            StableOwnerRef::Impl(to_stable_impl_with_context(id, types.identity_context())),
+            Family::ConstructorContract,
+        );
         r.store = Some(&snapshot.store);
         r.ty(plan.target_template)?;
         r.generic(&plan.generic_signature)?;
@@ -1563,7 +1600,11 @@ pub fn register_semantic_world_roots_scoped(
         if !scope.owns_impl(&rule.impl_id) {
             continue;
         }
-        let mut r = Roots::new(types, StableOwnerRef::Impl(to_stable_impl_with_context(&rule.impl_id, types.identity_context())), Family::TraitAndConformance);
+        let mut r = Roots::new(
+            types,
+            StableOwnerRef::Impl(to_stable_impl_with_context(&rule.impl_id, types.identity_context())),
+            Family::TraitAndConformance,
+        );
         r.store = Some(&snapshot.store);
         r.derived_conformance_rule(rule)?;
     }
@@ -1608,7 +1649,7 @@ pub fn register_semantic_world_roots_scoped(
     }
     let mut static_constant_ordinals = BTreeMap::<_, u32>::new();
     let mut static_constants = snapshot.static_constants.iter().collect::<Vec<_>>();
-    static_constants.sort_unstable_by(|(left, _), (right, _)| left.cmp(right));
+    static_constants.sort_unstable_by_key(|(left, _)| *left);
     for (id, product) in static_constants {
         if !scope.owns_static_constant(id) {
             continue;
@@ -1668,7 +1709,7 @@ pub fn register_semantic_world_roots_scoped(
         *ordinal = roots.next_ordinal();
     }
     let mut module_bindings = snapshot.module_static_bindings.iter().collect::<Vec<_>>();
-    module_bindings.sort_unstable_by(|(left, _), (right, _)| left.cmp(right));
+    module_bindings.sort_unstable_by_key(|(left, _)| *left);
     for (module, index) in module_bindings {
         if !scope.owns_module(module) {
             continue;
@@ -1676,7 +1717,11 @@ pub fn register_semantic_world_roots_scoped(
         if module != index.module() {
             return Err(ArtifactError::LimitExceeded("module static-binding index key disagrees with its owner".into()));
         }
-        let mut roots = Roots::new(types, StableOwnerRef::Module(to_stable_module_with_context(module, types.identity_context())), Family::StaticDefAndBinding);
+        let mut roots = Roots::new(
+            types,
+            StableOwnerRef::Module(to_stable_module_with_context(module, types.identity_context())),
+            Family::StaticDefAndBinding,
+        );
         roots.store = Some(&snapshot.store);
         for (_, fact) in index.iter() {
             if fact.state.binding != fact.source_binding || fact.source_body.module() != &fact.symbol.module {
@@ -1692,9 +1737,7 @@ pub fn register_semantic_world_roots_scoped(
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        Family, Roots, StableOwnerRef, register_callable_analysis_roots, register_callable_definition_roots, register_callable_signature_roots,
-    };
+    use super::{Family, Roots, StableOwnerRef, register_callable_analysis_roots, register_callable_definition_roots, register_callable_signature_roots};
     use crate::checker::analysis::{BodyExitFacts, CallableAnalysis, CallableAnalysisStatus, ExpressionAnalysis, FlowStateSummary};
     use crate::identity::{
         BindingId, BodyId, CallableId, DeclarationId, DispatchSide, ExpressionId, FieldId, ImplId, ImplLocalId, LocalExpressionId, ModuleId, VariantId,
@@ -1793,7 +1836,10 @@ mod tests {
         };
 
         let artifact_identity_projects_1 = phalcom_modules::ProjectUniverse::new();
-        let mut types = TypeExportContext::new(&store, crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_1));
+        let mut types = TypeExportContext::new(
+            &store,
+            crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_1),
+        );
         register_callable_signature_roots(&mut types, &surface_signature).unwrap();
         register_callable_definition_roots(&mut types, &definition).unwrap();
         types.close_graph(&store, &phalcom_compiler_artifact::ValidationLimits::default()).unwrap();
@@ -1953,7 +1999,10 @@ mod tests {
         analysis.explanations = Arc::new(explanations);
 
         let artifact_identity_projects_2 = phalcom_modules::ProjectUniverse::new();
-        let mut types = TypeExportContext::new(&store, crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_2));
+        let mut types = TypeExportContext::new(
+            &store,
+            crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_2),
+        );
         register_callable_analysis_roots(&mut types, &analysis, &store).unwrap();
         types.close_graph(&store, &phalcom_compiler_artifact::ValidationLimits::default()).unwrap();
 
@@ -1986,7 +2035,10 @@ mod tests {
             .unwrap();
 
         let artifact_identity_projects_3 = phalcom_modules::ProjectUniverse::new();
-        let mut types = TypeExportContext::new(&store, crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_3));
+        let mut types = TypeExportContext::new(
+            &store,
+            crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_3),
+        );
         register_callable_analysis_roots(&mut types, &analysis, &store).unwrap();
         types.close_graph(&store, &phalcom_compiler_artifact::ValidationLimits::default()).unwrap();
 
@@ -2017,7 +2069,10 @@ mod tests {
             .unwrap();
 
         let artifact_identity_projects_4 = phalcom_modules::ProjectUniverse::new();
-        let mut types = TypeExportContext::new(&store, crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_4));
+        let mut types = TypeExportContext::new(
+            &store,
+            crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_4),
+        );
         register_callable_analysis_roots(&mut types, &analysis, &store).unwrap();
         types.close_graph(&store, &phalcom_compiler_artifact::ValidationLimits::default()).unwrap();
 
@@ -2059,7 +2114,10 @@ mod tests {
             .unwrap();
 
         let artifact_identity_projects_5 = phalcom_modules::ProjectUniverse::new();
-        let mut types = TypeExportContext::new(&store, crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_5));
+        let mut types = TypeExportContext::new(
+            &store,
+            crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_5),
+        );
         register_callable_analysis_roots(&mut types, &analysis, &store).unwrap();
         types.close_graph(&store, &phalcom_compiler_artifact::ValidationLimits::default()).unwrap();
 
@@ -2120,7 +2178,10 @@ mod tests {
         });
 
         let artifact_identity_projects_6 = phalcom_modules::ProjectUniverse::new();
-        let mut types = TypeExportContext::new(&store, crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_6));
+        let mut types = TypeExportContext::new(
+            &store,
+            crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_6),
+        );
         register_callable_analysis_roots(&mut types, &analysis, &store).unwrap();
         types.close_graph(&store, &phalcom_compiler_artifact::ValidationLimits::default()).unwrap();
 
@@ -2184,7 +2245,10 @@ mod tests {
         );
 
         let artifact_identity_projects_7 = phalcom_modules::ProjectUniverse::new();
-        let mut types = TypeExportContext::new(&store, crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_7));
+        let mut types = TypeExportContext::new(
+            &store,
+            crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_7),
+        );
         register_callable_analysis_roots(&mut types, &analysis, &store).unwrap();
         types.close_graph(&store, &phalcom_compiler_artifact::ValidationLimits::default()).unwrap();
 
@@ -2228,7 +2292,10 @@ mod tests {
         );
 
         let artifact_identity_projects_8 = phalcom_modules::ProjectUniverse::new();
-        let mut types = TypeExportContext::new(&store, crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_8));
+        let mut types = TypeExportContext::new(
+            &store,
+            crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_8),
+        );
         register_callable_analysis_roots(&mut types, &analysis, &store).unwrap();
         types.close_graph(&store, &phalcom_compiler_artifact::ValidationLimits::default()).unwrap();
 
@@ -2281,7 +2348,10 @@ mod tests {
         );
 
         let artifact_identity_projects_9 = phalcom_modules::ProjectUniverse::new();
-        let mut types = TypeExportContext::new(&store, crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_9));
+        let mut types = TypeExportContext::new(
+            &store,
+            crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_9),
+        );
         register_callable_analysis_roots(&mut types, &analysis, &store).unwrap();
         types.close_graph(&store, &phalcom_compiler_artifact::ValidationLimits::default()).unwrap();
 
@@ -2389,7 +2459,10 @@ mod tests {
         );
 
         let artifact_identity_projects_10 = phalcom_modules::ProjectUniverse::new();
-        let mut types = TypeExportContext::new(&store, crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_10));
+        let mut types = TypeExportContext::new(
+            &store,
+            crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_10),
+        );
         register_callable_analysis_roots(&mut types, &analysis, &store).unwrap();
         types.close_graph(&store, &phalcom_compiler_artifact::ValidationLimits::default()).unwrap();
 
@@ -2493,7 +2566,10 @@ mod tests {
         }));
 
         let artifact_identity_projects_11 = phalcom_modules::ProjectUniverse::new();
-        let mut types = TypeExportContext::new(&store, crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_11));
+        let mut types = TypeExportContext::new(
+            &store,
+            crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_11),
+        );
         let mut roots = Roots::new(
             &mut types,
             StableOwnerRef::Declaration(crate::metadata::stable_identity::to_stable_declaration(&owner)),
@@ -2622,7 +2698,10 @@ mod tests {
         let mut analysis = callable_analysis(callable);
         analysis.expressions.insert_source(expression_id, expression).unwrap();
         let artifact_identity_projects_12 = phalcom_modules::ProjectUniverse::new();
-        let mut types = TypeExportContext::new(&store, crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_12));
+        let mut types = TypeExportContext::new(
+            &store,
+            crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_12),
+        );
         register_callable_analysis_roots(&mut types, &analysis, &store).unwrap();
         types.close_graph(&store, &phalcom_compiler_artifact::ValidationLimits::default()).unwrap();
 
@@ -2712,7 +2791,10 @@ mod tests {
         };
 
         let artifact_identity_projects_13 = phalcom_modules::ProjectUniverse::new();
-        let mut types = TypeExportContext::new(&store, crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_13));
+        let mut types = TypeExportContext::new(
+            &store,
+            crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_13),
+        );
         let mut roots = Roots::new(
             &mut types,
             StableOwnerRef::Declaration(crate::metadata::stable_identity::to_stable_declaration(&body_owner)),
@@ -2863,7 +2945,10 @@ mod tests {
         );
 
         let artifact_identity_projects_14 = phalcom_modules::ProjectUniverse::new();
-        let mut types = TypeExportContext::new(&store, crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_14));
+        let mut types = TypeExportContext::new(
+            &store,
+            crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_14),
+        );
         register_callable_analysis_roots(&mut types, &analysis, &store).unwrap();
         types.close_graph(&store, &phalcom_compiler_artifact::ValidationLimits::default()).unwrap();
 
@@ -3008,7 +3093,10 @@ mod tests {
         let mut analysis = callable_analysis(callable);
         analysis.expressions.insert_source(expression_id, expression).unwrap();
         let artifact_identity_projects_15 = phalcom_modules::ProjectUniverse::new();
-        let mut types = TypeExportContext::new(&store, crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_15));
+        let mut types = TypeExportContext::new(
+            &store,
+            crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_15),
+        );
         register_callable_analysis_roots(&mut types, &analysis, &store).unwrap();
         types.close_graph(&store, &phalcom_compiler_artifact::ValidationLimits::default()).unwrap();
 
@@ -3085,7 +3173,10 @@ mod tests {
         analysis.semantic_dependencies = Arc::from([crate::checker::analysis::SemanticDependency::GenericConformance(key)]);
 
         let artifact_identity_projects_16 = phalcom_modules::ProjectUniverse::new();
-        let mut types = TypeExportContext::new(&store, crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_16));
+        let mut types = TypeExportContext::new(
+            &store,
+            crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_16),
+        );
         register_callable_analysis_roots(&mut types, &analysis, &store).unwrap();
         types.close_graph(&store, &phalcom_compiler_artifact::ValidationLimits::default()).unwrap();
 
@@ -3170,7 +3261,10 @@ mod tests {
         }
 
         let artifact_identity_projects_17 = phalcom_modules::ProjectUniverse::new();
-        let mut types = TypeExportContext::new(&store, crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_17));
+        let mut types = TypeExportContext::new(
+            &store,
+            crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_17),
+        );
         register_callable_analysis_roots(&mut types, &analysis, &store).unwrap();
         types.close_graph(&store, &phalcom_compiler_artifact::ValidationLimits::default()).unwrap();
 
@@ -3207,7 +3301,10 @@ mod tests {
 
         let store = TypeStore::new();
         let artifact_identity_projects_18 = phalcom_modules::ProjectUniverse::new();
-        let mut types = TypeExportContext::new(&store, crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_18));
+        let mut types = TypeExportContext::new(
+            &store,
+            crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_18),
+        );
         assert!(
             register_callable_analysis_roots(&mut types, &analysis, &store).is_err(),
             "static applications stay blocked until checked rows have a retained, body-qualified owner"
@@ -3237,7 +3334,10 @@ mod tests {
 
         let store = TypeStore::new();
         let artifact_identity_projects_19 = phalcom_modules::ProjectUniverse::new();
-        let mut types = TypeExportContext::new(&store, crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_19));
+        let mut types = TypeExportContext::new(
+            &store,
+            crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_19),
+        );
         assert!(
             register_callable_analysis_roots(&mut types, &analysis, &store).is_err(),
             "a stable query identity absent from the source type store cannot be fabricated during export"

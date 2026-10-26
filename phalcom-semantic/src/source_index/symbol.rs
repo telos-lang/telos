@@ -66,7 +66,7 @@ impl WorkspaceSymbolIndex {
 
     /// Whether the index is empty.
     pub fn is_empty(&self) -> bool {
-        self.entries.as_ref().map_or(true, |e| e.is_empty())
+        self.entries.as_ref().is_none_or(|e| e.is_empty())
     }
 
     /// Replaces or removes symbols contributed by one module.

@@ -936,11 +936,7 @@ pub struct Attribute {
 /// documentation attached above the attributes belongs to this declaration. The anchor offset
 /// is the minimum starting offset among the attributes and the declaration itself.
 pub fn declaration_documentation_anchor(declaration_start: usize, attributes: &[Attribute]) -> usize {
-    attributes
-        .iter()
-        .map(|a| a.range.start)
-        .min()
-        .unwrap_or(declaration_start)
+    attributes.iter().map(|a| a.range.start).min().unwrap_or(declaration_start)
 }
 
 /// A statically-resolved symbol reference used by declarations.

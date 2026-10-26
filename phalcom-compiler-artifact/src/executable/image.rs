@@ -133,7 +133,7 @@ impl ExecutableImageV1 {
         Ok(())
     }
 
-    fn validate_structure_inner(&self, caps: &ExecutableImageLimitsV1, mut allocations: Option<&mut AllocationBudget>) -> Result<(), ArtifactError> {
+    fn validate_structure_inner(&self, caps: &ExecutableImageLimitsV1, allocations: Option<&mut AllocationBudget>) -> Result<(), ArtifactError> {
         if self.compatibility.executable_schema != EXECUTABLE_SCHEMA_V1
             || self.compatibility.portable_bytecode_abi != PORTABLE_BYTECODE_ABI_V1
             || self.compatibility.emitter_abi != EMITTER_ABI_V1
@@ -250,7 +250,7 @@ impl ExecutableImageV1 {
         for (index, constant) in self.constants.iter().enumerate() {
             self.validate_constant(index as u32, constant)?;
         }
-        reject_constant_cycles(&self.constants, allocations.as_deref_mut())?;
+        reject_constant_cycles(&self.constants, allocations)?;
         for pool in &self.semantic_pools {
             pool.validate_references(self.constants.len())?;
         }
@@ -672,7 +672,7 @@ fn reject_constant_cycles(constants: &[ConstantRecipeV1], mut allocations: Optio
         None => try_scratch_vec::<u8>(constants.len())?,
     };
     state.resize(constants.len(), 0);
-    let mut stack = match allocations.as_deref_mut() {
+    let mut stack = match allocations {
         Some(budget) => budget.vector::<Frame>(constants.len())?,
         None => try_scratch_vec::<Frame>(constants.len())?,
     };

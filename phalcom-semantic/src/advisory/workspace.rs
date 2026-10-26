@@ -4,8 +4,8 @@
 //! source and semantic identities with formal products, but their status and
 //! uncertainty never become formal checker state.
 
-use std::collections::BTreeMap;
 use phalcom_type_meta::stable_hash::StableHasher;
+use std::collections::BTreeMap;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 

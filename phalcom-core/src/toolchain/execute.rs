@@ -8,9 +8,9 @@
 
 use super::plan::{OutputRequest, ProjectInputAuthority, UniverseAuthority};
 use super::validate::ValidatedBuildPlan;
+use crate::modules::PackageBuildOptions;
 use crate::modules::canonical_artifact::{LoadedUniverseArtifact, TeloscArtifactError};
 use crate::modules::package_artifact::BuiltPackageTelosc;
-use crate::modules::PackageBuildOptions;
 use crate::modules::package_documentation::PackageDocumentation;
 use crate::modules::package_executable::{
     ResolvedPackageGraph, build_full_package_telosc_from_resolved_graph, check_package_from_resolved_graph, document_package_from_resolved_graph,
@@ -63,7 +63,7 @@ pub enum PlanExecutionError {
     Build(#[from] TeloscArtifactError),
     /// The package-local incremental engine could not publish a build.
     #[error(transparent)]
-    Incremental(#[from] crate::incremental::BuildError),
+    Incremental(#[from] crate::incremental::BuildError<TeloscArtifactError>),
 }
 
 /// Builds the requested package product through package-local generation state.
@@ -98,22 +98,34 @@ pub fn build_package_artifact_incremental(
     // indexes, artifact locations or source-root host paths. Producer changes
     // invalidate this private configuration encoding automatically.
     let mut configuration = ArtifactHasher::new_domain("telos:package-configuration:v1");
-    configuration.write(format!("{:?}", (
-        resolved.normalized_graph(),
-        &resolved.toolchain,
-        &resolved.configuration,
-        &resolved.request.target.target,
-        &resolved.request.target.entry,
-        &source.entry,
-        options.documentation,
-    )).as_bytes());
+    configuration.write(
+        format!(
+            "{:?}",
+            (
+                resolved.normalized_graph(),
+                &resolved.toolchain,
+                &resolved.configuration,
+                &resolved.request.target.target,
+                &resolved.request.target.entry,
+                &source.entry,
+                options.documentation,
+            )
+        )
+        .as_bytes(),
+    );
     let configuration = configuration.finalize();
-    let target = ArtifactDigest::digest(format!("{:?}", (
-        &resolved.request.target.target,
-        &resolved.request.target.entry,
-        &source.entry,
-        options.documentation,
-    )).as_bytes());
+    let target = ArtifactDigest::digest(
+        format!(
+            "{:?}",
+            (
+                &resolved.request.target.target,
+                &resolved.request.target.entry,
+                &source.entry,
+                options.documentation,
+            )
+        )
+        .as_bytes(),
+    );
     let mut dependencies = vec![
         ResolvedDependencyArtifact {
             name: "@universe".into(),
@@ -154,22 +166,26 @@ pub fn build_package_artifact_incremental(
         if let Some(prior) = prior {
             match crate::modules::load_package_telosc_from_bytes(prior.bytes, universe, &dependencies, limits) {
                 Ok(loaded) if loaded.is_executable() && prior.disposition == Disposition::Reassembled => {
-                    let view = TeloscContainerView::parse(prior.bytes, limits).map_err(|error| error.to_string())?;
+                    let view = TeloscContainerView::parse(prior.bytes, limits).map_err(TeloscArtifactError::Artifact)?;
                     if view.header().source_digest != prior.manifest.source_digest {
                         rejection = Some("prior package source provenance disagrees with its manifest".into());
                     } else {
                         let mut container = phalcom_compiler_artifact::container::TeloscContainerBuilder::new(view.header().clone());
                         for section in view.directory() {
                             container.add_section(
-                                section.kind, section.schema_version, section.flags,
-                                view.require_section(section.kind).map_err(|error| error.to_string())?.to_vec(),
+                                section.kind,
+                                section.schema_version,
+                                section.flags,
+                                view.require_section(section.kind)
+                                    .map_err(phalcom_compiler_artifact::ArtifactError::from)?
+                                    .to_vec(),
                             );
                         }
-                        let bytes = container.build().map_err(|error| error.to_string())?;
-                        crate::modules::load_package_telosc_from_bytes(&bytes, universe, &dependencies, limits)
-                            .map_err(|error| error.to_string())?;
+                        let bytes = container.build().map_err(TeloscArtifactError::Artifact)?;
+                        crate::modules::load_package_telosc_from_bytes(&bytes, universe, &dependencies, limits)?;
                         return Ok(CompiledArtifact {
-                            bytes, source_digest: Some(view.header().source_digest),
+                            bytes,
+                            source_digest: Some(view.header().source_digest),
                             stats: crate::incremental::BuildStats {
                                 executable_modules_reused: loaded.modules().len(),
                                 ..crate::incremental::BuildStats::default()
@@ -183,28 +199,33 @@ pub fn build_package_artifact_incremental(
                 Err(error) => rejection = Some(error.to_string()),
             }
         }
-        let graph = graph.take().ok_or_else(|| "package compilation was requested twice".to_string())?;
-        let built = build_full_package_telosc_from_resolved_graph(graph, universe, limits, options)
-            .map_err(|error| error.to_string())?;
-        let loaded = crate::modules::load_package_telosc_from_bytes(&built.bytes, universe, &dependencies, limits)
-            .map_err(|error| error.to_string())?;
+        let graph = graph
+            .take()
+            .ok_or(TeloscArtifactError::Capability("package graph consumed twice during incremental compilation"))?;
+        let built = build_full_package_telosc_from_resolved_graph(graph, universe, limits, options)?;
+        let loaded = crate::modules::load_package_telosc_from_bytes(&built.bytes, universe, &dependencies, limits)?;
         let source_digest = TeloscContainerView::parse(&built.bytes, limits)
-            .map_err(|error| error.to_string())?.header().source_digest;
-        let incremental_graph = built.incremental_graph.as_ref()
+            .map_err(TeloscArtifactError::Artifact)?
+            .header()
+            .source_digest;
+        let incremental_graph = built
+            .incremental_graph
+            .as_ref()
             .map(|graph| graph.encode_with_producer(&request.producer_fingerprints().semantic.0));
         Ok(CompiledArtifact {
-            bytes: built.bytes, source_digest: Some(source_digest), warm_start_rejection: rejection, incremental_graph,
+            bytes: built.bytes,
+            source_digest: Some(source_digest),
+            warm_start_rejection: rejection,
+            incremental_graph,
             stats: crate::incremental::BuildStats {
                 executable_modules_rebuilt: loaded.modules().len(),
                 ..crate::incremental::BuildStats::default()
             },
-            ..CompiledArtifact::default()
         })
     };
     let builder = IncrementalBuilder::new();
     Ok(builder.build_with_validated_incremental_compiler(&request, &mut compile, |manifest, bytes| {
-        let loaded = crate::modules::load_package_telosc_from_bytes(bytes, universe, &dependencies, limits)
-            .map_err(|error| error.to_string())?;
+        let loaded = crate::modules::load_package_telosc_from_bytes(bytes, universe, &dependencies, limits).map_err(|error| error.to_string())?;
         if !loaded.is_executable() {
             return Err("prior package lacks executable products".into());
         }
@@ -247,7 +268,10 @@ pub fn freeze_package_artifact_with_options(
     options: &PackageBuildOptions,
 ) -> Result<BuiltPackageTelosc, PlanExecutionError> {
     let graph = realize_graph(plan, universe, limits)?;
-    if !matches!(plan.plan().outputs, OutputRequest::FreezePackageArtifact { .. } | OutputRequest::FreezeArtifactAndEmitExecutable { .. }) {
+    if !matches!(
+        plan.plan().outputs,
+        OutputRequest::FreezePackageArtifact { .. } | OutputRequest::FreezeArtifactAndEmitExecutable { .. }
+    ) {
         return Err(PlanExecutionError::NoPackageArtifactRequested);
     }
     Ok(build_full_package_telosc_from_resolved_graph(graph, universe, limits, options)?)
@@ -266,12 +290,24 @@ pub fn freeze_package_artifact_with_options(
 ///
 /// Fails closed on any mismatch between the plan and the objects it names, and
 /// when the plan does not request an executable.
-pub fn emit_executable(plan: &ValidatedBuildPlan, universe: &LoadedUniverseArtifact, limits: &ValidationLimits) -> Result<BuiltPackageTelosc, PlanExecutionError> {
+pub fn emit_executable(
+    plan: &ValidatedBuildPlan,
+    universe: &LoadedUniverseArtifact,
+    limits: &ValidationLimits,
+) -> Result<BuiltPackageTelosc, PlanExecutionError> {
     let graph = realize_graph(plan, universe, limits)?;
-    if !matches!(plan.plan().outputs, OutputRequest::EmitExecutable { .. } | OutputRequest::FreezeArtifactAndEmitExecutable { .. }) {
+    if !matches!(
+        plan.plan().outputs,
+        OutputRequest::EmitExecutable { .. } | OutputRequest::FreezeArtifactAndEmitExecutable { .. }
+    ) {
         return Err(PlanExecutionError::NoExecutableRequested);
     }
-    Ok(build_full_package_telosc_from_resolved_graph(graph, universe, limits, &PackageBuildOptions::default())?)
+    Ok(build_full_package_telosc_from_resolved_graph(
+        graph,
+        universe,
+        limits,
+        &PackageBuildOptions::default(),
+    )?)
 }
 
 /// Semantically checks the plan's root package without freezing an artifact.
@@ -301,7 +337,11 @@ pub fn check_package(plan: &ValidatedBuildPlan, universe: &LoadedUniverseArtifac
 ///
 /// Fails closed on any mismatch between the plan and the objects it names, and
 /// with the package's diagnostics when it does not analyze cleanly.
-pub fn document_package(plan: &ValidatedBuildPlan, universe: &LoadedUniverseArtifact, limits: &ValidationLimits) -> Result<PackageDocumentation, PlanExecutionError> {
+pub fn document_package(
+    plan: &ValidatedBuildPlan,
+    universe: &LoadedUniverseArtifact,
+    limits: &ValidationLimits,
+) -> Result<PackageDocumentation, PlanExecutionError> {
     let graph = realize_graph(plan, universe, limits)?;
     Ok(document_package_from_resolved_graph(graph, universe, limits)?)
 }

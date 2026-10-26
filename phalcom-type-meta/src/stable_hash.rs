@@ -291,7 +291,8 @@ mod tests {
     #[cfg(all(target_endian = "little", target_pointer_width = "64"))]
     #[allow(clippy::disallowed_types)]
     fn matches_the_historical_default_hasher() {
-        let samples: [&dyn Fn(&mut dyn Hasher); 4] = [
+        type HashSample = dyn Fn(&mut dyn Hasher);
+        let samples: [&HashSample; 4] = [
             &|hasher| hasher.write(b""),
             &|hasher| hasher.write(b"phalcom"),
             &|hasher| ("parse", 7u32, vec![1usize, 2, 3]).hash(&mut HasherRef(hasher)),

@@ -28,6 +28,10 @@ impl ImportedConstructorInitializationAuthority {
         self.products.is_empty()
     }
 
+    #[allow(
+        dead_code,
+        reason = "ARTF001 T4 publishes relocated constructor initialization products with the semantic snapshot"
+    )]
     pub(crate) fn get(&self, factory: &CallableId) -> Option<&ConstructorInitializationProduct> {
         self.products
             .binary_search_by(|(candidate, _)| candidate.cmp(factory))
@@ -35,6 +39,10 @@ impl ImportedConstructorInitializationAuthority {
             .map(|index| &self.products[index].1)
     }
 
+    #[allow(
+        dead_code,
+        reason = "ARTF001 T4 publishes relocated constructor initialization products with the semantic snapshot"
+    )]
     pub(crate) fn iter(&self) -> impl Iterator<Item = (&CallableId, &ConstructorInitializationProduct)> {
         self.products.iter().map(|(factory, product)| (factory, product))
     }

@@ -2,8 +2,7 @@
 
 use phalcom_compiler_artifact::digest::{ArtifactHasher, DOMAIN_SOURCE};
 use phalcom_modules::builtin::{
-    ToolchainPublicationModeError, UniverseSourceMode, UniverseSourceProvider, universe_source_mode,
-    validate_toolchain_publication_source_mode,
+    ToolchainPublicationModeError, UniverseSourceMode, UniverseSourceProvider, universe_source_mode, validate_toolchain_publication_source_mode,
 };
 use phalcom_modules::identity::{ModuleComponent, ModuleId, ModulePath};
 use std::collections::BTreeMap;
@@ -101,10 +100,7 @@ fn ls_04_toolchain_publication_refuses_live_mode() {
             );
         }
         UniverseSourceMode::Embedded => {
-            assert!(
-                result.is_ok(),
-                "publication must succeed when built with embedded mode"
-            );
+            assert!(result.is_ok(), "publication must succeed when built with embedded mode");
         }
     }
 }

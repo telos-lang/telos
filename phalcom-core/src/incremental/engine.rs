@@ -10,6 +10,8 @@ use std::path::Path;
 use telos_producer_fingerprint::{PRODUCER, ProducerFamily, ProducerFingerprints};
 use thiserror::Error;
 
+type SourceDigestSummary = (ArtifactDigest, BTreeMap<String, ArtifactDigest>, (usize, usize, usize));
+
 const DOMAIN_BUILD_KEY: &str = "telos:build-key";
 
 /// Failpoint hook for crash injection testing.
@@ -40,7 +42,7 @@ pub fn set_failpoint(point: Option<FailPoint>) {
     ACTIVE_FAILPOINT.with(|cell| cell.set(point));
 }
 
-fn check_failpoint(point: FailPoint) -> Result<(), BuildError> {
+fn check_failpoint<E>(point: FailPoint) -> Result<(), BuildError<E>> {
     let active = ACTIVE_FAILPOINT.with(|cell| cell.get());
     if active == Some(point) {
         ACTIVE_FAILPOINT.with(|cell| cell.set(None));
@@ -51,7 +53,7 @@ fn check_failpoint(point: FailPoint) -> Result<(), BuildError> {
 
 /// Errors arising during an incremental or cold build.
 #[derive(Debug, Error)]
-pub enum BuildError {
+pub enum BuildError<E = String> {
     /// State directory operation failure.
     #[error("state error: {0}")]
     State(#[from] StateDirError),
@@ -60,7 +62,7 @@ pub enum BuildError {
     Io(#[from] std::io::Error),
     /// The compilation step failed.
     #[error("compilation failed: {0}")]
-    Compilation(String),
+    Compilation(E),
     /// Candidate validation failed.
     #[error("candidate artifact invalid: {0}")]
     Validation(String),
@@ -265,29 +267,30 @@ impl IncrementalBuilder {
     }
 
     /// Executes the 14-step incremental build protocol with a supplied compilation closure.
-    pub fn build_with_compiler<F>(
-        &self,
-        request: &BuildRequest<'_>,
-        compiler: F,
-    ) -> Result<BuildReport, BuildError>
+    pub fn build_with_compiler<F>(&self, request: &BuildRequest<'_>, compiler: F) -> Result<BuildReport, BuildError<String>>
     where
         F: FnOnce(&BuildRequest<'_>, &Path) -> Result<Vec<u8>, String>,
     {
-        self.build_inner(request, false, |request, staging, _prior| {
-            compiler(request, staging).map(|bytes| CompiledArtifact { bytes, ..CompiledArtifact::default() })
-        }, |_, _| Ok(()))
+        self.build_inner(
+            request,
+            false,
+            |request, staging, _prior| {
+                compiler(request, staging).map(|bytes| CompiledArtifact {
+                    bytes,
+                    ..CompiledArtifact::default()
+                })
+            },
+            |_, _| Ok(()),
+        )
     }
 
     /// Runs the same publication protocol with an optional compatible prior.
     /// The compiler validates the artifact through its normal reader before
     /// reusing products and reports reconstruction rejection after cold fallback.
-    pub fn build_with_incremental_compiler<F>(
-        &self,
-        request: &BuildRequest<'_>,
-        compiler: F,
-    ) -> Result<BuildReport, BuildError>
+    pub fn build_with_incremental_compiler<F, E>(&self, request: &BuildRequest<'_>, compiler: F) -> Result<BuildReport, BuildError<E>>
     where
-        F: FnOnce(&BuildRequest<'_>, &Path, Option<&PriorBuild<'_>>) -> Result<CompiledArtifact, String>,
+        F: FnOnce(&BuildRequest<'_>, &Path, Option<&PriorBuild<'_>>) -> Result<CompiledArtifact, E>,
+        E: std::fmt::Display + std::fmt::Debug,
     {
         self.build_inner(request, true, compiler, |_, _| Ok(()))
     }
@@ -296,41 +299,33 @@ impl IncrementalBuilder {
     /// offering a warm prior or refreshing an unchanged output projection.
     /// Rejection discards disposable state and leaves the prior output intact
     /// unless a replacement successfully compiles and publishes.
-    pub fn build_with_validated_incremental_compiler<F, V>(
+    pub fn build_with_validated_incremental_compiler<F, V, E>(
         &self,
         request: &BuildRequest<'_>,
         compiler: F,
         validate_cached: V,
-    ) -> Result<BuildReport, BuildError>
+    ) -> Result<BuildReport, BuildError<E>>
     where
-        F: FnOnce(&BuildRequest<'_>, &Path, Option<&PriorBuild<'_>>) -> Result<CompiledArtifact, String>,
+        F: FnOnce(&BuildRequest<'_>, &Path, Option<&PriorBuild<'_>>) -> Result<CompiledArtifact, E>,
         V: FnOnce(&GenerationManifest, &[u8]) -> Result<(), String>,
+        E: std::fmt::Display + std::fmt::Debug,
     {
         self.build_inner(request, true, compiler, validate_cached)
     }
 
     /// Runs a cold/no-op compiler that returns artifact provenance and metrics.
-    pub fn build_with_compiler_output<F>(
-        &self,
-        request: &BuildRequest<'_>,
-        compiler: F,
-    ) -> Result<BuildReport, BuildError>
+    pub fn build_with_compiler_output<F>(&self, request: &BuildRequest<'_>, compiler: F) -> Result<BuildReport, BuildError<String>>
     where
         F: FnOnce(&BuildRequest<'_>, &Path) -> Result<CompiledArtifact, String>,
     {
         self.build_inner(request, false, |request, staging, _| compiler(request, staging), |_, _| Ok(()))
     }
 
-    fn build_inner<F, V>(
-        &self,
-        request: &BuildRequest<'_>,
-        supports_warm_start: bool,
-        compiler: F,
-        validate_cached: V,
-    ) -> Result<BuildReport, BuildError>
+    fn build_inner<F, V, E>(&self, request: &BuildRequest<'_>, supports_warm_start: bool, compiler: F, validate_cached: V) -> Result<BuildReport, BuildError<E>>
     where
-        F: FnOnce(&BuildRequest<'_>, &Path, Option<&PriorBuild<'_>>) -> Result<CompiledArtifact, String>,
+        F: FnOnce(&BuildRequest<'_>, &Path, Option<&PriorBuild<'_>>) -> Result<CompiledArtifact, E>,
         V: FnOnce(&GenerationManifest, &[u8]) -> Result<(), String>,
+        E: std::fmt::Display + std::fmt::Debug,
     {
         // 1. Acquire <package>/.telos/lock
         let state = PackageStateDir::open(request.state_dir)?;
@@ -338,21 +333,22 @@ impl IncrementalBuilder {
 
         // 2. Read current pointer -> previous generation
         let previous_generation_id = state.read_current(&request.profile);
-        let previous_manifest = previous_generation_id
-            .as_ref()
-            .and_then(|id| state.read_manifest(id).ok().filter(|manifest| {
+        let previous_manifest = previous_generation_id.as_ref().and_then(|id| {
+            state.read_manifest(id).ok().filter(|manifest| {
                 manifest.build_key == *id
                     && manifest.package_name == request.package_name
                     && manifest.package_namespace == request.package_namespace
                     && manifest.package_version == request.package_version
                     && manifest.profile == request.profile
-            }));
+            })
+        });
         let mut prior_rejection = None;
         let previous_bytes = if request.force_cold {
             None
         } else {
             previous_manifest.as_ref().and_then(|manifest| {
-                let bytes = fs::read(state.object_path(&manifest.artifact_digest)).ok()
+                let bytes = fs::read(state.object_path(&manifest.artifact_digest))
+                    .ok()
                     .filter(|bytes| ArtifactDigest::digest(bytes) == manifest.artifact_digest)?;
                 match validate_cached(manifest, &bytes) {
                     Ok(()) => Some(bytes),
@@ -365,16 +361,19 @@ impl IncrementalBuilder {
         };
 
         // 3. Compute inputs: source fingerprints (via sources.idx), producer fingerprints, BuildKey
-        let (source_digest, module_fingerprints, _) =
-            self.scan_and_hash_sources(request, &state)?;
+        let (source_digest, module_fingerprints, _) = self.scan_and_hash_sources(request, &state)?;
         // Compare committed inputs rather than the stat accelerator, which may
         // already have observed an earlier failed build of these same sources.
         let old_modules = previous_manifest.as_ref().map(|manifest| &manifest.module_fingerprints);
         let stat_changes = (
-            module_fingerprints.iter().filter(|(module, digest)| {
-                old_modules.and_then(|old| old.get(*module)).is_some_and(|old| old != *digest)
-            }).count(),
-            module_fingerprints.keys().filter(|module| old_modules.is_none_or(|old| !old.contains_key(*module))).count(),
+            module_fingerprints
+                .iter()
+                .filter(|(module, digest)| old_modules.and_then(|old| old.get(*module)).is_some_and(|old| old != *digest))
+                .count(),
+            module_fingerprints
+                .keys()
+                .filter(|module| old_modules.is_none_or(|old| !old.contains_key(*module)))
+                .count(),
             old_modules.map_or(0, |old| old.keys().filter(|module| !module_fingerprints.contains_key(*module)).count()),
         );
         let producer_fps = request.producer_override.unwrap_or(PRODUCER);
@@ -390,9 +389,7 @@ impl IncrementalBuilder {
                 {
                     // Ensure output projection is synchronized if requested
                     if let Some(proj_path) = request.projection {
-                        if !proj_path.exists()
-                            || fs::read(proj_path).ok().map(|b| ArtifactDigest::digest(&b)) != Some(prev.artifact_digest)
-                        {
+                        if !proj_path.exists() || fs::read(proj_path).ok().map(|b| ArtifactDigest::digest(&b)) != Some(prev.artifact_digest) {
                             let obj_path = state.object_path(&prev.artifact_digest);
                             let bytes = fs::read(obj_path)?;
                             write_projection(proj_path, &bytes)?;
@@ -442,33 +439,47 @@ impl IncrementalBuilder {
             .and_then(|manifest| manifest.incremental_graph_digest.as_ref())
             .and_then(|digest| {
                 state
-                    .load_query_graph(digest, &producer_fps.semantic.0, phalcom_semantic::incremental::IncrementalGraphBudget::default())
+                    .load_query_graph(
+                        digest,
+                        &producer_fps.semantic.0,
+                        phalcom_semantic::incremental::IncrementalGraphBudget::default(),
+                    )
                     .ok()
             });
         let prior = previous_manifest.as_ref().zip(previous_bytes.as_deref()).and_then(|(manifest, bytes)| {
-            if !supports_warm_start || request.force_cold
+            if !supports_warm_start
+                || request.force_cold
                 || manifest.producer_fingerprints.frontend != producer_fps.frontend
                 || manifest.producer_fingerprints.semantic != producer_fps.semantic
                 || manifest.producer_fingerprints.shared != producer_fps.shared
             {
                 return None;
             }
-            let mut old_dependencies = manifest.dependencies.iter()
-                .map(|dependency| (&dependency.name, dependency.artifact_digest, dependency.interface_digest)).collect::<Vec<_>>();
-            let mut dependencies = request.dependencies.iter()
-                .map(|dependency| (&dependency.name, dependency.artifact_digest, dependency.interface_digest)).collect::<Vec<_>>();
+            let mut old_dependencies = manifest
+                .dependencies
+                .iter()
+                .map(|dependency| (&dependency.name, dependency.artifact_digest, dependency.interface_digest))
+                .collect::<Vec<_>>();
+            let mut dependencies = request
+                .dependencies
+                .iter()
+                .map(|dependency| (&dependency.name, dependency.artifact_digest, dependency.interface_digest))
+                .collect::<Vec<_>>();
             old_dependencies.sort();
             dependencies.sort();
-            disposition = if manifest.module_fingerprints != module_fingerprints
-                || old_dependencies != dependencies
-            {
+            disposition = if manifest.module_fingerprints != module_fingerprints || old_dependencies != dependencies {
                 Disposition::Incremental
             } else if manifest.producer_fingerprints.lowering != producer_fps.lowering {
                 Disposition::Relowered
             } else {
                 Disposition::Reassembled
             };
-            Some(PriorBuild { manifest, bytes, disposition: disposition.clone(), incremental_graph: prior_graph.as_ref() })
+            Some(PriorBuild {
+                manifest,
+                bytes,
+                disposition: disposition.clone(),
+                incremental_graph: prior_graph.as_ref(),
+            })
         });
 
         // 6. Create staging/<txn>/
@@ -509,10 +520,7 @@ impl IncrementalBuilder {
                         if existing_bytes == candidate_bytes {
                             // Adopted existing file; byte equality confirmed.
                         } else {
-                            eprintln!(
-                                "[telos] note: candidate artifact diverges from existing {}",
-                                proj_path.display()
-                            );
+                            eprintln!("[telos] note: candidate artifact diverges from existing {}", proj_path.display());
                         }
                     }
                 }
@@ -583,11 +591,7 @@ impl IncrementalBuilder {
         })
     }
 
-    fn scan_and_hash_sources(
-        &self,
-        request: &BuildRequest<'_>,
-        state: &PackageStateDir,
-    ) -> Result<(ArtifactDigest, BTreeMap<String, ArtifactDigest>, (usize, usize, usize)), BuildError> {
+    fn scan_and_hash_sources<E>(&self, request: &BuildRequest<'_>, state: &PackageStateDir) -> Result<SourceDigestSummary, BuildError<E>> {
         let index_path = state.sources_index_path();
         let mut stat_index = SourceStatIndex::load(&index_path).unwrap_or_default();
 
@@ -623,21 +627,13 @@ impl IncrementalBuilder {
                 }
             }
 
-            let deleted_count = stat_index
-                .entries
-                .keys()
-                .filter(|k| !module_fingerprints.contains_key(*k))
-                .count();
+            let deleted_count = stat_index.entries.keys().filter(|k| !module_fingerprints.contains_key(*k)).count();
 
             stat_index.entries.retain(|k, _| module_fingerprints.contains_key(k));
             let _ = stat_index.save(&index_path);
 
             let whole_source_digest = crate::modules::universe_artifact_store::universe_source_digest();
-            return Ok((
-                whole_source_digest,
-                module_fingerprints,
-                (changed_count, added_count, deleted_count),
-            ));
+            return Ok((whole_source_digest, module_fingerprints, (changed_count, added_count, deleted_count)));
         }
 
         let mut module_fingerprints = BTreeMap::new();
@@ -687,11 +683,7 @@ impl IncrementalBuilder {
             module_fingerprints.insert(rel_path.clone(), digest);
         }
 
-        let deleted_count = stat_index
-            .entries
-            .keys()
-            .filter(|k| !module_fingerprints.contains_key(*k))
-            .count();
+        let deleted_count = stat_index.entries.keys().filter(|k| !module_fingerprints.contains_key(*k)).count();
 
         // Prune deleted from stat index and save
         stat_index.entries.retain(|k, _| module_fingerprints.contains_key(k));
@@ -706,11 +698,7 @@ impl IncrementalBuilder {
         }
         let whole_source_digest = pkg_hasher.finalize();
 
-        Ok((
-            whole_source_digest,
-            module_fingerprints,
-            (changed_count, added_count, deleted_count),
-        ))
+        Ok((whole_source_digest, module_fingerprints, (changed_count, added_count, deleted_count)))
     }
 
     fn compute_build_key(
@@ -784,11 +772,7 @@ fn write_projection(dest: &Path, bytes: &[u8]) -> Result<(), std::io::Error> {
     let parent = dest.parent().unwrap_or_else(|| Path::new("."));
     let temp = parent.join(format!(".tmp.projection.{}", std::process::id()));
 
-    let mut file = OpenOptions::new()
-        .create(true)
-        .write(true)
-        .truncate(true)
-        .open(&temp)?;
+    let mut file = OpenOptions::new().create(true).write(true).truncate(true).open(&temp)?;
     file.write_all(bytes)?;
     file.sync_all()?;
     drop(file);

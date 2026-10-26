@@ -1,6 +1,5 @@
 use crate::bytecode::{Bytecode, PackAccess, PackSendKind};
 use crate::callable::Callable;
-use crate::diagnostics::print_compile;
 use crate::error::{PhError, PhResult, RuntimeError};
 use crate::frame::{CallContext, CallFrame, FrameToken};
 use crate::heap::BlockObject;
@@ -845,59 +844,6 @@ impl VM {
         Err(err)
     }
 
-    /// Reports a compile error to the user.
-    ///
-    /// This was an empty function body until
-    /// [PDR-0008](../../../docs/decisions/0008-cell-boundary-diagnostics-and-state-hygiene.md) §1.
-    /// Both callers — [`VM::interpret_source`](crate::vm::VM::interpret_source) and
-    /// the REPL's cell loop — believed it printed, so a compile error produced no
-    /// diagnostic from either. In the REPL that meant no output whatsoever; in file
-    /// mode the message still surfaced, but only because the CLI prints the returned
-    /// `Err`, without the source excerpt this renders.
-    pub fn compiler_error(&mut self, err: &PhError, module: ObjRef, source_id: u32) {
-        if let PhError::Compile(comp_err) = err {
-            let (msg, range) = match comp_err {
-                crate::compiler::lib::CompilerError::DestructuringWithoutInitializer(range) => (comp_err.to_string(), Some(*range)),
-                crate::compiler::lib::CompilerError::BreakOutsideLoop(range) => (comp_err.to_string(), Some(*range)),
-                crate::compiler::lib::CompilerError::ContinueOutsideLoop(range) => (comp_err.to_string(), Some(*range)),
-                crate::compiler::lib::CompilerError::ThrowNonError(range) => (comp_err.to_string(), Some(*range)),
-                crate::compiler::lib::CompilerError::ClassAlreadyDefined(_, _, range, _, _) => (comp_err.to_string(), Some(*range)),
-                crate::compiler::lib::CompilerError::DuplicateSelector(_, _, _, range, _, _) => (comp_err.to_string(), Some(*range)),
-                crate::compiler::lib::CompilerError::DuplicateField(_, _, _, range, _, _) => (comp_err.to_string(), Some(*range)),
-                crate::compiler::lib::CompilerError::ClassReservedName(_, range) => (comp_err.to_string(), Some(*range)),
-                crate::compiler::lib::CompilerError::MissingMatchLoweringSemantics(range) => (comp_err.to_string(), Some(*range)),
-                crate::compiler::lib::CompilerError::Parse(syntax_err) => (
-                    syntax_err.kind.to_string(),
-                    Some(phalcom_common::range::SourceRange::from(syntax_err.range.clone())),
-                ),
-                _ => (comp_err.to_string(), None),
-            };
-            if let Some(r) = range {
-                let m = self.heap.module(module);
-                if let Some(src) = m.source_at(source_id) {
-                    let config = crate::diagnostics::active_render_config();
-                    let styler = crate::diagnostics::style::Styler::new(&config);
-                    eprintln!(
-                        "{}{} {}",
-                        styler.paint(crate::diagnostics::style::Role::SeverityError, "error"),
-                        styler.paint(crate::diagnostics::style::Role::SeverityError, ":"),
-                        msg
-                    );
-                    let label = crate::diagnostics::caret::Label {
-                        span: r,
-                        text: &msg,
-                        kind: crate::diagnostics::caret::LabelKind::Primary,
-                    };
-                    let snippet = crate::diagnostics::caret::Snippet::with_file(m.path.clone());
-                    let rendered = snippet.render(src, &[label], &config);
-                    eprint!("{rendered}");
-                    return;
-                }
-            }
-        }
-        print_compile(&err.to_string());
-    }
-
     /// Pops a value from the operand stack.
     ///
     /// # Errors
@@ -1483,9 +1429,7 @@ impl VM {
                     })
                     .map_err(Into::into)
             }
-            crate::chunk::ExecutableTraitSelectionTarget::Callable(callable) => {
-                self.resolve_conformance_method(callable, &callable.selector, receiver)
-            }
+            crate::chunk::ExecutableTraitSelectionTarget::Callable(callable) => self.resolve_conformance_method(callable, &callable.selector, receiver),
         }
     }
 
@@ -1844,7 +1788,8 @@ impl VM {
             self.classes.values().copied().find(|class| self.heap.class(*class).class == holder)
         };
         if let Some(class) = instance_class {
-            self.bind_metadata_for_class(class).map_err(|error| RuntimeError::Internal(format!("{error:?}")))?;
+            self.bind_metadata_for_class(class)
+                .map_err(|error| RuntimeError::Internal(format!("{error:?}")))?;
         }
         Ok(())
     }
@@ -1880,7 +1825,10 @@ impl VM {
             .and_then(|pool| pool.bundle.callables.get(call_ref.record.0 as usize))
             .ok_or_else(|| RuntimeError::Internal("specialized call metadata reference is unavailable".into()))?;
         if actual.callable != recipe.callable {
-            return Err(RuntimeError::Internal(format!("specialized call canonical callable identity mismatch: metadata {:?} vs recipe {:?}", actual.callable, recipe.callable)));
+            return Err(RuntimeError::Internal(format!(
+                "specialized call canonical callable identity mismatch: metadata {:?} vs recipe {:?}",
+                actual.callable, recipe.callable
+            )));
         }
         Ok(())
     }

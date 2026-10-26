@@ -188,8 +188,7 @@ impl VM {
 
     pub(crate) fn build_canonical_executable_payload(
         canonical: &crate::modules::CanonicalUniverseProgram,
-    )
-    -> Result<phalcom_compiler_artifact::executable::staging::StagedExecutableSectionV1, crate::artifact::capture::ExecutableCaptureError> {
+    ) -> Result<phalcom_compiler_artifact::executable::staging::StagedExecutableSectionV1, crate::artifact::capture::ExecutableCaptureError> {
         let mut capture = crate::artifact::capture::ExecutableImageCapture::new(canonical);
         let mut vm = Self::try_new_from_source_with_output_capture_and_program(
             NativeInstallMode::DescriptorOnly,
@@ -230,8 +229,7 @@ impl VM {
     ///
     /// Panics if the canonical Universe fails to build or bootstrap.
     pub fn new_from_source() -> Self {
-        Self::try_new_from_source_with_output_capture(NativeInstallMode::DescriptorOnly, Box::new(StdoutOutput), None)
-            .unwrap_or_else(|error| panic!("{error}"))
+        Self::try_new_from_source_with_output_capture(NativeInstallMode::DescriptorOnly, Box::new(StdoutOutput), None).unwrap_or_else(|error| panic!("{error}"))
     }
 
     fn try_new_from_source_with_output_capture(
@@ -260,8 +258,9 @@ impl VM {
                 trace_semantic_bootstrap!("canonical universe start");
                 let canonical = match canonical {
                     Some(program) => program,
-                    None => crate::modules::canonical_universe_program()
-                        .map_err(|error| crate::error::VmBootstrapError::CanonicalUniverse(error.to_string()))?,
+                    None => {
+                        crate::modules::canonical_universe_program().map_err(|error| crate::error::VmBootstrapError::CanonicalUniverse(error.to_string()))?
+                    }
                 };
                 trace_semantic_bootstrap!("canonical universe complete");
                 #[cfg(any(test, feature = "test-timings"))]
@@ -304,8 +303,7 @@ impl VM {
                 // `install_primitives` so a reopen can call the primitives it wraps
                 // (e.g. `List.at(_:)` calling `at_(_:)`).
                 trace_semantic_bootstrap!("source module execution start");
-                vm.run_universe_modules(canonical, capture.as_deref_mut())
-                    .map_err(crate::error::VmBootstrapError::Runtime)?;
+                vm.run_universe_modules(canonical, capture).map_err(crate::error::VmBootstrapError::Runtime)?;
                 trace_semantic_bootstrap!("source module execution complete");
                 crate::native::install::install_source_owned_primitives(&mut vm, canonical.source_index()).map_err(crate::error::VmBootstrapError::Runtime)?;
                 trace_semantic_bootstrap!("source primitives complete");
@@ -453,8 +451,8 @@ impl VM {
         vm: &mut Self,
         native_install_mode: NativeInstallMode,
     ) -> Result<(), crate::error::VmBootstrapError> {
-        let universe_pkg = crate::modules::builtin_materialize::install_universe_native_bindings_from_registry(vm)
-            .map_err(crate::error::VmBootstrapError::Runtime)?;
+        let universe_pkg =
+            crate::modules::builtin_materialize::install_universe_native_bindings_from_registry(vm).map_err(crate::error::VmBootstrapError::Runtime)?;
         Self::finish_native_runtime(vm, native_install_mode, universe_pkg)
     }
 
@@ -673,7 +671,7 @@ impl VM {
             self.bind_canonical_variant_aliases()
                 .map_err(|error| crate::error::RuntimeError::Internal(format!("failed to refresh canonical variant aliases: {error}")))?;
         }
-        if let Some(capture) = capture.as_deref_mut() {
+        if let Some(capture) = capture {
             for id in canonical.program().modules.keys().filter(|id| !canonical.bootstrap_order().contains(id)) {
                 let closure = self.compile_universe_module(canonical, id)?;
                 capture.capture_module(self, canonical, id, closure);
@@ -1411,7 +1409,10 @@ mod tests {
 
         assert_eq!(crate::modules::canonical_universe::SOURCE_INDEX_BUILDS.load(Ordering::Relaxed), 1);
         assert_eq!(crate::modules::canonical_universe::NATIVE_CONTRACT_VERIFICATIONS.load(Ordering::Relaxed), 1);
-        assert_eq!(crate::modules::canonical_universe::CANONICAL_LINKS.load(Ordering::Relaxed), canonical_links_before);
+        assert_eq!(
+            crate::modules::canonical_universe::CANONICAL_LINKS.load(Ordering::Relaxed),
+            canonical_links_before
+        );
         assert_eq!(
             crate::modules::canonical_universe::CANONICAL_SEMANTIC_ANALYSES.load(Ordering::Relaxed),
             canonical_analyses_before

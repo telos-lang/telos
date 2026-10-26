@@ -63,14 +63,7 @@ pub fn analyze_static_body_with_module_bindings(
         }
     }
     let binding_fingerprint = module_bindings.product_fingerprint(context.store);
-    let mut checked = analyze_static_body_inner(
-        context,
-        definition,
-        &readable,
-        &stable_bindings,
-        Some(binding_fingerprint),
-        intrinsics,
-    );
+    let mut checked = analyze_static_body_inner(context, definition, &readable, &stable_bindings, Some(binding_fingerprint), intrinsics);
     let mut dependencies = checked.dependencies.to_vec();
     dependencies.push(crate::checker::analysis::SemanticDependency::ModuleStaticBindings(
         module_bindings.module().clone(),

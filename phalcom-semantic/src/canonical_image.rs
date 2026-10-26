@@ -4,8 +4,8 @@
 //! then freezes only after its database transaction commits. This module never
 //! calls the core compiler and never installs its snapshot in a local session.
 
-use crate::canonical_baseline::{CanonicalUniverseSemanticBaseline, canonical_universe_semantic_baseline};
 use crate::artifact::projection::ArtifactProjectionScope;
+use crate::canonical_baseline::{CanonicalUniverseSemanticBaseline, canonical_universe_semantic_baseline};
 use crate::db::{DependencyEdge, InputFingerprint, ProductFingerprint, QueryKey, QueryKind, QueryState, SemanticDb, SemanticProduct};
 use crate::declarations::TypeDeclarationShell;
 use crate::identity::{DeclarationId, WorkspaceId};
@@ -628,10 +628,7 @@ impl CanonicalDependencyFingerprints {
 
     /// Copies exact dependency evidence into an independently owned frozen
     /// representation under the caller's allocation transaction.
-    pub fn clone_with_allocation_budget(
-        &self,
-        allocations: &mut AllocationBudget,
-    ) -> Result<Self, CanonicalImageError> {
+    pub fn clone_with_allocation_budget(&self, allocations: &mut AllocationBudget) -> Result<Self, CanonicalImageError> {
         let mut values = allocations.vector::<(QueryKey, ProductFingerprint)>(self.iter().count())?;
         for (key, fingerprint) in self.iter() {
             values.push((key.clone_with_allocation_budget(allocations)?, *fingerprint));
@@ -1239,10 +1236,18 @@ impl ExternalSemanticQueryGeneration {
         })
     }
 
-    pub fn world(&self) -> &CanonicalSemanticWorldId { &self.world }
-    pub fn snapshot(&self) -> &Arc<SemanticSnapshot> { &self.snapshot }
-    pub fn queries(&self) -> &Arc<CanonicalSemanticQueryImage> { &self.queries }
-    pub fn dependency_fingerprints(&self) -> &Arc<CanonicalDependencyFingerprints> { &self.dependency_fingerprints }
+    pub fn world(&self) -> &CanonicalSemanticWorldId {
+        &self.world
+    }
+    pub fn snapshot(&self) -> &Arc<SemanticSnapshot> {
+        &self.snapshot
+    }
+    pub fn queries(&self) -> &Arc<CanonicalSemanticQueryImage> {
+        &self.queries
+    }
+    pub fn dependency_fingerprints(&self) -> &Arc<CanonicalDependencyFingerprints> {
+        &self.dependency_fingerprints
+    }
 }
 
 /// Generic immutable external query authority for one or more artifact worlds.
@@ -1285,9 +1290,9 @@ impl ExternalSemanticQueryCatalogue {
         allocations: &mut AllocationBudget,
     ) -> Result<Self, CanonicalImageError> {
         let query_count = generations.iter().try_fold(0usize, |total, generation| {
-            total.checked_add(generation.queries.len()).ok_or(CanonicalImageError::Allocation(
-                phalcom_type_meta::allocation::AllocationError::Overflow,
-            ))
+            total
+                .checked_add(generation.queries.len())
+                .ok_or(CanonicalImageError::Allocation(phalcom_type_meta::allocation::AllocationError::Overflow))
         })?;
         let dependency_count = generations.iter().try_fold(query_count, |total, generation| {
             total
@@ -1318,9 +1323,7 @@ impl ExternalSemanticQueryCatalogue {
             ));
         }
         let query_owners = BudgetedSortedMap::from_sorted_entries(owners).map_err(|error| match error {
-            SortedMapEntriesError::DuplicateKey => CanonicalImageError::IncompletePublication(
-                "duplicate immutable query owner".into(),
-            ),
+            SortedMapEntriesError::DuplicateKey => CanonicalImageError::IncompletePublication("duplicate immutable query owner".into()),
             SortedMapEntriesError::OutOfOrder => unreachable!("query owners were sorted before frozen construction"),
         })?;
 
@@ -1340,9 +1343,7 @@ impl ExternalSemanticQueryCatalogue {
             merged.push((key, fingerprint));
         }
         let dependency_fingerprints = BudgetedSortedMap::from_sorted_entries(merged).map_err(|error| match error {
-            SortedMapEntriesError::DuplicateKey => CanonicalImageError::IncompletePublication(
-                "duplicate immutable dependency fingerprint".into(),
-            ),
+            SortedMapEntriesError::DuplicateKey => CanonicalImageError::IncompletePublication("duplicate immutable dependency fingerprint".into()),
             SortedMapEntriesError::OutOfOrder => unreachable!("dependency evidence was sorted before frozen construction"),
         })?;
 
@@ -1353,7 +1354,9 @@ impl ExternalSemanticQueryCatalogue {
         })
     }
 
-    pub fn generations(&self) -> &[ExternalSemanticQueryGeneration] { &self.generations }
+    pub fn generations(&self) -> &[ExternalSemanticQueryGeneration] {
+        &self.generations
+    }
 
     pub(crate) fn entry(&self, key: &QueryKey) -> Option<&CanonicalQueryEntry> {
         let owner = *self.query_owners.get(key)?;
@@ -1378,8 +1381,12 @@ pub enum ImmutableSemanticQueryAuthority {
 }
 
 impl ImmutableSemanticQueryAuthority {
-    pub fn from_universe(image: Arc<CanonicalUniverseFormalImage>) -> Self { Self::Universe(image) }
-    pub fn from_external(catalogue: Arc<ExternalSemanticQueryCatalogue>) -> Self { Self::External(catalogue) }
+    pub fn from_universe(image: Arc<CanonicalUniverseFormalImage>) -> Self {
+        Self::Universe(image)
+    }
+    pub fn from_external(catalogue: Arc<ExternalSemanticQueryCatalogue>) -> Self {
+        Self::External(catalogue)
+    }
 
     pub fn as_universe(&self) -> Option<&Arc<CanonicalUniverseFormalImage>> {
         match self {
@@ -1426,6 +1433,7 @@ pub struct CanonicalUniverseFormalImage {
     world: CanonicalSemanticWorldId,
     modules: Arc<CanonicalExternalModuleWorld>,
     build_sources: BTreeMap<ModuleId, Arc<phalcom_modules::ParsedModuleUnit>>,
+    #[expect(dead_code, reason = "retained with the image for source presentation of builtin modules")]
     presentation_provider: Option<UniverseSourceProvider>,
     snapshot: Arc<SemanticSnapshot>,
     queries: Arc<CanonicalSemanticQueryImage>,
@@ -1445,6 +1453,7 @@ impl CanonicalUniverseFormalImage {
     }
 
     /// Optional source-backed tooling capability; never used for canonical linking.
+    #[expect(dead_code, reason = "source lookup consumer is not yet wired to formal images")]
     pub(crate) fn presentation_provider(&self) -> Option<&UniverseSourceProvider> {
         self.presentation_provider.as_ref()
     }
@@ -1807,8 +1816,9 @@ fn build_with_session(
     session: &mut SemanticWorkspaceSession,
     module_graph_changed: bool,
 ) -> Result<Arc<CanonicalUniverseFormalImage>, CanonicalImageError> {
-    let modules = Arc::new(CanonicalModuleProducts::capture(provider, crate::session::canonical_universe_linked_program(provider))
-        .map_err(CanonicalImageError::ModuleProducts)?);
+    let modules = Arc::new(
+        CanonicalModuleProducts::capture(provider, crate::session::canonical_universe_linked_program(provider)).map_err(CanonicalImageError::ModuleProducts)?,
+    );
     let semantic_linked = canonical_semantic_linked_program(provider, &modules)?;
     let world = CanonicalSemanticWorldId::for_source_world(
         modules.source_fingerprint(),
@@ -1893,9 +1903,18 @@ pub(crate) fn aggregate_structural_fingerprint(snapshot: &SemanticSnapshot, key:
         QueryKey::ConformanceDispatch(id) => {
             crate::trait_dispatch::conformance_dispatch_fingerprint(&snapshot.conformance_witness_plans, &snapshot.derived_conformance_rules, id)
         }
-        QueryKey::CallableSignature(id) => snapshot.callable_signatures.get(id).map(|signature| fingerprint::callable_signature_product_fingerprint(signature, &snapshot.store)),
-        QueryKey::FieldSignature(id) => snapshot.field_signatures.get(id).map(|signature| fingerprint::field_signature_product_fingerprint(signature, &snapshot.store)),
-        QueryKey::DeclarationSurface(id) => snapshot.dispatch.get_surface(id).map(|surface| fingerprint::declaration_surface_product_fingerprint(surface, &snapshot.store)),
+        QueryKey::CallableSignature(id) => snapshot
+            .callable_signatures
+            .get(id)
+            .map(|signature| fingerprint::callable_signature_product_fingerprint(signature, &snapshot.store)),
+        QueryKey::FieldSignature(id) => snapshot
+            .field_signatures
+            .get(id)
+            .map(|signature| fingerprint::field_signature_product_fingerprint(signature, &snapshot.store)),
+        QueryKey::DeclarationSurface(id) => snapshot
+            .dispatch
+            .get_surface(id)
+            .map(|surface| fingerprint::declaration_surface_product_fingerprint(surface, &snapshot.store)),
         QueryKey::TypeMemberDeclaration(id) => snapshot
             .type_member_declarations
             .get(id)
@@ -2134,41 +2153,21 @@ mod tests {
 
         let scope = ArtifactProjectionScope::new([owned_callable.module().clone()]);
         let external_lookup = |key: &QueryKey| (key == &external_key).then_some(external_fingerprint);
-        let frozen = CanonicalSemanticQueryImage::freeze_with_scope(
-            &db,
-            image.world.clone(),
-            image.snapshot(),
-            image.modules(),
-            &scope,
-            Some(&external_lookup),
-        )
-        .unwrap();
+        let frozen =
+            CanonicalSemanticQueryImage::freeze_with_scope(&db, image.world.clone(), image.snapshot(), image.modules(), &scope, Some(&external_lookup))
+                .unwrap();
         assert_eq!(frozen.len(), 1);
         assert!(frozen.entry(&owned_key).is_some());
         assert!(frozen.entry(&external_key).is_none());
 
-        let fingerprints = aggregate_dependency_fingerprints_with_scope(
-            &db,
-            image.snapshot(),
-            &frozen,
-            &scope,
-            Some(&external_lookup),
-        )
-        .unwrap();
+        let fingerprints = aggregate_dependency_fingerprints_with_scope(&db, image.snapshot(), &frozen, &scope, Some(&external_lookup)).unwrap();
         assert_eq!(fingerprints.get(&owned_key), Some(&owned_fingerprint));
         assert_eq!(fingerprints.get(&external_key), Some(&external_fingerprint));
         assert!(fingerprints.keys().all(|key| scope.owns_query(key) || key == &external_key));
 
         let missing = |_key: &QueryKey| None;
-        let missing = CanonicalSemanticQueryImage::freeze_with_scope(
-            &db,
-            image.world.clone(),
-            image.snapshot(),
-            image.modules(),
-            &scope,
-            Some(&missing),
-        )
-        .unwrap_err();
+        let missing =
+            CanonicalSemanticQueryImage::freeze_with_scope(&db, image.world.clone(), image.snapshot(), image.modules(), &scope, Some(&missing)).unwrap_err();
         assert!(missing.to_string().contains("unresolved external query dependency"));
 
         let wrong = if external_fingerprint == ProductFingerprint::new(0) {
@@ -2177,15 +2176,8 @@ mod tests {
             ProductFingerprint::new(0)
         };
         let mismatched = |_key: &QueryKey| Some(wrong);
-        let mismatched = CanonicalSemanticQueryImage::freeze_with_scope(
-            &db,
-            image.world.clone(),
-            image.snapshot(),
-            image.modules(),
-            &scope,
-            Some(&mismatched),
-        )
-        .unwrap_err();
+        let mismatched =
+            CanonicalSemanticQueryImage::freeze_with_scope(&db, image.world.clone(), image.snapshot(), image.modules(), &scope, Some(&mismatched)).unwrap_err();
         assert!(mismatched.to_string().contains("external query dependency fingerprint mismatch"));
     }
 
@@ -2243,18 +2235,15 @@ mod tests {
         loop {
             let keep = retained
                 .iter()
-                .filter_map(|(key, entry)| {
-                    entry
-                        .dependencies
-                        .iter()
-                        .all(|edge| {
-                            &edge.dependent == key
-                                && retained
-                                    .get(&edge.dependency)
-                                    .is_some_and(|dependency| dependency.product_fingerprint == edge.observed_fingerprint)
-                        })
-                        .then(|| key.clone())
+                .filter(|&(key, entry)| {
+                    entry.dependencies.iter().all(|edge| {
+                        &edge.dependent == key
+                            && retained
+                                .get(&edge.dependency)
+                                .is_some_and(|dependency| dependency.product_fingerprint == edge.observed_fingerprint)
+                    })
                 })
+                .map(|(key, _)| key.clone())
                 .collect::<BTreeSet<_>>();
             if keep.len() == retained.len() {
                 break;
@@ -2459,16 +2448,9 @@ mod tests {
             &mut allocations,
         )
         .unwrap();
-        let catalogue = ExternalSemanticQueryCatalogue::from_generations_with_allocation_budget(
-            vec![generation],
-            &mut allocations,
-        )
-        .unwrap();
+        let catalogue = ExternalSemanticQueryCatalogue::from_generations_with_allocation_budget(vec![generation], &mut allocations).unwrap();
         let catalogue = Arc::new(catalogue);
-        let mut db = SemanticDb::with_external_query_catalogue(
-            crate::identity::WorkspaceId::from_raw(91),
-            Arc::clone(&catalogue),
-        );
+        let mut db = SemanticDb::with_external_query_catalogue(crate::identity::WorkspaceId::from_raw(91), Arc::clone(&catalogue));
 
         assert!(db.canonical_image().is_none(), "external authority must not impersonate the Universe image");
         assert!(db.immutable_query_authority().is_some());
@@ -2501,11 +2483,8 @@ mod tests {
         };
         let first = make_generation(&mut allocations);
         let second = make_generation(&mut allocations);
-        let error = ExternalSemanticQueryCatalogue::from_generations_with_allocation_budget(
-            vec![first, second],
-            &mut allocations,
-        )
-        .expect_err("two immutable generations may not own the same query key");
+        let error = ExternalSemanticQueryCatalogue::from_generations_with_allocation_budget(vec![first, second], &mut allocations)
+            .expect_err("two immutable generations may not own the same query key");
         assert!(error.to_string().contains("multiple immutable artifact generations"));
     }
 
@@ -2558,11 +2537,8 @@ mod tests {
         )
         .unwrap();
 
-        let error = ExternalSemanticQueryCatalogue::from_generations_with_allocation_budget(
-            vec![first, second],
-            &mut allocations,
-        )
-        .expect_err("conflicting immutable dependency evidence must fail closed");
+        let error = ExternalSemanticQueryCatalogue::from_generations_with_allocation_budget(vec![first, second], &mut allocations)
+            .expect_err("conflicting immutable dependency evidence must fail closed");
         assert!(error.to_string().contains("disagree on dependency fingerprint"));
     }
 

@@ -138,6 +138,11 @@ pub enum CompilerError {
     #[error("{0}")]
     Message(String),
 
+    /// A field-style access appears outside a class body that supplies the
+    /// field-layout context needed for lowering.
+    #[error("field access `{field}` is only available within a class body")]
+    FieldRequiresClassContext { field: String, span: SourceRange },
+
     /// A field read whose name is in no assignment set in the class (ADR-0011).
     #[error("Read-before-write: field '{0}' is used before being assigned anywhere in this class.")]
     ReadBeforeWrite(String),

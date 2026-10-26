@@ -349,6 +349,10 @@ impl ConstructorInitializationTable {
         self.local_len() + self.parent_len()
     }
 
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
     /// Iterates only locally published construction paths.
     pub fn iter_local(&self) -> impl Iterator<Item = (&CallableId, &ConstructorInitializationProduct)> {
         self.by_factory.iter()
@@ -938,7 +942,7 @@ impl CallableSignatureTable {
                 .frozen
                 .iter()
                 .flat_map(|frozen| frozen.entries.iter())
-                .filter(move |signature| &signature.callable.owner == &owner)
+                .filter(move |signature| signature.callable.owner == owner)
                 .map(|signature| (&signature.callable, signature));
             local.chain(frozen)
         })
@@ -1044,7 +1048,7 @@ impl FieldSignatureTable {
 
     pub fn insert(&mut self, sig: FieldSemanticSignature) {
         debug_assert!(
-            self.parent.as_ref().map_or(true, |parent| parent.get(&sig.field).is_none())
+            self.parent.as_ref().is_none_or(|parent| parent.get(&sig.field).is_none())
                 && self.frozen.as_ref().is_none_or(|entries| !entries.contains_key(&sig.field)),
             "local mutation cannot overwrite canonical parent field: {:?}",
             sig.field

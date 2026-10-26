@@ -14,10 +14,10 @@ use phalcom_compiler_artifact::identity::TeloscPackageIdentity;
 use phalcom_compiler_artifact::limits::ValidationLimits;
 use phalcom_compiler_artifact::presentation::{DocumentationRetentionV1, PortableDocDirectiveV1, PortableDocumentationRecordV1, PresentationSectionV1};
 use phalcom_core::modules::{ArtifactPresentationPolicy, PackageDocDiagnostic, load_artifact_presentation};
-use telos_doc_site::label::{owner_label, reference_label};
-use telos_doc_site::{CompilerDiagnostic, PackageLabel, SiteInput, SiteLimits};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
+use telos_doc_site::label::{owner_label, reference_label};
+use telos_doc_site::{CompilerDiagnostic, PackageLabel, SiteInput, SiteLimits};
 
 /// One rendered documentation entry.
 struct Entry {
@@ -67,9 +67,25 @@ fn entry_of(record: &PortableDocumentationRecordV1) -> Entry {
     let examples = record
         .examples
         .iter()
-        .map(|example| (if example.language.is_empty() { "phalcom".to_owned() } else { example.language.to_string() }, example.source.to_string()))
+        .map(|example| {
+            (
+                if example.language.is_empty() {
+                    "phalcom".to_owned()
+                } else {
+                    example.language.to_string()
+                },
+                example.source.to_string(),
+            )
+        })
         .collect();
-    Entry { kind, name, summary, body, directives, examples }
+    Entry {
+        kind,
+        name,
+        summary,
+        body,
+        directives,
+        examples,
+    }
 }
 
 fn model_of(source: String, package: PackageLabel, section: &PresentationSectionV1, diagnostics: Vec<PackageDocDiagnostic>) -> DocModel {
@@ -167,7 +183,12 @@ fn render_markdown(model: &DocModel) -> String {
             let _ = writeln!(out, "{}\n", entry.body);
         }
         for (kind, name, text) in &entry.directives {
-            let _ = writeln!(out, "- **@{kind}**{}{}", if name.is_empty() { String::new() } else { format!(" `{name}`") }, if text.is_empty() { String::new() } else { format!(" {text}") });
+            let _ = writeln!(
+                out,
+                "- **@{kind}**{}{}",
+                if name.is_empty() { String::new() } else { format!(" `{name}`") },
+                if text.is_empty() { String::new() } else { format!(" {text}") }
+            );
         }
         if !entry.directives.is_empty() {
             out.push('\n');
@@ -195,7 +216,11 @@ fn escape_html(text: &str) -> String {
 
 fn render_html(model: &DocModel) -> String {
     let mut out = String::new();
-    let _ = writeln!(out, "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>{}</title>\n</head>\n<body>", escape_html(&model.source));
+    let _ = writeln!(
+        out,
+        "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>{}</title>\n</head>\n<body>",
+        escape_html(&model.source)
+    );
     let _ = writeln!(out, "<h1>{}</h1>", escape_html(&model.source));
     let _ = writeln!(
         out,
@@ -205,7 +230,12 @@ fn render_html(model: &DocModel) -> String {
         model.total
     );
     for entry in &model.entries {
-        let _ = writeln!(out, "<section>\n<h2><code>{}</code> <small>{}</small></h2>", escape_html(&entry.name), entry.kind);
+        let _ = writeln!(
+            out,
+            "<section>\n<h2><code>{}</code> <small>{}</small></h2>",
+            escape_html(&entry.name),
+            entry.kind
+        );
         if let Some(summary) = &entry.summary {
             let _ = writeln!(out, "<p>{}</p>", escape_html(summary));
         }
@@ -220,7 +250,12 @@ fn render_html(model: &DocModel) -> String {
             out.push_str("</ul>\n");
         }
         for (language, source) in &entry.examples {
-            let _ = writeln!(out, "<pre><code class=\"language-{}\">{}</code></pre>", escape_html(language), escape_html(source));
+            let _ = writeln!(
+                out,
+                "<pre><code class=\"language-{}\">{}</code></pre>",
+                escape_html(language),
+                escape_html(source)
+            );
         }
         out.push_str("</section>\n");
     }
@@ -327,21 +362,37 @@ pub fn doc(args: &DocArgs) -> Result<(), CliError> {
         for problem in &problems {
             eprintln!("{problem}");
         }
-        return if problems.is_empty() { Ok(()) } else { Err(CliError::documentation(format!("{} site problem(s)", problems.len()))) };
+        return if problems.is_empty() {
+            Ok(())
+        } else {
+            Err(CliError::documentation(format!("{} site problem(s)", problems.len())))
+        };
     }
     let limits = ValidationLimits::default();
     let model = match &args.source {
         DocSource::Artifact { artifact } => {
             let bytes = std::fs::read(artifact).map_err(|error| CliError::io(format!("{}: {error}", artifact.display())))?;
-            let section = load_artifact_presentation(&bytes, ArtifactPresentationPolicy::Documentation, &limits)?
-                .ok_or_else(|| CliError::artifact(format!("{} retains no documentation (compile with --documentation public or all)", artifact.display())))?;
+            let section = load_artifact_presentation(&bytes, ArtifactPresentationPolicy::Documentation, &limits)?.ok_or_else(|| {
+                CliError::artifact(format!(
+                    "{} retains no documentation (compile with --documentation public or all)",
+                    artifact.display()
+                ))
+            })?;
             let package = artifact_package_label(&bytes, &limits)?;
             model_of(artifact.display().to_string(), package, &section, Vec::new())
         }
         DocSource::Source(input) => {
             let documentation = prepare_documentation(input.as_ref())?;
-            let package = PackageLabel { name: input.name.clone(), version: input.version.clone() };
-            model_of(format!("{} {}", input.name, input.version), package, &documentation.section, documentation.diagnostics)
+            let package = PackageLabel {
+                name: input.name.clone(),
+                version: input.version.clone(),
+            };
+            model_of(
+                format!("{} {}", input.name, input.version),
+                package,
+                &documentation.section,
+                documentation.diagnostics,
+            )
         }
         DocSource::CheckSite { .. } => unreachable!("handled above"),
     };
@@ -377,19 +428,39 @@ fn deliver(model: &DocModel, args: &DocArgs) -> Result<(), CliError> {
     let diagnostics = model
         .diagnostics
         .iter()
-        .map(|d| CompilerDiagnostic { module: d.module.clone(), line: d.line, column: d.column, code: d.code.clone(), severity: d.severity.clone(), message: d.message.clone() })
+        .map(|d| CompilerDiagnostic {
+            module: d.module.clone(),
+            line: d.line,
+            column: d.column,
+            code: d.code.clone(),
+            severity: d.severity.clone(),
+            message: d.message.clone(),
+        })
         .collect::<Vec<_>>();
-    let input = SiteInput { package: model.package.clone(), section: &model.section, diagnostics: &diagnostics, limits: SiteLimits::default() };
-    let loaded = args.with_artifact.iter().map(|spec| crate::input::load_doc_dependency(spec)).collect::<Result<Vec<_>, _>>()?;
+    let input = SiteInput {
+        package: model.package.clone(),
+        section: &model.section,
+        diagnostics: &diagnostics,
+        limits: SiteLimits::default(),
+    };
+    let loaded = args
+        .with_artifact
+        .iter()
+        .map(|spec| crate::input::load_doc_dependency(spec))
+        .collect::<Result<Vec<_>, _>>()?;
     let dependencies = loaded
         .iter()
         .map(|dependency| telos_doc_site::Dependency {
-            package: PackageLabel { name: dependency.name.clone(), version: dependency.version.clone() },
+            package: PackageLabel {
+                name: dependency.name.clone(),
+                version: dependency.version.clone(),
+            },
             namespace: dependency.namespace.clone(),
             section: dependency.section.as_ref(),
         })
         .collect::<Vec<_>>();
-    let site = telos_doc_site::generate_composed(&input, &dependencies).map_err(|error| CliError::documentation(format!("cannot generate the site: {error}")))?;
+    let site =
+        telos_doc_site::generate_composed(&input, &dependencies).map_err(|error| CliError::documentation(format!("cannot generate the site: {error}")))?;
     for diagnostic in &site.diagnostics {
         eprintln!("warning: {} [{}] {}", diagnostic.owner, diagnostic.code, diagnostic.message);
     }
@@ -401,10 +472,18 @@ fn deliver(model: &DocModel, args: &DocArgs) -> Result<(), CliError> {
 
 /// Projects the `ApiDocBundle`, and for `--format web` builds the React site from it.
 fn deliver_bundle(model: &DocModel, args: &DocArgs) -> Result<(), CliError> {
-    let input = SiteInput { package: model.package.clone(), section: &model.section, diagnostics: &[], limits: SiteLimits::default() };
+    let input = SiteInput {
+        package: model.package.clone(),
+        section: &model.section,
+        diagnostics: &[],
+        limits: SiteLimits::default(),
+    };
     let bundle = telos_doc_site::generate_bundle(&input).map_err(|error| CliError::documentation(format!("cannot project the bundle: {error}")))?;
     if bundle.omitted_implementations > 0 {
-        eprintln!("warning: {} documented implementation callable(s) are not part of bundle schema 1", bundle.omitted_implementations);
+        eprintln!(
+            "warning: {} documented implementation callable(s) are not part of bundle schema 1",
+            bundle.omitted_implementations
+        );
     }
     if args.format == DocFormat::Web {
         let Some(output) = args.output.as_deref() else {
@@ -417,7 +496,11 @@ fn deliver_bundle(model: &DocModel, args: &DocArgs) -> Result<(), CliError> {
     match args.output.as_deref() {
         None => emit(&bundle.json, None, DocFormat::Bundle),
         Some(output) => {
-            let file = if output.is_dir() || output.extension().is_none() { output.join("api-docs.json") } else { output.to_path_buf() };
+            let file = if output.is_dir() || output.extension().is_none() {
+                output.join("api-docs.json")
+            } else {
+                output.to_path_buf()
+            };
             if let Some(parent) = file.parent().filter(|parent| !parent.as_os_str().is_empty()) {
                 std::fs::create_dir_all(parent).map_err(|error| CliError::io(format!("{}: {error}", parent.display())))?;
             }
@@ -432,8 +515,14 @@ fn deliver_bundle(model: &DocModel, args: &DocArgs) -> Result<(), CliError> {
 fn artifact_package_label(bytes: &[u8], limits: &ValidationLimits) -> Result<PackageLabel, CliError> {
     let view = TeloscContainerView::parse(bytes, limits).map_err(|error| CliError::artifact(error.to_string()))?;
     Ok(match &view.header().package_identity {
-        TeloscPackageIdentity::Package { package, version } => PackageLabel { name: package.to_string(), version: version.to_string() },
-        TeloscPackageIdentity::Builtin { namespace, version } => PackageLabel { name: namespace.to_string(), version: version.to_string() },
+        TeloscPackageIdentity::Package { package, version } => PackageLabel {
+            name: package.to_string(),
+            version: version.to_string(),
+        },
+        TeloscPackageIdentity::Builtin { namespace, version } => PackageLabel {
+            name: namespace.to_string(),
+            version: version.to_string(),
+        },
     })
 }
 

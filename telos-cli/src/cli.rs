@@ -1,6 +1,8 @@
 //! Argument model of the `telos` command line.
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
+use phalcom_core::diagnostics::style::ColorMode;
+use phalcom_semantic::DiagnosticDetail;
 use std::path::PathBuf;
 
 fn version_string() -> &'static str {
@@ -15,9 +17,46 @@ fn version_string() -> &'static str {
 #[derive(Debug, Parser)]
 #[command(name = "telos", version = version_string(), about)]
 pub struct Cli {
+    /// Resolve diagnostic color automatically, always, or never.
+    #[arg(long, value_enum, default_value_t = ColorMode::Auto, global = true)]
+    pub color: ColorMode,
+    /// Use ASCII-only source borders and disable color unless `--color=always` is set.
+    #[arg(long, global = true)]
+    pub plain: bool,
+    /// Amount of semantic evidence to include.
+    #[arg(long, value_enum, default_value_t = DiagnosticDetailArg::Explain, global = true)]
+    pub diagnostic_detail: DiagnosticDetailArg,
+    /// Emit terminal text or newline-delimited JSON diagnostics.
+    #[arg(long, value_enum, default_value_t = DiagnosticFormatArg::Text, global = true)]
+    pub diagnostic_format: DiagnosticFormatArg,
     /// The operation to perform.
     #[command(subcommand)]
     pub command: Command,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, ValueEnum)]
+pub enum DiagnosticDetailArg {
+    Compact,
+    #[default]
+    Explain,
+    Trace,
+}
+
+impl From<DiagnosticDetailArg> for DiagnosticDetail {
+    fn from(value: DiagnosticDetailArg) -> Self {
+        match value {
+            DiagnosticDetailArg::Compact => Self::Compact,
+            DiagnosticDetailArg::Explain => Self::Explain,
+            DiagnosticDetailArg::Trace => Self::Trace,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, ValueEnum)]
+pub enum DiagnosticFormatArg {
+    #[default]
+    Text,
+    Json,
 }
 
 /// The driver's commands.

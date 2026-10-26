@@ -65,18 +65,10 @@ pub(crate) fn project_semantic_pool(
             ),
         );
     }
-    for (index, (semantic, runtime)) in source
-        .trait_invocations
-        .iter()
-        .zip(&source.runtime_trait_invocations)
-        .enumerate()
-    {
+    for (index, (semantic, runtime)) in source.trait_invocations.iter().zip(&source.runtime_trait_invocations).enumerate() {
         let expected = crate::chunk::ExecutableTraitInvocationSpec::from_semantic(semantic);
         if &expected != runtime {
-            return fail(
-                "trait_invocations",
-                format!("semantic/runtime trait invocation slot {index} disagrees"),
-            );
+            return fail("trait_invocations", format!("semantic/runtime trait invocation slot {index} disagrees"));
         }
     }
 
@@ -262,6 +254,10 @@ fn portable_kind_recipe_key(
     Ok(key)
 }
 
+#[allow(
+    clippy::too_many_arguments,
+    reason = "Recursive structural hashing keeps parallel type and kind relocation state explicit"
+)]
 fn portable_type_recipe_key(
     recipes: &[PortableTypeRecipeV1],
     kind_recipes: &[PortableKindRecipeV1],
@@ -1334,6 +1330,160 @@ fn empty_pool() -> PortableSemanticPoolV1 {
     }
 }
 
+fn portable_layout(layout: &crate::product::ProductLayoutSpec) -> PortableProductLayoutV1 {
+    PortableProductLayoutV1 {
+        components: layout
+            .components
+            .iter()
+            .map(|component| PortableProductComponentV1 {
+                logical_index: component.logical_index,
+                repr: match component.repr {
+                    crate::product::ProductSlotRepr::Int64 => PortableProductSlotReprV1::Int64,
+                    crate::product::ProductSlotRepr::Float64 => PortableProductSlotReprV1::Float64,
+                    crate::product::ProductSlotRepr::Bool => PortableProductSlotReprV1::Bool,
+                    crate::product::ProductSlotRepr::Symbol => PortableProductSlotReprV1::Symbol,
+                    crate::product::ProductSlotRepr::Value => PortableProductSlotReprV1::Value,
+                },
+            })
+            .collect(),
+    }
+}
+
+fn portable_operation(operation: &phalcom_semantic::types::family::FamilyOperationShape) -> PortableFamilyOperationV1 {
+    use phalcom_common::selector::{SelectorKind, SelectorSlot};
+    PortableFamilyOperationV1 {
+        kind: match operation.kind {
+            SelectorKind::Getter => PortableSelectorKindV1::Getter,
+            SelectorKind::Setter => PortableSelectorKindV1::Setter,
+            SelectorKind::Method => PortableSelectorKindV1::Method,
+            SelectorKind::SubscriptGet => PortableSelectorKindV1::SubscriptGet,
+            SelectorKind::SubscriptSet => PortableSelectorKindV1::SubscriptSet,
+        },
+        slots: operation
+            .slots
+            .iter()
+            .map(|slot| match slot {
+                SelectorSlot::Positional => PortableSelectorSlotV1::Positional,
+                SelectorSlot::Label(label) => PortableSelectorSlotV1::Label { label: label.clone() },
+            })
+            .collect(),
+    }
+}
+
+fn portable_rest_mode(mode: ExecutableRestMode) -> PortableRestModeV1 {
+    match mode {
+        ExecutableRestMode::None => PortableRestModeV1::None,
+        ExecutableRestMode::Positional => PortableRestModeV1::Positional,
+        ExecutableRestMode::Labeled => PortableRestModeV1::Labeled,
+        ExecutableRestMode::Complete => PortableRestModeV1::Complete,
+    }
+}
+
+fn portable_dispatch_side(side: phalcom_semantic::identity::DispatchSide) -> phalcom_type_meta::identity::StableDispatchSide {
+    match side {
+        phalcom_semantic::identity::DispatchSide::Instance => phalcom_type_meta::identity::StableDispatchSide::Instance,
+        phalcom_semantic::identity::DispatchSide::Class => phalcom_type_meta::identity::StableDispatchSide::Class,
+    }
+}
+
+fn portable_trait_requirement(requirement: &phalcom_semantic::traits::TraitRequirementId) -> PortableTraitRequirementV1 {
+    PortableTraitRequirementV1 {
+        owner: to_stable_declaration(&requirement.owner),
+        selector: requirement.selector.encode(),
+        side: portable_dispatch_side(requirement.side),
+    }
+}
+
+fn trait_requirement_order(left: &PortableTraitRequirementV1, right: &PortableTraitRequirementV1) -> std::cmp::Ordering {
+    (&left.owner, &left.selector, left.side).cmp(&(&right.owner, &right.selector, right.side))
+}
+
+fn portable_type_parameter(parameter: &phalcom_type_meta::StableTypeParameterRef) -> PortableTypeParameterRefV1 {
+    PortableTypeParameterRefV1 {
+        owner: match &parameter.owner {
+            StableTypeParameterOwnerRef::Declaration(owner) => PortableTypeParameterOwnerV1::Declaration { owner: owner.clone() },
+            StableTypeParameterOwnerRef::Callable(owner) => PortableTypeParameterOwnerV1::Callable { owner: owner.clone() },
+            StableTypeParameterOwnerRef::Impl(owner) => PortableTypeParameterOwnerV1::Implementation { owner: owner.clone() },
+        },
+        index: parameter.index,
+    }
+}
+
+fn exact_selector_pattern(selector: &phalcom_common::selector::Selector) -> SelectorPatternV1 {
+    let pattern = phalcom_common::selector::SelectorPattern {
+        base: selector.base.clone(),
+        kind: phalcom_common::selector::SelectorKindPattern::Exact(selector.kind),
+        prefix: selector.slots.clone(),
+        suffix: Box::new([]),
+        has_gap: false,
+    };
+    crate::artifact::project::project_selector_pattern(&pattern)
+}
+
+fn portable_field_key(key: &phalcom_semantic::field_key::FieldKey) -> PortableFieldKeyV1 {
+    match key {
+        phalcom_semantic::field_key::FieldKey::Symbol(text) => PortableFieldKeyV1::Symbol { text: text.to_string() },
+        phalcom_semantic::field_key::FieldKey::String(text) => PortableFieldKeyV1::String { text: text.to_string() },
+        phalcom_semantic::field_key::FieldKey::Int(value) => PortableFieldKeyV1::Integer {
+            decimal: value.to_bigint().to_string(),
+        },
+        phalcom_semantic::field_key::FieldKey::Bool(value) => PortableFieldKeyV1::Boolean { value: *value },
+    }
+}
+
+fn stable_class(vm: &crate::vm::VM, class: crate::heap::ClassId) -> ProjectionResult<StableClassRefV1> {
+    crate::artifact::project::project_class_reference(vm, class).map_err(|error| SemanticProjectionError {
+        family: "type_recipes",
+        reason: format!("class type has no stable semantic owner: {error}"),
+    })
+}
+
+fn stable_type_digest(fingerprint: Fingerprint128) -> [u8; 32] {
+    let mut hasher = blake3::Hasher::new_derive_key("phalcom.telosc.executable.semantic-type.v1");
+    hasher.update(fingerprint.as_bytes());
+    *hasher.finalize().as_bytes()
+}
+
+fn exact_metadata_digest(bundle: &phalcom_type_meta::SemanticMetadataBundle) -> ProjectionResult<[u8; 32]> {
+    let encoded = serde_json::to_vec(bundle).map_err(|error| SemanticProjectionError {
+        family: "data_constructions",
+        reason: format!("exact type metadata could not be fingerprinted: {error}"),
+    })?;
+    let mut hasher = blake3::Hasher::new_derive_key("phalcom.telosc.executable.exact-type-metadata.v1");
+    hasher.update(&encoded);
+    Ok(*hasher.finalize().as_bytes())
+}
+
+impl SemanticPoolProjector<'_> {
+    fn anonymous_product(
+        &mut self,
+        spec: &crate::modules::semantic_lowering::AnonymousProductConstructionLoweringSpec,
+    ) -> ProjectionResult<PortableAnonymousProductV1> {
+        let kind = match &spec.kind {
+            crate::modules::semantic_lowering::AnonymousProductConstructionKind::Tuple { positional_len, labels } => PortableAnonymousProductKindV1::Tuple {
+                positional_len: *positional_len,
+                labels: labels.iter().map(ToString::to_string).collect(),
+            },
+            crate::modules::semantic_lowering::AnonymousProductConstructionKind::Record {
+                logical_keys,
+                source_to_logical,
+            } => PortableAnonymousProductKindV1::Record {
+                logical_keys: logical_keys.iter().map(portable_field_key).collect(),
+                source_to_logical: source_to_logical.to_vec(),
+            },
+            crate::modules::semantic_lowering::AnonymousProductConstructionKind::Pack { positional_len, labels } => PortableAnonymousProductKindV1::Pack {
+                positional_len: *positional_len,
+                labels: labels.iter().map(ToString::to_string).collect(),
+            },
+        };
+        Ok(PortableAnonymousProductV1 {
+            kind,
+            layout: portable_layout(&spec.layout),
+            type_recipe: self.runtime_type_recipe(spec.type_recipe)?,
+        })
+    }
+}
+
 #[cfg(test)]
 mod type_recipe_canonicalization_tests {
     use super::*;
@@ -1538,159 +1688,5 @@ mod type_recipe_canonicalization_tests {
         assert_eq!(first.kind_recipes, second.kind_recipes);
         assert_eq!(first.kind_recipes.len(), 3, "equivalent kind recipes are interned once");
         assert_eq!(first.type_recipes, second.type_recipes);
-    }
-}
-
-fn portable_layout(layout: &crate::product::ProductLayoutSpec) -> PortableProductLayoutV1 {
-    PortableProductLayoutV1 {
-        components: layout
-            .components
-            .iter()
-            .map(|component| PortableProductComponentV1 {
-                logical_index: component.logical_index,
-                repr: match component.repr {
-                    crate::product::ProductSlotRepr::Int64 => PortableProductSlotReprV1::Int64,
-                    crate::product::ProductSlotRepr::Float64 => PortableProductSlotReprV1::Float64,
-                    crate::product::ProductSlotRepr::Bool => PortableProductSlotReprV1::Bool,
-                    crate::product::ProductSlotRepr::Symbol => PortableProductSlotReprV1::Symbol,
-                    crate::product::ProductSlotRepr::Value => PortableProductSlotReprV1::Value,
-                },
-            })
-            .collect(),
-    }
-}
-
-fn portable_operation(operation: &phalcom_semantic::types::family::FamilyOperationShape) -> PortableFamilyOperationV1 {
-    use phalcom_common::selector::{SelectorKind, SelectorSlot};
-    PortableFamilyOperationV1 {
-        kind: match operation.kind {
-            SelectorKind::Getter => PortableSelectorKindV1::Getter,
-            SelectorKind::Setter => PortableSelectorKindV1::Setter,
-            SelectorKind::Method => PortableSelectorKindV1::Method,
-            SelectorKind::SubscriptGet => PortableSelectorKindV1::SubscriptGet,
-            SelectorKind::SubscriptSet => PortableSelectorKindV1::SubscriptSet,
-        },
-        slots: operation
-            .slots
-            .iter()
-            .map(|slot| match slot {
-                SelectorSlot::Positional => PortableSelectorSlotV1::Positional,
-                SelectorSlot::Label(label) => PortableSelectorSlotV1::Label { label: label.clone() },
-            })
-            .collect(),
-    }
-}
-
-fn portable_rest_mode(mode: ExecutableRestMode) -> PortableRestModeV1 {
-    match mode {
-        ExecutableRestMode::None => PortableRestModeV1::None,
-        ExecutableRestMode::Positional => PortableRestModeV1::Positional,
-        ExecutableRestMode::Labeled => PortableRestModeV1::Labeled,
-        ExecutableRestMode::Complete => PortableRestModeV1::Complete,
-    }
-}
-
-fn portable_dispatch_side(side: phalcom_semantic::identity::DispatchSide) -> phalcom_type_meta::identity::StableDispatchSide {
-    match side {
-        phalcom_semantic::identity::DispatchSide::Instance => phalcom_type_meta::identity::StableDispatchSide::Instance,
-        phalcom_semantic::identity::DispatchSide::Class => phalcom_type_meta::identity::StableDispatchSide::Class,
-    }
-}
-
-fn portable_trait_requirement(requirement: &phalcom_semantic::traits::TraitRequirementId) -> PortableTraitRequirementV1 {
-    PortableTraitRequirementV1 {
-        owner: to_stable_declaration(&requirement.owner),
-        selector: requirement.selector.encode(),
-        side: portable_dispatch_side(requirement.side),
-    }
-}
-
-fn trait_requirement_order(left: &PortableTraitRequirementV1, right: &PortableTraitRequirementV1) -> std::cmp::Ordering {
-    (&left.owner, &left.selector, left.side).cmp(&(&right.owner, &right.selector, right.side))
-}
-
-fn portable_type_parameter(parameter: &phalcom_type_meta::StableTypeParameterRef) -> PortableTypeParameterRefV1 {
-    PortableTypeParameterRefV1 {
-        owner: match &parameter.owner {
-            StableTypeParameterOwnerRef::Declaration(owner) => PortableTypeParameterOwnerV1::Declaration { owner: owner.clone() },
-            StableTypeParameterOwnerRef::Callable(owner) => PortableTypeParameterOwnerV1::Callable { owner: owner.clone() },
-            StableTypeParameterOwnerRef::Impl(owner) => PortableTypeParameterOwnerV1::Implementation { owner: owner.clone() },
-        },
-        index: parameter.index,
-    }
-}
-
-fn exact_selector_pattern(selector: &phalcom_common::selector::Selector) -> SelectorPatternV1 {
-    let pattern = phalcom_common::selector::SelectorPattern {
-        base: selector.base.clone(),
-        kind: phalcom_common::selector::SelectorKindPattern::Exact(selector.kind),
-        prefix: selector.slots.clone(),
-        suffix: Box::new([]),
-        has_gap: false,
-    };
-    crate::artifact::project::project_selector_pattern(&pattern)
-}
-
-fn portable_field_key(key: &phalcom_semantic::field_key::FieldKey) -> PortableFieldKeyV1 {
-    match key {
-        phalcom_semantic::field_key::FieldKey::Symbol(text) => PortableFieldKeyV1::Symbol { text: text.to_string() },
-        phalcom_semantic::field_key::FieldKey::String(text) => PortableFieldKeyV1::String { text: text.to_string() },
-        phalcom_semantic::field_key::FieldKey::Int(value) => PortableFieldKeyV1::Integer {
-            decimal: value.to_bigint().to_string(),
-        },
-        phalcom_semantic::field_key::FieldKey::Bool(value) => PortableFieldKeyV1::Boolean { value: *value },
-    }
-}
-
-fn stable_class(vm: &crate::vm::VM, class: crate::heap::ClassId) -> ProjectionResult<StableClassRefV1> {
-    crate::artifact::project::project_class_reference(vm, class).map_err(|error| SemanticProjectionError {
-        family: "type_recipes",
-        reason: format!("class type has no stable semantic owner: {error}"),
-    })
-}
-
-fn stable_type_digest(fingerprint: Fingerprint128) -> [u8; 32] {
-    let mut hasher = blake3::Hasher::new_derive_key("phalcom.telosc.executable.semantic-type.v1");
-    hasher.update(fingerprint.as_bytes());
-    *hasher.finalize().as_bytes()
-}
-
-fn exact_metadata_digest(bundle: &phalcom_type_meta::SemanticMetadataBundle) -> ProjectionResult<[u8; 32]> {
-    let encoded = serde_json::to_vec(bundle).map_err(|error| SemanticProjectionError {
-        family: "data_constructions",
-        reason: format!("exact type metadata could not be fingerprinted: {error}"),
-    })?;
-    let mut hasher = blake3::Hasher::new_derive_key("phalcom.telosc.executable.exact-type-metadata.v1");
-    hasher.update(&encoded);
-    Ok(*hasher.finalize().as_bytes())
-}
-
-impl SemanticPoolProjector<'_> {
-    fn anonymous_product(
-        &mut self,
-        spec: &crate::modules::semantic_lowering::AnonymousProductConstructionLoweringSpec,
-    ) -> ProjectionResult<PortableAnonymousProductV1> {
-        let kind = match &spec.kind {
-            crate::modules::semantic_lowering::AnonymousProductConstructionKind::Tuple { positional_len, labels } => PortableAnonymousProductKindV1::Tuple {
-                positional_len: *positional_len,
-                labels: labels.iter().map(ToString::to_string).collect(),
-            },
-            crate::modules::semantic_lowering::AnonymousProductConstructionKind::Record {
-                logical_keys,
-                source_to_logical,
-            } => PortableAnonymousProductKindV1::Record {
-                logical_keys: logical_keys.iter().map(portable_field_key).collect(),
-                source_to_logical: source_to_logical.to_vec(),
-            },
-            crate::modules::semantic_lowering::AnonymousProductConstructionKind::Pack { positional_len, labels } => PortableAnonymousProductKindV1::Pack {
-                positional_len: *positional_len,
-                labels: labels.iter().map(ToString::to_string).collect(),
-            },
-        };
-        Ok(PortableAnonymousProductV1 {
-            kind,
-            layout: portable_layout(&spec.layout),
-            type_recipe: self.runtime_type_recipe(spec.type_recipe)?,
-        })
     }
 }

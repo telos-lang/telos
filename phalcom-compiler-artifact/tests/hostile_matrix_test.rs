@@ -503,6 +503,6 @@ fn cumulative_budget_exhaustion_and_retry_accounting() {
     // Retry with sufficient budget: succeeds
     let mut sufficient_budget = AllocationBudget::new(32 * 1024 * 1024);
     let restored = CompilerArtifactPayload::decode_and_validate(&encoded, &limits, None, &mut sufficient_budget);
-    assert!(matches!(&restored, Ok(_)), "unexpected retry error: {restored:?}");
+    assert!(restored.is_ok(), "unexpected retry error: {restored:?}");
     assert!(sufficient_budget.requested() > 0);
 }

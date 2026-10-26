@@ -15,7 +15,7 @@ use crate::db::QueryKey;
 use crate::generic_evidence::GenericConformanceKey;
 use crate::identity::{BindingId, CallableId, CallableParameterId, DiagnosticCauseId, ExplanationId, FieldId, SourceOwner, SourceSiteId, SourceSiteLocalId};
 use crate::trait_dispatch::{TraitDispatchBucketKey, TraitDispatchTargetFamily};
-use crate::types::evidence::{EvidenceOrigin, UnknownReason};
+use crate::types::evidence::EvidenceOrigin;
 use crate::types::outcome::{BlockReason, BudgetKind, BudgetReport, DynamicBoundaryObligation};
 use crate::types::relation::RefutationReason;
 use phalcom_common::range::SourceRange;

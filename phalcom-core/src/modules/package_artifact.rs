@@ -10,9 +10,7 @@ use phalcom_compiler_artifact::identity::{PackageIdentityAbi, TeloscPackageIdent
 use phalcom_compiler_artifact::limits::ValidationLimits;
 use phalcom_compiler_artifact::metadata::{METADATA_SECTION_SCHEMA_V1, MetadataPreflightLimits, MetadataSectionV1};
 use phalcom_compiler_artifact::module_world_v5::{MODULE_WORLD_SCHEMA_V5, ModuleWorldV5};
-use phalcom_compiler_artifact::presentation::{
-    DocumentationCoverageV1, DocumentationRetentionV1, PRESENTATION_SCHEMA_V1, PresentationSectionV1,
-};
+use phalcom_compiler_artifact::presentation::{DocumentationCoverageV1, DocumentationRetentionV1, PRESENTATION_SCHEMA_V1, PresentationSectionV1};
 use phalcom_compiler_artifact::query::QUERY_IMAGE_SCHEMA_V4;
 use phalcom_compiler_artifact::section::{SectionFlags, SectionKind};
 use phalcom_compiler_artifact::semantic::world::SEMANTIC_WORLD_SCHEMA_V4;
@@ -388,7 +386,12 @@ fn build_container(
         executable_bytes: 0,
         artifact_digest: *container.header().artifact_digest.as_bytes(),
     };
-    Ok(BuiltPackageTelosc { bytes, summary, identity, incremental_graph: Some(std::sync::Arc::clone(&image.incremental_graph)) })
+    Ok(BuiltPackageTelosc {
+        bytes,
+        summary,
+        identity,
+        incremental_graph: Some(std::sync::Arc::clone(&image.incremental_graph)),
+    })
 }
 
 fn collect_external_projects(

@@ -498,13 +498,21 @@ impl Manifest {
             return Err(ManifestError::AmbiguousDependency(alias.to_string()));
         }
         let mut development_worlds = BTreeMap::new();
-        for (kind, raw_world) in [(DevelopmentKind::Tests, raw.tests), (DevelopmentKind::Examples, raw.examples), (DevelopmentKind::Benches, raw.benches)] {
+        for (kind, raw_world) in [
+            (DevelopmentKind::Tests, raw.tests),
+            (DevelopmentKind::Examples, raw.examples),
+            (DevelopmentKind::Benches, raw.benches),
+        ] {
             if let Some(raw_world) = raw_world {
                 let world = validate_world(kind, raw_world, &package, &development_worlds, &dependencies, &dev_dependencies)?;
                 development_worlds.insert(kind, world);
             }
         }
-        for (kind, targets) in [(DevelopmentKind::Tests, &tests), (DevelopmentKind::Examples, &examples), (DevelopmentKind::Benches, &benches)] {
+        for (kind, targets) in [
+            (DevelopmentKind::Tests, &tests),
+            (DevelopmentKind::Examples, &examples),
+            (DevelopmentKind::Benches, &benches),
+        ] {
             let target = kind.target_kind();
             let Some(world) = development_worlds.get(&kind) else {
                 if !targets.is_empty() {
@@ -567,7 +575,8 @@ impl Manifest {
     /// Fails when the file cannot be read or is not a valid manifest.
     pub fn load_file_with_authority(path: impl AsRef<Path>, authority: ManifestAuthority) -> Result<Self, ProjectError> {
         let path = path.as_ref();
-        let text = std::fs::read_to_string(path).map_err(|error| ProjectError::InvalidProjectManifest(format!("Failed to read {}: {error}", path.display())))?;
+        let text =
+            std::fs::read_to_string(path).map_err(|error| ProjectError::InvalidProjectManifest(format!("Failed to read {}: {error}", path.display())))?;
         Self::parse_with_authority(&text, authority).map_err(|error| ProjectError::InvalidProjectManifest(format!("{}: {error}", path.display())))
     }
 
@@ -620,7 +629,10 @@ impl Manifest {
     pub fn world_view(&self, world: World) -> Option<ValidatedProjectManifest> {
         let package = &self.package;
         let declared = |dependencies: &BTreeMap<ModuleComponent, DependencySpec>| {
-            dependencies.iter().map(|(alias, spec)| (alias.clone(), (alias.to_string(), spec.clone()))).collect::<BTreeMap<_, _>>()
+            dependencies
+                .iter()
+                .map(|(alias, spec)| (alias.clone(), (alias.to_string(), spec.clone())))
+                .collect::<BTreeMap<_, _>>()
         };
         let default_entry = package
             .default_run
@@ -730,9 +742,13 @@ fn validate_lib(raw: RawLib, package: &PackageDecl) -> Result<ModuleComponent, M
     let Some(root_text) = raw.root else {
         return Ok(package.namespace.clone());
     };
-    let root = ModuleComponent::from_identifier(&root_text).map_err(|error| invalid("lib.root", format!("`{root_text}` is not a canonical namespace: {error}")))?;
+    let root =
+        ModuleComponent::from_identifier(&root_text).map_err(|error| invalid("lib.root", format!("`{root_text}` is not a canonical namespace: {error}")))?;
     if root != package.namespace {
-        return Err(invalid("lib.root", format!("the library root must be the package namespace `{}`", package.namespace)));
+        return Err(invalid(
+            "lib.root",
+            format!("the library root must be the package namespace `{}`", package.namespace),
+        ));
     }
     Ok(root)
 }
@@ -760,19 +776,34 @@ fn validate_world(
         return Err(invalid(&namespace_field, format!("`{namespace}` is already a dependency alias")));
     }
     if let Some((other, _)) = declared.iter().find(|(_, world)| world.namespace == namespace) {
-        return Err(invalid(&namespace_field, format!("`{namespace}` is already the `[{}]` namespace", other.table())));
+        return Err(invalid(
+            &namespace_field,
+            format!("`{namespace}` is already the `[{}]` namespace", other.table()),
+        ));
     }
     let path_field = format!("{table}.path");
     let path = PathBuf::from(raw.path.as_deref().unwrap_or(kind.default_path()));
     if path.as_os_str().is_empty() || !path.components().all(|component| matches!(component, Component::Normal(_))) {
-        return Err(invalid(&path_field, format!("`{}` must be a relative path below the package root", path.display())));
+        return Err(invalid(
+            &path_field,
+            format!("`{}` must be a relative path below the package root", path.display()),
+        ));
     }
     let production = Path::new(SOURCE_DIRECTORY);
     if path.starts_with(production) || production.starts_with(&path) {
-        return Err(invalid(&path_field, format!("`{}` overlaps the production source directory `{SOURCE_DIRECTORY}`", path.display())));
+        return Err(invalid(
+            &path_field,
+            format!("`{}` overlaps the production source directory `{SOURCE_DIRECTORY}`", path.display()),
+        ));
     }
-    if let Some((other, _)) = declared.iter().find(|(_, world)| world.path.starts_with(&path) || path.starts_with(&world.path)) {
-        return Err(invalid(&path_field, format!("`{}` overlaps the `[{}]` source directory", path.display(), other.table())));
+    if let Some((other, _)) = declared
+        .iter()
+        .find(|(_, world)| world.path.starts_with(&path) || path.starts_with(&world.path))
+    {
+        return Err(invalid(
+            &path_field,
+            format!("`{}` overlaps the `[{}]` source directory", path.display(), other.table()),
+        ));
     }
     Ok(DevelopmentWorld { namespace, path })
 }
@@ -804,11 +835,16 @@ fn validate_targets(table: &'static str, kind: TargetKind, raw: Vec<RawTarget>) 
     Ok(targets)
 }
 
-fn validate_dependencies(table: &str, raw: BTreeMap<String, RawDependency>, package: &PackageDecl) -> Result<BTreeMap<ModuleComponent, DependencySpec>, ManifestError> {
+fn validate_dependencies(
+    table: &str,
+    raw: BTreeMap<String, RawDependency>,
+    package: &PackageDecl,
+) -> Result<BTreeMap<ModuleComponent, DependencySpec>, ManifestError> {
     let mut resolved: BTreeMap<ModuleComponent, (String, DependencySpec)> = BTreeMap::new();
     for (alias_text, dependency) in raw {
         let field = format!("{table}.{alias_text}");
-        let alias = ModuleComponent::from_physical(&alias_text).map_err(|error| invalid(&field, format!("`{alias_text}` is not a valid dependency alias: {error}")))?;
+        let alias =
+            ModuleComponent::from_physical(&alias_text).map_err(|error| invalid(&field, format!("`{alias_text}` is not a valid dependency alias: {error}")))?;
         if RESERVED_NAMESPACES.contains(&alias.as_str()) {
             return Err(invalid(&field, format!("`{alias}` is a reserved import root")));
         }
@@ -817,9 +853,16 @@ fn validate_dependencies(table: &str, raw: BTreeMap<String, RawDependency>, pack
         }
         let spec = match dependency {
             RawDependency::Requirement(requirement) => registry(&field, &alias_text, &requirement)?,
-            RawDependency::Table(RawDependencyTable { path: Some(path), version, package }) => {
+            RawDependency::Table(RawDependencyTable {
+                path: Some(path),
+                version,
+                package,
+            }) => {
                 if version.is_some() || package.is_some() {
-                    return Err(invalid(&field, "`path` cannot be combined with `version` or `package`: they are competing acquisition authorities"));
+                    return Err(invalid(
+                        &field,
+                        "`path` cannot be combined with `version` or `package`: they are competing acquisition authorities",
+                    ));
                 }
                 DependencySpec::Path { path: PathBuf::from(path) }
             }
@@ -829,7 +872,10 @@ fn validate_dependencies(table: &str, raw: BTreeMap<String, RawDependency>, pack
             }
         };
         if let Some((existing, _)) = resolved.get(&alias) {
-            return Err(invalid(&field, format!("duplicate dependency alias: `{alias_text}` and `{existing}` both normalize to `{alias}`")));
+            return Err(invalid(
+                &field,
+                format!("duplicate dependency alias: `{alias_text}` and `{existing}` both normalize to `{alias}`"),
+            ));
         }
         resolved.insert(alias, (alias_text, spec));
     }
@@ -980,18 +1026,32 @@ test-support = "0.3"
         }
         assert_eq!(PackageName::parse("parse-tools").unwrap(), PackageName::parse("ParseTools").unwrap());
         assert_ne!(PackageName::parse("parse-tools").unwrap(), PackageName::parse("parsetools").unwrap());
-        assert!(matches!(error("[package]\nname = \"9lives\"\nnamespace = \"p\"\nversion = \"1.0.0\"\n[lib]\n"), ManifestError::Invalid { .. }));
+        assert!(matches!(
+            error("[package]\nname = \"9lives\"\nnamespace = \"p\"\nversion = \"1.0.0\"\n[lib]\n"),
+            ManifestError::Invalid { .. }
+        ));
     }
 
     #[test]
     fn rejects_structural_errors() {
         assert_eq!(error("[lib]\nroot = \"x\"\n"), ManifestError::Missing("[package]"));
         assert_eq!(error(&with_package("")), ManifestError::NoProductionTarget);
-        assert!(matches!(error(&with_package("[lib]\nroot = \"atlas\"\n[lib]\nroot = \"atlas\"\n")), ManifestError::Syntax(_)));
-        assert!(matches!(error(&with_package("bogus = 1\n[lib]\nroot = \"atlas\"\n")), ManifestError::Syntax(_)), "unknown fields are rejected");
+        assert!(matches!(
+            error(&with_package("[lib]\nroot = \"atlas\"\n[lib]\nroot = \"atlas\"\n")),
+            ManifestError::Syntax(_)
+        ));
+        assert!(
+            matches!(error(&with_package("bogus = 1\n[lib]\nroot = \"atlas\"\n")), ManifestError::Syntax(_)),
+            "unknown fields are rejected"
+        );
         assert_eq!(
-            error(&with_package("[[bin]]\nname = \"a\"\nentry = \"atlas.a\"\n[[bin]]\nname = \"a\"\nentry = \"atlas.b\"\n")),
-            ManifestError::DuplicateTarget { kind: TargetKind::Bin, name: "a".into() }
+            error(&with_package(
+                "[[bin]]\nname = \"a\"\nentry = \"atlas.a\"\n[[bin]]\nname = \"a\"\nentry = \"atlas.b\"\n"
+            )),
+            ManifestError::DuplicateTarget {
+                kind: TargetKind::Bin,
+                name: "a".into()
+            }
         );
         assert_eq!(error(&with_package("[[bin]]\nname = \"a\"\n")), ManifestError::Missing("bin.entry"));
         assert_eq!(error(&with_package("[[bin]]\nentry = \"atlas.a\"\n")), ManifestError::Missing("bin.name"));
@@ -999,17 +1059,31 @@ test-support = "0.3"
 
     #[test]
     fn rejects_invalid_identities() {
-        let package = |name: &str, namespace: &str, version: &str| format!("[package]\nname = \"{name}\"\nnamespace = \"{namespace}\"\nversion = \"{version}\"\n[lib]\nroot = \"{namespace}\"\n");
+        let package = |name: &str, namespace: &str, version: &str| {
+            format!("[package]\nname = \"{name}\"\nnamespace = \"{namespace}\"\nversion = \"{version}\"\n[lib]\nroot = \"{namespace}\"\n")
+        };
         assert!(matches!(error(&package("bad.name", "ok", "1.0.0")), ManifestError::Invalid { .. }));
         assert!(matches!(error(&package("ok", "Not-Snake", "1.0.0")), ManifestError::Invalid { .. }));
         assert!(matches!(error(&package("ok", "universe", "1.0.0")), ManifestError::Invalid { .. }));
         assert!(matches!(error(&package("ok", "ok", "one")), ManifestError::Invalid { .. }));
-        assert_eq!(error("[package]\nname = \"a\"\nversion = \"1.0.0\"\n[lib]\n"), ManifestError::Missing("package.namespace"));
-        assert!(matches!(error(&with_package("[[bin]]\nname = \"a\"\nentry = \"atlas..a\"\n")), ManifestError::Invalid { .. }));
+        assert_eq!(
+            error("[package]\nname = \"a\"\nversion = \"1.0.0\"\n[lib]\n"),
+            ManifestError::Missing("package.namespace")
+        );
+        assert!(matches!(
+            error(&with_package("[[bin]]\nname = \"a\"\nentry = \"atlas..a\"\n")),
+            ManifestError::Invalid { .. }
+        ));
         assert!(matches!(error(&with_package("[lib]\nroot = \"other\"\n")), ManifestError::Invalid { .. }));
-        assert_eq!(Manifest::parse(&with_package("[lib]\n")).expect("an empty [lib] roots at the namespace").lib, Some(component("atlas")));
+        assert_eq!(
+            Manifest::parse(&with_package("[lib]\n")).expect("an empty [lib] roots at the namespace").lib,
+            Some(component("atlas"))
+        );
         assert!(
-            matches!(error(&with_package("[[bin]]\nname = \"a\"\nentry = \"elsewhere.a\"\n")), ManifestError::Invalid { .. }),
+            matches!(
+                error(&with_package("[[bin]]\nname = \"a\"\nentry = \"elsewhere.a\"\n")),
+                ManifestError::Invalid { .. }
+            ),
             "binary entries live in the production module world"
         );
     }
@@ -1021,51 +1095,126 @@ test-support = "0.3"
             ManifestError::UnknownDefaultRun("ghost".into())
         );
         let tests_only = "[package]\nname = \"a\"\nnamespace = \"a\"\nversion = \"1.0.0\"\ndefault-run = \"t\"\n[lib]\nroot = \"a\"\n[tests]\nnamespace = \"a_tests\"\n[[test]]\nname = \"t\"\nentry = \"a_tests.t\"\n";
-        assert_eq!(error(tests_only), ManifestError::UnknownDefaultRun("t".into()), "default-run cannot select a test");
+        assert_eq!(
+            error(tests_only),
+            ManifestError::UnknownDefaultRun("t".into()),
+            "default-run cannot select a test"
+        );
     }
 
     #[test]
     fn development_targets_live_in_their_declared_world() {
         let manifest = |kind: &str, world: &str, entry: &str| {
-            format!("[package]\nname = \"a\"\nnamespace = \"a\"\nversion = \"1.0.0\"\n[lib]\n[{kind}s]\nnamespace = \"{world}\"\n[[{kind}]]\nname = \"t\"\nentry = \"{entry}\"\n")
+            format!(
+                "[package]\nname = \"a\"\nnamespace = \"a\"\nversion = \"1.0.0\"\n[lib]\n[{kind}s]\nnamespace = \"{world}\"\n[[{kind}]]\nname = \"t\"\nentry = \"{entry}\"\n"
+            )
         };
         for kind in ["test", "example"] {
-            assert!(Manifest::parse(&manifest(kind, "checks", "checks.t")).is_ok(), "{kind} accepts its declared world");
+            assert!(
+                Manifest::parse(&manifest(kind, "checks", "checks.t")).is_ok(),
+                "{kind} accepts its declared world"
+            );
             for wrong in ["a.t", "a_tests.t"] {
-                assert!(matches!(error(&manifest(kind, "checks", wrong)), ManifestError::Invalid { .. }), "{kind} rejects `{wrong}`");
+                assert!(
+                    matches!(error(&manifest(kind, "checks", wrong)), ManifestError::Invalid { .. }),
+                    "{kind} rejects `{wrong}`"
+                );
             }
         }
         let bench = "[package]\nname = \"a\"\nnamespace = \"a\"\nversion = \"1.0.0\"\n[lib]\n[benches]\nnamespace = \"perf\"\n[[bench]]\nname = \"t\"\nentry = \"perf.t\"\n";
         assert!(Manifest::parse(bench).is_ok());
         let undeclared = "[package]\nname = \"a\"\nnamespace = \"a\"\nversion = \"1.0.0\"\n[lib]\n[[test]]\nname = \"t\"\nentry = \"a_tests.t\"\n";
-        assert_eq!(error(undeclared), ManifestError::MissingDevelopmentWorld { target: "test", table: "tests" }, "worlds are declared, never derived");
+        assert_eq!(
+            error(undeclared),
+            ManifestError::MissingDevelopmentWorld {
+                target: "test",
+                table: "tests"
+            },
+            "worlds are declared, never derived"
+        );
     }
 
     #[test]
     fn rejects_conflicting_development_worlds() {
         let worlds = |body: &str| with_package(&format!("[lib]\n{body}"));
         assert_eq!(error(&worlds("[tests]\npath = \"t\"\n")), ManifestError::Missing("tests.namespace"));
-        assert!(matches!(error(&worlds("[tests]\nnamespace = \"atlas\"\n")), ManifestError::Invalid { .. }), "production namespace");
-        assert!(matches!(error(&worlds("[tests]\nnamespace = \"x\"\n[examples]\nnamespace = \"x\"\n")), ManifestError::Invalid { .. }), "shared namespace");
-        assert!(matches!(error(&worlds("[tests]\nnamespace = \"x\"\npath = \"src/tests\"\n")), ManifestError::Invalid { .. }), "inside src");
-        assert!(matches!(error(&worlds("[tests]\nnamespace = \"x\"\npath = \"../x\"\n")), ManifestError::Invalid { .. }), "escapes the package");
-        assert!(matches!(error(&worlds("[tests]\nnamespace = \"x\"\n[examples]\nnamespace = \"y\"\npath = \"tests/examples\"\n")), ManifestError::Invalid { .. }), "nested worlds");
-        assert!(matches!(error(&worlds("[dependencies]\nx = { path = \"../x\" }\n[tests]\nnamespace = \"x\"\n")), ManifestError::Invalid { .. }), "dependency alias");
+        assert!(
+            matches!(error(&worlds("[tests]\nnamespace = \"atlas\"\n")), ManifestError::Invalid { .. }),
+            "production namespace"
+        );
+        assert!(
+            matches!(
+                error(&worlds("[tests]\nnamespace = \"x\"\n[examples]\nnamespace = \"x\"\n")),
+                ManifestError::Invalid { .. }
+            ),
+            "shared namespace"
+        );
+        assert!(
+            matches!(
+                error(&worlds("[tests]\nnamespace = \"x\"\npath = \"src/tests\"\n")),
+                ManifestError::Invalid { .. }
+            ),
+            "inside src"
+        );
+        assert!(
+            matches!(error(&worlds("[tests]\nnamespace = \"x\"\npath = \"../x\"\n")), ManifestError::Invalid { .. }),
+            "escapes the package"
+        );
+        assert!(
+            matches!(
+                error(&worlds(
+                    "[tests]\nnamespace = \"x\"\n[examples]\nnamespace = \"y\"\npath = \"tests/examples\"\n"
+                )),
+                ManifestError::Invalid { .. }
+            ),
+            "nested worlds"
+        );
+        assert!(
+            matches!(
+                error(&worlds("[dependencies]\nx = { path = \"../x\" }\n[tests]\nnamespace = \"x\"\n")),
+                ManifestError::Invalid { .. }
+            ),
+            "dependency alias"
+        );
         let custom = Manifest::parse(&worlds("[tests]\nnamespace = \"checks\"\npath = \"tests/runtime/src\"\n")).expect("custom path");
-        assert_eq!(custom.source_directory(World::Development(DevelopmentKind::Tests)), Some(Path::new("tests/runtime/src")));
+        assert_eq!(
+            custom.source_directory(World::Development(DevelopmentKind::Tests)),
+            Some(Path::new("tests/runtime/src"))
+        );
     }
 
     #[test]
     fn rejects_dependency_conflicts() {
         let manifest = |dependencies: &str| with_package(&format!("[lib]\nroot = \"atlas\"\n{dependencies}"));
-        assert!(matches!(error(&manifest("[dependencies]\nx = { path = \"../x\", version = \"1\" }\n")), ManifestError::Invalid { .. }));
-        assert!(matches!(error(&manifest("[dependencies]\nx = { path = \"../x\", package = \"y\" }\n")), ManifestError::Invalid { .. }));
-        assert!(matches!(error(&manifest("[dependencies]\nx = { package = \"y\" }\n")), ManifestError::Invalid { .. }), "registry needs a version");
-        assert!(matches!(error(&manifest("[dependencies]\nx = \"not a requirement\"\n")), ManifestError::Invalid { .. }));
+        assert!(matches!(
+            error(&manifest("[dependencies]\nx = { path = \"../x\", version = \"1\" }\n")),
+            ManifestError::Invalid { .. }
+        ));
+        assert!(matches!(
+            error(&manifest("[dependencies]\nx = { path = \"../x\", package = \"y\" }\n")),
+            ManifestError::Invalid { .. }
+        ));
+        assert!(
+            matches!(error(&manifest("[dependencies]\nx = { package = \"y\" }\n")), ManifestError::Invalid { .. }),
+            "registry needs a version"
+        );
+        assert!(matches!(
+            error(&manifest("[dependencies]\nx = \"not a requirement\"\n")),
+            ManifestError::Invalid { .. }
+        ));
         assert!(matches!(error(&manifest("[dependencies]\nuniverse = \"1\"\n")), ManifestError::Invalid { .. }));
-        assert!(matches!(error(&manifest("[dependencies]\natlas = { path = \"../a\" }\n")), ManifestError::Invalid { .. }), "self namespace");
-        assert_eq!(error(&manifest("[dependencies]\nx = \"1\"\n[dev-dependencies]\nx = \"1\"\n")), ManifestError::AmbiguousDependency("x".into()));
-        assert!(matches!(error(&manifest("[dependencies]\nx-y = \"1\"\nx_y = \"1\"\n")), ManifestError::Invalid { .. }), "aliases collide after normalization");
+        assert!(
+            matches!(error(&manifest("[dependencies]\natlas = { path = \"../a\" }\n")), ManifestError::Invalid { .. }),
+            "self namespace"
+        );
+        assert_eq!(
+            error(&manifest("[dependencies]\nx = \"1\"\n[dev-dependencies]\nx = \"1\"\n")),
+            ManifestError::AmbiguousDependency("x".into())
+        );
+        assert!(
+            matches!(error(&manifest("[dependencies]\nx-y = \"1\"\nx_y = \"1\"\n")), ManifestError::Invalid { .. }),
+            "aliases collide after normalization"
+        );
         let spelled = Manifest::parse(&manifest("[dependencies]\nTextUtils = { path = \"../t\" }\n")).expect("any alias spelling");
         assert!(spelled.dependencies.contains_key(&component("text_utils")));
     }

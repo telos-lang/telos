@@ -308,10 +308,7 @@ fn mw5_fp_lifted_fingerprint_equals_v4_fingerprint_and_tracks_external_paths() {
     let world = package_world();
     let mut changed = world.clone();
     changed.external_modules[1] = module_ref(&universe(), &["core", "other"]);
-    assert_ne!(
-        world.portable_topology_fingerprint().unwrap(),
-        changed.portable_topology_fingerprint().unwrap()
-    );
+    assert_ne!(world.portable_topology_fingerprint().unwrap(), changed.portable_topology_fingerprint().unwrap());
 }
 
 #[test]
@@ -357,7 +354,9 @@ fn mw5_v5_every_external_module_must_be_referenced() {
 
 #[test]
 fn mw5_v6_local_only_positions_are_range_checked_as_local() {
-    expect_rejection("topology parent of module 1", |world| world.modules[1].topology_parent = Some(ArtifactModuleId(9)));
+    expect_rejection("topology parent of module 1", |world| {
+        world.modules[1].topology_parent = Some(ArtifactModuleId(9))
+    });
     expect_rejection("entry module", |world| world.entry = ArtifactModuleId(9));
     expect_rejection("initialization order", |world| world.initialization_order[1] = ArtifactModuleId(9));
     expect_rejection("witness importer", |world| world.availability_witnesses[0].importer = ArtifactModuleId(9));
@@ -376,7 +375,9 @@ fn mw5_v8_runtime_dependencies_and_edges_must_agree_across_arms() {
 #[test]
 fn mw5_v9_witness_rules_hold_for_external_dependencies() {
     expect_rejection("target and dependency disagree", |world| world.availability_witnesses[0].dependency = ext(1));
-    expect_rejection("MW5-V9", |world| world.availability_witnesses[0].authority = AvailabilityAuthorityV1::CanonicalSourceInitializer);
+    expect_rejection("MW5-V9", |world| {
+        world.availability_witnesses[0].authority = AvailabilityAuthorityV1::CanonicalSourceInitializer
+    });
     expect_rejection("does not match a finalized runtime read", |world| {
         world.availability_witnesses[0].read_target = Some(TargetV2::Module { module: ext(0) });
     });

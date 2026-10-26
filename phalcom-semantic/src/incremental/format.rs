@@ -5,8 +5,8 @@
 //! allocation-order artifact is written. Two processes that reach the same
 //! semantic state therefore produce identical bytes.
 
-use crate::artifact::portable_query_kind;
 use super::policy::incremental_query_persistence;
+use crate::artifact::portable_query_kind;
 use crate::db::{QueryFingerprint, QueryKey, SemanticDb};
 use crate::metadata::stable_identity::StableIdentityContext;
 use phalcom_compiler_artifact::codec::{BinaryReader, BinaryWriter};
@@ -167,7 +167,11 @@ impl IncrementalQueryGraphV1 {
         let mut ordered = BTreeMap::new();
         for mut node in nodes {
             let mut edges = std::mem::take(&mut node.dependencies).into_vec();
-            edges.sort_by(|left, right| left.dependency.cmp(&right.dependency).then(left.observed_fingerprint.cmp(&right.observed_fingerprint)));
+            edges.sort_by(|left, right| {
+                left.dependency
+                    .cmp(&right.dependency)
+                    .then(left.observed_fingerprint.cmp(&right.observed_fingerprint))
+            });
             edges.dedup();
             node.dependencies = edges.into_boxed_slice();
             ordered.insert(node.key.clone(), node);

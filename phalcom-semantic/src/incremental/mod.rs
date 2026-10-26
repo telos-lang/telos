@@ -14,5 +14,5 @@ pub use format::{
     INCREMENTAL_GRAPH_MAGIC, INCREMENTAL_GRAPH_SCHEMA_V1, IncrementalDependencyEdgeV1, IncrementalGraphBudget, IncrementalGraphError,
     IncrementalQueryEvidenceV1, IncrementalQueryGraphV1, StableQueryKeyV1, capture_incremental_graph,
 };
-pub use policy::{IncrementalQueryPersistence, incremental_query_persistence};
 pub use green::{CachedValueAvailability, ExecutedQuery, GreenOracle, GreenResult, IncrementalGraphBuilder, IncrementalRevision};
+pub use policy::{IncrementalQueryPersistence, incremental_query_persistence};

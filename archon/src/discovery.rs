@@ -19,7 +19,10 @@ pub enum DiscoveryError {
 
 /// The nearest `Archon.toml` at or above `start`, if any.
 pub fn discover(start: &Path) -> Option<PathBuf> {
-    start.ancestors().map(|directory| directory.join(MANIFEST_NAME)).find(|candidate| candidate.is_file())
+    start
+        .ancestors()
+        .map(|directory| directory.join(MANIFEST_NAME))
+        .find(|candidate| candidate.is_file())
 }
 
 /// Resolves the manifest for a command.
@@ -66,7 +69,11 @@ mod tests {
         std::fs::write(elsewhere.join(MANIFEST_NAME), "").expect("elsewhere manifest");
         assert_eq!(locate(Some(&elsewhere.join(MANIFEST_NAME)), &here), Ok(elsewhere.join(MANIFEST_NAME)));
         let missing = here.join("nope").join(MANIFEST_NAME);
-        assert_eq!(locate(Some(&missing), &here), Err(DiscoveryError::ExplicitPathMissing(missing)), "a bad explicit path does not fall back to discovery");
+        assert_eq!(
+            locate(Some(&missing), &here),
+            Err(DiscoveryError::ExplicitPathMissing(missing)),
+            "a bad explicit path does not fall back to discovery"
+        );
         assert!(matches!(locate(None, temp.path().join("none").as_path()), Err(DiscoveryError::NotFound(_))));
     }
 }

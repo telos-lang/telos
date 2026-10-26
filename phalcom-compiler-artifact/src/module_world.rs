@@ -6,9 +6,9 @@ use phalcom_type_meta::Fingerprint128;
 use phalcom_type_meta::allocation::{AllocationBudget, AllocationError};
 use phalcom_type_meta::generic::StableAssociatedTypeRequirementRef;
 use phalcom_type_meta::identity::{
-    StableAssociatedStaticDomainDeclarationRef, StableCallableOwnerRef, StableCallableRef, StableDataComponentRef, StableDeclarationRef,
-    StableDispatchSide, StableFieldRef, StableImplRef, StableModuleRef, StableProjectRef, StableStaticConstantRef,
-    StableStaticDomainDeclarationRef, StableTypeMemberRef, StableVariantFieldRef, StableVariantRef,
+    StableAssociatedStaticDomainDeclarationRef, StableCallableOwnerRef, StableCallableRef, StableDataComponentRef, StableDeclarationRef, StableDispatchSide,
+    StableFieldRef, StableImplRef, StableModuleRef, StableProjectRef, StableStaticConstantRef, StableStaticDomainDeclarationRef, StableTypeMemberRef,
+    StableVariantFieldRef, StableVariantRef,
 };
 
 pub const MODULE_WORLD_SCHEMA_V1: u32 = 1;
@@ -293,9 +293,18 @@ stable_record!(StableFieldRef { owner: StableDeclarationRef, side: StableDispatc
 stable_record!(StableTypeMemberRef { owner: StableDeclarationRef, selector: Box<str> });
 stable_record!(StableAssociatedStaticDomainDeclarationRef { owner: StableDeclarationRef, name: Box<str> });
 stable_record!(StableStaticConstantRef { module: StableModuleRef, name: Box<str> });
-stable_record!(StableDataComponentRef { owner: StableDeclarationRef, index: u32 });
-stable_record!(StableVariantFieldRef { variant: StableVariantRef, index: u32 });
-stable_record!(StableAssociatedTypeRequirementRef { owner: StableDeclarationRef, index: u32 });
+stable_record!(StableDataComponentRef {
+    owner: StableDeclarationRef,
+    index: u32
+});
+stable_record!(StableVariantFieldRef {
+    variant: StableVariantRef,
+    index: u32
+});
+stable_record!(StableAssociatedTypeRequirementRef {
+    owner: StableDeclarationRef,
+    index: u32
+});
 impl Wire for StableStaticDomainDeclarationRef {
     fn write(&self, out: &mut BinaryWriter) -> Result<(), ArtifactError> {
         match self {
@@ -334,6 +343,9 @@ macro_rules! record {
 macro_rules! tagged {
     ($name:ident { $($tag:literal => $variant:ident $( { $($field:ident: $ty:ty),* } )?),* $(,)? }) => { tagged!($name limit max_semantic_entries_per_family { $($tag => $variant $( { $($field: $ty),* } )?),* }); };
     ($name:ident limit $limit:ident { $($tag:literal => $variant:ident $( { $($field:ident: $ty:ty),* } )?),* $(,)? }) => {
+        // The tagged artifact enum layout is part of the versioned inline wire model.
+        // Boxing variants would add per-node allocations and alter decode-budget accounting.
+        #[allow(clippy::large_enum_variant)]
         #[derive(Clone, Debug, Eq, PartialEq)]
         pub enum $name { $($variant $( { $($field: $ty),* } )?),* }
         impl Wire for $name {
@@ -1644,17 +1656,50 @@ impl ModuleWorldV4 {
         use AvailabilityProductV1 as Product;
         use AvailabilityTimingV1 as Timing;
 
-        let valid = match (&proof.authority, &proof.product, &proof.available_at, &proof.target) {
-            (Authority::SemanticIdentityCatalog, Product::CanonicalIdentity, Timing::BeforeSourceExecution, TargetV1::Module { .. })
-            | (Authority::SemanticIdentityCatalog, Product::CanonicalIdentity, Timing::BeforeSourceExecution, TargetV1::Binding { .. })
-            | (Authority::NativeModuleMaterialization, Product::RuntimeObject, Timing::BeforeSourceExecution, TargetV1::Module { .. })
-            | (Authority::NativeBindingCatalog, Product::RuntimeObject, Timing::BeforeSourceExecution, TargetV1::Binding { .. })
-            | (Authority::FullyInitializedUniverse, Product::RuntimeObject, Timing::AfterBootstrap, TargetV1::Module { .. })
-            | (Authority::FullyInitializedUniverse, Product::SourceInitializedValue, Timing::AfterBootstrap, TargetV1::Module { .. })
-            | (Authority::FullyInitializedUniverse, Product::SourceInitializedValue, Timing::AfterBootstrap, TargetV1::Binding { .. })
-            | (Authority::FullyInitializedUniverse, Product::MetadataDescriptor, Timing::AfterBootstrap, TargetV1::Module { .. }) => true,
-            _ => false,
-        };
+        let valid = matches!(
+            (&proof.authority, &proof.product, &proof.available_at, &proof.target),
+            (
+                Authority::SemanticIdentityCatalog,
+                Product::CanonicalIdentity,
+                Timing::BeforeSourceExecution,
+                TargetV1::Module { .. }
+            ) | (
+                Authority::SemanticIdentityCatalog,
+                Product::CanonicalIdentity,
+                Timing::BeforeSourceExecution,
+                TargetV1::Binding { .. }
+            ) | (
+                Authority::NativeModuleMaterialization,
+                Product::RuntimeObject,
+                Timing::BeforeSourceExecution,
+                TargetV1::Module { .. }
+            ) | (
+                Authority::NativeBindingCatalog,
+                Product::RuntimeObject,
+                Timing::BeforeSourceExecution,
+                TargetV1::Binding { .. }
+            ) | (
+                Authority::FullyInitializedUniverse,
+                Product::RuntimeObject,
+                Timing::AfterBootstrap,
+                TargetV1::Module { .. }
+            ) | (
+                Authority::FullyInitializedUniverse,
+                Product::SourceInitializedValue,
+                Timing::AfterBootstrap,
+                TargetV1::Module { .. }
+            ) | (
+                Authority::FullyInitializedUniverse,
+                Product::SourceInitializedValue,
+                Timing::AfterBootstrap,
+                TargetV1::Binding { .. }
+            ) | (
+                Authority::FullyInitializedUniverse,
+                Product::MetadataDescriptor,
+                Timing::AfterBootstrap,
+                TargetV1::Module { .. }
+            )
+        );
         if !valid {
             return Err(invalid(
                 "bootstrap availability proof uses an unsupported authority/product/timing/target combination",
@@ -1730,7 +1775,23 @@ fn availability_proof_key(proof: &AvailabilityProofV1) -> ((u8, u32, &str), u8, 
     )
 }
 
-fn availability_witness_key(witness: &RuntimeAvailabilityWitnessV1) -> (u32, u32, u64, u64, u8, Option<(u8, u32, &str)>, (u8, u32, &str), u8, u8, u8, u8, u8) {
+type AvailabilityTargetKey<'a> = (u8, u32, &'a str);
+type AvailabilityWitnessKey<'a> = (
+    u32,
+    u32,
+    u64,
+    u64,
+    u8,
+    Option<AvailabilityTargetKey<'a>>,
+    AvailabilityTargetKey<'a>,
+    u8,
+    u8,
+    u8,
+    u8,
+    u8,
+);
+
+fn availability_witness_key(witness: &RuntimeAvailabilityWitnessV1) -> AvailabilityWitnessKey<'_> {
     let reason = match &witness.reason {
         RuntimeReasonV1::WholeModuleImport => 0,
         RuntimeReasonV1::SelectiveValueImport => 1,

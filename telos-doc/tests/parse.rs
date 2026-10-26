@@ -1,7 +1,6 @@
 use phalcom_ast::scan_comment_trivia;
 use telos_doc::{
-    DocCommentKind, DocDiagnosticCode, DocDirectiveSyntax, DocExampleMode, DocMemberSide,
-    DocReferenceSyntax, form_doc_blocks, parse_documentation,
+    DocCommentKind, DocDiagnosticCode, DocDirectiveSyntax, DocExampleMode, DocMemberSide, DocReferenceSyntax, form_doc_blocks, parse_documentation,
 };
 
 #[test]

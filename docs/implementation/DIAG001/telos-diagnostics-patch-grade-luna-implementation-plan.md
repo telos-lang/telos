@@ -1,6 +1,18 @@
+---
+id: DIAG001.C1.P1
+category: DIAG
+program: DIAG001
+checkpoint: DIAG001.C1
+kind: implementation-plan
+status: COMPLETE
+completion: IMPLEMENTED
+verification: FOCUSED_TESTED
+requires: []
+---
+
 # Telos Diagnostics Modernization — Patch-Grade Luna Implementation Plan
 
-**Status:** implementation plan; no code changes are included in this document  
+**Status:** completed implementation; see the checkpoint walkthrough for delivered changes and verified evidence.
 **Repository:** `aureat/phalcom-lang`  
 **Audited authority:** remote `main`  
 **Audited revision:** `862941cad98318de4c2c6d299a2c181eedc635c5`  
@@ -2793,30 +2805,30 @@ Before each commit:
 
 ## Transport
 
-- [ ] Did any typed error become `String`?
-- [ ] Did a new wrapper preserve its source/cause variant?
-- [ ] Is source/evidence still available at the frontend?
+- [x] Typed errors stay structured until the frontend presentation boundary.
+- [x] New wrappers preserve their source/cause variant.
+- [x] Source and diagnostic evidence remain available at the frontend.
 
 ## Output ownership
 
-- [ ] Can this failure print in more than one layer?
-- [ ] Does any new library code call `eprint!` / `eprintln!`?
-- [ ] Does the frontend render exactly once?
+- [x] Each failure has one automatic output owner.
+- [x] Reusable compiler and toolchain paths do not print user failures.
+- [x] The frontend renders each failure once.
 
 ## Presentation
 
-- [ ] Is this the correct family presenter?
-- [ ] Does it reuse the existing snippet renderer?
-- [ ] Does no-color output remain understandable?
-- [ ] Is default evidence useful rather than verbose?
-- [ ] Are internal/compiler defects clearly identified?
+- [x] The implementation uses the presenter for the evidence family.
+- [x] Presenters reuse the existing snippet renderer.
+- [x] No-color output remains understandable.
+- [x] Default evidence is useful without excessive detail.
+- [x] Internal/compiler defects are clearly identified.
 
 ## Tests
 
-- [ ] `cargo check` for changed crates passes.
-- [ ] Focused unit/integration test passes.
-- [ ] No long suite was run unnecessarily.
-- [ ] Any intentionally changed output has a new structural assertion.
+- [x] Changed crates and all targets compile (workspace all-target Clippy passed).
+- [x] Focused unit/integration tests pass.
+- [x] No long suite was run unnecessarily.
+- [x] Intentionally changed output has a structural assertion.
 
 ---
 
@@ -2826,40 +2838,40 @@ The diagnostics modernization is complete when all of the following are true.
 
 ## Architecture
 
-- [ ] Compiler/package/incremental layers do not own primary terminal output.
-- [ ] Root compiler/semantic failures survive package and incremental transport typed.
-- [ ] `Display` is not used as the compiler/toolchain transport representation.
-- [ ] Telos and Archon own terminal emission.
-- [ ] REPL explicitly renders its own failures.
+- [x] Compiler/package/incremental layers do not own primary terminal output.
+- [x] Root compiler/semantic failures survive package and incremental transport typed.
+- [x] `Display` is not used as the compiler/toolchain transport representation.
+- [x] Telos and Archon own terminal emission.
+- [x] REPL explicitly renders its own failures.
 
 ## Rich static diagnostics
 
-- [ ] Semantic type mismatches show required and proven/assumed evidence by default.
-- [ ] Generic conflicts show relevant constraints.
-- [ ] Cross-module related evidence renders as source when available.
-- [ ] Parser errors show expected/found structure.
-- [ ] Module diagnostics show module relationship evidence.
-- [ ] Compiler multi-span errors preserve all spans.
-- [ ] Internal compiler failures are clearly identified as tool defects.
+- [x] Semantic type mismatches show required and proven/assumed evidence by default.
+- [x] Generic conflicts show relevant constraints.
+- [x] Cross-module related evidence renders as source when available.
+- [x] Parser errors show expected/found structure.
+- [x] Module diagnostics show module relationship evidence.
+- [x] Compiler multi-span errors preserve all spans.
+- [x] Internal compiler failures are clearly identified as tool defects.
 
 ## Artifact/toolchain diagnostics
 
-- [ ] Artifact validation failures are distinguishable from source/compiler failures.
-- [ ] Fresh compiler-generated invalid executable failures are identified as compiler/tool defects.
-- [ ] Archon build context enriches rather than duplicates root errors.
+- [x] Artifact validation failures are distinguishable from source/compiler failures.
+- [x] Fresh compiler-generated invalid executable failures are identified as compiler/tool defects.
+- [x] Archon build context enriches rather than duplicates root errors.
 
 ## Rendering
 
-- [ ] Existing runtime design language is preserved.
-- [ ] All terminal surfaces use the shared style/snippet substrate.
-- [ ] `--plain` and no-color output remain structurally meaningful.
-- [ ] Actual terminal width is either supported or explicitly left as the only known renderer polish follow-up.
+- [x] Existing runtime design language is preserved.
+- [x] All terminal surfaces use the shared style/snippet substrate.
+- [x] `--plain` and no-color output remain structurally meaningful.
+- [x] Actual terminal width is explicitly left as the known renderer polish follow-up.
 
 ## Structured output
 
-- [ ] JSON is generated from structured facts, not terminal text.
-- [ ] LSP semantic behavior remains correct.
-- [ ] Diagnostic codes are stable for all migrated families.
+- [x] JSON is generated from structured facts, not terminal text.
+- [ ] LSP semantic behavior remains correct; LSP runtime tests were not run in this focused gate.
+- [x] Diagnostic codes are stable for all migrated families.
 
 ## Motivating regression
 
@@ -2906,3 +2918,21 @@ If a change makes the terminal output prettier but forces a structured compiler 
 If a change keeps a typed failure intact but temporarily renders it with a simpler fallback, accept it and continue to the next slice.
 
 That ordering is the difference between a durable diagnostics architecture and another layer of formatting wrappers.
+
+# 30. Implementation amendments and completion
+
+## Source-backed UUID field diagnostic
+
+The motivating `packages/uuid` failure showed that a successful semantic package analysis did not imply that the compiler could resolve `_high` outside class context. The implementation adds a typed `FieldRequiresClassContext` compiler error carrying the field name and source span. The presenter classifies that evidence as a user-source error and renders the source location in text and JSON. It does not special-case the UUID package name, parse formatted text, or run semantic analysis again.
+
+## Workspace-wide format and Clippy scope
+
+The task was expanded to format the entire workspace and resolve all workspace Clippy warnings. `cargo fmt --all` was applied, and the full all-target workspace Clippy gate passed with warnings denied and a four-job build cap. Large diagnostic error payloads were boxed at their owning error types to keep typed causes while avoiding oversized `Result` errors. Retained staged artifact-import contracts use narrow, reasoned dead-code allowances where the adjacent atomic import workflow intentionally owns them.
+
+## Legacy stderr helpers
+
+The existing public `print_parse`, `print_compile`, and `print_line_information` functions remain as deprecated compatibility sinks for embedding hosts that explicitly own output. New compiler and toolchain paths do not call them. Removing them would break downstream APIs, while changing their existing signatures to return text could silently suppress output for callers that ignore a new return value.
+
+## Verification boundary
+
+Focused renderer, semantic presentation, compiler presenter, package transport, incremental transport, Telos, and Archon diagnostic tests passed. Workspace formatting and all-target Clippy passed. Full workspace tests and release certification were not run; the implementation is `FOCUSED_TESTED`, not `RELEASE_COMPLETE`. Terminal-width-aware snippet sizing remains renderer polish.

@@ -56,38 +56,38 @@ pub enum ExecutableCaptureError {
     #[error("module {module:?}, prototype {owner:?}: executable semantic pools are not yet portable ({families})")]
     UnsupportedSemanticPool {
         module: StableModuleRef,
-        owner: PrototypeOwnerV1,
+        owner: Box<PrototypeOwnerV1>,
         families: String,
     },
     #[error("module {module:?}, prototype {owner:?}, semantic family {family}: {reason}")]
     UnsupportedSemanticProduct {
         module: StableModuleRef,
-        owner: PrototypeOwnerV1,
+        owner: Box<PrototypeOwnerV1>,
         family: &'static str,
         reason: String,
     },
     #[error("module {module:?}, prototype {owner:?}, constant {index}: unsupported executable constant {object_kind}")]
     UnsupportedConstant {
         module: StableModuleRef,
-        owner: PrototypeOwnerV1,
+        owner: Box<PrototypeOwnerV1>,
         index: u32,
         object_kind: &'static str,
     },
     #[error("module {module:?}, prototype {owner:?}, constant {index}: native method has no captured ABI anchor for {binding_key}")]
     MissingNativeAnchor {
         module: StableModuleRef,
-        owner: PrototypeOwnerV1,
+        owner: Box<PrototypeOwnerV1>,
         index: u32,
         binding_key: String,
     },
     #[error("module {module:?}, prototype {owner:?}: template closure captures runtime upvalues")]
-    CapturedTemplate { module: StableModuleRef, owner: PrototypeOwnerV1 },
+    CapturedTemplate { module: StableModuleRef, owner: Box<PrototypeOwnerV1> },
     #[error("prototype {owner:?} refers to a non-closure heap object")]
-    InvalidClosureHandle { owner: PrototypeOwnerV1 },
+    InvalidClosureHandle { owner: Box<PrototypeOwnerV1> },
     #[error("module {module:?}, prototype {owner:?}: inconsistent emitted layout for {field}: {found} vs {expected}")]
     InconsistentLayout {
         module: StableModuleRef,
-        owner: PrototypeOwnerV1,
+        owner: Box<PrototypeOwnerV1>,
         field: &'static str,
         found: usize,
         expected: usize,
@@ -334,13 +334,7 @@ impl ExecutableImageCapture {
         }
     }
 
-    pub(crate) fn capture_module(
-        &mut self,
-        vm: &mut VM,
-        canonical: &dyn CaptureSource,
-        id: &phalcom_modules::ModuleId,
-        closure: ObjRef,
-    ) {
+    pub(crate) fn capture_module(&mut self, vm: &mut VM, canonical: &dyn CaptureSource, id: &phalcom_modules::ModuleId, closure: ObjRef) {
         if self.failure.is_some() {
             return;
         }
@@ -446,22 +440,10 @@ impl ExecutableImageCapture {
             .map(|(owner, _)| phalcom_semantic::metadata::stable_identity::to_stable_declaration(owner))
             .collect::<Vec<_>>();
         for declaration in enum_owners {
-            self.capture_generated_nominal_layout(
-                declaration,
-                false,
-                &object_class,
-                &object_class_side,
-                &metaclass_instance,
-            );
+            self.capture_generated_nominal_layout(declaration, false, &object_class, &object_class_side, &metaclass_instance);
         }
         for declaration in data_owners {
-            self.capture_generated_nominal_layout(
-                declaration,
-                true,
-                &object_class,
-                &object_class_side,
-                &metaclass_instance,
-            );
+            self.capture_generated_nominal_layout(declaration, true, &object_class, &object_class_side, &metaclass_instance);
         }
         Ok(())
     }
@@ -683,12 +665,15 @@ impl ExecutableImageCapture {
         self.root(vm, closure_ref);
         let closure = match vm.heap.get(closure_ref) {
             Object::Closure(closure) => (**closure).clone(),
-            _ => return Err(ExecutableCaptureError::InvalidClosureHandle { owner }),
+            _ => return Err(ExecutableCaptureError::InvalidClosureHandle { owner: Box::new(owner) }),
         };
         let module_id = vm.heap.module(closure.module).id.clone();
         let stable_module = to_stable_module(&module_id);
         if !closure.upvalues.is_empty() {
-            return Err(ExecutableCaptureError::CapturedTemplate { module: stable_module, owner });
+            return Err(ExecutableCaptureError::CapturedTemplate {
+                module: stable_module,
+                owner: Box::new(owner),
+            });
         }
         let source = *self
             .source_ids
@@ -728,7 +713,7 @@ impl ExecutableImageCapture {
         let semantic_pool = crate::artifact::semantic::project_semantic_pool(vm, &self.semantic_snapshot, &callable.chunk.executable_semantics, &constants)
             .map_err(|error| ExecutableCaptureError::UnsupportedSemanticProduct {
                 module: stable_module.clone(),
-                owner: owner.clone(),
+                owner: Box::new(owner.clone()),
                 family: error.family,
                 reason: error.reason,
             })?;
@@ -890,11 +875,13 @@ impl ExecutableImageCapture {
         module: &phalcom_modules::ModuleId,
         owner: &PrototypeOwnerV1,
     ) -> Result<ConstantRecipeV1, ExecutableCaptureError> {
-        if let Some(view) = vm.tuple_view(object) {
-            let labels = view.labels().iter().map(|label| vm.interner.lookup(*label).to_owned()).collect::<Vec<_>>();
-            let positionals = view.positionals();
-            let labeled_values = view.labeled_values();
-            drop(view);
+        if let Some((labels, positionals, labeled_values)) = vm.tuple_view(object).map(|view| {
+            (
+                view.labels().iter().map(|label| vm.interner.lookup(*label).to_owned()).collect::<Vec<_>>(),
+                view.positionals().to_vec(),
+                view.labeled_values().to_vec(),
+            )
+        }) {
             let positionals = positionals
                 .iter()
                 .copied()
@@ -913,9 +900,7 @@ impl ExecutableImageCapture {
                 labeled_values,
             });
         }
-        if let Some(view) = vm.record_view(object) {
-            let entries = view.entries();
-            drop(view);
+        if let Some(entries) = vm.record_view(object).map(|view| view.entries()) {
             let mut labels = Vec::with_capacity(entries.len());
             let mut values = Vec::with_capacity(entries.len());
             for (index, (key, value)) in entries.into_iter().enumerate() {
@@ -930,14 +915,13 @@ impl ExecutableImageCapture {
             }
             return Ok(ConstantRecipeV1::Record { labels, values });
         }
-        if let Some(view) = vm.pack_view(object) {
+        if let Some((labels, positionals, labeled_values)) = vm.pack_view(object).map(|view| {
             let labels = (0..view.labeled_len())
                 .filter_map(|index| view.get_label(index))
                 .map(|label| vm.interner.lookup(label).to_owned())
                 .collect::<Vec<_>>();
-            let positionals = view.positionals();
-            let labeled_values = view.labeled_values();
-            drop(view);
+            (labels, view.positionals().to_vec(), view.labeled_values().to_vec())
+        }) {
             let positionals = positionals
                 .into_iter()
                 .enumerate()
@@ -980,7 +964,7 @@ impl ExecutableImageCapture {
                 let Some(anchor) = self.native_anchor_by_key.get(&key).copied() else {
                     return Err(ExecutableCaptureError::MissingNativeAnchor {
                         module: to_stable_module(module),
-                        owner: owner.clone(),
+                        owner: Box::new(owner.clone()),
                         index: u32::try_from(index).unwrap_or(u32::MAX),
                         binding_key: native_binding_key(key),
                     });
@@ -1145,7 +1129,7 @@ impl ExecutableImageCapture {
     fn unsupported(&self, module: &phalcom_modules::ModuleId, owner: &PrototypeOwnerV1, index: usize, object_kind: &'static str) -> ExecutableCaptureError {
         ExecutableCaptureError::UnsupportedConstant {
             module: to_stable_module(module),
-            owner: owner.clone(),
+            owner: Box::new(owner.clone()),
             index: u32::try_from(index).unwrap_or(u32::MAX),
             object_kind,
         }
@@ -1371,6 +1355,15 @@ fn project_immediate_constant(value: Value, mut symbol_text: impl FnMut(crate::i
     }
 }
 
+/// Null output used for the isolated artifact build VM.
+pub(crate) struct ArtifactBuildOutput;
+
+impl RuntimeOutput for ArtifactBuildOutput {
+    fn write(&mut self, _bytes: &[u8]) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::project_immediate_constant;
@@ -1396,14 +1389,5 @@ mod tests {
             ))
             .is_none()
         );
-    }
-}
-
-/// Null output used for the isolated artifact build VM.
-pub(crate) struct ArtifactBuildOutput;
-
-impl RuntimeOutput for ArtifactBuildOutput {
-    fn write(&mut self, _bytes: &[u8]) -> std::io::Result<()> {
-        Ok(())
     }
 }

@@ -13,7 +13,6 @@ use tower_lsp::lsp_types::Url;
 
 use crate::analysis_log::{AnalysisLogEvent, AnalysisLogLevel};
 use crate::analysis_status::{AnalysisPhase, AnalysisStatus, AnalysisStep, StatusTracker};
-use crate::line_index::LineIndex;
 use crate::perf::{PerfContext, PerfCountersHandle, PerfSpan};
 use crate::publication::SemanticPublication;
 use crate::source_transport::source_location_for_uri;
@@ -26,8 +25,6 @@ use phalcom_modules::SourceRevision;
 #[derive(Clone, Debug)]
 pub(crate) struct CachedSource {
     pub(crate) text: Arc<str>,
-    pub(crate) program: Arc<Program>,
-    pub(crate) line_index: Arc<LineIndex>,
 }
 
 pub(crate) type SourceCache = Arc<RwLock<BTreeMap<Url, CachedSource>>>;
@@ -994,14 +991,10 @@ fn refresh_disk_sources(env: &ScanEnv<'_>, refreshes: BTreeSet<Url>, delta: &mut
         let program = Arc::new(parse.program);
         let revision = SourceRevision(1);
         if let Some(cache) = env.source_cache {
-            cache.write().expect("closed source cache lock poisoned").insert(
-                canonical_uri(&uri),
-                CachedSource {
-                    line_index: Arc::new(LineIndex::new(&text)),
-                    text: Arc::from(text.clone()),
-                    program: program.clone(),
-                },
-            );
+            cache
+                .write()
+                .expect("closed source cache lock poisoned")
+                .insert(canonical_uri(&uri), CachedSource { text: Arc::from(text.clone()) });
         }
         let _ = env.event_tx.send(AnalysisEvent::WorkspaceFileIndexed {
             uri: uri.clone(),
@@ -1067,14 +1060,10 @@ fn process_scan_batch(
         let program = Arc::new(parse.program);
         let revision = SourceRevision(1);
         if let Some(cache) = env.source_cache {
-            cache.write().expect("closed source cache lock poisoned").insert(
-                canonical_uri(&discovered.uri),
-                CachedSource {
-                    line_index: Arc::new(LineIndex::new(&text)),
-                    text: source_text.clone(),
-                    program: program.clone(),
-                },
-            );
+            cache
+                .write()
+                .expect("closed source cache lock poisoned")
+                .insert(canonical_uri(&discovered.uri), CachedSource { text: source_text.clone() });
         }
         discovered_files.insert(canonical_uri(&discovered.uri));
         env.shared.counters.workspace_files_discovered.fetch_add(1, Ordering::Relaxed);

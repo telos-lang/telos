@@ -10,8 +10,8 @@ pub mod documentation;
 pub mod export;
 pub mod import;
 pub mod operational;
-pub mod query;
 pub mod projection;
+pub mod query;
 pub mod roots;
 pub mod validate;
 
@@ -147,6 +147,9 @@ pub use witness_import::ImportedWitnessPreflightAuthority;
 #[path = "compatibility_tests.rs"]
 mod compatibility_tests;
 
+use phalcom_compiler_artifact::ArtifactError;
+#[cfg(test)]
+use phalcom_compiler_artifact::ValidationError;
 #[cfg(test)]
 use phalcom_compiler_artifact::digest::ArtifactDigest;
 use phalcom_compiler_artifact::header::TeloscHeaderV2;
@@ -159,9 +162,6 @@ use phalcom_compiler_artifact::module_world::ModuleWorldV2;
 use phalcom_compiler_artifact::payload::CompilerArtifactPayload;
 use phalcom_compiler_artifact::query::QueryImageV4;
 use phalcom_compiler_artifact::semantic::world::SemanticWorldV4;
-use phalcom_compiler_artifact::ArtifactError;
-#[cfg(test)]
-use phalcom_compiler_artifact::ValidationError;
 #[cfg(test)]
 use phalcom_modules::canonical_products::CanonicalExternalModuleWorld;
 #[cfg(test)]

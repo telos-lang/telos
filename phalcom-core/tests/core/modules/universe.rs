@@ -600,13 +600,23 @@ fn project_manifest_validation_rejects_invalid_and_accepts_valid_namespace() {
     assert!(res.is_err(), "missing namespace must fail validation");
 
     // NAME-01: kebab-case or invalid namespace rejected
-    fs::write(&manifest_path, "[package]\nname = \"My Project\"\nnamespace = \"my-project\"\nversion = \"0.1.0\"\n[lib]\n").unwrap();
+    fs::write(
+        &manifest_path,
+        "[package]\nname = \"My Project\"\nnamespace = \"my-project\"\nversion = \"0.1.0\"\n[lib]\n",
+    )
+    .unwrap();
     let res2 = phalcom_modules::Manifest::load_file(&manifest_path).map(|m| m.world_view(phalcom_modules::World::Production).expect("production world"));
     assert!(res2.is_err(), "kebab namespace must fail validation");
 
     // Valid snake_case namespace accepted
-    fs::write(&manifest_path, "[package]\nname = \"My Project\"\nnamespace = \"my_project\"\nversion = \"0.1.0\"\n[lib]\n").unwrap();
-    let manifest = phalcom_modules::Manifest::load_file(&manifest_path).map(|m| m.world_view(phalcom_modules::World::Production).expect("production world")).unwrap();
+    fs::write(
+        &manifest_path,
+        "[package]\nname = \"My Project\"\nnamespace = \"my_project\"\nversion = \"0.1.0\"\n[lib]\n",
+    )
+    .unwrap();
+    let manifest = phalcom_modules::Manifest::load_file(&manifest_path)
+        .map(|m| m.world_view(phalcom_modules::World::Production).expect("production world"))
+        .unwrap();
     assert_eq!(manifest.raw_name, "My Project");
     assert_eq!(manifest.name, "my_project", "a spaced package name normalizes to an identifier");
     assert_eq!(manifest.namespace.as_str(), "my_project");

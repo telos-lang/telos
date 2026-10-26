@@ -24,6 +24,7 @@ use std::sync::Arc;
 
 /// One declaration-owned callable admitted to the final dispatch surface.
 #[derive(Clone, Debug)]
+#[allow(dead_code, reason = "ARTF001 T4 publishes relocated dispatch callable evidence with the semantic snapshot")]
 pub struct ImportedDispatchCallable {
     pub callable: CallableId,
     /// Canonical callable contract reconstructed from the callable authority.
@@ -35,6 +36,7 @@ pub struct ImportedDispatchCallable {
 
 /// One declaration-owned field admitted to the final dispatch surface.
 #[derive(Clone, Debug)]
+#[allow(dead_code, reason = "ARTF001 T4 publishes relocated dispatch field evidence with the semantic snapshot")]
 pub struct ImportedDispatchField {
     pub field: FieldId,
     pub knowledge: TypeKnowledge,
@@ -78,6 +80,7 @@ impl ImportedDispatchAuthority {
             .count()
     }
 
+    #[allow(dead_code, reason = "ARTF001 T4 publishes relocated dispatch surfaces with the semantic snapshot")]
     pub(crate) fn surface(&self, declaration: &DeclarationId) -> Option<&ImportedDeclarationDispatchSurface> {
         self.surfaces
             .binary_search_by(|surface| surface.declaration.cmp(declaration))

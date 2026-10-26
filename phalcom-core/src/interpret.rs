@@ -179,18 +179,12 @@ impl VM {
         Ok(())
     }
 
-    /// Compiles and runs `source` for `module`, reporting diagnostics on
-    /// failure.
+    /// Compiles and runs `source` for `module`.
+    ///
+    /// Compile failures are returned to the caller for frontend-owned
+    /// presentation. Runtime failures retain the VM's runtime traceback.
     pub fn interpret_source(&mut self, module: ObjRef, source: &str) -> PhResult<()> {
-        let closure = match self.compile_closure(module, source) {
-            Ok(closure) => closure,
-            Err(err) => {
-                let source_id = self.heap.module(module).sources.len().saturating_sub(1) as u32;
-
-                self.compiler_error(&err, module, source_id);
-                return Err(err);
-            }
-        };
+        let closure = self.compile_closure(module, source)?;
 
         if let Err(err) = self.run_in_module(module, closure) {
             self.report_runtime_error(&err);

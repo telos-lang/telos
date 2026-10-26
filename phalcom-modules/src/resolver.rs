@@ -683,9 +683,9 @@ impl<'u, P: SourceProvider> ModuleResolver<'u, P> {
         let module = ModuleId { project, path: path.clone() };
         if let Some(external) = &self.external {
             if external.owns_project(project) {
-                let interface = external.interface(&module).ok_or_else(|| {
-                    ModuleResolutionError::ModuleNotFound(format!("external module {module} not found"))
-                })?;
+                let interface = external
+                    .interface(&module)
+                    .ok_or_else(|| ModuleResolutionError::ModuleNotFound(format!("external module {module} not found")))?;
                 return Ok(SourceUnit {
                     id: module.clone(),
                     kind: interface.kind,
@@ -774,9 +774,10 @@ impl<'u, P: SourceProvider> ModuleResolver<'u, P> {
     pub fn load_interface(&mut self, module_id: &ModuleId) -> Result<UnlinkedModuleInterface, ModuleLoadError> {
         if let Some(external) = &self.external {
             if external.owns_project(module_id.project) {
-                return external.interface(module_id).map(|interface| (**interface).clone()).ok_or_else(|| {
-                    ModuleResolutionError::ModuleNotFound(format!("external module {module_id} not found")).into()
-                });
+                return external
+                    .interface(module_id)
+                    .map(|interface| (**interface).clone())
+                    .ok_or_else(|| ModuleResolutionError::ModuleNotFound(format!("external module {module_id} not found")).into());
             }
         }
         if let Some(res) = self.interface_cache.get(module_id) {
@@ -785,7 +786,9 @@ impl<'u, P: SourceProvider> ModuleResolver<'u, P> {
 
         if module_id.project == ProjectIdentity::Universe {
             let result = crate::builtin_interface::BuiltinInterfaceBuilder::build(
-                self.universe_source.as_ref().ok_or_else(|| ModuleResolutionError::ModuleNotFound(format!("no canonical authority for {module_id}")))?,
+                self.universe_source
+                    .as_ref()
+                    .ok_or_else(|| ModuleResolutionError::ModuleNotFound(format!("no canonical authority for {module_id}")))?,
                 module_id,
             );
             self.interface_cache.insert(module_id.clone(), result.clone());

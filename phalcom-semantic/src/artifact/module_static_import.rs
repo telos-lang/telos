@@ -58,6 +58,7 @@ impl ImportedModuleStaticBindingAuthority {
         self.modules.iter().map(|module| module.visible_names.len()).sum()
     }
 
+    #[allow(dead_code, reason = "ARTF001 T4 publishes relocated module static bindings with the semantic snapshot")]
     pub(crate) fn module(&self, module: &ModuleId) -> Option<&ImportedModuleStaticBindingIndex> {
         self.modules
             .binary_search_by(|candidate| candidate.module.cmp(module))

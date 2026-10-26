@@ -157,7 +157,10 @@ pub fn select_run_target(manifest: &Manifest, bin: Option<&str>) -> Result<Selec
             .bins
             .iter()
             .find(|candidate| candidate.name == name)
-            .ok_or_else(|| TargetError::UnknownBinary { package: package.to_string(), name: name.into() })?,
+            .ok_or_else(|| TargetError::UnknownBinary {
+                package: package.to_string(),
+                name: name.into(),
+            })?,
         None => match manifest.bins.as_slice() {
             [] => return Err(TargetError::NoBinary(package.to_string())),
             [only] => only,
@@ -211,10 +214,19 @@ mod tests {
         assert!(matches!(select_run_target(&manifest(&both), None), Err(TargetError::AmbiguousBinary { .. })));
         let explicit = select_run_target(&manifest(&both), Some("b")).expect("explicit");
         assert_eq!(explicit.id.name, "b");
-        assert_eq!(explicit.entry, ModulePath::from_components(vec![phalcom_modules::ModuleComponent::from_identifier("sub").unwrap(), phalcom_modules::ModuleComponent::from_identifier("b").unwrap()]));
+        assert_eq!(
+            explicit.entry,
+            ModulePath::from_components(vec![
+                phalcom_modules::ModuleComponent::from_identifier("sub").unwrap(),
+                phalcom_modules::ModuleComponent::from_identifier("b").unwrap()
+            ])
+        );
         let defaulted = select_run_target(&manifest(&format!("default-run = \"b\"\n{both}")), None).expect("default-run");
         assert_eq!(defaulted.id.name, "b");
-        assert!(matches!(select_run_target(&manifest(&both), Some("ghost")), Err(TargetError::UnknownBinary { .. })));
+        assert!(matches!(
+            select_run_target(&manifest(&both), Some("ghost")),
+            Err(TargetError::UnknownBinary { .. })
+        ));
     }
 
     #[test]
@@ -235,9 +247,16 @@ mod tests {
         assert_ne!(bin.id, example.id);
         assert_ne!(example.id, test.id);
         assert_eq!(example.requested, RequestedTarget::Example(TargetName("a".into())));
-        assert_eq!(example.entry_namespace.as_str(), "atlas_examples", "development entries keep their own module world");
+        assert_eq!(
+            example.entry_namespace.as_str(),
+            "atlas_examples",
+            "development entries keep their own module world"
+        );
         assert_eq!(bin.entry_namespace.as_str(), "atlas");
-        assert!(matches!(select_named_target(&manifest, TargetKind::Bench, "a"), Err(TargetError::UnknownTarget { kind: TargetKind::Bench, .. })));
+        assert!(matches!(
+            select_named_target(&manifest, TargetKind::Bench, "a"),
+            Err(TargetError::UnknownTarget { kind: TargetKind::Bench, .. })
+        ));
         assert_eq!(select_named_target(&manifest, TargetKind::Lib, "atlas"), Err(TargetError::NamedLibrary));
     }
 

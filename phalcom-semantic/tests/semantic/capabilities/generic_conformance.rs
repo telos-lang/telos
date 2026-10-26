@@ -969,33 +969,28 @@ class SkipIterator<I> {
         .get(&specialization.callable)
         .expect("canonical constructor signature");
     assert!(
-        canonical_signature.generics.as_ref().is_some_and(|signature| signature.constraints.iter().any(
-            |constraint| matches!(constraint, GenericConstraint::Conforms { .. })
-        )),
+        canonical_signature.generics.as_ref().is_some_and(|signature| signature
+            .constraints
+            .iter()
+            .any(|constraint| matches!(constraint, GenericConstraint::Conforms { .. }))),
         "constructor constraint must remain in its canonical signature: {canonical_signature:#?}"
     );
-    let constructor_selector = phalcom_common::selector::Selector::method(
-        "new",
-        vec![phalcom_common::selector::SelectorSlot::Positional; 2],
-    )
-    .expect("constructor selector");
-    let dispatch_signature = positive
-        .analysis
-        .snapshot
-        .dispatch
-        .resolve_dispatch_on_owner(
-            positive.analysis.snapshot.hierarchy.as_ref(),
-            &positive.decl("SkipIterator"),
-            DispatchSide::Class,
-            &constructor_selector,
-        );
+    let constructor_selector =
+        phalcom_common::selector::Selector::method("new", vec![phalcom_common::selector::SelectorSlot::Positional; 2]).expect("constructor selector");
+    let dispatch_signature = positive.analysis.snapshot.dispatch.resolve_dispatch_on_owner(
+        positive.analysis.snapshot.hierarchy.as_ref(),
+        &positive.decl("SkipIterator"),
+        DispatchSide::Class,
+        &constructor_selector,
+    );
     let phalcom_semantic::dispatch::DispatchResult::Found(dispatch_signature) = dispatch_signature else {
         panic!("constructor must be present in the class-side dispatch surface");
     };
     assert!(
-        dispatch_signature.generics.as_ref().is_some_and(|signature| signature.constraints.iter().any(
-            |constraint| matches!(constraint, GenericConstraint::Conforms { .. })
-        )),
+        dispatch_signature.generics.as_ref().is_some_and(|signature| signature
+            .constraints
+            .iter()
+            .any(|constraint| matches!(constraint, GenericConstraint::Conforms { .. }))),
         "dispatch signature must preserve constructor constraints: {dispatch_signature:#?}"
     );
     assert_eq!(specialization.conformances.len(), 1, "{specialization:#?}");

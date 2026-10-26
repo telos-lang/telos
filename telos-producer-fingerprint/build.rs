@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 #[path = "src/manifest.rs"]
 mod manifest;
 
-use manifest::{ProducerImpact, PRODUCER_INPUTS};
+use manifest::{PRODUCER_INPUTS, ProducerImpact};
 
 const DOMAIN_PRODUCER: &str = "telos:producer-fingerprint";
 
@@ -20,33 +20,25 @@ struct FamilyConfig {
 fn derive_families() -> Vec<FamilyConfig> {
     let frontend_crates: Vec<&'static str> = PRODUCER_INPUTS
         .iter()
-        .filter(|entry| {
-            entry.impact.contains(ProducerImpact::FRONTEND) && entry.impact != ProducerImpact::SHARED
-        })
+        .filter(|entry| entry.impact.contains(ProducerImpact::FRONTEND) && entry.impact != ProducerImpact::SHARED)
         .map(|entry| entry.name)
         .collect();
 
     let semantic_crates: Vec<&'static str> = PRODUCER_INPUTS
         .iter()
-        .filter(|entry| {
-            entry.impact.contains(ProducerImpact::SEMANTIC) && entry.impact != ProducerImpact::SHARED
-        })
+        .filter(|entry| entry.impact.contains(ProducerImpact::SEMANTIC) && entry.impact != ProducerImpact::SHARED)
         .map(|entry| entry.name)
         .collect();
 
     let lowering_crates: Vec<&'static str> = PRODUCER_INPUTS
         .iter()
-        .filter(|entry| {
-            entry.impact.contains(ProducerImpact::LOWERING) && entry.impact != ProducerImpact::SHARED
-        })
+        .filter(|entry| entry.impact.contains(ProducerImpact::LOWERING) && entry.impact != ProducerImpact::SHARED)
         .map(|entry| entry.name)
         .collect();
 
     let container_crates: Vec<&'static str> = PRODUCER_INPUTS
         .iter()
-        .filter(|entry| {
-            entry.impact.contains(ProducerImpact::CONTAINER) && entry.impact != ProducerImpact::SHARED
-        })
+        .filter(|entry| entry.impact.contains(ProducerImpact::CONTAINER) && entry.impact != ProducerImpact::SHARED)
         .map(|entry| entry.name)
         .collect();
 
@@ -134,12 +126,7 @@ fn walk_src(root: &Path, current: &Path, crate_name: &str, files: &mut BTreeMap<
     }
 }
 
-fn digest_family(
-    workspace_root: &Path,
-    crates: &[&str],
-    cargo_lock: &[u8],
-    rust_toolchain: &[u8],
-) -> [u8; 32] {
+fn digest_family(workspace_root: &Path, crates: &[&str], cargo_lock: &[u8], rust_toolchain: &[u8]) -> [u8; 32] {
     let mut files = BTreeMap::new();
     for crate_name in crates {
         let crate_dir = workspace_root.join(crate_name);
@@ -193,13 +180,9 @@ fn main() {
         }
 
         let digest = digest_family(&workspace_root, &family.crates, &cargo_lock, &rust_toolchain);
-        generated.push_str(&format!(
-            "pub const PRODUCER_{}: [u8; 32] = {:?};\n",
-            family.name, digest
-        ));
+        generated.push_str(&format!("pub const PRODUCER_{}: [u8; 32] = {:?};\n", family.name, digest));
     }
 
     let out_dir = PathBuf::from(std::env::var("OUT_DIR").unwrap());
-    fs::write(out_dir.join("producer_fingerprints.rs"), generated)
-        .expect("write producer_fingerprints.rs");
+    fs::write(out_dir.join("producer_fingerprints.rs"), generated).expect("write producer_fingerprints.rs");
 }

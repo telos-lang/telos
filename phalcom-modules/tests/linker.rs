@@ -302,7 +302,10 @@ fn exact_availability_proof_removes_edge_but_keeps_canonical_read_slot() {
     assert_eq!(executable.runtime_requirements(), &[requirement]);
     assert_eq!(executable.runtime_availability_witnesses().len(), 1);
     assert_eq!(executable.runtime_availability_witnesses()[0].requirement.read_target, Some(read));
-    assert_eq!(executable.runtime_availability_witnesses()[0].proof.authority, AvailabilityAuthority::NativeBindingCatalog);
+    assert_eq!(
+        executable.runtime_availability_witnesses()[0].proof.authority,
+        AvailabilityAuthority::NativeBindingCatalog
+    );
 }
 
 #[test]
@@ -378,7 +381,10 @@ fn metadata_descriptor_requirement_uses_exact_metadata_proof_without_a_read_slot
     assert!(executable.graphs.runtime.edges_from(&importer).is_empty());
     assert!(executable.modules[&importer].linked_reads.is_empty());
     assert_eq!(executable.runtime_availability_witnesses().len(), 1);
-    assert_eq!(executable.runtime_availability_witnesses()[0].proof.product, RuntimeRequirementProduct::MetadataDescriptor);
+    assert_eq!(
+        executable.runtime_availability_witnesses()[0].proof.product,
+        RuntimeRequirementProduct::MetadataDescriptor
+    );
 }
 
 #[test]
@@ -536,7 +542,9 @@ fn finalizer_rejects_exact_and_producer_only_runtime_obligation_duplicates() {
         Arc::new(ProjectUniverse::new()),
         interfaces(&[(importer.clone(), "class Importer {}\n"), (dependency.clone(), "class Dependency {}\n")]),
     );
-    let semantic = linker.link_semantic(importer.clone(), &BTreeMap::new()).expect("symbolic linking should succeed");
+    let semantic = linker
+        .link_semantic(importer.clone(), &BTreeMap::new())
+        .expect("symbolic linking should succeed");
     let callable_owner = requirement(
         &importer,
         &dependency,
@@ -549,11 +557,17 @@ fn finalizer_rejects_exact_and_producer_only_runtime_obligation_duplicates() {
     let mut producer_only_duplicate = callable_owner.clone();
     producer_only_duplicate.provenance.producer = RuntimeRequirementProducer::MetadataTypeOwner;
 
-    for duplicates in [vec![callable_owner.clone(), exact_duplicate], vec![callable_owner.clone(), producer_only_duplicate]] {
+    for duplicates in [
+        vec![callable_owner.clone(), exact_duplicate],
+        vec![callable_owner.clone(), producer_only_duplicate],
+    ] {
         let error = linker
             .finalize_executable_with_requirements(semantic.clone(), &BTreeMap::new(), &duplicates)
             .expect_err("one semantic obligation cannot be owned twice");
-        assert!(matches!(error, LinkError::DuplicateRuntimeDependencyRequirement { .. }), "unexpected error: {error:?}");
+        assert!(
+            matches!(error, LinkError::DuplicateRuntimeDependencyRequirement { .. }),
+            "unexpected error: {error:?}"
+        );
     }
 }
 
@@ -565,7 +579,9 @@ fn finalizer_preserves_distinct_runtime_capabilities_at_one_source_span() {
         Arc::new(ProjectUniverse::new()),
         interfaces(&[(importer.clone(), "class Importer {}\n"), (dependency.clone(), "class Dependency {}\n")]),
     );
-    let semantic = linker.link_semantic(importer.clone(), &BTreeMap::new()).expect("symbolic linking should succeed");
+    let semantic = linker
+        .link_semantic(importer.clone(), &BTreeMap::new())
+        .expect("symbolic linking should succeed");
     let module_identity = requirement(
         &importer,
         &dependency,

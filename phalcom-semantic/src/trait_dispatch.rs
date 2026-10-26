@@ -126,7 +126,9 @@ impl ConformanceSemanticView<'_> {
         }
         for (declaration, surface) in self.trait_surfaces.iter() {
             declaration.hash(&mut hasher);
-            crate::db::fingerprint::trait_surface_product_fingerprint(surface, store).raw().hash(&mut hasher);
+            crate::db::fingerprint::trait_surface_product_fingerprint(surface, store)
+                .raw()
+                .hash(&mut hasher);
         }
         for rule in self.derived_conformance_rules.iter() {
             rule.fingerprint.raw().hash(&mut hasher);
@@ -679,7 +681,7 @@ fn candidate_from_proof(
         evidence_fingerprint,
         selection,
         signature,
-        requirement_targets: requirement_targets.into(),
+        requirement_targets,
         convergence,
     })
 }

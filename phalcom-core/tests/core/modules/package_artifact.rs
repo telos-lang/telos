@@ -47,12 +47,7 @@ pub(super) fn build_and_verify_slotmap_package(
         [built.identity.clone()].into()
     );
     assert_eq!(
-        module_world
-            .modules
-            .iter()
-            .map(|row| row.identity.path.iter().cloned().collect::<Vec<_>>())
-            .collect::<BTreeSet<_>>()
-            .len(),
+        module_world.modules.iter().map(|row| row.identity.path.to_vec()).collect::<BTreeSet<_>>().len(),
         4
     );
     assert!(!module_world.external_modules.is_empty());

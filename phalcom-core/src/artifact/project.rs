@@ -24,13 +24,13 @@ pub struct PrototypeRelocations {
 pub enum ExecutableProjectionError {
     #[error("{owner:?}: {field}={found} exceeds the portable operand width")]
     OperandOverflow {
-        owner: PrototypeOwnerV1,
+        owner: Box<PrototypeOwnerV1>,
         field: &'static str,
         found: usize,
     },
     #[error("{owner:?}: emitted {field} count {found} disagrees with {expected}")]
     InconsistentLayout {
-        owner: PrototypeOwnerV1,
+        owner: Box<PrototypeOwnerV1>,
         field: &'static str,
         found: usize,
         expected: usize,
@@ -41,7 +41,7 @@ pub enum ExecutableProjectionError {
 
 fn wire_u32(value: usize, field: &'static str, owner: &PrototypeOwnerV1) -> Result<u32, ExecutableProjectionError> {
     u32::try_from(value).map_err(|_| ExecutableProjectionError::OperandOverflow {
-        owner: owner.clone(),
+        owner: Box::new(owner.clone()),
         field,
         found: value,
     })
@@ -83,7 +83,12 @@ pub fn project_callable_prototype(
         ("upvalue descriptors", upvalues.len(), *num_upvalues),
     ] {
         if found != expected {
-            return Err(ExecutableProjectionError::InconsistentLayout { owner, field, found, expected });
+            return Err(ExecutableProjectionError::InconsistentLayout {
+                owner: Box::new(owner.clone()),
+                field,
+                found,
+                expected,
+            });
         }
     }
     let ParameterShape {
@@ -190,56 +195,6 @@ pub fn project_class_reference(
     })
 }
 
-#[cfg(test)]
-mod tests {
-    use super::{ExecutableProjectionError, PrototypeRelocations, project_callable_prototype};
-    use crate::callable::Callable;
-    use crate::chunk::Chunk;
-    use crate::interner::Interner;
-    use crate::parameters::ParameterShape;
-    use phalcom_compiler_artifact::executable::prototype::{PrototypeId, PrototypeOwnerV1, SemanticPoolId, SourceMapId};
-
-    #[test]
-    fn callable_projection_rejects_inconsistent_upvalue_layout() {
-        let mut interner = Interner::with_capacity(4);
-        let callable = Callable {
-            chunk: Chunk::new(),
-            max_slots: 1,
-            num_upvalues: 1,
-            upvalues: Vec::new(),
-            arity: 0,
-            parameter_shape: ParameterShape::closure(0, false),
-            name_sym: interner.intern("fixture"),
-            local_names: Vec::new(),
-        };
-        let owner = PrototypeOwnerV1::Nested {
-            parent: PrototypeId(0),
-            ordinal: 0,
-        };
-        let error = project_callable_prototype(
-            &callable,
-            &interner,
-            owner,
-            PrototypeRelocations {
-                constants: Vec::new(),
-                source: SourceMapId(0),
-                semantics: SemanticPoolId(0),
-            },
-        )
-        .unwrap_err();
-
-        assert!(matches!(
-            error,
-            ExecutableProjectionError::InconsistentLayout {
-                field: "upvalue descriptors",
-                found: 0,
-                expected: 1,
-                ..
-            }
-        ));
-    }
-}
-
 /// Copies the emitter's complete calling shape, including rest storage slots.
 pub fn project_method_signature(
     signature: &crate::method::Signature,
@@ -327,5 +282,55 @@ pub fn project_selector_pattern(pattern: &phalcom_common::selector::SelectorPatt
         prefix: slots(prefix),
         suffix: slots(suffix),
         has_gap: *has_gap,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ExecutableProjectionError, PrototypeRelocations, project_callable_prototype};
+    use crate::callable::Callable;
+    use crate::chunk::Chunk;
+    use crate::interner::Interner;
+    use crate::parameters::ParameterShape;
+    use phalcom_compiler_artifact::executable::prototype::{PrototypeId, PrototypeOwnerV1, SemanticPoolId, SourceMapId};
+
+    #[test]
+    fn callable_projection_rejects_inconsistent_upvalue_layout() {
+        let mut interner = Interner::with_capacity(4);
+        let callable = Callable {
+            chunk: Chunk::new(),
+            max_slots: 1,
+            num_upvalues: 1,
+            upvalues: Vec::new(),
+            arity: 0,
+            parameter_shape: ParameterShape::closure(0, false),
+            name_sym: interner.intern("fixture"),
+            local_names: Vec::new(),
+        };
+        let owner = PrototypeOwnerV1::Nested {
+            parent: PrototypeId(0),
+            ordinal: 0,
+        };
+        let error = project_callable_prototype(
+            &callable,
+            &interner,
+            owner,
+            PrototypeRelocations {
+                constants: Vec::new(),
+                source: SourceMapId(0),
+                semantics: SemanticPoolId(0),
+            },
+        )
+        .unwrap_err();
+
+        assert!(matches!(
+            error,
+            ExecutableProjectionError::InconsistentLayout {
+                field: "upvalue descriptors",
+                found: 0,
+                expected: 1,
+                ..
+            }
+        ));
     }
 }

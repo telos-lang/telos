@@ -99,7 +99,9 @@ impl<W: Write + Send> HarnessSink<W> {
 
     /// A handle to read the captured records.
     pub fn handle(&self) -> HarnessHandle {
-        HarnessHandle { captured: Arc::clone(&self.captured) }
+        HarnessHandle {
+            captured: Arc::clone(&self.captured),
+        }
     }
 
     fn dispatch_line(&mut self, line: &[u8]) -> io::Result<()> {
@@ -199,10 +201,17 @@ mod tests {
                 status: CaseStatus::Fail("FAILED: x\twith tab".into()),
             })
         );
-        assert_eq!(parse_record(&record("pass", "core", "basic", "")).map(|record| record.status), Some(CaseStatus::Pass));
+        assert_eq!(
+            parse_record(&record("pass", "core", "basic", "")).map(|record| record.status),
+            Some(CaseStatus::Pass)
+        );
         assert_eq!(parse_record("PASS legacy-marker"), None, "a free-form PASS line is not a result");
         assert_eq!(parse_record(&record("wat", "core", "basic", "")), None, "an unknown kind is not a result");
-        assert_eq!(parse_record(&format!("{RECORD_PREFIX}\tpass\tonly-suite")), None, "a truncated record is not a result");
+        assert_eq!(
+            parse_record(&format!("{RECORD_PREFIX}\tpass\tonly-suite")),
+            None,
+            "a truncated record is not a result"
+        );
     }
 
     #[test]
@@ -222,9 +231,21 @@ mod tests {
     #[test]
     fn aggregation_fails_on_any_selected_failure_and_ignores_filtered_cases() {
         let records = vec![
-            CaseRecord { suite: "a".into(), case: "ok".into(), status: CaseStatus::Pass },
-            CaseRecord { suite: "a".into(), case: "bad".into(), status: CaseStatus::Fail("boom".into()) },
-            CaseRecord { suite: "b".into(), case: "later".into(), status: CaseStatus::Skip("todo".into()) },
+            CaseRecord {
+                suite: "a".into(),
+                case: "ok".into(),
+                status: CaseStatus::Pass,
+            },
+            CaseRecord {
+                suite: "a".into(),
+                case: "bad".into(),
+                status: CaseStatus::Fail("boom".into()),
+            },
+            CaseRecord {
+                suite: "b".into(),
+                case: "later".into(),
+                status: CaseStatus::Skip("todo".into()),
+            },
         ];
         let all = TargetReport::aggregate("runtime", &records, None);
         assert_eq!((all.passed, all.failed.len(), all.skipped.len()), (1, 1, 1));

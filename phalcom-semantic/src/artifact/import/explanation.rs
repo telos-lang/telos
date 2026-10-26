@@ -63,7 +63,7 @@ impl ExplanationImport<'_> {
                 selector: self.allocations.string(selector).map_err(allocation_error)?,
             },
             CallableDerivationRuleV1::GenericInstantiation { type_args } => DerivationRule::GenericInstantiation {
-                type_args: self.map(type_args, |this, value| Ok(this.relocation.ty(*value)?))?,
+                type_args: self.map(type_args, |this, value| this.relocation.ty(*value))?,
             },
             CallableDerivationRuleV1::PolicyEnforcement { code } => DerivationRule::PolicyEnforcement {
                 code: DiagnosticCode::from_stable_code(code).ok_or_else(|| referential("unknown explanation diagnostic code"))?,
@@ -102,7 +102,7 @@ impl ExplanationImport<'_> {
                 parameter_index: *parameter_index,
                 label: label
                     .as_ref()
-                    .map(|value| Ok::<_, ArtifactError>(self.allocations.string(value).map_err(allocation_error)?))
+                    .map(|value| self.allocations.string(value).map_err(allocation_error))
                     .transpose()?,
             },
             CallableExplainCallShapeExplanationV1::UnexpectedPositional { argument_index } => CallShapeExplanation::UnexpectedPositional {
@@ -154,7 +154,7 @@ impl ExplanationImport<'_> {
             CallableExplainUnionArmOutcomeV1::Resolved => UnionArmOutcome::Resolved,
             CallableExplainUnionArmOutcomeV1::Missing { visited_owners } => UnionArmOutcome::Missing {
                 visited_owners: self.map_boxed(visited_owners, |this, value| {
-                    Ok(import_stable_declaration_with_allocation_budget(value, this.allocations)?)
+                    import_stable_declaration_with_allocation_budget(value, this.allocations)
                 })?,
             },
             CallableExplainUnionArmOutcomeV1::Ambiguous => UnionArmOutcome::Ambiguous,
@@ -228,14 +228,14 @@ impl ExplanationImport<'_> {
                 receiver: self.relocation.ty(*receiver)?,
                 declaring_owner: import_stable_declaration_with_allocation_budget(declaring_owner, self.allocations)?,
                 specialization_path: self.map_boxed(specialization_path, |this, value| {
-                    Ok(import_stable_declaration_with_allocation_budget(value, this.allocations)?)
+                    import_stable_declaration_with_allocation_budget(value, this.allocations)
                 })?,
             },
             CallableExplanationStepV1::UnionArm { receiver, callable, outcome } => ExplanationStep::UnionArm {
                 receiver: self.relocation.ty(*receiver)?,
                 callable: callable
                     .as_ref()
-                    .map(|value| Ok::<_, ArtifactError>(import_stable_callable_with_allocation_budget(value, self.allocations)?))
+                    .map(|value| import_stable_callable_with_allocation_budget(value, self.allocations))
                     .transpose()?,
                 outcome: self.unionarmoutcome(outcome)?,
             },
@@ -268,9 +268,9 @@ impl ExplanationImport<'_> {
             CallableExplanationStepV1::CallShape { callable, failures } => ExplanationStep::CallShape {
                 callable: callable
                     .as_ref()
-                    .map(|value| Ok::<_, ArtifactError>(import_stable_callable_with_allocation_budget(value, self.allocations)?))
+                    .map(|value| import_stable_callable_with_allocation_budget(value, self.allocations))
                     .transpose()?,
-                failures: self.map_boxed(failures, |this, value| Ok(this.callshapeexplanation(value)?))?,
+                failures: self.map_boxed(failures, |this, value| this.callshapeexplanation(value))?,
             },
             CallableExplanationStepV1::MethodCall { call, callable, return_ty } => ExplanationStep::MethodCall {
                 call: ExpressionId::new(self.body, LocalExpressionId(*call)),
@@ -292,10 +292,7 @@ impl ExplanationImport<'_> {
                 status: self.evidencestatus(status)?,
             },
             CallableExplanationStepV1::GenericConflict { parameter, constraints } => ExplanationStep::GenericConflict {
-                parameter: parameter
-                    .as_ref()
-                    .map(|value| Ok::<_, ArtifactError>(self.relocation.parameter(*value)?))
-                    .transpose()?,
+                parameter: parameter.as_ref().map(|value| self.relocation.parameter(*value)).transpose()?,
                 constraints: self.map_boxed(constraints, |_, value| Ok(ExplanationId(*value)))?,
             },
             CallableExplanationStepV1::CollectionSynthesis {
@@ -306,7 +303,7 @@ impl ExplanationImport<'_> {
             } => ExplanationStep::CollectionSynthesis {
                 expression: ExpressionId::new(self.body, LocalExpressionId(*expression)),
                 kind: self.collectionkind(kind)?,
-                element_types: self.map_boxed(element_types, |this, value| Ok(this.relocation.ty(*value)?))?,
+                element_types: self.map_boxed(element_types, |this, value| this.relocation.ty(*value))?,
                 result: self.relocation.ty(*result)?,
             },
             CallableExplanationStepV1::ProductComponent { source, index, result } => ExplanationStep::ProductComponent {
@@ -333,14 +330,14 @@ impl ExplanationImport<'_> {
             } => ExplanationStep::BranchJoin {
                 binding: binding.as_ref().map(|value| Ok::<_, ArtifactError>(BindingId(*value))).transpose()?,
                 branches: self.map_boxed(branches, |this, value| {
-                    Ok(import_type_knowledge_with_allocation_budget(value, this.relocation, this.allocations)?)
+                    import_type_knowledge_with_allocation_budget(value, this.relocation, this.allocations)
                 })?,
                 reachable: self.map_boxed(reachable, |_, value| Ok(*value))?,
                 joined: import_type_knowledge_with_allocation_budget(joined, self.relocation, self.allocations)?,
             },
             CallableExplanationStepV1::LoopJoin { inputs, joined } => ExplanationStep::LoopJoin {
                 inputs: self.map_boxed(inputs, |this, value| {
-                    Ok(import_type_knowledge_with_allocation_budget(value, this.relocation, this.allocations)?)
+                    import_type_knowledge_with_allocation_budget(value, this.relocation, this.allocations)
                 })?,
                 joined: import_type_knowledge_with_allocation_budget(joined, self.relocation, self.allocations)?,
             },
@@ -349,27 +346,27 @@ impl ExplanationImport<'_> {
                 element: import_type_knowledge_with_allocation_budget(element, self.relocation, self.allocations)?,
                 callable: callable
                     .as_ref()
-                    .map(|value| Ok::<_, ArtifactError>(import_stable_callable_with_allocation_budget(value, self.allocations)?))
+                    .map(|value| import_stable_callable_with_allocation_budget(value, self.allocations))
                     .transpose()?,
             },
             CallableExplanationStepV1::ReturnCheck { actual, expected } => ExplanationStep::ReturnCheck {
                 actual: import_type_knowledge_with_allocation_budget(actual, self.relocation, self.allocations)?,
-                expected: expected.as_ref().map(|value| Ok::<_, ArtifactError>(self.relocation.ty(*value)?)).transpose()?,
+                expected: expected.as_ref().map(|value| self.relocation.ty(*value)).transpose()?,
             },
             CallableExplanationStepV1::CallableReturnSummary { callable, returns, result } => ExplanationStep::CallableReturnSummary {
                 callable: import_stable_callable_with_allocation_budget(callable, self.allocations)?,
                 returns: self.map_boxed(returns, |this, value| {
-                    Ok(import_type_knowledge_with_allocation_budget(value, this.relocation, this.allocations)?)
+                    import_type_knowledge_with_allocation_budget(value, this.relocation, this.allocations)
                 })?,
                 result: import_type_knowledge_with_allocation_budget(result, self.relocation, self.allocations)?,
             },
             CallableExplanationStepV1::UnknownBoundary { reason, source } => ExplanationStep::UnknownBoundary {
                 reason: import_unknown_reason_with_allocation_budget(reason, self.allocations)?,
-                source: source.as_ref().map(|value| Ok::<_, ArtifactError>(import_callable_range(value)?)).transpose()?,
+                source: source.as_ref().map(import_callable_range).transpose()?,
             },
             CallableExplanationStepV1::DynamicBoundary { reason, source } => ExplanationStep::DynamicBoundary {
                 reason: self.dynamicreason(reason)?,
-                source: source.as_ref().map(|value| Ok::<_, ArtifactError>(import_callable_range(value)?)).transpose()?,
+                source: source.as_ref().map(import_callable_range).transpose()?,
             },
             CallableExplanationStepV1::InternalBlocked { reason } => ExplanationStep::InternalBlocked {
                 reason: import_callable_block_reason(reason, self.relocation, self.allocations)?,
@@ -458,7 +455,7 @@ impl ExplanationImport<'_> {
             CallableExplainRelationOutcomeV1::Proven { notes } => RelationOutcome::Proven {
                 value: (),
                 evidence: RelationEvidence {
-                    notes: self.map(notes, |this, value| Ok(this.allocations.string(value).map_err(allocation_error)?))?,
+                    notes: self.map(notes, |this, value| this.allocations.string(value).map_err(allocation_error))?,
                 },
             },
             CallableExplainRelationOutcomeV1::Refuted { value } => RelationOutcome::Refuted(self.relationfailure(value)?),

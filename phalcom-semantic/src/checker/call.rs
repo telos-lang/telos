@@ -2652,11 +2652,7 @@ fn apply_generic_callable_in_context(
                             .borrow()
                             .materialize(term_to_constrain, ctx.store)
                             .ok()
-                            .is_some_and(|return_ty| {
-                                ctx.generic_evidence
-                                    .are_types_equivalent(ctx.store, return_ty, expected_ty)
-                                    .is_proven()
-                            })
+                            .is_some_and(|return_ty| ctx.generic_evidence.are_types_equivalent(ctx.store, return_ty, expected_ty).is_proven())
                     });
                     if !lexically_equivalent {
                         let term_to_constrain = session_handle.borrow().term_for_expected(term_to_constrain);
@@ -2810,8 +2806,7 @@ fn apply_generic_callable_in_context(
                     };
                     let left_term = crate::types::parameter::TypeTerm::Canonical(left_ty);
                     let right_term = crate::types::parameter::TypeTerm::Canonical(right_ty);
-                    !evidence.are_equivalent(&left_term, &right_term).is_proven()
-                        && !evidence.are_types_equivalent(store, left_ty, right_ty).is_proven()
+                    !evidence.are_equivalent(&left_term, &right_term).is_proven() && !evidence.are_types_equivalent(store, left_ty, right_ty).is_proven()
                 })
         };
         let parameter = underconstrained

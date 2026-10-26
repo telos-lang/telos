@@ -10,7 +10,22 @@ pub enum LabelKind {
     /// The span the diagnostic is actually about — underlined in [`Role::SpanPrimary`].
     Primary,
     /// A second, supporting span — underlined in [`Role::SpanSecondary`].
-    Secondary,
+    Secondary(LabelRole),
+}
+
+/// Why a related source span is relevant to the diagnostic.
+///
+/// The current terminal palette treats these roles uniformly, but retaining
+/// the distinction lets richer consumers present required and established
+/// evidence without guessing from label text.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LabelRole {
+    Supporting,
+    Required,
+    Established,
+    Assumed,
+    Declaration,
+    Origin,
 }
 
 /// One labeled span to render on a [`Snippet`].
@@ -51,7 +66,7 @@ impl Snippet {
         let glyphs = config.glyphs.glyphs();
 
         let mut ordered: Vec<&Label<'_>> = labels.iter().collect();
-        ordered.sort_by_key(|l| (l.span.start, matches!(l.kind, LabelKind::Secondary)));
+        ordered.sort_by_key(|l| (l.span.start, matches!(l.kind, LabelKind::Secondary(_))));
 
         let mut out = String::new();
         let (head_line, head_col) = line_col_1based(source, ordered[0].span.start);
@@ -131,7 +146,7 @@ fn render_line_block(
     for label in group {
         let role = match label.kind {
             LabelKind::Primary => Role::SpanPrimary,
-            LabelKind::Secondary => Role::SpanSecondary,
+            LabelKind::Secondary(_) => Role::SpanSecondary,
         };
         let multiline = source[label.span.start..label.span.end.min(source.len())].contains('\n');
         let start_byte = byte_in_line(label, line_start, line_text);
@@ -365,7 +380,7 @@ mod tests {
         let opener = Label {
             span: range(0, 1),
             text: "opened here",
-            kind: LabelKind::Secondary,
+            kind: LabelKind::Secondary(super::LabelRole::Supporting),
         };
         let eof = Label {
             span: range(source.len(), source.len()),

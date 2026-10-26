@@ -65,7 +65,11 @@ pub enum ModuleResolutionError {
     InvalidModuleLayout(String),
 
     #[error("Ambiguous module '{name}': both '{module_path}' and '{package_path}' exist on disk")]
-    AmbiguousModule { name: String, module_path: PathBuf, package_path: PathBuf },
+    AmbiguousModule {
+        name: String,
+        module_path: PathBuf,
+        package_path: PathBuf,
+    },
 
     #[error("Invalid module name '{0}': {1}")]
     InvalidModuleName(String, InvalidModuleNameError),
@@ -229,5 +233,4 @@ pub enum InvalidModuleNameError {
 
     #[error("Logical module component '{0}' is not canonical snake_case")]
     NonCanonicalLogical(String),
-
 }

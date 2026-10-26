@@ -225,7 +225,9 @@ fn validate_toolchain_and_universe(plan: &ResolvedBuildPlan) -> Result<(), PlanV
 /// requirement operators or whitespace.
 fn is_exact_version(version: &str) -> bool {
     version.chars().next().is_some_and(|first| first.is_ascii_digit())
-        && !version.chars().any(|c| c.is_whitespace() || matches!(c, '^' | '~' | '*' | '<' | '>' | '=' | ',' | '|'))
+        && !version
+            .chars()
+            .any(|c| c.is_whitespace() || matches!(c, '^' | '~' | '*' | '<' | '>' | '=' | ',' | '|'))
 }
 
 fn validate_nodes(plan: &ResolvedBuildPlan) -> Result<(), PlanValidationError> {
@@ -242,10 +244,7 @@ fn validate_nodes(plan: &ResolvedBuildPlan) -> Result<(), PlanValidationError> {
     // Ids must be checked for every node before any edge is resolved through them.
     for (position, node) in plan.projects.iter().enumerate() {
         if node.id.index() != position {
-            return Err(PlanValidationError::NodeIdMismatch {
-                position,
-                recorded: node.id,
-            });
+            return Err(PlanValidationError::NodeIdMismatch { position, recorded: node.id });
         }
     }
     let mut claimed: BTreeMap<(&str, &str), &ResolvedPackageIdentity> = BTreeMap::new();

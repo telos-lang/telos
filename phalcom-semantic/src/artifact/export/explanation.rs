@@ -47,10 +47,7 @@ impl ExplanationExport<'_, '_> {
             DerivationRule::InternalBlocked => CallableDerivationRuleV1::InternalBlocked,
             DerivationRule::MethodCallReturn { selector } => CallableDerivationRuleV1::MethodCallReturn { selector: selector.clone() },
             DerivationRule::GenericInstantiation { type_args } => CallableDerivationRuleV1::GenericInstantiation {
-                type_args: type_args
-                    .iter()
-                    .map(|value| Ok::<_, ArtifactError>(self.types.ty(*value)?))
-                    .collect::<Result<Vec<_>, _>>()?,
+                type_args: type_args.iter().map(|value| self.types.ty(*value)).collect::<Result<Vec<_>, _>>()?,
             },
             DerivationRule::PolicyEnforcement { code } => CallableDerivationRuleV1::PolicyEnforcement { code: code.as_str().into() },
         })
@@ -226,7 +223,7 @@ impl ExplanationExport<'_, '_> {
                 origin: self.expectationorigin(origin)?,
                 source: source
                     .as_ref()
-                    .map(|value| Ok::<_, ArtifactError>(export_source_span(value, self.types.identity_context())?))
+                    .map(|value| export_source_span(value, self.types.identity_context()))
                     .transpose()?,
             },
             ExplanationStep::TypeRelation { actual, expected, outcome } => CallableExplanationStepV1::TypeRelation {
@@ -295,10 +292,7 @@ impl ExplanationExport<'_, '_> {
                     .as_ref()
                     .map(|value| Ok::<_, ArtifactError>(to_stable_callable_with_context(value, self.types.identity_context())))
                     .transpose()?,
-                failures: failures
-                    .iter()
-                    .map(|value| Ok::<_, ArtifactError>(self.callshapeexplanation(value)?))
-                    .collect::<Result<Vec<_>, _>>()?,
+                failures: failures.iter().map(|value| self.callshapeexplanation(value)).collect::<Result<Vec<_>, _>>()?,
             },
             ExplanationStep::MethodCall { call, callable, return_ty } => CallableExplanationStepV1::MethodCall {
                 call: *self
@@ -328,10 +322,7 @@ impl ExplanationExport<'_, '_> {
                 status: self.evidencestatus(status)?,
             },
             ExplanationStep::GenericConflict { parameter, constraints } => CallableExplanationStepV1::GenericConflict {
-                parameter: parameter
-                    .as_ref()
-                    .map(|value| Ok::<_, ArtifactError>(self.types.parameter(*value)?))
-                    .transpose()?,
+                parameter: parameter.as_ref().map(|value| self.types.parameter(*value)).transpose()?,
                 constraints: constraints
                     .iter()
                     .map(|value| {
@@ -357,10 +348,7 @@ impl ExplanationExport<'_, '_> {
                     .get(expression)
                     .ok_or_else(|| referential("explanation local reference has no owner"))?,
                 kind: self.collectionkind(kind)?,
-                element_types: element_types
-                    .iter()
-                    .map(|value| Ok::<_, ArtifactError>(self.types.ty(*value)?))
-                    .collect::<Result<Vec<_>, _>>()?,
+                element_types: element_types.iter().map(|value| self.types.ty(*value)).collect::<Result<Vec<_>, _>>()?,
                 result: self.types.ty(*result)?,
             },
             ExplanationStep::ProductComponent { source, index, result } => CallableExplanationStepV1::ProductComponent {
@@ -407,7 +395,7 @@ impl ExplanationExport<'_, '_> {
                     .transpose()?,
                 branches: branches
                     .iter()
-                    .map(|value| Ok::<_, ArtifactError>(export_type_knowledge(value, self.types)?))
+                    .map(|value| export_type_knowledge(value, self.types))
                     .collect::<Result<Vec<_>, _>>()?,
                 reachable: reachable.iter().map(|value| Ok::<_, ArtifactError>(*value)).collect::<Result<Vec<_>, _>>()?,
                 joined: export_type_knowledge(joined, self.types)?,
@@ -415,7 +403,7 @@ impl ExplanationExport<'_, '_> {
             ExplanationStep::LoopJoin { inputs, joined } => CallableExplanationStepV1::LoopJoin {
                 inputs: inputs
                     .iter()
-                    .map(|value| Ok::<_, ArtifactError>(export_type_knowledge(value, self.types)?))
+                    .map(|value| export_type_knowledge(value, self.types))
                     .collect::<Result<Vec<_>, _>>()?,
                 joined: export_type_knowledge(joined, self.types)?,
             },
@@ -429,23 +417,23 @@ impl ExplanationExport<'_, '_> {
             },
             ExplanationStep::ReturnCheck { actual, expected } => CallableExplanationStepV1::ReturnCheck {
                 actual: export_type_knowledge(actual, self.types)?,
-                expected: expected.as_ref().map(|value| Ok::<_, ArtifactError>(self.types.ty(*value)?)).transpose()?,
+                expected: expected.as_ref().map(|value| self.types.ty(*value)).transpose()?,
             },
             ExplanationStep::CallableReturnSummary { callable, returns, result } => CallableExplanationStepV1::CallableReturnSummary {
                 callable: to_stable_callable_with_context(callable, self.types.identity_context()),
                 returns: returns
                     .iter()
-                    .map(|value| Ok::<_, ArtifactError>(export_type_knowledge(value, self.types)?))
+                    .map(|value| export_type_knowledge(value, self.types))
                     .collect::<Result<Vec<_>, _>>()?,
                 result: export_type_knowledge(result, self.types)?,
             },
             ExplanationStep::UnknownBoundary { reason, source } => CallableExplanationStepV1::UnknownBoundary {
                 reason: export_unknown_reason(reason),
-                source: source.as_ref().map(|value| Ok::<_, ArtifactError>(export_source_range(*value)?)).transpose()?,
+                source: source.as_ref().map(|value| export_source_range(*value)).transpose()?,
             },
             ExplanationStep::DynamicBoundary { reason, source } => CallableExplanationStepV1::DynamicBoundary {
                 reason: self.dynamicreason(reason)?,
-                source: source.as_ref().map(|value| Ok::<_, ArtifactError>(export_source_range(*value)?)).transpose()?,
+                source: source.as_ref().map(|value| export_source_range(*value)).transpose()?,
             },
             ExplanationStep::InternalBlocked { reason } => CallableExplanationStepV1::InternalBlocked {
                 reason: export_callable_block_reason(reason, self.types)?,

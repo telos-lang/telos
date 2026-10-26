@@ -775,13 +775,16 @@ impl TypeStore {
 
     pub fn parameter_bindings(&self) -> impl Iterator<Item = (&TypeParameterOwner, u32, TypeParameterId)> {
         let frozen_bindings = self.frozen.as_ref().map(|f| {
-            f.parameter_to_id.iter().filter(|&&id| {
-                let param = &f.type_parameters[id.index()];
-                self.parameter_to_id.get(&(param.owner.clone(), param.index)).is_none()
-            }).map(|&id| {
-                let param = &f.type_parameters[id.index()];
-                (&param.owner, param.index, id)
-            })
+            f.parameter_to_id
+                .iter()
+                .filter(|&&id| {
+                    let param = &f.type_parameters[id.index()];
+                    self.parameter_to_id.get(&(param.owner.clone(), param.index)).is_none()
+                })
+                .map(|&id| {
+                    let param = &f.type_parameters[id.index()];
+                    (&param.owner, param.index, id)
+                })
         });
         let overlay_bindings = self.parameter_to_id.iter().map(|((owner, index), id)| (owner, *index, *id));
         frozen_bindings.into_iter().flatten().chain(overlay_bindings)
@@ -1142,7 +1145,8 @@ impl TypeStore {
 
     /// Returns declaration parameters in source order for metadata validation.
     pub fn type_parameters_for_owner(&self, owner: &TypeParameterOwner) -> Vec<TypeParameterId> {
-        let mut parameters = self.parameter_bindings()
+        let mut parameters = self
+            .parameter_bindings()
             .filter(|(parameter_owner, _, _)| *parameter_owner == owner)
             .map(|(_, index, parameter)| (index, parameter))
             .collect::<Vec<_>>();
@@ -1224,7 +1228,7 @@ impl TypeStore {
     pub fn static_constructor_ids_for_domain(&self, domain: StaticDomainId) -> Vec<AlgebraicStaticConstructorId> {
         (0..self.static_constructor_count())
             .map(AlgebraicStaticConstructorId::from_index)
-            .filter(|&id| self.static_constructor(id).map_or(false, |c| c.domain == domain))
+            .filter(|&id| self.static_constructor(id).is_some_and(|c| c.domain == domain))
             .collect()
     }
 

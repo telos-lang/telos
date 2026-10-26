@@ -121,230 +121,6 @@ pub(super) fn export_callable_proofs(
     Ok((graph, matches, sites))
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use phalcom_type_meta::allocation::AllocationBudget;
-    use std::sync::Arc;
-
-    #[test]
-    fn callable_proof_alpha_renaming_preserves_wire_projection_and_body_fingerprint() {
-        use crate::identity::{BindingId, CallableId, DeclarationId, DispatchSide, ModuleId};
-        use crate::types::{KindId, RigidArena};
-        use phalcom_common::range::SourceRange;
-        use phalcom_common::selector::Selector;
-        let store = crate::types::TypeStore::new();
-        let callable = CallableId::method(
-            DeclarationId::new(ModuleId::universe_root(), "AlphaProof".into()),
-            Selector::getter("run").unwrap(),
-            DispatchSide::Instance,
-        );
-        let build = |noise: usize, independent: bool| {
-            let mut arena = RigidArena::new();
-            for _ in 0..noise {
-                let scope = arena.fresh_scope(None);
-                arena.fresh(scope, KindId::TYPE, RigidOrigin::Synthetic);
-            }
-            let scope = arena.fresh_scope(None);
-            let first = arena.fresh(scope, KindId::TYPE, RigidOrigin::Synthetic);
-            let second = if independent {
-                let scope = arena.fresh_scope(None);
-                arena.fresh(scope, KindId::TYPE, RigidOrigin::Synthetic)
-            } else {
-                first
-            };
-            let range = SourceRange { start: 0, end: 2 };
-            let knowledge = TypeKnowledge::Unknown(UnknownReason::NoTypeEvidence);
-            let sites = [(
-                native::PatternSiteKey::new(native::PatternSiteKind::IfLet, range),
-                native::PatternSiteResolution {
-                    kind: native::PatternSiteKind::IfLet,
-                    range,
-                    subject: knowledge.clone(),
-                    pattern: native::PatternResolution::Wildcard,
-                    bindings: vec![native::PatternBindingResolution {
-                        binding: BindingId(0),
-                        name: "value".into(),
-                        knowledge: knowledge.clone(),
-                        local_type: Some(LocalType::Union(vec![LocalType::Rigid(first), LocalType::Rigid(second)].into_boxed_slice())),
-                        source: range,
-                    }]
-                    .into_boxed_slice(),
-                    usefulness: native::PatternUsefulness::Useful,
-                },
-            )]
-            .into();
-            let proofs = crate::types::proof::freeze_callable_proofs(&arena, &store, &native::MatchResolutionIndex::new(), &sites).unwrap();
-            let mut analysis = super::super::callable_analysis_status_tests::empty_callable_analysis(callable.clone());
-            analysis
-                .bindings
-                .insert_source(
-                    BindingId(0),
-                    crate::checker::BindingState::new(BindingId(0), "value", range, None, knowledge, false),
-                )
-                .unwrap();
-            analysis
-                .binding_origins
-                .insert_source(BindingId(0), crate::checker::analysis::CallableBindingOrigin::BodyLocal)
-                .unwrap();
-            analysis.match_resolutions = Arc::new(proofs.matches);
-            analysis.pattern_site_resolutions = Arc::new(proofs.sites);
-            analysis.local_proof_graph = Arc::new(proofs.graph);
-            analysis
-        };
-        let first = build(0, true);
-        let renamed = build(19, true);
-        let shared = build(7, false);
-        let artifact_identity_projects_1 = phalcom_modules::ProjectUniverse::new();
-        let mut types = TypeExportContext::new(&store, crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_1));
-        crate::artifact::roots::register_callable_analysis_roots(&mut types, &first, &store).unwrap();
-        types.close_graph(&store, &Default::default()).unwrap();
-        let project = |analysis| {
-            export_callable_proofs(
-                analysis,
-                &CallableAnalysisOrdinalMap::new(&callable, analysis, types.identity_context()).unwrap(),
-                &types,
-            )
-            .unwrap()
-        };
-        assert_eq!(project(&first), project(&renamed));
-        assert_ne!(project(&first), project(&shared));
-        let fingerprint = |analysis| crate::db::fingerprint::callable_body_product_fingerprint(analysis, &store);
-        assert_eq!(fingerprint(&first), fingerprint(&renamed));
-        assert_ne!(fingerprint(&first), fingerprint(&shared));
-    }
-
-    #[test]
-    fn callable_proof_source_publication_round_trips_gadt_authority_and_budget_rollback() {
-        let source: Arc<str> = Arc::from(
-            r#"
-data Inner<U> { Boxed(_ value: U) -> Inner<U> }
-data Expr<T> { Wrap<U>(_ value: Inner<U>) -> Expr<List<U>> }
-class Eval { eval<T>(_ value: Expr<T>) { match value { Expr::Wrap(Inner::Boxed(x)) => 1 Expr::Wrap(Inner::Boxed(y)) => 2 } } }
-"#,
-        );
-        let parsed = phalcom_ast::parse_source(&source, 0).unwrap();
-        let module = crate::identity::ModuleId::universe(crate::identity::ModulePath::from_components(vec![
-            crate::identity::ModuleComponent::from_identifier("proof").unwrap(),
-        ]));
-        let analysis = crate::analyze_single_module(module, source, Arc::new(parsed)).unwrap();
-        let snapshot = &analysis.snapshot;
-        let callable = snapshot
-            .callable_analyses
-            .values()
-            .find(|analysis| !analysis.match_resolutions.is_empty())
-            .expect("real source produces a retained match");
-        assert!(callable.internal_incidents.is_empty(), "{:?}", callable.internal_incidents);
-        assert!(!callable.local_proof_graph.rigids().is_empty());
-        let mut authorities = BTreeMap::new();
-        for (binding, state) in &callable.bindings {
-            if let Some(site) = snapshot.source_index.source_site_for_binding(&callable.callable, *binding) {
-                authorities.insert(
-                    *binding,
-                    CallableBindingSourceAuthority::Source {
-                        site: site.id.clone(),
-                        range: site.range,
-                    },
-                );
-            } else if state.parameter.is_some() {
-                authorities.insert(*binding, CallableBindingSourceAuthority::GeneratedReceiver);
-            }
-        }
-        let limits = ValidationLimits::default();
-        let artifact_identity_projects_2 = phalcom_modules::ProjectUniverse::new();
-        let full_types = TypeExportContext::new_full(&snapshot.store, crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_2)).unwrap();
-        let full_record = export_callable_analysis_record(&callable.callable, callable, &authorities, &full_types, &snapshot.store, &limits).unwrap();
-        let full_graph = full_types.project_graph(&snapshot.store, &limits).unwrap();
-        let contracts = export_structural_primary_contracts(
-            &full_types,
-            &snapshot.data_semantics,
-            &snapshot.enum_semantics,
-            &snapshot.declarations,
-            &snapshot.hierarchy,
-            &snapshot.type_aliases,
-            &limits,
-        )
-        .unwrap();
-        full_record.validate_proof_authority(&full_graph, &contracts, &limits).unwrap();
-        let artifact_identity_projects_3 = phalcom_modules::ProjectUniverse::new();
-        let mut types = TypeExportContext::new(&snapshot.store, crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_3));
-        crate::artifact::roots::register_callable_analysis_roots(&mut types, callable, &snapshot.store).unwrap();
-        types.close_graph(&snapshot.store, &limits).unwrap();
-        let record = export_callable_analysis_record(&callable.callable, callable, &authorities, &types, &snapshot.store, &limits).unwrap();
-        record.validate_proof_graph(&limits).unwrap();
-        let graph = types.project_graph(&snapshot.store, &limits).unwrap();
-        let (_fresh_store, relocation) = crate::types::TypeStore::import_type_graph(&graph, &limits).unwrap();
-        let mut budget = AllocationBudget::new(1 << 20);
-        let restored =
-            crate::artifact::import::proof::import_callable_proofs(&record, crate::identity::BodyId(801), &relocation, &limits, &mut budget).unwrap();
-        assert!(restored.matches.is_frozen());
-        assert!(restored.sites.is_frozen());
-        assert_eq!(restored.graph.scopes(), callable.local_proof_graph.scopes());
-        assert_eq!(restored.graph.rigids().len(), callable.local_proof_graph.rigids().len());
-        let source_match = callable.match_resolutions.values().next().unwrap();
-        let restored_match = restored.matches.values().next().unwrap();
-        assert_eq!(restored_match.expression.owner, crate::identity::BodyId(801));
-        let native::PatternResolution::Variant(source_pattern) = &source_match.arms[0].pattern else {
-            panic!("source variant")
-        };
-        let native::PatternResolution::Variant(restored_pattern) = &restored_match.arms[0].pattern else {
-            panic!("restored variant")
-        };
-        let source_case = source_pattern.candidates[0].case_instantiation.as_ref().unwrap();
-        let restored_case = restored_pattern.candidates[0].case_instantiation.as_ref().unwrap();
-        assert_eq!(restored_match.arms.len(), 2);
-        let native::PatternResolution::Variant(second) = &restored_match.arms[1].pattern else {
-            panic!("second observation")
-        };
-        assert_ne!(restored_case.scope, second.candidates[0].case_instantiation.as_ref().unwrap().scope);
-        let native::PatternResolution::Variant(inner) = restored_pattern.candidates[0].fields[0].child.as_ref() else {
-            panic!("nested observation")
-        };
-        assert!(
-            restored
-                .graph
-                .scope_contains(restored_case.scope, inner.candidates[0].case_instantiation.as_ref().unwrap().scope)
-        );
-        assert_eq!(source_case.scope, restored_case.scope);
-        assert_eq!(
-            source_case.local_rigids.values().copied().collect::<Vec<_>>(),
-            restored_case.local_rigids.values().copied().collect::<Vec<_>>()
-        );
-        assert!(restored_case.local_rigids.is_frozen());
-        assert!(restored_pattern.candidates[0].proof.local_bindings.is_frozen());
-        assert_eq!(source_case.result_type.free_rigids(), restored_case.result_type.free_rigids());
-        for (source, restored) in callable.local_proof_graph.rigids().iter().zip(restored.graph.rigids()) {
-            assert_eq!(restored.kind, relocation.kind(types.kind(source.kind).unwrap()).unwrap());
-            match (&source.origin, &restored.origin) {
-                (
-                    RigidOrigin::VariantParameter { variant, parameter },
-                    RigidOrigin::VariantParameter {
-                        variant: fresh_variant,
-                        parameter: fresh_parameter,
-                    },
-                ) => {
-                    assert_eq!(variant, fresh_variant);
-                    assert_eq!(*fresh_parameter, relocation.parameter(types.parameter(*parameter).unwrap()).unwrap());
-                }
-                (RigidOrigin::Synthetic, RigidOrigin::Synthetic) => {}
-                _ => panic!("rigid origin changed"),
-            }
-        }
-        let exact = budget.requested();
-        let mut fits = AllocationBudget::new(exact);
-        crate::artifact::import::proof::import_callable_proofs(&record, crate::identity::BodyId(0), &relocation, &limits, &mut fits).unwrap();
-        assert_eq!(fits.requested(), exact);
-        let mut short = AllocationBudget::new(exact - 1);
-        assert!(crate::artifact::import::proof::import_callable_proofs(&record, crate::identity::BodyId(0), &relocation, &limits, &mut short).is_err());
-        assert_eq!(short.requested(), 0);
-        let mut malformed = record.clone();
-        malformed.local_proof_graph.as_mut().unwrap().rigids[0].kind = phalcom_compiler_artifact::semantic::type_store::ArtifactKindId(u32::MAX);
-        let mut rollback = AllocationBudget::new(1 << 20);
-        assert!(crate::artifact::import::proof::import_callable_proofs(&malformed, crate::identity::BodyId(0), &relocation, &limits, &mut rollback).is_err());
-        assert_eq!(rollback.requested(), 0);
-    }
-}
-
 fn span(range: phalcom_common::range::SourceRange) -> Result<phalcom_compiler_artifact::module_world::SpanV1, ArtifactError> {
     Ok(phalcom_compiler_artifact::module_world::SpanV1 {
         start: u64::try_from(range.start).map_err(|_| referential("pattern range start overflows"))?,
@@ -685,5 +461,239 @@ impl ProofExport<'_, '_> {
                 fields: fields.iter().map(|witness| self.witness(witness)).collect::<Result<_, _>>()?,
             },
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use phalcom_type_meta::allocation::AllocationBudget;
+    use std::sync::Arc;
+
+    #[test]
+    fn callable_proof_alpha_renaming_preserves_wire_projection_and_body_fingerprint() {
+        use crate::identity::{BindingId, CallableId, DeclarationId, DispatchSide, ModuleId};
+        use crate::types::{KindId, RigidArena};
+        use phalcom_common::range::SourceRange;
+        use phalcom_common::selector::Selector;
+        let store = crate::types::TypeStore::new();
+        let callable = CallableId::method(
+            DeclarationId::new(ModuleId::universe_root(), "AlphaProof".into()),
+            Selector::getter("run").unwrap(),
+            DispatchSide::Instance,
+        );
+        let build = |noise: usize, independent: bool| {
+            let mut arena = RigidArena::new();
+            for _ in 0..noise {
+                let scope = arena.fresh_scope(None);
+                arena.fresh(scope, KindId::TYPE, RigidOrigin::Synthetic);
+            }
+            let scope = arena.fresh_scope(None);
+            let first = arena.fresh(scope, KindId::TYPE, RigidOrigin::Synthetic);
+            let second = if independent {
+                let scope = arena.fresh_scope(None);
+                arena.fresh(scope, KindId::TYPE, RigidOrigin::Synthetic)
+            } else {
+                first
+            };
+            let range = SourceRange { start: 0, end: 2 };
+            let knowledge = TypeKnowledge::Unknown(UnknownReason::NoTypeEvidence);
+            let sites = [(
+                native::PatternSiteKey::new(native::PatternSiteKind::IfLet, range),
+                native::PatternSiteResolution {
+                    kind: native::PatternSiteKind::IfLet,
+                    range,
+                    subject: knowledge.clone(),
+                    pattern: native::PatternResolution::Wildcard,
+                    bindings: vec![native::PatternBindingResolution {
+                        binding: BindingId(0),
+                        name: "value".into(),
+                        knowledge: knowledge.clone(),
+                        local_type: Some(LocalType::Union(vec![LocalType::Rigid(first), LocalType::Rigid(second)].into_boxed_slice())),
+                        source: range,
+                    }]
+                    .into_boxed_slice(),
+                    usefulness: native::PatternUsefulness::Useful,
+                },
+            )]
+            .into();
+            let proofs = crate::types::proof::freeze_callable_proofs(&arena, &store, &native::MatchResolutionIndex::new(), &sites).unwrap();
+            let mut analysis = super::super::callable_analysis_status_tests::empty_callable_analysis(callable.clone());
+            analysis
+                .bindings
+                .insert_source(
+                    BindingId(0),
+                    crate::checker::BindingState::new(BindingId(0), "value", range, None, knowledge, false),
+                )
+                .unwrap();
+            analysis
+                .binding_origins
+                .insert_source(BindingId(0), crate::checker::analysis::CallableBindingOrigin::BodyLocal)
+                .unwrap();
+            analysis.match_resolutions = Arc::new(proofs.matches);
+            analysis.pattern_site_resolutions = Arc::new(proofs.sites);
+            analysis.local_proof_graph = Arc::new(proofs.graph);
+            analysis
+        };
+        let first = build(0, true);
+        let renamed = build(19, true);
+        let shared = build(7, false);
+        let artifact_identity_projects_1 = phalcom_modules::ProjectUniverse::new();
+        let mut types = TypeExportContext::new(
+            &store,
+            crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_1),
+        );
+        crate::artifact::roots::register_callable_analysis_roots(&mut types, &first, &store).unwrap();
+        types.close_graph(&store, &Default::default()).unwrap();
+        let project = |analysis| {
+            export_callable_proofs(
+                analysis,
+                &CallableAnalysisOrdinalMap::new(&callable, analysis, types.identity_context()).unwrap(),
+                &types,
+            )
+            .unwrap()
+        };
+        assert_eq!(project(&first), project(&renamed));
+        assert_ne!(project(&first), project(&shared));
+        let fingerprint = |analysis| crate::db::fingerprint::callable_body_product_fingerprint(analysis, &store);
+        assert_eq!(fingerprint(&first), fingerprint(&renamed));
+        assert_ne!(fingerprint(&first), fingerprint(&shared));
+    }
+
+    #[test]
+    fn callable_proof_source_publication_round_trips_gadt_authority_and_budget_rollback() {
+        let source: Arc<str> = Arc::from(
+            r#"
+data Inner<U> { Boxed(_ value: U) -> Inner<U> }
+data Expr<T> { Wrap<U>(_ value: Inner<U>) -> Expr<List<U>> }
+class Eval { eval<T>(_ value: Expr<T>) { match value { Expr::Wrap(Inner::Boxed(x)) => 1 Expr::Wrap(Inner::Boxed(y)) => 2 } } }
+"#,
+        );
+        let parsed = phalcom_ast::parse_source(&source, 0).unwrap();
+        let module = crate::identity::ModuleId::universe(crate::identity::ModulePath::from_components(vec![
+            crate::identity::ModuleComponent::from_identifier("proof").unwrap(),
+        ]));
+        let analysis = crate::analyze_single_module(module, source, Arc::new(parsed)).unwrap();
+        let snapshot = &analysis.snapshot;
+        let callable = snapshot
+            .callable_analyses
+            .values()
+            .find(|analysis| !analysis.match_resolutions.is_empty())
+            .expect("real source produces a retained match");
+        assert!(callable.internal_incidents.is_empty(), "{:?}", callable.internal_incidents);
+        assert!(!callable.local_proof_graph.rigids().is_empty());
+        let mut authorities = BTreeMap::new();
+        for (binding, state) in &callable.bindings {
+            if let Some(site) = snapshot.source_index.source_site_for_binding(&callable.callable, *binding) {
+                authorities.insert(
+                    *binding,
+                    CallableBindingSourceAuthority::Source {
+                        site: site.id.clone(),
+                        range: site.range,
+                    },
+                );
+            } else if state.parameter.is_some() {
+                authorities.insert(*binding, CallableBindingSourceAuthority::GeneratedReceiver);
+            }
+        }
+        let limits = ValidationLimits::default();
+        let artifact_identity_projects_2 = phalcom_modules::ProjectUniverse::new();
+        let full_types = TypeExportContext::new_full(
+            &snapshot.store,
+            crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_2),
+        )
+        .unwrap();
+        let full_record = export_callable_analysis_record(&callable.callable, callable, &authorities, &full_types, &snapshot.store, &limits).unwrap();
+        let full_graph = full_types.project_graph(&snapshot.store, &limits).unwrap();
+        let contracts = export_structural_primary_contracts(
+            &full_types,
+            &snapshot.data_semantics,
+            &snapshot.enum_semantics,
+            &snapshot.declarations,
+            &snapshot.hierarchy,
+            &snapshot.type_aliases,
+            &limits,
+        )
+        .unwrap();
+        full_record.validate_proof_authority(&full_graph, &contracts, &limits).unwrap();
+        let artifact_identity_projects_3 = phalcom_modules::ProjectUniverse::new();
+        let mut types = TypeExportContext::new(
+            &snapshot.store,
+            crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_3),
+        );
+        crate::artifact::roots::register_callable_analysis_roots(&mut types, callable, &snapshot.store).unwrap();
+        types.close_graph(&snapshot.store, &limits).unwrap();
+        let record = export_callable_analysis_record(&callable.callable, callable, &authorities, &types, &snapshot.store, &limits).unwrap();
+        record.validate_proof_graph(&limits).unwrap();
+        let graph = types.project_graph(&snapshot.store, &limits).unwrap();
+        let (_fresh_store, relocation) = crate::types::TypeStore::import_type_graph(&graph, &limits).unwrap();
+        let mut budget = AllocationBudget::new(1 << 20);
+        let restored =
+            crate::artifact::import::proof::import_callable_proofs(&record, crate::identity::BodyId(801), &relocation, &limits, &mut budget).unwrap();
+        assert!(restored.matches.is_frozen());
+        assert!(restored.sites.is_frozen());
+        assert_eq!(restored.graph.scopes(), callable.local_proof_graph.scopes());
+        assert_eq!(restored.graph.rigids().len(), callable.local_proof_graph.rigids().len());
+        let source_match = callable.match_resolutions.values().next().unwrap();
+        let restored_match = restored.matches.values().next().unwrap();
+        assert_eq!(restored_match.expression.owner, crate::identity::BodyId(801));
+        let native::PatternResolution::Variant(source_pattern) = &source_match.arms[0].pattern else {
+            panic!("source variant")
+        };
+        let native::PatternResolution::Variant(restored_pattern) = &restored_match.arms[0].pattern else {
+            panic!("restored variant")
+        };
+        let source_case = source_pattern.candidates[0].case_instantiation.as_ref().unwrap();
+        let restored_case = restored_pattern.candidates[0].case_instantiation.as_ref().unwrap();
+        assert_eq!(restored_match.arms.len(), 2);
+        let native::PatternResolution::Variant(second) = &restored_match.arms[1].pattern else {
+            panic!("second observation")
+        };
+        assert_ne!(restored_case.scope, second.candidates[0].case_instantiation.as_ref().unwrap().scope);
+        let native::PatternResolution::Variant(inner) = restored_pattern.candidates[0].fields[0].child.as_ref() else {
+            panic!("nested observation")
+        };
+        assert!(
+            restored
+                .graph
+                .scope_contains(restored_case.scope, inner.candidates[0].case_instantiation.as_ref().unwrap().scope)
+        );
+        assert_eq!(source_case.scope, restored_case.scope);
+        assert_eq!(
+            source_case.local_rigids.values().copied().collect::<Vec<_>>(),
+            restored_case.local_rigids.values().copied().collect::<Vec<_>>()
+        );
+        assert!(restored_case.local_rigids.is_frozen());
+        assert!(restored_pattern.candidates[0].proof.local_bindings.is_frozen());
+        assert_eq!(source_case.result_type.free_rigids(), restored_case.result_type.free_rigids());
+        for (source, restored) in callable.local_proof_graph.rigids().iter().zip(restored.graph.rigids()) {
+            assert_eq!(restored.kind, relocation.kind(types.kind(source.kind).unwrap()).unwrap());
+            match (&source.origin, &restored.origin) {
+                (
+                    RigidOrigin::VariantParameter { variant, parameter },
+                    RigidOrigin::VariantParameter {
+                        variant: fresh_variant,
+                        parameter: fresh_parameter,
+                    },
+                ) => {
+                    assert_eq!(variant, fresh_variant);
+                    assert_eq!(*fresh_parameter, relocation.parameter(types.parameter(*parameter).unwrap()).unwrap());
+                }
+                (RigidOrigin::Synthetic, RigidOrigin::Synthetic) => {}
+                _ => panic!("rigid origin changed"),
+            }
+        }
+        let exact = budget.requested();
+        let mut fits = AllocationBudget::new(exact);
+        crate::artifact::import::proof::import_callable_proofs(&record, crate::identity::BodyId(0), &relocation, &limits, &mut fits).unwrap();
+        assert_eq!(fits.requested(), exact);
+        let mut short = AllocationBudget::new(exact - 1);
+        assert!(crate::artifact::import::proof::import_callable_proofs(&record, crate::identity::BodyId(0), &relocation, &limits, &mut short).is_err());
+        assert_eq!(short.requested(), 0);
+        let mut malformed = record.clone();
+        malformed.local_proof_graph.as_mut().unwrap().rigids[0].kind = phalcom_compiler_artifact::semantic::type_store::ArtifactKindId(u32::MAX);
+        let mut rollback = AllocationBudget::new(1 << 20);
+        assert!(crate::artifact::import::proof::import_callable_proofs(&malformed, crate::identity::BodyId(0), &relocation, &limits, &mut rollback).is_err());
+        assert_eq!(rollback.requested(), 0);
     }
 }

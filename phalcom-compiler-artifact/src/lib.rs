@@ -28,8 +28,5 @@ pub use header::{TELOSC_CONTAINER_SCHEMA_V2, TELOSC_MAGIC, TELOSC_MIN_READER_SCH
 pub use identity::{CanonicalCompatibilityIdentity, PackageIdentityAbi, TeloscPackageIdentity, package_identity_fingerprint};
 pub use limits::ValidationLimits;
 pub use payload::CompilerArtifactPayload;
-pub use presentation::{
-    DocumentationCoverageV1, DocumentationRetentionV1, PortableDocumentationOwnerV1, PortableDocumentationRecordV1,
-    PresentationSectionV1,
-};
+pub use presentation::{DocumentationCoverageV1, DocumentationRetentionV1, PortableDocumentationOwnerV1, PortableDocumentationRecordV1, PresentationSectionV1};
 pub use section::{SECTION_DIRECTORY_ENTRY_SIZE, SectionDirectoryEntryV1, SectionFlags, SectionKind};

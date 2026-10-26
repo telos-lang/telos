@@ -19,12 +19,11 @@ use phalcom_semantic::checker::flow::graph::{FlowGraph, FlowNodeKind};
 use phalcom_semantic::checker::incident::{InternalSemanticIncident, InternalSemanticIncidentDetails, InternalSemanticIncidentKind};
 use phalcom_semantic::db::ProductFingerprint;
 use phalcom_semantic::db::fingerprint::{
-    checked_static_body_product_fingerprint,
-    callable_body_product_fingerprint, callable_signature_input_fingerprint, callable_signature_product_fingerprint, declaration_shell_input_fingerprint,
-    declaration_shell_product_fingerprint, declaration_surface_input_fingerprint, declaration_surface_product_fingerprint,
-    declaration_surface_source_input_fingerprint, field_signature_input_fingerprint, field_signature_product_fingerprint, linked_interface_input_fingerprint, linked_interface_product_fingerprint,
-    module_diagnostics_product_fingerprint, semantic_component_product_fingerprint, trait_surface_input_fingerprint, trait_surface_product_fingerprint,
-    unlinked_interface_input_fingerprint, unlinked_interface_product_fingerprint,
+    callable_body_product_fingerprint, callable_signature_input_fingerprint, callable_signature_product_fingerprint, checked_static_body_product_fingerprint,
+    declaration_shell_input_fingerprint, declaration_shell_product_fingerprint, declaration_surface_input_fingerprint, declaration_surface_product_fingerprint,
+    declaration_surface_source_input_fingerprint, field_signature_input_fingerprint, field_signature_product_fingerprint, linked_interface_input_fingerprint,
+    linked_interface_product_fingerprint, module_diagnostics_product_fingerprint, semantic_component_product_fingerprint, trait_surface_input_fingerprint,
+    trait_surface_product_fingerprint, unlinked_interface_input_fingerprint, unlinked_interface_product_fingerprint,
 };
 use phalcom_semantic::declarations::{DeclarationTypeInfo, GenericSupertypeTemplate};
 use phalcom_semantic::diagnostic::{DiagnosticCode, SemanticDiagnostic, SemanticSourceSpan};
@@ -365,8 +364,14 @@ fn declaration_shell_product_changes_when_kind_changes() {
     let mut right = left.clone();
     right.kind = KindId::RECORD_ROW;
 
-    assert_ne!(declaration_shell_input_fingerprint(&left, &store), declaration_shell_input_fingerprint(&right, &store));
-    assert_ne!(declaration_shell_product_fingerprint(&left, &store), declaration_shell_product_fingerprint(&right, &store));
+    assert_ne!(
+        declaration_shell_input_fingerprint(&left, &store),
+        declaration_shell_input_fingerprint(&right, &store)
+    );
+    assert_ne!(
+        declaration_shell_product_fingerprint(&left, &store),
+        declaration_shell_product_fingerprint(&right, &store)
+    );
 }
 
 #[test]
@@ -377,14 +382,20 @@ fn declaration_shell_fingerprint_tracks_intrinsic_application_and_runtime_owner(
     let ordinary = declaration_shell();
     let mut intrinsic = ordinary.clone();
     intrinsic.binding.semantic_form = DeclarationSemanticForm::Intrinsic(IntrinsicTypeApplication::Tuple);
-    assert_ne!(declaration_shell_input_fingerprint(&ordinary, &store), declaration_shell_input_fingerprint(&intrinsic, &store));
+    assert_ne!(
+        declaration_shell_input_fingerprint(&ordinary, &store),
+        declaration_shell_input_fingerprint(&intrinsic, &store)
+    );
     assert_ne!(
         declaration_shell_product_fingerprint(&ordinary, &store),
         declaration_shell_product_fingerprint(&intrinsic, &store)
     );
 
     intrinsic.binding.runtime_owner = Some(IntrinsicRuntimeOwner::Tuple);
-    assert_ne!(declaration_shell_input_fingerprint(&ordinary, &store), declaration_shell_input_fingerprint(&intrinsic, &store));
+    assert_ne!(
+        declaration_shell_input_fingerprint(&ordinary, &store),
+        declaration_shell_input_fingerprint(&intrinsic, &store)
+    );
     assert_ne!(
         declaration_shell_product_fingerprint(&ordinary, &store),
         declaration_shell_product_fingerprint(&intrinsic, &store)
@@ -405,7 +416,10 @@ fn declaration_shell_product_uses_stable_marker_when_generic_metadata_is_absent(
         Box::new([TypeParameterId(2)]),
     ));
 
-    assert_eq!(declaration_shell_product_fingerprint(&left, &store), declaration_shell_product_fingerprint(&right, &store));
+    assert_eq!(
+        declaration_shell_product_fingerprint(&left, &store),
+        declaration_shell_product_fingerprint(&right, &store)
+    );
 }
 
 #[test]
@@ -424,7 +438,10 @@ fn declaration_shell_product_uses_stable_marker_when_supertype_metadata_is_absen
         structural_form: None,
     });
 
-    assert_eq!(declaration_shell_product_fingerprint(&left, &store), declaration_shell_product_fingerprint(&right, &store));
+    assert_eq!(
+        declaration_shell_product_fingerprint(&left, &store),
+        declaration_shell_product_fingerprint(&right, &store)
+    );
 }
 
 #[test]
@@ -450,11 +467,17 @@ fn declaration_shell_fingerprint_uses_generic_and_supertype_structure() {
             .with_constraint_shapes(Box::new([])),
     );
     same.supertype_template.as_mut().unwrap().supertype = TypeId(44);
-    assert_eq!(declaration_shell_product_fingerprint(&left, &store), declaration_shell_product_fingerprint(&same, &store));
+    assert_eq!(
+        declaration_shell_product_fingerprint(&left, &store),
+        declaration_shell_product_fingerprint(&same, &store)
+    );
 
     let mut changed = same.clone();
     changed.supertype_template.as_mut().unwrap().structural_form = Some("Other<Type>".into());
-    assert_ne!(declaration_shell_product_fingerprint(&left, &store), declaration_shell_product_fingerprint(&changed, &store));
+    assert_ne!(
+        declaration_shell_product_fingerprint(&left, &store),
+        declaration_shell_product_fingerprint(&changed, &store)
+    );
 }
 
 #[test]
@@ -554,8 +577,14 @@ fn declaration_surface_product_ignores_type_evidence_provenance_but_input_tracks
         TypeKnowledge::assumed(TypeId(1), EvidenceOrigin::DeveloperAnnotation).with_range(SourceRange { start: 101, end: 102 }),
     );
 
-    assert_eq!(declaration_surface_product_fingerprint(&left, &store), declaration_surface_product_fingerprint(&right, &store));
-    assert_ne!(declaration_surface_input_fingerprint(&left, &store), declaration_surface_input_fingerprint(&right, &store));
+    assert_eq!(
+        declaration_surface_product_fingerprint(&left, &store),
+        declaration_surface_product_fingerprint(&right, &store)
+    );
+    assert_ne!(
+        declaration_surface_input_fingerprint(&left, &store),
+        declaration_surface_input_fingerprint(&right, &store)
+    );
 }
 
 #[test]
@@ -588,7 +617,10 @@ fn declaration_surface_product_includes_callable_generic_contract() {
     );
     right.add_callable(DispatchSide::Instance, right_signature);
 
-    assert_ne!(declaration_surface_product_fingerprint(&left, &store), declaration_surface_product_fingerprint(&right, &store));
+    assert_ne!(
+        declaration_surface_product_fingerprint(&left, &store),
+        declaration_surface_product_fingerprint(&right, &store)
+    );
 }
 
 #[test]
@@ -633,11 +665,17 @@ fn callable_signature_product_includes_generics_effects_and_lifecycle() {
             upper: TypeTerm::Canonical(TypeId(3)),
         }]),
     ));
-    assert_ne!(callable_signature_product_fingerprint(&base, &store), callable_signature_product_fingerprint(&generic, &store));
+    assert_ne!(
+        callable_signature_product_fingerprint(&base, &store),
+        callable_signature_product_fingerprint(&generic, &store)
+    );
 
     let mut effects = base.clone();
     effects.effects = EffectSpec::Pure;
-    assert_ne!(callable_signature_product_fingerprint(&base, &store), callable_signature_product_fingerprint(&effects, &store));
+    assert_ne!(
+        callable_signature_product_fingerprint(&base, &store),
+        callable_signature_product_fingerprint(&effects, &store)
+    );
 
     let mut lifecycle = base.clone();
     lifecycle.lifecycle = NativeLifecycleSpec {
@@ -658,8 +696,14 @@ fn callable_signature_product_ignores_source_movement_but_input_tracks_it() {
     let mut right = left.clone();
     right.source = Some(SemanticSourceSpan::new(ModuleId::universe_root(), SourceRange { start: 110, end: 120 }));
 
-    assert_eq!(callable_signature_product_fingerprint(&left, &store), callable_signature_product_fingerprint(&right, &store));
-    assert_ne!(callable_signature_input_fingerprint(&left, &store), callable_signature_input_fingerprint(&right, &store));
+    assert_eq!(
+        callable_signature_product_fingerprint(&left, &store),
+        callable_signature_product_fingerprint(&right, &store)
+    );
+    assert_ne!(
+        callable_signature_input_fingerprint(&left, &store),
+        callable_signature_input_fingerprint(&right, &store)
+    );
 }
 
 #[test]
@@ -669,8 +713,14 @@ fn callable_signature_input_tracks_source_end_when_start_is_unchanged() {
     let mut right = left.clone();
     right.source = Some(SemanticSourceSpan::new(ModuleId::universe_root(), SourceRange { start: 10, end: 21 }));
 
-    assert_eq!(callable_signature_product_fingerprint(&left, &store), callable_signature_product_fingerprint(&right, &store));
-    assert_ne!(callable_signature_input_fingerprint(&left, &store), callable_signature_input_fingerprint(&right, &store));
+    assert_eq!(
+        callable_signature_product_fingerprint(&left, &store),
+        callable_signature_product_fingerprint(&right, &store)
+    );
+    assert_ne!(
+        callable_signature_input_fingerprint(&left, &store),
+        callable_signature_input_fingerprint(&right, &store)
+    );
 }
 
 #[test]
@@ -2074,7 +2124,13 @@ fn checked_static_body_product_covers_every_typed_site() {
     for site in 0..TYPED_STATIC_BODY_SITES {
         assert_ne!(
             base,
-            checked_static_body_product_fingerprint(&typed_static_body(&shifted, Some(site)), &shifted.store, &Default::default(), &Default::default()).unwrap(),
+            checked_static_body_product_fingerprint(
+                &typed_static_body(&shifted, Some(site)),
+                &shifted.store,
+                &Default::default(),
+                &Default::default()
+            )
+            .unwrap(),
             "changing the type at site {site} must change the product fingerprint"
         );
     }
@@ -2087,7 +2143,9 @@ fn static_constant_expected_type_fingerprint_survives_allocation_shift() {
     let shifted = shifted_types(true);
     assert_ne!(plain.int, shifted.int);
     let parsed = parse("1", 0);
-    let phalcom_ast::ast::Statement::Expr { expr, .. } = &parsed.program.statements[0] else { panic!("expression") };
+    let phalcom_ast::ast::Statement::Expr { expr, .. } = &parsed.program.statements[0] else {
+        panic!("expression")
+    };
     let id = phalcom_semantic::static_constant::StaticConstantId::new(ModuleId::universe_root(), "answer");
     let fingerprint = |types: &ShiftedTypes, expected| static_constant_input_fingerprint(&id, expr, None, Some(expected), &types.store);
     assert_eq!(fingerprint(&plain, plain.int), fingerprint(&shifted, shifted.int));
@@ -2096,9 +2154,7 @@ fn static_constant_expected_type_fingerprint_survives_allocation_shift() {
 
 #[test]
 fn declaration_shell_and_inherent_body_context_survive_allocation_shifts() {
-    use phalcom_semantic::db::fingerprint::{
-        declaration_shell_fingerprint_with_digest, inherent_body_context_fingerprint, RawSlots,
-    };
+    use phalcom_semantic::db::fingerprint::{RawSlots, declaration_shell_fingerprint_with_digest, inherent_body_context_fingerprint};
     use phalcom_semantic::impls::InherentBodyContext;
     use phalcom_semantic::types::kind::KindData;
 
@@ -2149,10 +2205,7 @@ fn declaration_shell_and_inherent_body_context_survive_allocation_shifts() {
     // RawSlots must differ, proving that raw slot hashing discriminates the shift
     let raw_plain = declaration_shell_fingerprint_with_digest(&shell_plain, &RawSlots);
     let raw_shifted = declaration_shell_fingerprint_with_digest(&shell_shifted, &RawSlots);
-    assert_ne!(
-        raw_plain, raw_shifted,
-        "RawSlots must produce different hashes when KindId allocation shifts"
-    );
+    assert_ne!(raw_plain, raw_shifted, "RawSlots must produce different hashes when KindId allocation shifts");
 
     // 2. InherentBodyContext with shifted TypeId
     let context_plain = InherentBodyContext {

@@ -1,6 +1,6 @@
 use num_bigint::BigInt;
-use phalcom_type_meta::{StaticInt, TypeNode};
 use phalcom_type_meta::stable_hash::StableHasher;
+use phalcom_type_meta::{StaticInt, TypeNode};
 use std::hash::{Hash, Hasher};
 use std::ops::Neg;
 use std::sync::Arc;

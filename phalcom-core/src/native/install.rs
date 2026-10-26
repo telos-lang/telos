@@ -63,7 +63,6 @@ pub fn refresh_registered_primitive_origins(vm: &mut VM, source_index: &NativeSo
     Ok(())
 }
 
-
 fn artifact_anchor_for_descriptor<'a>(
     anchors: &'a [phalcom_compiler_artifact::executable::compatibility::PortableNativeAnchorV1],
     desc: &PrimitiveDescriptor,
@@ -72,9 +71,9 @@ fn artifact_anchor_for_descriptor<'a>(
     use phalcom_type_meta::identity::StableDispatchSide;
 
     let expected_owner = StableClassRefV1 {
-        declaration: phalcom_semantic::metadata::stable_identity::to_stable_declaration(
-            &phalcom_semantic::core_surface::universe_declaration(desc.surface.key.owner),
-        ),
+        declaration: phalcom_semantic::metadata::stable_identity::to_stable_declaration(&phalcom_semantic::core_surface::universe_declaration(
+            desc.surface.key.owner,
+        )),
         side: match desc.surface.key.side {
             NativeDispatch::Instance => StableDispatchSide::Instance,
             NativeDispatch::Class => StableDispatchSide::Class,
@@ -105,18 +104,12 @@ pub(crate) fn refresh_registered_primitive_origins_from_artifact(
         }
         let anchor = artifact_anchor_for_descriptor(anchors, desc)?;
         let declaration =
-            phalcom_semantic::metadata::stable_identity::from_stable_declaration(&anchor.owner.declaration)
-                .map_err(crate::error::PhError::StringError)?;
+            phalcom_semantic::metadata::stable_identity::from_stable_declaration(&anchor.owner.declaration).map_err(crate::error::PhError::StringError)?;
         let module = vm
             .module_registry
             .get(&declaration.module)
             .map(|record| record.object)
-            .ok_or_else(|| {
-                crate::error::PhError::StringError(format!(
-                    "artifact native declaration module {} is not materialized",
-                    declaration.module
-                ))
-            })?;
+            .ok_or_else(|| crate::error::PhError::StringError(format!("artifact native declaration module {} is not materialized", declaration.module)))?;
         let owner = vm.universe.classes.resolve(desc.surface.key.owner);
         let target = match desc.surface.key.side {
             NativeDispatch::Instance => owner,
@@ -149,27 +142,18 @@ pub(crate) fn install_source_owned_primitives_from_artifact(
     for desc in descriptors {
         let anchor = artifact_anchor_for_descriptor(anchors, desc)?;
         let declaration =
-            phalcom_semantic::metadata::stable_identity::from_stable_declaration(&anchor.owner.declaration)
-                .map_err(crate::error::PhError::StringError)?;
+            phalcom_semantic::metadata::stable_identity::from_stable_declaration(&anchor.owner.declaration).map_err(crate::error::PhError::StringError)?;
         let module = vm
             .module_registry
             .get(&declaration.module)
             .map(|record| record.object)
-            .ok_or_else(|| {
-                crate::error::PhError::StringError(format!(
-                    "artifact native declaration module {} is not materialized",
-                    declaration.module
-                ))
-            })?;
-        let owner = vm
-            .typing_registry
-            .resolve_nominal(&anchor.owner.declaration)
-            .ok_or_else(|| {
-                crate::error::PhError::StringError(format!(
-                    "artifact native owner {:?} has no exact runtime nominal binding",
-                    anchor.owner.declaration
-                ))
-            })?;
+            .ok_or_else(|| crate::error::PhError::StringError(format!("artifact native declaration module {} is not materialized", declaration.module)))?;
+        let owner = vm.typing_registry.resolve_nominal(&anchor.owner.declaration).ok_or_else(|| {
+            crate::error::PhError::StringError(format!(
+                "artifact native owner {:?} has no exact runtime nominal binding",
+                anchor.owner.declaration
+            ))
+        })?;
         install_one_on_owner(vm, desc, owner)?;
 
         let target = match desc.surface.key.side {
@@ -177,15 +161,9 @@ pub(crate) fn install_source_owned_primitives_from_artifact(
             NativeDispatch::Class => vm.heap.class(owner).class,
         };
         let selector = vm.interner.intern(desc.surface.key.selector);
-        let method = vm
-            .heap
-            .class(target)
-            .get_method(selector)
-            .ok_or_else(|| {
-                crate::error::PhError::StringError(format!(
-                    "installed artifact source native method {} is missing",
-                    desc.surface.key.selector
-                ))
+        let method =
+            vm.heap.class(target).get_method(selector).ok_or_else(|| {
+                crate::error::PhError::StringError(format!("installed artifact source native method {} is missing", desc.surface.key.selector))
             })?;
         vm.heap.method_mut(method).origin = vm.access_origin_for_module(module);
     }
@@ -459,9 +437,7 @@ mod tests {
 
         let key = descriptor.surface.key;
         let owner = StableClassRefV1 {
-            declaration: phalcom_semantic::metadata::stable_identity::to_stable_declaration(
-                &phalcom_semantic::core_surface::universe_declaration(key.owner),
-            ),
+            declaration: phalcom_semantic::metadata::stable_identity::to_stable_declaration(&phalcom_semantic::core_surface::universe_declaration(key.owner)),
             side: match key.side {
                 NativeDispatch::Instance => StableDispatchSide::Instance,
                 NativeDispatch::Class => StableDispatchSide::Class,
@@ -503,11 +479,8 @@ mod tests {
                     &format!("artifact://{logical}"),
                 )
             };
-            vm.typing_registry.register_declaration_identity(
-                declaration.module.clone(),
-                declaration.name.clone(),
-                stable,
-            );
+            vm.typing_registry
+                .register_declaration_identity(declaration.module.clone(), declaration.name.clone(), stable);
             vm.create_class(module, &declaration.name, Some(vm.universe.classes.object_class));
         }
 
@@ -544,10 +517,7 @@ mod tests {
             .iter()
             .filter(|descriptor| is_primordial_owner(descriptor.surface.key.owner))
             .collect::<Vec<_>>();
-        let anchors = primordial
-            .iter()
-            .map(|descriptor| artifact_anchor(&mut vm, descriptor))
-            .collect::<Vec<_>>();
+        let anchors = primordial.iter().map(|descriptor| artifact_anchor(&mut vm, descriptor)).collect::<Vec<_>>();
 
         refresh_registered_primitive_origins_from_artifact(&mut vm, &anchors).expect("artifact origin refresh");
 
@@ -569,5 +539,4 @@ mod tests {
             );
         }
     }
-
 }

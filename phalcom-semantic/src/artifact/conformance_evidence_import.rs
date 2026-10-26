@@ -18,7 +18,7 @@ use super::witness_import::{
     reconstruct_requirement_view, reconstruct_type_environment,
 };
 use crate::generic_evidence::{CompilerDerivedConformanceKind, GenericConformanceKey};
-use crate::identity::{DeclarationId, ImplId, ModuleId};
+use crate::identity::{ImplId, ModuleId};
 use crate::impls::{AssociatedTypeBindingValue, ExactAssociatedTypeBinding};
 use crate::structural::{OrderedProductForm, StructuralClassification, UnorderedProductForm};
 use crate::traits::{AssociatedTypeRequirementId, InstantiatedTraitRequirement, TraitRef, TraitRequirementId};
@@ -37,6 +37,7 @@ use phalcom_type_meta::allocation::AllocationBudget;
 /// Relocated exact proof payload with ordinal references retained for the
 /// final native graph materialization.
 #[derive(Clone, Debug)]
+#[allow(dead_code, reason = "ARTF001 T4 atomically publishes relocated conformance evidence into the semantic snapshot")]
 pub struct ImportedExactConformanceEvidence {
     pub source_impl: ImplId,
     pub exact_target: TypeId,
@@ -50,6 +51,10 @@ pub struct ImportedExactConformanceEvidence {
 }
 
 #[derive(Clone, Debug)]
+#[allow(
+    dead_code,
+    reason = "ARTF001 T4 atomically publishes relocated derived-conformance evidence into the semantic snapshot"
+)]
 pub struct ImportedDerivedConformanceRule {
     pub impl_id: ImplId,
     pub source_module: ModuleId,
@@ -64,6 +69,7 @@ pub struct ImportedDerivedConformanceRule {
 }
 
 #[derive(Clone, Debug)]
+#[allow(dead_code, reason = "ARTF001 T4 atomically publishes relocated conformance origins into the semantic snapshot")]
 pub enum ImportedDerivedConformanceOrigin {
     ConditionalSource {
         exact_source: u32,
@@ -76,6 +82,7 @@ pub enum ImportedDerivedConformanceOrigin {
 }
 
 #[derive(Clone, Debug)]
+#[allow(dead_code, reason = "ARTF001 T4 atomically publishes relocated nested proof evidence into the semantic snapshot")]
 pub enum ImportedNestedGenericEvidence {
     Conformance { evidence: u32 },
     Equivalent,
@@ -83,6 +90,7 @@ pub enum ImportedNestedGenericEvidence {
 }
 
 #[derive(Clone, Debug)]
+#[allow(dead_code, reason = "ARTF001 T4 atomically publishes relocated derived evidence into the semantic snapshot")]
 pub struct ImportedDerivedConformanceEvidence {
     pub origin: ImportedDerivedConformanceOrigin,
     pub impl_bindings: Box<[(TypeParameterId, TypeId)]>,
@@ -90,6 +98,10 @@ pub struct ImportedDerivedConformanceEvidence {
 }
 
 #[derive(Clone, Debug)]
+#[allow(
+    dead_code,
+    reason = "ARTF001 T4 atomically publishes relocated compiler-derived evidence into the semantic snapshot"
+)]
 pub struct ImportedCompilerDerivedConformanceEvidence {
     pub key: GenericConformanceKey,
     pub kind: CompilerDerivedConformanceKind,
@@ -97,6 +109,10 @@ pub struct ImportedCompilerDerivedConformanceEvidence {
 }
 
 #[derive(Clone, Debug)]
+#[allow(
+    dead_code,
+    reason = "ARTF001 T4 atomically publishes relocated conformance proof nodes into the semantic snapshot"
+)]
 pub enum ImportedConformanceEvidenceNode {
     Exact(ImportedExactConformanceEvidence),
     Assumed { key: GenericConformanceKey, owner: TypeParameterOwner },
@@ -119,10 +135,12 @@ impl ImportedConformanceEvidenceGraph {
         self.nodes.is_empty()
     }
 
+    #[allow(dead_code, reason = "ARTF001 T4 resolves relocated proof ordinals during semantic snapshot publication")]
     pub(crate) fn node(&self, ordinal: u32) -> Option<&ImportedConformanceEvidenceNode> {
         self.nodes.get(ordinal as usize)
     }
 
+    #[allow(dead_code, reason = "ARTF001 T4 resolves relocated proof nodes during semantic snapshot publication")]
     pub(crate) fn nodes(&self) -> &[ImportedConformanceEvidenceNode] {
         &self.nodes
     }

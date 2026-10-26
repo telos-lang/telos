@@ -60,7 +60,10 @@ pub(crate) enum ExecutableValidationError {
     #[error("executable linked reads for module {module:?} differ from P7 at index {index}")]
     LinkedReadMismatch { module: StableModuleRef, index: usize },
     #[error("executable bootstrap order places {module:?} before eager dependency {dependency:?}")]
-    BootstrapDependencyOrder { module: StableModuleRef, dependency: StableModuleRef },
+    BootstrapDependencyOrder {
+        module: Box<StableModuleRef>,
+        dependency: Box<StableModuleRef>,
+    },
     #[error("executable references P7 module absent from the loaded module world: {0:?}")]
     MissingLinkedDependency(StableModuleRef),
     #[error("executable native anchor count is {found}, but the host catalog requires {expected}")]
@@ -84,7 +87,7 @@ pub(crate) enum ExecutableValidationError {
     #[error("executable class inheritance contains a cycle at {0:?}")]
     SuperclassCycle(StableClassRefV1),
     #[error("executable prototype callable is absent from P7 metadata: {0:?}")]
-    UnknownP7Callable(phalcom_type_meta::identity::StableCallableRef),
+    UnknownP7Callable(Box<phalcom_type_meta::identity::StableCallableRef>),
     #[error("executable prototype callable references a module absent from P7 authority: {0:?}")]
     UnknownCallableModule(StableModuleRef),
     #[error("bootstrap-required declaration is absent from P7 metadata: {0:?}")]
@@ -148,19 +151,19 @@ pub(crate) enum ExecutableValidationError {
     InvalidNonLocalReturn {
         prototype: usize,
         instruction: usize,
-        owner: PrototypeOwnerV1,
+        owner: Box<PrototypeOwnerV1>,
     },
     #[error("prototype {prototype} has invalid executable frame or parameter layout: {detail}")]
     InvalidPrototypeLayout { prototype: usize, detail: String },
     #[error("nested prototype {child} has invalid capture from parent {parent}: {detail}")]
     InvalidClosureCapture { child: usize, parent: usize, detail: String },
-    #[error("prototype owner {owner:?} is claimed by more than one executable prototype")]
-    DuplicatePrototypeOwner { owner: PrototypeOwnerV1 },
     #[error("class recipe {class:?} has an invalid runtime field layout: {detail}")]
     InvalidClassLayout { class: StableClassRefV1, detail: String },
     #[error("method installation at prototype {installer_prototype} instruction {instruction} has unknown method provenance")]
     UnknownMethodInstallation { installer_prototype: usize, instruction: usize },
-    #[error("method installation at prototype {installer_prototype} instruction {instruction} has no exact P7 class receiver for body {body_prototype:?}: {detail}")]
+    #[error(
+        "method installation at prototype {installer_prototype} instruction {instruction} has no exact P7 class receiver for body {body_prototype:?}: {detail}"
+    )]
     UnknownMethodInstallationReceiver {
         installer_prototype: usize,
         instruction: usize,
@@ -194,7 +197,7 @@ pub(crate) enum ExecutableValidationError {
     FieldSlotOutOfRange {
         prototype: usize,
         instruction: usize,
-        authority: FieldLayoutAuthority,
+        authority: Box<FieldLayoutAuthority>,
         slot: u16,
         field_count: usize,
     },
@@ -202,6 +205,21 @@ pub(crate) enum ExecutableValidationError {
     InvalidExecutableReference { table: &'static str, index: usize, detail: String },
     #[error("prototype {prototype} instruction {instruction} uses opcode tag {tag} absent from the manifest")]
     UnknownOpcodeManifestTag { prototype: usize, instruction: usize, tag: u16 },
+}
+
+/// Public error-chain boundary for executable validation failures.
+///
+/// The detailed validator taxonomy is crate-private, while callers can still
+/// distinguish validation failures and inspect the original cause through the
+/// standard `Error::source` chain.
+#[derive(Debug, thiserror::Error)]
+#[error(transparent)]
+pub struct ExecutableValidationFailure(Box<ExecutableValidationError>);
+
+impl From<ExecutableValidationError> for ExecutableValidationFailure {
+    fn from(error: ExecutableValidationError) -> Self {
+        Self(Box::new(error))
+    }
 }
 
 /// An executable image that has passed every core-owned static authorization
@@ -402,10 +420,6 @@ impl<'a> ExecutableValidationContext<'a> {
         self.implementations.contains(implementation)
     }
 
-    fn has_p7_field(&self, field: &StableFieldRef) -> bool {
-        self.fields.contains(field)
-    }
-
     fn has_p7_static_constant(&self, constant: &StableStaticConstantRef) -> bool {
         self.static_constants.contains(constant)
     }
@@ -434,15 +448,25 @@ pub(crate) fn validate_package_executable_image(
     if image.compatibility.compilation_profile != CompilationProfileV1::Debug {
         return Err(ExecutableValidationError::UnsupportedProfile(image.compatibility.compilation_profile.clone()));
     }
-    let owned = image.modules.iter().map(|module| module.identity.clone()).collect::<std::collections::BTreeSet<_>>();
+    let owned = image
+        .modules
+        .iter()
+        .map(|module| module.identity.clone())
+        .collect::<std::collections::BTreeSet<_>>();
     if &owned != scope || owned.len() != image.modules.len() {
-        return Err(ExecutableValidationError::PackageAuthority("package executable module coverage differs from its compiler scope".into()));
+        return Err(ExecutableValidationError::PackageAuthority(
+            "package executable module coverage differs from its compiler scope".into(),
+        ));
     }
     if !image.native_anchors.is_empty() || !image.primordial_roles.is_empty() {
-        return Err(ExecutableValidationError::PackageAuthority("package executable claims Universe native or primordial authority".into()));
+        return Err(ExecutableValidationError::PackageAuthority(
+            "package executable claims Universe native or primordial authority".into(),
+        ));
     }
     if image.bootstrap.eager_modules.iter().any(|entry| !scope.contains(&entry.module)) {
-        return Err(ExecutableValidationError::PackageAuthority("package executable schedules a foreign module".into()));
+        return Err(ExecutableValidationError::PackageAuthority(
+            "package executable schedules a foreign module".into(),
+        ));
     }
     Ok(ValidatedExecutableImage { image })
 }
@@ -552,14 +576,14 @@ fn validate_bootstrap_dependencies(image: &ExecutableImageV1, context: &Executab
             let dependency = to_stable_module(dependency);
             let Some(dependency_index) = eager_positions.get(&dependency) else {
                 return Err(ExecutableValidationError::BootstrapDependencyOrder {
-                    module: row.module.clone(),
-                    dependency,
+                    module: Box::new(row.module.clone()),
+                    dependency: Box::new(dependency),
                 });
             };
             if *dependency_index >= index {
                 return Err(ExecutableValidationError::BootstrapDependencyOrder {
-                    module: row.module.clone(),
-                    dependency,
+                    module: Box::new(row.module.clone()),
+                    dependency: Box::new(dependency),
                 });
             }
         }
@@ -891,7 +915,7 @@ fn validate_prototype_owners(image: &ExecutableImageV1, context: &ExecutableVali
                     return Err(ExecutableValidationError::UnknownCallableModule(module.clone()));
                 }
                 if !context.has_p7_callable(callable) {
-                    return Err(ExecutableValidationError::UnknownP7Callable(callable.clone()));
+                    return Err(ExecutableValidationError::UnknownP7Callable(Box::new(callable.clone())));
                 }
                 if !callable_owners.insert(callable.clone()) {
                     return Err(ExecutableValidationError::InvalidExecutableReference {
@@ -1099,7 +1123,7 @@ fn validate_method_recipes(image: &ExecutableImageV1) -> Result<(), ExecutableVa
 fn validate_detached_methods(image: &ExecutableImageV1, context: &ExecutableValidationContext<'_>) -> Result<(), ExecutableValidationError> {
     for (index, detached) in image.detached_methods.iter().enumerate() {
         if !context.has_p7_callable(&detached.callable) {
-            return Err(ExecutableValidationError::UnknownP7Callable(detached.callable.clone()));
+            return Err(ExecutableValidationError::UnknownP7Callable(Box::new(detached.callable.clone())));
         }
         let method_constant = detached.method_constant.0 as usize;
         let Some(ConstantRecipeV1::Method { recipe }) = image.constants.get(method_constant) else {
@@ -1634,6 +1658,10 @@ fn anonymous_product_stack_values(
     Ok(count)
 }
 
+#[allow(
+    clippy::too_many_arguments,
+    reason = "Stack transfer consumes the exact instruction, owner, activation, and path state"
+)]
 fn instruction_stack_transfer(
     image: &ExecutableImageV1,
     prototype: usize,
@@ -1782,7 +1810,7 @@ fn instruction_stack_transfer(
                 return Err(ExecutableValidationError::InvalidNonLocalReturn {
                     prototype,
                     instruction: instruction_index,
-                    owner: owner.clone(),
+                    owner: Box::new(owner.clone()),
                 });
             }
             Ok(linear(1, 0))
@@ -2226,10 +2254,7 @@ struct PrototypeActivationProvenance {
     upvalues: Vec<ProvenanceFact<RuntimeValueProvenance>>,
 }
 
-fn activation_with_unknown_captures(
-    prototype: &PortablePrototypeV1,
-    receiver: ProvenanceFact<ActivationAuthority>,
-) -> PrototypeActivationProvenance {
+fn activation_with_unknown_captures(prototype: &PortablePrototypeV1, receiver: ProvenanceFact<ActivationAuthority>) -> PrototypeActivationProvenance {
     PrototypeActivationProvenance {
         receiver,
         conformance_caller: ProvenanceFact::Unknown,
@@ -2240,11 +2265,7 @@ fn activation_with_unknown_captures(
 /// Check writes reachable *after* closure creation by CFG, not textual
 /// instruction position. A branch may jump backward to an earlier assignment
 /// and exit without re-entering the closure creation instruction.
-fn captured_local_has_reachable_write(
-    image: &ExecutableImageV1,
-    site: InstructionSite,
-    slot: u32,
-) -> bool {
+fn captured_local_has_reachable_write(image: &ExecutableImageV1, site: InstructionSite, slot: u32) -> bool {
     use PortableInstructionV1 as I;
 
     let Some(prototype) = image.prototypes.get(site.prototype) else {
@@ -2261,15 +2282,20 @@ fn captured_local_has_reachable_write(
         };
         match instruction {
             I::SetLocal { operand0 } if u32::from(*operand0) == slot => return true,
-            I::ReserveScratchLocal { operand0 } | I::ReleaseScratchLocal { operand0 }
-                if u32::from(*operand0) <= slot => return true,
+            I::ReserveScratchLocal { operand0 } | I::ReleaseScratchLocal { operand0 } if u32::from(*operand0) <= slot => return true,
             _ => {}
         }
 
-        let fallthrough = || index.checked_add(fallthrough_width(instruction)).filter(|target| *target < prototype.code.len());
-        let branch = || relative_jump_offset(instruction)
-            .and_then(|offset| branch_target(index, offset))
-            .filter(|target| *target < prototype.code.len());
+        let fallthrough = || {
+            index
+                .checked_add(fallthrough_width(instruction))
+                .filter(|target| *target < prototype.code.len())
+        };
+        let branch = || {
+            relative_jump_offset(instruction)
+                .and_then(|offset| branch_target(index, offset))
+                .filter(|target| *target < prototype.code.len())
+        };
 
         match instruction.control_flow_kind() {
             ControlFlowKindV1::Fallthrough => {
@@ -2297,12 +2323,7 @@ fn captured_local_has_reachable_write(
 /// Only propagate the value at a closure instruction if neither its creating
 /// frame nor any nested closure capable of sharing the cell can overwrite it.
 /// Conservative false positives become Unknown and fail closed at field uses.
-fn captured_cell_may_change(
-    image: &ExecutableImageV1,
-    parent: usize,
-    creation_instruction: usize,
-    capture: UpvalueCaptureV1,
-) -> bool {
+fn captured_cell_may_change(image: &ExecutableImageV1, parent: usize, creation_instruction: usize, capture: UpvalueCaptureV1) -> bool {
     use PortableInstructionV1 as I;
 
     if image.prototypes.get(parent).is_none() {
@@ -2316,10 +2337,14 @@ fn captured_cell_may_change(
             // iteration at the creation site, while this CFG walk proves whether
             // the aliased local can actually be overwritten after any creation.
             // Reject the mutation, not the cycle.
-            if captured_local_has_reachable_write(image, InstructionSite {
-                prototype: parent,
-                instruction: creation_instruction,
-            }, slot) {
+            if captured_local_has_reachable_write(
+                image,
+                InstructionSite {
+                    prototype: parent,
+                    instruction: creation_instruction,
+                },
+                slot,
+            ) {
                 return true;
             }
             for (child_index, child) in image.prototypes.iter().enumerate() {
@@ -2345,9 +2370,11 @@ fn captured_cell_may_change(
         let Some(owner) = image.prototypes.get(owner_index) else {
             return true;
         };
-        if owner.code.iter().any(|opcode| {
-            matches!(opcode, I::SetUpvalue { operand0 } if usize::from(*operand0) == slot)
-        }) {
+        if owner
+            .code
+            .iter()
+            .any(|opcode| matches!(opcode, I::SetUpvalue { operand0 } if usize::from(*operand0) == slot))
+        {
             return true;
         }
         for (child_index, child) in image.prototypes.iter().enumerate() {
@@ -2552,13 +2579,13 @@ fn validate_executable_provenance(image: &ExecutableImageV1, context: &Executabl
                         InstallationSource::DetachedMethod { .. } => 0,
                     },
                     body_prototype: installation.body_prototype,
-                detail: format!(
-                    "class {:?} allocation {:?} is not unique/non-cyclic; observed allocations {:?}, cyclic={}",
-                    layout.declaration,
-                    site,
-                    sites,
-                    instruction_site_is_cyclic(image, *site)?,
-                ),
+                    detail: format!(
+                        "class {:?} allocation {:?} is not unique/non-cyclic; observed allocations {:?}, cyclic={}",
+                        layout.declaration,
+                        site,
+                        sites,
+                        instruction_site_is_cyclic(image, *site)?,
+                    ),
                 });
             }
         }
@@ -2700,7 +2727,10 @@ fn merge_activation(
             let merged = PrototypeActivationProvenance {
                 receiver: join_provenance(&existing.receiver, &incoming.receiver),
                 conformance_caller: join_provenance(&existing.conformance_caller, &incoming.conformance_caller),
-                upvalues: existing.upvalues.iter().zip(&incoming.upvalues)
+                upvalues: existing
+                    .upvalues
+                    .iter()
+                    .zip(&incoming.upvalues)
                     .map(|(left, right)| join_provenance(left, right))
                     .collect(),
             };
@@ -2780,11 +2810,14 @@ fn analyze_prototype_provenance(
                     }) = image.constants.get(constant)
                     {
                         let child = child.0 as usize;
-                        let child_prototype = image.prototypes.get(child).ok_or_else(|| ExecutableValidationError::InvalidExecutableReference {
-                            table: "closure creation",
-                            index: constant,
-                            detail: format!("closure template refers to missing prototype {child}"),
-                        })?;
+                        let child_prototype = image
+                            .prototypes
+                            .get(child)
+                            .ok_or_else(|| ExecutableValidationError::InvalidExecutableReference {
+                                table: "closure creation",
+                                index: constant,
+                                detail: format!("closure template refers to missing prototype {child}"),
+                            })?;
                         // The VM resolves Local and Upvalue against the *executing*
                         // parent frame. A forged template aimed at another parent's
                         // nested prototype must not inherit this frame's values.
@@ -2795,24 +2828,30 @@ fn analyze_prototype_provenance(
                                 detail: "closure template is not nested under its creating frame".to_owned(),
                             });
                         }
-                        let child_authority = explicit_template_authority(image, context, constant, lexical_class.as_ref(), super_anchor.as_ref(), &activation.receiver);
-                        let captures = child_prototype.upvalues.iter().map(|descriptor| {
-                            if captured_cell_may_change(image, prototype_index, instruction_index, *descriptor) {
-                                return ProvenanceFact::Unknown;
-                            }
-                            match descriptor {
-                                UpvalueCaptureV1::Local(slot) =>
-                                    state.values.get(*slot as usize).cloned().unwrap_or(ProvenanceFact::Unknown),
-                                UpvalueCaptureV1::Upvalue(slot) =>
-                                    activation.upvalues.get(*slot as usize).cloned().unwrap_or(ProvenanceFact::Unknown),
-                            }
-                        }).collect();
-                        effects.activations.push((child, PrototypeActivationProvenance {
-                            receiver: child_authority,
-                            // Block frames do not capture the creator's conformance environment.
-                            conformance_caller: ProvenanceFact::Exact(None),
-                            upvalues: captures,
-                        }));
+                        let child_authority =
+                            explicit_template_authority(image, context, constant, lexical_class.as_ref(), super_anchor.as_ref(), &activation.receiver);
+                        let captures = child_prototype
+                            .upvalues
+                            .iter()
+                            .map(|descriptor| {
+                                if captured_cell_may_change(image, prototype_index, instruction_index, *descriptor) {
+                                    return ProvenanceFact::Unknown;
+                                }
+                                match descriptor {
+                                    UpvalueCaptureV1::Local(slot) => state.values.get(*slot as usize).cloned().unwrap_or(ProvenanceFact::Unknown),
+                                    UpvalueCaptureV1::Upvalue(slot) => activation.upvalues.get(*slot as usize).cloned().unwrap_or(ProvenanceFact::Unknown),
+                                }
+                            })
+                            .collect();
+                        effects.activations.push((
+                            child,
+                            PrototypeActivationProvenance {
+                                receiver: child_authority,
+                                // Block frames do not capture the creator's conformance environment.
+                                conformance_caller: ProvenanceFact::Exact(None),
+                                upvalues: captures,
+                            },
+                        ));
                     }
                 }
             }
@@ -2842,9 +2881,7 @@ fn analyze_prototype_provenance(
                     prototype: prototype_index,
                     instruction: instruction_index,
                     operand: "enum declaration provenance",
-                    detail: format!(
-                        "semantic pool {pool_index} has no enum specification at slot {operand0}"
-                    ),
+                    detail: format!("semantic pool {pool_index} has no enum specification at slot {operand0}"),
                 })?;
                 let class = StableClassRefV1 {
                     declaration: declaration.clone(),
@@ -2906,8 +2943,7 @@ fn analyze_prototype_provenance(
                 special_push = Some(activation.receiver.clone().map(RuntimeValueProvenance::Receiver));
             }
             I::GetUpvalue { operand0 } | I::GetUpvalueChecked { operand0, .. } => {
-                special_push = Some(activation.upvalues.get(usize::from(operand0))
-                    .cloned().unwrap_or(ProvenanceFact::Unknown));
+                special_push = Some(activation.upvalues.get(usize::from(operand0)).cloned().unwrap_or(ProvenanceFact::Unknown));
             }
             I::GetLocal { operand0 } | I::GetLocalChecked { operand0, .. } => {
                 special_push = Some(state.values.get(usize::from(operand0)).cloned().unwrap_or(ProvenanceFact::Unknown));
@@ -3205,6 +3241,10 @@ fn explicit_template_authority(
     inherited.clone()
 }
 
+#[allow(
+    clippy::too_many_arguments,
+    reason = "Method proof needs both value provenances plus the exact installer site and selector"
+)]
 fn prove_method_installation(
     image: &ExecutableImageV1,
     context: &ExecutableValidationContext<'_>,
@@ -3425,7 +3465,7 @@ fn validate_field_receiver(
         return Err(ExecutableValidationError::FieldSlotOutOfRange {
             prototype,
             instruction,
-            authority,
+            authority: Box::new(authority),
             slot,
             field_count,
         });
@@ -3451,11 +3491,7 @@ fn unknown_field_receiver(
                     |parent_data| {
                         format!(
                             "; captures {:?}; parent {} owner {:?}, name {:?}, code {:?}",
-                            prototype_data.upvalues,
-                            parent.0,
-                            parent_data.owner,
-                            parent_data.name,
-                            parent_data.code
+                            prototype_data.upvalues, parent.0, parent_data.owner, parent_data.name, parent_data.code
                         )
                     },
                 ),
@@ -3534,7 +3570,7 @@ fn relative_jump_offset(instruction: &PortableInstructionV1) -> Option<i32> {
     instruction.visit_operands(|domain, value| {
         if domain == OperandDomainV1::RelativeJump {
             if let PortableOperandValueV1::Signed(value) = value {
-                offset = i32::try_from(value).ok();
+                offset = Some(value);
             }
         }
     });
@@ -4351,9 +4387,7 @@ fn validate_data_construction_reference(
     Ok(())
 }
 
-fn trait_selection_identity_proves_default(
-    invocation: &phalcom_compiler_artifact::executable::semantic::PortableTraitInvocationV1,
-) -> bool {
+fn trait_selection_identity_proves_default(invocation: &phalcom_compiler_artifact::executable::semantic::PortableTraitInvocationV1) -> bool {
     match &invocation.selection {
         PortableTraitSelectionTargetV1::Callable { callable } => {
             matches!(
@@ -4494,6 +4528,16 @@ fn stable_semantic_digest(fingerprint: Fingerprint128) -> [u8; 32] {
     let mut hasher = blake3::Hasher::new_derive_key("phalcom.telosc.executable.semantic-type.v1");
     hasher.update(fingerprint.as_bytes());
     *hasher.finalize().as_bytes()
+}
+
+fn hex_digest(bytes: &[u8]) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut encoded = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        encoded.push(char::from(HEX[usize::from(byte >> 4)]));
+        encoded.push(char::from(HEX[usize::from(byte & 0x0f)]));
+    }
+    encoded
 }
 
 #[cfg(test)]
@@ -4727,9 +4771,7 @@ mod tests {
     fn enum_instruction_proves_exact_class_receiver_for_method_install() {
         use phalcom_compiler_artifact::executable::instruction::PortableInstructionV1 as I;
         use phalcom_compiler_artifact::executable::prototype::SemanticPoolId;
-        use phalcom_compiler_artifact::executable::semantic::{
-            PortableAdtRepresentationV1, PortableSemanticPoolV1, PortableEnumSpecV1,
-        };
+        use phalcom_compiler_artifact::executable::semantic::{PortableAdtRepresentationV1, PortableEnumSpecV1, PortableSemanticPoolV1};
 
         let (mut image, mut context) = field_method_fixture(&["Foo"], true, 0, 1);
         let declaration = image.classes[0].class.declaration.clone();
@@ -4738,10 +4780,7 @@ mod tests {
         image.prototypes[0].code = vec![
             I::Enum { operand0: 0 },
             I::Constant { operand0: 1 },
-            I::Method {
-                operand0: 2,
-                operand1: true,
-            },
+            I::Method { operand0: 2, operand1: true },
             I::Return {},
         ];
         image.prototypes[0].semantics = SemanticPoolId(0);
@@ -4786,10 +4825,7 @@ mod tests {
         image.prototypes[0].code = vec![
             I::Data { operand0: 0 },
             I::Constant { operand0: 1 },
-            I::Method {
-                operand0: 2,
-                operand1: true,
-            },
+            I::Method { operand0: 2, operand1: true },
             I::Return {},
         ];
         image.prototypes[0].semantics = SemanticPoolId(0);
@@ -4832,10 +4868,7 @@ mod tests {
             I::ReserveScratchLocal { operand0: 0 },
             I::ReleaseScratchLocal { operand0: 0 },
             I::Constant { operand0: 1 },
-            I::Method {
-                operand0: 2,
-                operand1: false,
-            },
+            I::Method { operand0: 2, operand1: false },
             I::Return {},
         ];
 
@@ -4877,7 +4910,10 @@ mod tests {
         use phalcom_compiler_artifact::executable::prototype::PrototypeId;
 
         let (mut image, context) = field_method_fixture(&["Foo"], false, 0, 1);
-        image.prototypes[2].owner = PrototypeOwnerV1::Nested { parent: PrototypeId(0), ordinal: 0 };
+        image.prototypes[2].owner = PrototypeOwnerV1::Nested {
+            parent: PrototypeId(0),
+            ordinal: 0,
+        };
         image.prototypes[2].upvalues = vec![UpvalueCaptureV1::Local(0)];
         image.prototypes[2].code = vec![I::GetUpvalue { operand0: 0 }, I::GetField { operand0: 0 }, I::Return {}];
 
@@ -4896,7 +4932,6 @@ mod tests {
         image.prototypes[2].code = vec![I::GetUpvalue { operand0: 0 }, I::GetField { operand0: 0 }, I::Return {}];
         validate_executable_provenance(&image, &context).unwrap();
     }
-
 
     #[test]
     fn cyclic_closure_creation_preserves_immutable_exact_receiver_capture() {
@@ -4956,7 +4991,10 @@ mod tests {
             I::Return {},
         ];
         let mut grandchild = image.prototypes[2].clone();
-        grandchild.owner = PrototypeOwnerV1::Nested { parent: PrototypeId(2), ordinal: 0 };
+        grandchild.owner = PrototypeOwnerV1::Nested {
+            parent: PrototypeId(2),
+            ordinal: 0,
+        };
         grandchild.upvalues = vec![UpvalueCaptureV1::Upvalue(0)];
         grandchild.constants.clear();
         grandchild.code = vec![I::GetUpvalue { operand0: 0 }, I::GetField { operand0: 0 }, I::Return {}];
@@ -5074,10 +5112,7 @@ mod tests {
             };
             merge_activation(&mut activations, &mut pending, 2, incoming).unwrap();
         }
-        assert!(matches!(
-            activations[2].as_ref().unwrap().upvalues[0],
-            ProvenanceFact::Conflict
-        ));
+        assert!(matches!(activations[2].as_ref().unwrap().upvalues[0], ProvenanceFact::Conflict));
     }
 
     #[test]
@@ -5255,13 +5290,14 @@ mod tests {
 
     #[test]
     fn validator_contract_uses_unpublished_p2_authority_and_returns_private_authority() {
-        let _validator: fn(
+        type ValidatorContract = fn(
             Arc<ExecutableImageV1>,
             &phalcom_modules::LinkedProgram,
             &phalcom_semantic::canonical_image::CanonicalUniverseFormalImage,
             &phalcom_type_meta::SemanticMetadataBundle,
             &ExecutableImageLimitsV1,
-        ) -> Result<ValidatedExecutableImage, ExecutableValidationError> = validate_executable_image;
+        ) -> Result<ValidatedExecutableImage, ExecutableValidationError>;
+        let _validator: ValidatorContract = validate_executable_image;
     }
     fn empty_semantic_pool() -> PortableSemanticPoolV1 {
         PortableSemanticPoolV1 {
@@ -5449,9 +5485,9 @@ mod tests {
             call_environment: None,
         };
 
-        assert!(trait_selection_identity_proves_default(&invocation(
-            PortableTraitSelectionTargetV1::Callable { callable: exact.clone() }
-        )));
+        assert!(trait_selection_identity_proves_default(&invocation(PortableTraitSelectionTargetV1::Callable {
+            callable: exact.clone()
+        })));
 
         let mut wrong_selector = exact.clone();
         wrong_selector.selector = "next".into();
@@ -5467,23 +5503,9 @@ mod tests {
 
         assert!(!trait_selection_identity_proves_default(&invocation(
             PortableTraitSelectionTargetV1::DataComponent {
-                component: PortableDataComponentRefV1 {
-                    owner,
-                    index: 0,
-                },
+                component: PortableDataComponentRefV1 { owner, index: 0 },
                 specialized_type: phalcom_compiler_artifact::executable::semantic::PortableTypeRecipeId(0),
             }
         )));
     }
-}
-
-fn hex_digest(bytes: &[u8]) -> String {
-    const HEX: &[u8; 16] = b"0123456789abcdef";
-    let mut encoded = String::with_capacity(bytes.len() * 2);
-    for byte in bytes {
-        encoded.push(char::from(HEX[usize::from(byte >> 4)]));
-        encoded.push(char::from(HEX[usize::from(byte & 0x0f)]));
-    }
-    encoded
-
 }

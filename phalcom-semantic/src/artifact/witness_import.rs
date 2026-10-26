@@ -31,12 +31,11 @@ use crate::types::parameter::GenericSignature;
 use phalcom_compiler_artifact::semantic::aggregates::VisibilityV1;
 use phalcom_compiler_artifact::semantic::type_store::StaticArgumentV1;
 use phalcom_compiler_artifact::semantic::world::{
-    CallableAssociatedTypeBindingFailureKindV1, CallableAssociatedTypeBindingFailureV1, CallableAssociatedTypeBindingTemplateV1,
-    CallableAssociatedTypeBindingValueV1, CallableAssociatedTypeRequirementIdentityV1, CallableConformanceAssociatedTypePlanV1,
-    CallableConformanceCompletenessV1, CallableConformanceFailureV1, CallableEffectiveInherentWitnessV1, CallableGenericCallConformanceBindingV1,
-    CallableGenericCallConformanceSourceV1, CallableInherentImplDomainV1, CallableInherentImplSpecializationV1, CallableInherentImplTargetV1,
-    CallableRequirementIdentityV1, CallableRequirementSelectionEntryV1, CallableRequirementSelectionV1, CallableRequirementViewV1, CallableTypeEnvironmentV1,
-    GenericConformanceKeyV1, WitnessPlanV1,
+    CallableAssociatedTypeBindingFailureKindV1, CallableAssociatedTypeBindingFailureV1, CallableAssociatedTypeBindingValueV1,
+    CallableAssociatedTypeRequirementIdentityV1, CallableConformanceAssociatedTypePlanV1, CallableConformanceCompletenessV1, CallableConformanceFailureV1,
+    CallableEffectiveInherentWitnessV1, CallableGenericCallConformanceBindingV1, CallableGenericCallConformanceSourceV1, CallableInherentImplDomainV1,
+    CallableInherentImplSpecializationV1, CallableInherentImplTargetV1, CallableRequirementIdentityV1, CallableRequirementSelectionV1,
+    CallableRequirementViewV1, CallableTypeEnvironmentV1, GenericConformanceKeyV1, WitnessPlanV1,
 };
 use phalcom_compiler_artifact::{ArtifactError, ValidationError, ValidationLimits};
 use phalcom_type_meta::allocation::AllocationBudget;
@@ -47,6 +46,7 @@ use phalcom_type_meta::identity::StableCallableRef;
 /// The live ConformanceAssociatedTypePlan is BTreeMap-backed. P2 keeps rows
 /// sorted here so no unmetered map allocation occurs before T4 publication.
 #[derive(Clone, Debug)]
+#[allow(dead_code, reason = "ARTF001 T4 publishes relocated associated type plans with the semantic snapshot")]
 pub struct ImportedAssociatedTypePlan {
     pub impl_id: ImplId,
     pub bindings: Box<[(AssociatedTypeRequirementId, AssociatedTypeBindingTemplate)]>,
@@ -92,6 +92,7 @@ pub struct ImportedInherentSpecialization {
 }
 
 #[derive(Clone, Debug)]
+#[allow(dead_code, reason = "ARTF001 T4 publishes relocated inherent witness evidence with the semantic snapshot")]
 pub struct ImportedEffectiveInherentWitness {
     pub callable: CallableId,
     pub signature: CallableSemanticSignature,
@@ -103,6 +104,7 @@ pub struct ImportedEffectiveInherentWitness {
 }
 
 #[derive(Clone, Debug)]
+#[allow(dead_code, reason = "ARTF001 T4 publishes relocated requirement selections with the semantic snapshot")]
 pub enum ImportedRequirementSelection {
     ConformanceCallable {
         callable: CallableId,
@@ -133,6 +135,7 @@ pub enum ImportedRequirementSelection {
 /// a native ConformanceWitnessPlan and compare its freshly computed fingerprint
 /// before publication.
 #[derive(Clone, Debug)]
+#[allow(dead_code, reason = "ARTF001 T4 publishes relocated witness plans with the semantic snapshot")]
 pub struct ImportedWitnessPlanPreflight {
     pub impl_id: ImplId,
     pub source_module: crate::identity::ModuleId,
@@ -190,6 +193,7 @@ impl ImportedWitnessPreflightAuthority {
         self.plans.iter().map(|plan| plan.requirement_selections.len()).sum()
     }
 
+    #[allow(dead_code, reason = "ARTF001 T4 publishes relocated witness plans with the semantic snapshot")]
     pub(crate) fn get(&self, implementation: &ImplId) -> Option<&ImportedWitnessPlanPreflight> {
         self.plans
             .binary_search_by(|plan| plan.impl_id.cmp(implementation))

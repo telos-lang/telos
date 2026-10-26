@@ -49,6 +49,7 @@ impl ImportedCallableConformanceEvidenceAuthority {
             .map(|index| &self.owners[index].graph)
     }
 
+    #[allow(dead_code, reason = "ARTF001 T4 atomically publishes relocated callable evidence into the semantic snapshot")]
     pub(crate) fn owner(&self, callable: &CallableId) -> Option<&ImportedCallableConformanceEvidence> {
         self.owners
             .binary_search_by(|owner| owner.callable.cmp(callable))

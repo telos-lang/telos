@@ -206,7 +206,7 @@ pub fn catalog_fingerprint_for(records: &[NativeSurfaceRecord]) -> NativeCatalog
         // allocating a sorted index during source-free artifact loading.
         let Some(record) = records
             .iter()
-            .filter(|record| previous_key.map_or(true, |key| record.surface.key.sort_key() > key))
+            .filter(|record| previous_key.is_none_or(|key| record.surface.key.sort_key() > key))
             .min_by_key(|record| record.surface.key.sort_key())
         else {
             break;

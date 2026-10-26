@@ -10,15 +10,18 @@
 pub mod cli;
 pub mod doc;
 pub mod error;
-pub mod inspect;
 pub mod input;
+pub mod inspect;
 pub mod site_writer;
 pub mod universe;
 pub mod web_build;
 
 use clap::Parser as _;
-use cli::{Cli, Command};
+use cli::{Cli, Command, DiagnosticFormatArg};
 use error::CliError;
+use phalcom_core::diagnostics::style::RenderConfig;
+use phalcom_core::diagnostics::toolchain::{DiagnosticFormat, ToolchainDiagnosticContext};
+use phalcom_semantic::DiagnosticDetail;
 use std::ffi::OsString;
 use std::process::ExitCode;
 
@@ -40,10 +43,17 @@ pub fn execute(args: impl IntoIterator<Item = OsString>) -> u8 {
             return u8::try_from(code).unwrap_or(error::ExitClass::Usage as u8);
         }
     };
+    let config = RenderConfig::from_env(cli.color, cli.plain);
+    let detail: DiagnosticDetail = cli.diagnostic_detail.into();
+    let format = match cli.diagnostic_format {
+        DiagnosticFormatArg::Text => DiagnosticFormat::Text,
+        DiagnosticFormatArg::Json => DiagnosticFormat::Json,
+    };
     match dispatch(cli.command) {
         Ok(()) => 0,
         Err(error) => {
-            eprintln!("telos: {error}");
+            let context = ToolchainDiagnosticContext::default();
+            eprint!("{}", error.render(&context, &config, detail, format));
             error.class() as u8
         }
     }

@@ -12,6 +12,7 @@ use crate::checker::flow::graph::{FlowEdgeKind, FlowGraph, FlowNodeKind};
 use crate::checker::incident::{BindingContractSummary, InternalSemanticIncident, InternalSemanticIncidentDetails, InternalSemanticIncidentKind};
 use crate::conformance_identity::{PortableIdentity, keyed, sequence, unordered};
 use crate::db::key::{InputFingerprint, ProductFingerprint};
+use crate::declaration_type::{DeclaredTypeFact, DeclaredTypeState};
 use crate::declarations::{DeclarationTypeInfo, GenericSupertypeTemplate, TypeDeclarationShell};
 use crate::diagnostic::{DiagnosticFix, SemanticDiagnostic, SemanticSourceSpan};
 use crate::identity::{CallableId, DeclarationId, ModuleId};
@@ -23,7 +24,6 @@ use crate::types::denotation::SemanticDenotation;
 use crate::types::evidence::TypeKnowledge;
 use crate::types::id::{KindId, StaticDomainId, TypeId};
 use crate::types::outcome::{BlockReason, BudgetReport};
-use crate::declaration_type::{DeclaredTypeFact, DeclaredTypeState};
 use crate::types::parameter::{GenericBinderHeader, GenericSignature};
 use crate::types::store::TypeStore;
 use phalcom_ast::ast::{ClassMember, IndexAccessor, ParameterDef, RestMode, Statement};
@@ -551,7 +551,12 @@ impl DeclarationShellFingerprintInput for TypeDeclarationShell {
     }
 }
 
-fn hash_dispatch_callable_signature(signature: &crate::dispatch::CallableSignature, include_provenance: bool, identity: &PortableIdentity<'_>, hasher: &mut impl Hasher) {
+fn hash_dispatch_callable_signature(
+    signature: &crate::dispatch::CallableSignature,
+    include_provenance: bool,
+    identity: &PortableIdentity<'_>,
+    hasher: &mut impl Hasher,
+) {
     signature.selector.hash(hasher);
     match signature.kind {
         crate::dispatch::CallableSemanticKind::Ordinary => 0u8.hash(hasher),
@@ -1546,7 +1551,12 @@ pub fn input_fingerprint_with_diagnostics(input: InputFingerprint, diagnostics: 
     finish_input(hasher)
 }
 
-fn hash_callable_analysis_status(status: CallableAnalysisStatus, incidents: &[InternalSemanticIncident], digest: &impl IdentityDigest, hasher: &mut impl Hasher) {
+fn hash_callable_analysis_status(
+    status: CallableAnalysisStatus,
+    incidents: &[InternalSemanticIncident],
+    digest: &impl IdentityDigest,
+    hasher: &mut impl Hasher,
+) {
     match status {
         CallableAnalysisStatus::Complete => 0u8.hash(hasher),
         CallableAnalysisStatus::Partial => 1u8.hash(hasher),
@@ -1874,7 +1884,10 @@ fn callable_definition_fingerprint_value(definition: &crate::impls::EffectiveCal
             hasher.finish().rotate_left(7)
         }
     };
-    let body_context_tag = definition.inherent_body_context.as_ref().map_or(0, |ctx| inherent_body_context_fingerprint(ctx, store));
+    let body_context_tag = definition
+        .inherent_body_context
+        .as_ref()
+        .map_or(0, |ctx| inherent_body_context_fingerprint(ctx, store));
     let body_provenance_tag = callable_definition_body_provenance_fingerprint(&definition.body_provenance);
     signature_fingerprint.raw()
         ^ origin_tag.rotate_left(17)
@@ -2383,7 +2396,12 @@ fn hash_expression_analysis(
 }
 
 /// Hashes the semantic content of one binding state (destructured exhaustively).
-fn hash_binding_state(binding_id: &crate::identity::BindingId, binding: &crate::checker::analysis::BindingState, identity: &PortableIdentity<'_>, hasher: &mut impl Hasher) {
+fn hash_binding_state(
+    binding_id: &crate::identity::BindingId,
+    binding: &crate::checker::analysis::BindingState,
+    identity: &PortableIdentity<'_>,
+    hasher: &mut impl Hasher,
+) {
     let crate::checker::analysis::BindingState {
         // The key already carries the id; name, parameter and range are
         // source-facing, and the explanation id is presentation.
@@ -2791,7 +2809,10 @@ fn hash_requirement_selection(selection: &crate::impls::RequirementSelectionTemp
             1u8.hash(hasher);
             callable.hash(hasher);
             conditional_impl.hash(hasher);
-            applicability.as_ref().map(|specialization| identity.inherent_specialization(specialization)).hash(hasher);
+            applicability
+                .as_ref()
+                .map(|specialization| identity.inherent_specialization(specialization))
+                .hash(hasher);
         }
         crate::impls::RequirementSelectionTemplate::ConditionalInherent { candidate, pending, fallback } => {
             2u8.hash(hasher);
@@ -2828,7 +2849,11 @@ fn hash_requirement_selection(selection: &crate::impls::RequirementSelectionTemp
     }
 }
 
-fn hash_match_resolutions<R: Hash, S: Hash, K: Hash>(resolutions: &crate::match_semantics::MatchResolutionIndex<R, S, K>, identity: &PortableIdentity<'_>, hasher: &mut impl Hasher) {
+fn hash_match_resolutions<R: Hash, S: Hash, K: Hash>(
+    resolutions: &crate::match_semantics::MatchResolutionIndex<R, S, K>,
+    identity: &PortableIdentity<'_>,
+    hasher: &mut impl Hasher,
+) {
     resolutions.len().hash(hasher);
     for (expr_id, resolution) in resolutions.iter() {
         expr_id.hash(hasher);
@@ -2836,7 +2861,11 @@ fn hash_match_resolutions<R: Hash, S: Hash, K: Hash>(resolutions: &crate::match_
     }
 }
 
-fn hash_match_resolution<R: Hash, S: Hash, K: Hash>(res: &crate::match_semantics::MatchResolution<R, S, K>, identity: &PortableIdentity<'_>, hasher: &mut impl Hasher) {
+fn hash_match_resolution<R: Hash, S: Hash, K: Hash>(
+    res: &crate::match_semantics::MatchResolution<R, S, K>,
+    identity: &PortableIdentity<'_>,
+    hasher: &mut impl Hasher,
+) {
     res.expression.hash(hasher);
     hash_type_knowledge(&res.scrutinee, false, identity, hasher);
     hash_pattern_space_summary(&res.initial_space, identity, hasher);
@@ -2848,7 +2877,11 @@ fn hash_match_resolution<R: Hash, S: Hash, K: Hash>(res: &crate::match_semantics
     hash_exhaustiveness_result(&res.exhaustiveness, identity, hasher);
 }
 
-fn hash_match_arm_resolution<R: Hash, S: Hash, K: Hash>(arm: &crate::match_semantics::MatchArmResolution<R, S, K>, identity: &PortableIdentity<'_>, hasher: &mut impl Hasher) {
+fn hash_match_arm_resolution<R: Hash, S: Hash, K: Hash>(
+    arm: &crate::match_semantics::MatchArmResolution<R, S, K>,
+    identity: &PortableIdentity<'_>,
+    hasher: &mut impl Hasher,
+) {
     arm.arm_index.hash(hasher);
     hash_pattern_resolution(&arm.pattern, identity, hasher);
     hash_pattern_space_summary(&arm.reachable_space, identity, hasher);
@@ -2889,7 +2922,11 @@ fn hash_pattern_site_resolutions<R: Hash, S: Hash, K: Hash>(
     }
 }
 
-fn hash_pattern_site_resolution<R: Hash, S: Hash, K: Hash>(res: &crate::match_semantics::PatternSiteResolution<R, S, K>, identity: &PortableIdentity<'_>, hasher: &mut impl Hasher) {
+fn hash_pattern_site_resolution<R: Hash, S: Hash, K: Hash>(
+    res: &crate::match_semantics::PatternSiteResolution<R, S, K>,
+    identity: &PortableIdentity<'_>,
+    hasher: &mut impl Hasher,
+) {
     match res.kind {
         crate::match_semantics::PatternSiteKind::IfLet => 0u8.hash(hasher),
         crate::match_semantics::PatternSiteKind::WhileLet => 1u8.hash(hasher),
@@ -2915,7 +2952,11 @@ fn hash_pattern_site_resolution<R: Hash, S: Hash, K: Hash>(res: &crate::match_se
     }
 }
 
-fn hash_pattern_resolution<R: Hash, S: Hash, K: Hash>(pat: &crate::match_semantics::PatternResolution<R, S, K>, identity: &PortableIdentity<'_>, hasher: &mut impl Hasher) {
+fn hash_pattern_resolution<R: Hash, S: Hash, K: Hash>(
+    pat: &crate::match_semantics::PatternResolution<R, S, K>,
+    identity: &PortableIdentity<'_>,
+    hasher: &mut impl Hasher,
+) {
     match pat {
         crate::match_semantics::PatternResolution::Wildcard => 0u8.hash(hasher),
         crate::match_semantics::PatternResolution::Binding { binding, name, knowledge } => {
@@ -2959,9 +3000,12 @@ fn hash_pattern_resolution<R: Hash, S: Hash, K: Hash>(pat: &crate::match_semanti
                             identity.type_parameter(*parameter).hash(&mut item);
                             rigid.hash(&mut item);
                             item.finish()
-                        })).hash(hasher);
+                        }))
+                        .hash(hasher);
                         case.payload_types.len().hash(hasher);
-                        for payload in &case.payload_types { identity.local_type(payload).hash(hasher); }
+                        for payload in &case.payload_types {
+                            identity.local_type(payload).hash(hasher);
+                        }
                         identity.local_type(&case.result_type).hash(hasher);
                         unordered(case.constraints.iter().map(|constraint| identity.local_constraint(constraint))).hash(hasher);
                     }
@@ -3066,7 +3110,11 @@ fn hash_pattern_space_summary(space: &crate::match_semantics::PatternSpaceSummar
     }
 }
 
-fn hash_branch_proof_environment<R: Hash, K: Hash>(proof: &crate::match_semantics::BranchProofEnvironment<R, K>, identity: &PortableIdentity<'_>, hasher: &mut impl Hasher) {
+fn hash_branch_proof_environment<R: Hash, K: Hash>(
+    proof: &crate::match_semantics::BranchProofEnvironment<R, K>,
+    identity: &PortableIdentity<'_>,
+    hasher: &mut impl Hasher,
+) {
     identity.type_substitution(&proof.bindings).hash(hasher);
     sequence(proof.equalities.iter().map(|constraint| identity.type_constraint(constraint))).hash(hasher);
     // Retained local (rigid-bearing) proof authority is part of the product.
@@ -3640,31 +3688,63 @@ pub fn static_definition_input_fingerprint(product: &crate::static_definition::S
     checked_static_body_source_input_fingerprint(&product.definition, None, store)
 }
 
-pub fn static_definition_product_fingerprint(product: &crate::static_definition::StaticDefinitionProduct, store: &TypeStore, values: &crate::static_value::StaticValueStore, projects: &ProjectUniverse) -> Result<ProductFingerprint, String> {
+pub fn static_definition_product_fingerprint(
+    product: &crate::static_definition::StaticDefinitionProduct,
+    store: &TypeStore,
+    values: &crate::static_value::StaticValueStore,
+    projects: &ProjectUniverse,
+) -> Result<ProductFingerprint, String> {
     let identity = PortableIdentity::new(store);
     let mut hasher = StableHasher::new();
     product.definition.id.hash(&mut hasher);
     hash_static_definition_signature(&product.definition.signature, &identity, &mut hasher);
     hash_static_body_root(&product.definition.body, store, values, projects, &mut hasher)?;
     match product.checked_body.as_ref() {
-        Some(body) => { 1u8.hash(&mut hasher); checked_static_body_product_fingerprint(body, store, values, projects)?.hash(&mut hasher); }
+        Some(body) => {
+            1u8.hash(&mut hasher);
+            checked_static_body_product_fingerprint(body, store, values, projects)?.hash(&mut hasher);
+        }
         None => 0u8.hash(&mut hasher),
     }
     Ok(finish_product(hasher))
 }
 
-fn hash_static_body_root(root: &crate::static_definition::StaticDefinitionBodyRepr, store: &TypeStore, values: &crate::static_value::StaticValueStore, projects: &ProjectUniverse, hasher: &mut impl Hasher) -> Result<(), String> {
+fn hash_static_body_root(
+    root: &crate::static_definition::StaticDefinitionBodyRepr,
+    store: &TypeStore,
+    values: &crate::static_value::StaticValueStore,
+    projects: &ProjectUniverse,
+    hasher: &mut impl Hasher,
+) -> Result<(), String> {
     use crate::static_definition::StaticDefinitionBodyRepr as B;
     match root {
-        B::TypeForm(ann) => { 0u8.hash(hasher); hash_ast_structure(ann, hasher); }
-        B::Expression(expr) => { 1u8.hash(hasher); hash_ast_structure(expr, hasher); }
-        B::Block(block) => { 2u8.hash(hasher); hash_ast_structure(block, hasher); }
-        B::Operational(program) => { 3u8.hash(hasher); hash_canonical_static_program(program, store, values, projects, hasher)?; }
+        B::TypeForm(ann) => {
+            0u8.hash(hasher);
+            hash_ast_structure(ann, hasher);
+        }
+        B::Expression(expr) => {
+            1u8.hash(hasher);
+            hash_ast_structure(expr, hasher);
+        }
+        B::Block(block) => {
+            2u8.hash(hasher);
+            hash_ast_structure(block, hasher);
+        }
+        B::Operational(program) => {
+            3u8.hash(hasher);
+            hash_canonical_static_program(program, store, values, projects, hasher)?;
+        }
     }
     Ok(())
 }
 
-fn hash_canonical_static_program(program: &crate::static_definition::CanonicalStaticProgram, store: &TypeStore, values: &crate::static_value::StaticValueStore, projects: &ProjectUniverse, hasher: &mut impl Hasher) -> Result<(), String> {
+fn hash_canonical_static_program(
+    program: &crate::static_definition::CanonicalStaticProgram,
+    store: &TypeStore,
+    values: &crate::static_value::StaticValueStore,
+    projects: &ProjectUniverse,
+    hasher: &mut impl Hasher,
+) -> Result<(), String> {
     let identity = PortableIdentity::new(store);
     let mut semantic = crate::db::static_fingerprint::StaticSemanticFingerprinter::new(store, values, None, projects);
     program.owner.hash(hasher);
@@ -3685,9 +3765,23 @@ fn hash_canonical_static_program(program: &crate::static_definition::CanonicalSt
         for argument in application.arguments.iter() {
             use crate::static_definition::CanonicalStaticApplicationArgument as A;
             match argument {
-                A::KindedTerm { parameter_index, term } => { 0u8.hash(hasher); parameter_index.hash(hasher); semantic.ty(*term)?.hash(hasher); }
-                A::KindedExpression { parameter_index, application_ordinal } => { 1u8.hash(hasher); parameter_index.hash(hasher); application_ordinal.hash(hasher); }
-                A::Value { parameter_index } => { 2u8.hash(hasher); parameter_index.hash(hasher); }
+                A::KindedTerm { parameter_index, term } => {
+                    0u8.hash(hasher);
+                    parameter_index.hash(hasher);
+                    semantic.ty(*term)?.hash(hasher);
+                }
+                A::KindedExpression {
+                    parameter_index,
+                    application_ordinal,
+                } => {
+                    1u8.hash(hasher);
+                    parameter_index.hash(hasher);
+                    application_ordinal.hash(hasher);
+                }
+                A::Value { parameter_index } => {
+                    2u8.hash(hasher);
+                    parameter_index.hash(hasher);
+                }
             }
         }
     }
@@ -3695,37 +3789,142 @@ fn hash_canonical_static_program(program: &crate::static_definition::CanonicalSt
 }
 
 fn hash_unordered_dependencies(dependencies: &[crate::checker::analysis::SemanticDependency], identity: &PortableIdentity<'_>, hasher: &mut impl Hasher) {
-    let mut hashes = dependencies.iter().map(|dependency| { let mut item = StableHasher::new(); hash_semantic_dependency(dependency, identity, &mut item); item.finish() }).collect::<Vec<_>>();
-    hashes.sort_unstable(); hashes.dedup(); hashes.hash(hasher);
+    let mut hashes = dependencies
+        .iter()
+        .map(|dependency| {
+            let mut item = StableHasher::new();
+            hash_semantic_dependency(dependency, identity, &mut item);
+            item.finish()
+        })
+        .collect::<Vec<_>>();
+    hashes.sort_unstable();
+    hashes.dedup();
+    hashes.hash(hasher);
 }
 
-fn hash_operational_node(node: &crate::static_definition::OperationalNode, semantic: &mut crate::db::static_fingerprint::StaticSemanticFingerprinter<'_>, hasher: &mut impl Hasher) -> Result<(), String> {
+fn hash_operational_node(
+    node: &crate::static_definition::OperationalNode,
+    semantic: &mut crate::db::static_fingerprint::StaticSemanticFingerprinter<'_>,
+    hasher: &mut impl Hasher,
+) -> Result<(), String> {
     use crate::static_definition::OperationalNode as N;
     match node {
-        N::Constant(value) => { 0u8.hash(hasher); semantic.value(*value)?.hash(hasher); }
-        N::ReadParameter(index) => { 1u8.hash(hasher); index.hash(hasher); }
-        N::ReadLocal(index) => { 2u8.hash(hasher); index.hash(hasher); }
-        N::ReadStaticConstant(symbol) => { 3u8.hash(hasher); symbol.hash(hasher); }
-        N::WriteLocal(index, value) => { 4u8.hash(hasher); index.hash(hasher); hash_operational_node(value, semantic, hasher)?; }
-        N::TypeForm(ty) => { 5u8.hash(hasher); semantic.ty(*ty)?.hash(hasher); }
-        N::Binary { op, left, right } => { 6u8.hash(hasher); op.hash(hasher); hash_operational_node(left, semantic, hasher)?; hash_operational_node(right, semantic, hasher)?; }
-        N::Unary { op, operand } => { 7u8.hash(hasher); op.hash(hasher); hash_operational_node(operand, semantic, hasher)?; }
-        N::StaticApplication { application_ordinal, arguments } => { 8u8.hash(hasher); application_ordinal.hash(hasher); hash_operational_nodes(arguments, semantic, hasher)?; }
-        N::StaticConstruction { target, result_type, arguments } => { 9u8.hash(hasher); target.hash(hasher); semantic.ty(*result_type)?.hash(hasher); hash_operational_nodes(arguments, semantic, hasher)?; }
-        N::MemberProjection { target, member } => { 10u8.hash(hasher); hash_operational_node(target, semantic, hasher)?; member.hash(hasher); }
-        N::If { condition, then_branch, else_branch } => { 11u8.hash(hasher); hash_operational_node(condition, semantic, hasher)?; hash_operational_node(then_branch, semantic, hasher)?; hash_operational_optional(else_branch.as_deref(), semantic, hasher)?; }
-        N::Sequence { result_type, elements } => { 12u8.hash(hasher); semantic.ty(*result_type)?.hash(hasher); hash_operational_nodes(elements, semantic, hasher)?; }
-        N::Tuple { elements } => { 13u8.hash(hasher); hash_operational_nodes(elements, semantic, hasher)?; }
-        N::Block { local_count, statements, result } => { 14u8.hash(hasher); local_count.hash(hasher); hash_operational_nodes(statements, semantic, hasher)?; hash_operational_optional(result.as_deref(), semantic, hasher)?; }
-        N::Return(value) => { 15u8.hash(hasher); hash_operational_optional(value.as_deref(), semantic, hasher)?; }
+        N::Constant(value) => {
+            0u8.hash(hasher);
+            semantic.value(*value)?.hash(hasher);
+        }
+        N::ReadParameter(index) => {
+            1u8.hash(hasher);
+            index.hash(hasher);
+        }
+        N::ReadLocal(index) => {
+            2u8.hash(hasher);
+            index.hash(hasher);
+        }
+        N::ReadStaticConstant(symbol) => {
+            3u8.hash(hasher);
+            symbol.hash(hasher);
+        }
+        N::WriteLocal(index, value) => {
+            4u8.hash(hasher);
+            index.hash(hasher);
+            hash_operational_node(value, semantic, hasher)?;
+        }
+        N::TypeForm(ty) => {
+            5u8.hash(hasher);
+            semantic.ty(*ty)?.hash(hasher);
+        }
+        N::Binary { op, left, right } => {
+            6u8.hash(hasher);
+            op.hash(hasher);
+            hash_operational_node(left, semantic, hasher)?;
+            hash_operational_node(right, semantic, hasher)?;
+        }
+        N::Unary { op, operand } => {
+            7u8.hash(hasher);
+            op.hash(hasher);
+            hash_operational_node(operand, semantic, hasher)?;
+        }
+        N::StaticApplication {
+            application_ordinal,
+            arguments,
+        } => {
+            8u8.hash(hasher);
+            application_ordinal.hash(hasher);
+            hash_operational_nodes(arguments, semantic, hasher)?;
+        }
+        N::StaticConstruction {
+            target,
+            result_type,
+            arguments,
+        } => {
+            9u8.hash(hasher);
+            target.hash(hasher);
+            semantic.ty(*result_type)?.hash(hasher);
+            hash_operational_nodes(arguments, semantic, hasher)?;
+        }
+        N::MemberProjection { target, member } => {
+            10u8.hash(hasher);
+            hash_operational_node(target, semantic, hasher)?;
+            member.hash(hasher);
+        }
+        N::If {
+            condition,
+            then_branch,
+            else_branch,
+        } => {
+            11u8.hash(hasher);
+            hash_operational_node(condition, semantic, hasher)?;
+            hash_operational_node(then_branch, semantic, hasher)?;
+            hash_operational_optional(else_branch.as_deref(), semantic, hasher)?;
+        }
+        N::Sequence { result_type, elements } => {
+            12u8.hash(hasher);
+            semantic.ty(*result_type)?.hash(hasher);
+            hash_operational_nodes(elements, semantic, hasher)?;
+        }
+        N::Tuple { elements } => {
+            13u8.hash(hasher);
+            hash_operational_nodes(elements, semantic, hasher)?;
+        }
+        N::Block {
+            local_count,
+            statements,
+            result,
+        } => {
+            14u8.hash(hasher);
+            local_count.hash(hasher);
+            hash_operational_nodes(statements, semantic, hasher)?;
+            hash_operational_optional(result.as_deref(), semantic, hasher)?;
+        }
+        N::Return(value) => {
+            15u8.hash(hasher);
+            hash_operational_optional(value.as_deref(), semantic, hasher)?;
+        }
     }
     Ok(())
 }
-fn hash_operational_nodes(nodes: &[crate::static_definition::OperationalNode], semantic: &mut crate::db::static_fingerprint::StaticSemanticFingerprinter<'_>, hasher: &mut impl Hasher) -> Result<(), String> {
-    nodes.len().hash(hasher); for node in nodes { hash_operational_node(node, semantic, hasher)?; } Ok(())
+fn hash_operational_nodes(
+    nodes: &[crate::static_definition::OperationalNode],
+    semantic: &mut crate::db::static_fingerprint::StaticSemanticFingerprinter<'_>,
+    hasher: &mut impl Hasher,
+) -> Result<(), String> {
+    nodes.len().hash(hasher);
+    for node in nodes {
+        hash_operational_node(node, semantic, hasher)?;
+    }
+    Ok(())
 }
-fn hash_operational_optional(node: Option<&crate::static_definition::OperationalNode>, semantic: &mut crate::db::static_fingerprint::StaticSemanticFingerprinter<'_>, hasher: &mut impl Hasher) -> Result<(), String> {
-    node.is_some().hash(hasher); if let Some(node) = node { hash_operational_node(node, semantic, hasher)?; } Ok(())
+fn hash_operational_optional(
+    node: Option<&crate::static_definition::OperationalNode>,
+    semantic: &mut crate::db::static_fingerprint::StaticSemanticFingerprinter<'_>,
+    hasher: &mut impl Hasher,
+) -> Result<(), String> {
+    node.is_some().hash(hasher);
+    if let Some(node) = node {
+        hash_operational_node(node, semantic, hasher)?;
+    }
+    Ok(())
 }
 
 fn hash_module_static_binding_index(index: &crate::module_bindings::ModuleStaticBindingIndex, identity: &PortableIdentity<'_>, hasher: &mut impl Hasher) {
@@ -3779,11 +3978,23 @@ pub fn checked_static_body_source_input_fingerprint(
     definition.id.hash(&mut hasher);
     hash_static_definition_signature(&definition.signature, &PortableIdentity::new(store), &mut hasher);
     match &definition.body {
-        crate::static_definition::StaticDefinitionBodyRepr::TypeForm(ann) => { 0u8.hash(&mut hasher); hash_ast_structure(ann, &mut hasher); }
-        crate::static_definition::StaticDefinitionBodyRepr::Expression(expr) => { 1u8.hash(&mut hasher); hash_ast_structure(expr, &mut hasher); }
-        crate::static_definition::StaticDefinitionBodyRepr::Block(block) => { 2u8.hash(&mut hasher); hash_ast_structure(block, &mut hasher); }
+        crate::static_definition::StaticDefinitionBodyRepr::TypeForm(ann) => {
+            0u8.hash(&mut hasher);
+            hash_ast_structure(ann, &mut hasher);
+        }
+        crate::static_definition::StaticDefinitionBodyRepr::Expression(expr) => {
+            1u8.hash(&mut hasher);
+            hash_ast_structure(expr, &mut hasher);
+        }
+        crate::static_definition::StaticDefinitionBodyRepr::Block(block) => {
+            2u8.hash(&mut hasher);
+            hash_ast_structure(block, &mut hasher);
+        }
         // Imported operational programs retain the checked source input identity.
-        crate::static_definition::StaticDefinitionBodyRepr::Operational(program) => { 3u8.hash(&mut hasher); program.input_fingerprint.hash(&mut hasher); }
+        crate::static_definition::StaticDefinitionBodyRepr::Operational(program) => {
+            3u8.hash(&mut hasher);
+            program.input_fingerprint.hash(&mut hasher);
+        }
     }
     module_binding_fingerprint.hash(&mut hasher);
     finish_input(hasher)
@@ -3804,7 +4015,12 @@ pub fn checked_static_body_input_fingerprint(body: &crate::static_definition::Ch
 ///
 /// `CheckedStaticBody` is destructured exhaustively: a new field fails the
 /// build until it is hashed or deliberately excluded here.
-pub fn checked_static_body_product_fingerprint(body: &crate::static_definition::CheckedStaticBody, store: &TypeStore, values: &crate::static_value::StaticValueStore, projects: &ProjectUniverse) -> Result<ProductFingerprint, String> {
+pub fn checked_static_body_product_fingerprint(
+    body: &crate::static_definition::CheckedStaticBody,
+    store: &TypeStore,
+    values: &crate::static_value::StaticValueStore,
+    projects: &ProjectUniverse,
+) -> Result<ProductFingerprint, String> {
     use crate::static_definition::CheckedStaticBody;
     let identity = PortableIdentity::new(store);
     let hasher = &mut StableHasher::new();
@@ -4010,7 +4226,11 @@ pub fn checked_static_body_product_fingerprint(body: &crate::static_definition::
 }
 
 /// Hashes one checked static application: target, signature and arguments.
-fn hash_checked_static_application(application: &crate::static_definition::CheckedStaticApplication, identity: &PortableIdentity<'_>, hasher: &mut impl Hasher) {
+fn hash_checked_static_application(
+    application: &crate::static_definition::CheckedStaticApplication,
+    identity: &PortableIdentity<'_>,
+    hasher: &mut impl Hasher,
+) {
     use crate::static_definition::{CheckedStaticApplication, CheckedStaticApplicationArgument};
     let CheckedStaticApplication {
         id,
@@ -4049,7 +4269,11 @@ fn hash_checked_static_application(application: &crate::static_definition::Check
 }
 
 /// Hashes a static definition's checked signature by meaning.
-fn hash_static_definition_signature(signature: &crate::static_definition::StaticDefinitionSignature, identity: &PortableIdentity<'_>, hasher: &mut impl Hasher) {
+fn hash_static_definition_signature(
+    signature: &crate::static_definition::StaticDefinitionSignature,
+    identity: &PortableIdentity<'_>,
+    hasher: &mut impl Hasher,
+) {
     let crate::static_definition::StaticDefinitionSignature {
         parameters,
         result_domain,
@@ -4443,8 +4667,14 @@ mod tests {
 mod case_portability_tests;
 
 /// Includes owner-relative computed-key facts in reusable signature inputs.
-pub fn signature_projection_input_fingerprint(fingerprint: InputFingerprint, projections: Option<&crate::static_key::ProjectedRecordKeySet<'_>>, store: &TypeStore) -> InputFingerprint {
-    let Some(projections) = projections else { return fingerprint; };
+pub fn signature_projection_input_fingerprint(
+    fingerprint: InputFingerprint,
+    projections: Option<&crate::static_key::ProjectedRecordKeySet<'_>>,
+    store: &TypeStore,
+) -> InputFingerprint {
+    let Some(projections) = projections else {
+        return fingerprint;
+    };
     let mut hasher = StableHasher::new();
     let identity = PortableIdentity::new(store);
     fingerprint.hash(&mut hasher);
@@ -4463,20 +4693,41 @@ pub fn signature_projection_input_fingerprint(fingerprint: InputFingerprint, pro
 fn hash_static_key_projection(projection: &crate::static_key::StaticKeyProjection, store: &TypeStore, hasher: &mut impl Hasher) {
     use crate::static_key::{StaticKeyProjection as P, StaticKeyProjectionError as E};
     match projection {
-        P::Concrete(key) => { 0u8.hash(hasher); key.hash(hasher); }
+        P::Concrete(key) => {
+            0u8.hash(hasher);
+            key.hash(hasher);
+        }
         P::DeferredToP7 => 1u8.hash(hasher),
         P::Invalid(error) => {
             2u8.hash(hasher);
             match error {
                 E::CheckerDiagnostics => 0u8.hash(hasher),
-                E::ConstantNotReduced(id) => { 1u8.hash(hasher); id.hash(hasher); }
+                E::ConstantNotReduced(id) => {
+                    1u8.hash(hasher);
+                    id.hash(hasher);
+                }
                 E::KindedResult => 2u8.hash(hasher),
-                E::Evaluation(error) => { 3u8.hash(hasher); hash_static_eval_error(error, hasher); }
+                E::Evaluation(error) => {
+                    3u8.hash(hasher);
+                    hash_static_eval_error(error, hasher);
+                }
                 E::Recursive => 4u8.hash(hasher),
-                E::Unknown(reason) => { 5u8.hash(hasher); reason.hash(hasher); }
-                E::Blocked(reason) => { 6u8.hash(hasher); hash_block_reason(reason, hasher); }
-                E::Dynamic(obligation) => { 7u8.hash(hasher); obligation.reason.hash(hasher); }
-                E::InvalidFieldKey(error) => { 8u8.hash(hasher); hash_static_value_store_error(error, store, hasher); }
+                E::Unknown(reason) => {
+                    5u8.hash(hasher);
+                    reason.hash(hasher);
+                }
+                E::Blocked(reason) => {
+                    6u8.hash(hasher);
+                    hash_block_reason(reason, hasher);
+                }
+                E::Dynamic(obligation) => {
+                    7u8.hash(hasher);
+                    obligation.reason.hash(hasher);
+                }
+                E::InvalidFieldKey(error) => {
+                    8u8.hash(hasher);
+                    hash_static_value_store_error(error, store, hasher);
+                }
             }
         }
     }
@@ -4485,34 +4736,79 @@ fn hash_static_key_projection(projection: &crate::static_key::StaticKeyProjectio
 fn hash_static_eval_error(error: &crate::static_eval::StaticEvalError, hasher: &mut impl Hasher) {
     use crate::static_eval::StaticEvalError as E;
     match error {
-        E::AmbiguousExpressionSite { start, end } => { 0u8.hash(hasher); start.hash(hasher); end.hash(hasher); }
-        E::UnboundBinding(id) => { 1u8.hash(hasher); id.hash(hasher); }
-        E::UninitializedBinding(id) => { 2u8.hash(hasher); id.hash(hasher); }
-        E::InvalidLocalSlot { slot } => { 3u8.hash(hasher); slot.hash(hasher); }
-        E::UninitializedLocalSlot { slot } => { 4u8.hash(hasher); slot.hash(hasher); }
+        E::AmbiguousExpressionSite { start, end } => {
+            0u8.hash(hasher);
+            start.hash(hasher);
+            end.hash(hasher);
+        }
+        E::UnboundBinding(id) => {
+            1u8.hash(hasher);
+            id.hash(hasher);
+        }
+        E::UninitializedBinding(id) => {
+            2u8.hash(hasher);
+            id.hash(hasher);
+        }
+        E::InvalidLocalSlot { slot } => {
+            3u8.hash(hasher);
+            slot.hash(hasher);
+        }
+        E::UninitializedLocalSlot { slot } => {
+            4u8.hash(hasher);
+            slot.hash(hasher);
+        }
         E::InvalidIntegerLiteral => 5u8.hash(hasher),
-        E::InvalidArgumentKind { index } => { 6u8.hash(hasher); index.hash(hasher); }
+        E::InvalidArgumentKind { index } => {
+            6u8.hash(hasher);
+            index.hash(hasher);
+        }
         E::InvalidResultDomain => 7u8.hash(hasher),
-        E::InvalidArgumentCount { expected, actual } => { 8u8.hash(hasher); expected.hash(hasher); actual.hash(hasher); }
-        E::UnsupportedOperation(id) => { 9u8.hash(hasher); id.hash(hasher); }
+        E::InvalidArgumentCount { expected, actual } => {
+            8u8.hash(hasher);
+            expected.hash(hasher);
+            actual.hash(hasher);
+        }
+        E::UnsupportedOperation(id) => {
+            9u8.hash(hasher);
+            id.hash(hasher);
+        }
         E::InvalidOperationOperands => 10u8.hash(hasher),
         E::UnsupportedExpression => 11u8.hash(hasher),
         E::ExpectedBool => 12u8.hash(hasher),
-        E::ValueStore(message) => { 13u8.hash(hasher); message.hash(hasher); }
-        E::MissingMatchResolution(id) => { 14u8.hash(hasher); id.hash(hasher); }
-        E::MissingStaticIterationResolution(id) => { 15u8.hash(hasher); id.hash(hasher); }
-        E::MemberProjection(message) => { 16u8.hash(hasher); message.hash(hasher); }
+        E::ValueStore(message) => {
+            13u8.hash(hasher);
+            message.hash(hasher);
+        }
+        E::MissingMatchResolution(id) => {
+            14u8.hash(hasher);
+            id.hash(hasher);
+        }
+        E::MissingStaticIterationResolution(id) => {
+            15u8.hash(hasher);
+            id.hash(hasher);
+        }
+        E::MemberProjection(message) => {
+            16u8.hash(hasher);
+            message.hash(hasher);
+        }
         E::StaticIterationNotFinite => 17u8.hash(hasher),
         E::UnmatchedExhaustiveStaticMatch => 18u8.hash(hasher),
         E::SpecializationEnvironment(error) => {
             19u8.hash(hasher);
             use crate::static_eval::application::StaticSpecializationEnvironmentError as S;
             match error {
-                S::ConflictingArgumentBinding => 0u8.hash(hasher), S::ConflictingTypeBinding => 1u8.hash(hasher),
-                S::ArgumentDomainMismatch => 2u8.hash(hasher), S::ForeignStaticValueStore => 3u8.hash(hasher),
-                S::MalformedEnvironment => 4u8.hash(hasher), S::Cancelled => 5u8.hash(hasher),
-                S::BudgetExceeded(report) => { 6u8.hash(hasher); hash_budget_report(report, hasher); }
-                S::NonConvergentSubstitution => 7u8.hash(hasher), S::UnsupportedCanonicalSubstitution => 8u8.hash(hasher),
+                S::ConflictingArgumentBinding => 0u8.hash(hasher),
+                S::ConflictingTypeBinding => 1u8.hash(hasher),
+                S::ArgumentDomainMismatch => 2u8.hash(hasher),
+                S::ForeignStaticValueStore => 3u8.hash(hasher),
+                S::MalformedEnvironment => 4u8.hash(hasher),
+                S::Cancelled => 5u8.hash(hasher),
+                S::BudgetExceeded(report) => {
+                    6u8.hash(hasher);
+                    hash_budget_report(report, hasher);
+                }
+                S::NonConvergentSubstitution => 7u8.hash(hasher),
+                S::UnsupportedCanonicalSubstitution => 8u8.hash(hasher),
             }
         }
     }
@@ -4523,17 +4819,51 @@ fn hash_static_value_store_error(error: &crate::static_value::StaticValueStoreEr
     let identity = PortableIdentity::new(store);
     match error {
         // Invalid arena references and lineage IDs are provenance, never meaning.
-        E::StoreMismatch { .. } => 0u8.hash(hasher), E::UnknownValue(_) => 1u8.hash(hasher), E::UnknownType(_) => 2u8.hash(hasher),
-        E::NonProperType { ty, kind } => { 3u8.hash(hasher); identity.ty(*ty).hash(hasher); identity.kind(*kind).hash(hasher); }
-        E::ProperTypeAsStaticTerm(ty) => { 4u8.hash(hasher); identity.ty(*ty).hash(hasher); }
-        E::StructuralValueNeedsSemanticProducts => 5u8.hash(hasher), E::InvalidRecordType => 6u8.hash(hasher), E::ForeignChild => 7u8.hash(hasher),
-        E::DuplicateRecordKey(key) => { 8u8.hash(hasher); key.hash(hasher); } E::NotAFieldKey => 9u8.hash(hasher),
-        E::DuplicatePackLabel(label) => { 10u8.hash(hasher); label.hash(hasher); }
-        E::InvalidPackSliceRange => 11u8.hash(hasher), E::InvalidDataComponents => 12u8.hash(hasher), E::InvalidDataIdentity => 13u8.hash(hasher), E::InvalidVariantPayload => 14u8.hash(hasher),
-        E::InvalidSequenceType(ty) => { 15u8.hash(hasher); identity.ty(*ty).hash(hasher); }
-        E::InvalidSequenceExtent(ty) => { 16u8.hash(hasher); identity.ty(*ty).hash(hasher); }
-        E::NegativeSequenceExtent(extent) => { 17u8.hash(hasher); extent.hash(hasher); }
-        E::SequenceExtentMismatch { extent, actual } => { 18u8.hash(hasher); extent.hash(hasher); actual.hash(hasher); }
+        E::StoreMismatch { .. } => 0u8.hash(hasher),
+        E::UnknownValue(_) => 1u8.hash(hasher),
+        E::UnknownType(_) => 2u8.hash(hasher),
+        E::NonProperType { ty, kind } => {
+            3u8.hash(hasher);
+            identity.ty(*ty).hash(hasher);
+            identity.kind(*kind).hash(hasher);
+        }
+        E::ProperTypeAsStaticTerm(ty) => {
+            4u8.hash(hasher);
+            identity.ty(*ty).hash(hasher);
+        }
+        E::StructuralValueNeedsSemanticProducts => 5u8.hash(hasher),
+        E::InvalidRecordType => 6u8.hash(hasher),
+        E::ForeignChild => 7u8.hash(hasher),
+        E::DuplicateRecordKey(key) => {
+            8u8.hash(hasher);
+            key.hash(hasher);
+        }
+        E::NotAFieldKey => 9u8.hash(hasher),
+        E::DuplicatePackLabel(label) => {
+            10u8.hash(hasher);
+            label.hash(hasher);
+        }
+        E::InvalidPackSliceRange => 11u8.hash(hasher),
+        E::InvalidDataComponents => 12u8.hash(hasher),
+        E::InvalidDataIdentity => 13u8.hash(hasher),
+        E::InvalidVariantPayload => 14u8.hash(hasher),
+        E::InvalidSequenceType(ty) => {
+            15u8.hash(hasher);
+            identity.ty(*ty).hash(hasher);
+        }
+        E::InvalidSequenceExtent(ty) => {
+            16u8.hash(hasher);
+            identity.ty(*ty).hash(hasher);
+        }
+        E::NegativeSequenceExtent(extent) => {
+            17u8.hash(hasher);
+            extent.hash(hasher);
+        }
+        E::SequenceExtentMismatch { extent, actual } => {
+            18u8.hash(hasher);
+            extent.hash(hasher);
+            actual.hash(hasher);
+        }
     }
 }
 

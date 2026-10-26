@@ -103,7 +103,10 @@ class Probe {
 
     assert!(
         snapshot.all_diagnostics().any(|diagnostic| {
-            matches!(diagnostic.code, DiagnosticCode::BindingInitializerMismatch | DiagnosticCode::GenericInferenceConflict)
+            matches!(
+                diagnostic.code,
+                DiagnosticCode::BindingInitializerMismatch | DiagnosticCode::GenericInferenceConflict
+            )
         }),
         "Option<Int> must not be assignable to Option<String>; diagnostics: {:#?}",
         snapshot.diagnostics

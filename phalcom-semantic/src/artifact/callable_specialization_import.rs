@@ -27,6 +27,10 @@ pub struct ImportedCallSpecialization {
 }
 
 #[derive(Clone, Debug)]
+#[allow(
+    dead_code,
+    reason = "ARTF001 T4 atomically publishes relocated specialization evidence into the semantic snapshot"
+)]
 pub struct ImportedCallableSpecializationOwner {
     pub callable: CallableId,
     pub body: BodyId,

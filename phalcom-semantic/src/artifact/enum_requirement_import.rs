@@ -45,6 +45,7 @@ impl ImportedEnumRequirementAuthority {
         self.owners.iter().map(|row| row.case_statuses.len()).sum()
     }
 
+    #[allow(dead_code, reason = "ARTF001 T4 publishes relocated enum requirements with the semantic snapshot")]
     pub(crate) fn requirements(&self, owner: &DeclarationId) -> Option<&Arc<[EnumRequirement]>> {
         self.owners
             .binary_search_by(|row| row.owner.cmp(owner))
@@ -52,6 +53,7 @@ impl ImportedEnumRequirementAuthority {
             .map(|index| &self.owners[index].requirements)
     }
 
+    #[allow(dead_code, reason = "ARTF001 T4 publishes relocated enum case statuses with the semantic snapshot")]
     pub(crate) fn case_statuses(&self, owner: &DeclarationId) -> Option<&Arc<[CaseRequirementResult]>> {
         self.owners
             .binary_search_by(|row| row.owner.cmp(owner))

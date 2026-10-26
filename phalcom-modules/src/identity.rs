@@ -68,7 +68,10 @@ impl ResolvedProjectId {
     /// (2^31 projects in one session), which would let an ephemeral id pose
     /// as a stable one.
     pub fn ephemeral(slot: u32) -> Self {
-        assert!(slot & STABLE_NAMESPACE_BIT == 0, "ephemeral project slot {slot} overflows into the stable namespace");
+        assert!(
+            slot & STABLE_NAMESPACE_BIT == 0,
+            "ephemeral project slot {slot} overflows into the stable namespace"
+        );
         Self::from_raw(slot)
     }
 

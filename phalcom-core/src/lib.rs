@@ -39,9 +39,6 @@ pub mod vm;
 #[cfg(any(test, feature = "test-timings"))]
 pub use instrumentation::*;
 
-#[cfg(test)]
-mod tests {}
-
 /// Records a synchronous successful phase when observability is enabled.
 #[macro_export]
 macro_rules! perf_span {
@@ -82,3 +79,6 @@ macro_rules! perf_counter {
         }
     }};
 }
+
+#[cfg(test)]
+mod tests {}

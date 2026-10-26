@@ -43,6 +43,7 @@ impl ImportedDerivedConformanceAuthority {
         self.records.iter().map(|record| record.conformance_evidence.len()).sum()
     }
 
+    #[allow(dead_code, reason = "ARTF001 T4 publishes relocated derived-conformance rules with the semantic snapshot")]
     pub(crate) fn get(&self, implementation: &ImplId) -> Option<&ImportedDerivedConformanceRuleRecord> {
         self.records
             .binary_search_by(|record| record.rule.impl_id.cmp(implementation))
@@ -50,6 +51,7 @@ impl ImportedDerivedConformanceAuthority {
             .map(|index| &self.records[index])
     }
 
+    #[allow(dead_code, reason = "ARTF001 T4 publishes relocated derived-conformance rules with the semantic snapshot")]
     pub(crate) fn iter(&self) -> impl Iterator<Item = &ImportedDerivedConformanceRuleRecord> {
         self.records.iter()
     }

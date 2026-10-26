@@ -6,10 +6,12 @@ use crate::harness::{HarnessSink, TargetReport};
 use crate::manifest::{Manifest, ManifestError, TargetKind};
 use crate::target::{self, TargetError};
 use crate::toolchain::{Toolchain, ToolchainError};
-use clap::{Args, Parser, Subcommand};
-use phalcom_core::modules::{load_package_telosc, PackageDocumentation};
+use clap::{Args, Parser, Subcommand, ValueEnum};
+use phalcom_core::modules::{PackageDocumentation, load_package_telosc};
 use phalcom_core::toolchain::BuildAction;
 use phalcom_core::vm::RuntimeOutput;
+use phalcom_diagnostics::style::{ColorMode, RenderConfig};
+use phalcom_semantic::DiagnosticDetail;
 use std::ffi::OsString;
 use std::io::{Read, Write};
 use std::net::TcpListener;
@@ -34,9 +36,52 @@ fn version_string() -> &'static str {
 #[derive(Debug, Parser)]
 #[command(name = "archon", version = version_string(), about)]
 pub struct Cli {
+    /// Resolve terminal color automatically, always, or never.
+    #[arg(long, value_enum, default_value_t = ColorMode::Auto, global = true)]
+    pub color: ColorMode,
+    /// Use ASCII-only source borders and disable color unless `--color=always` is set.
+    #[arg(long, global = true)]
+    pub plain: bool,
+    /// Amount of semantic evidence to include.
+    #[arg(long, value_enum, default_value_t = DiagnosticDetailArg::Explain, global = true)]
+    pub diagnostic_detail: DiagnosticDetailArg,
+    /// Emit terminal text or newline-delimited JSON diagnostics.
+    #[arg(long, value_enum, default_value_t = DiagnosticFormatArg::Text, global = true)]
+    pub diagnostic_format: DiagnosticFormatArg,
     /// The operation to perform.
     #[command(subcommand)]
     pub command: Command,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, ValueEnum)]
+pub enum DiagnosticDetailArg {
+    Compact,
+    #[default]
+    Explain,
+    Trace,
+}
+
+impl From<DiagnosticDetailArg> for DiagnosticDetail {
+    fn from(value: DiagnosticDetailArg) -> Self {
+        match value {
+            DiagnosticDetailArg::Compact => Self::Compact,
+            DiagnosticDetailArg::Explain => Self::Explain,
+            DiagnosticDetailArg::Trace => Self::Trace,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, ValueEnum)]
+pub enum DiagnosticFormatArg {
+    #[default]
+    Text,
+    Json,
+}
+
+struct DiagnosticOptions {
+    config: RenderConfig,
+    detail: DiagnosticDetail,
+    format: phalcom_core::diagnostics::toolchain::DiagnosticFormat,
 }
 
 /// Archon's commands.
@@ -207,7 +252,7 @@ pub enum ArchonError {
     Documentation(String),
 }
 
-/// Parses `args` and runs the command; failures print to stderr and exit 1.
+/// Parses `args` and runs the command; failures render once to stderr and map by root cause.
 pub fn run(args: impl IntoIterator<Item = OsString>) -> ExitCode {
     ExitCode::from(execute(args))
 }
@@ -222,12 +267,154 @@ pub fn execute(args: impl IntoIterator<Item = OsString>) -> u8 {
             return u8::try_from(code).unwrap_or(2);
         }
     };
+    let diagnostic_options = DiagnosticOptions {
+        config: RenderConfig::from_env(cli.color, cli.plain),
+        detail: cli.diagnostic_detail.into(),
+        format: match cli.diagnostic_format {
+            DiagnosticFormatArg::Text => phalcom_core::diagnostics::toolchain::DiagnosticFormat::Text,
+            DiagnosticFormatArg::Json => phalcom_core::diagnostics::toolchain::DiagnosticFormat::Json,
+        },
+    };
     match dispatch(cli.command) {
         Ok(()) => 0,
         Err(error) => {
-            eprintln!("archon: {error}");
-            1
+            eprint!("{}", render_archon_error(&error, &diagnostic_options));
+            archon_error_exit_code(&error)
         }
+    }
+}
+
+fn render_archon_error(error: &ArchonError, options: &DiagnosticOptions) -> String {
+    use phalcom_core::diagnostics::toolchain::{ToolchainDiagnosticContext, render_plan_execution_error};
+
+    match error {
+        ArchonError::Build(BuildError::Compile { package, error }) => {
+            let context = ToolchainDiagnosticContext {
+                package: Some(package),
+                target: None,
+                phase: Some(archon_phase(error)),
+                source: None,
+                artifact: None,
+            };
+            render_plan_execution_error(error, &context, &options.config, options.detail, options.format)
+        }
+        ArchonError::Build(error) => render_archon_generic("toolchain.build.failed", &error.to_string(), options),
+        ArchonError::Run(message) => render_archon_generic("toolchain.run.failed", message, options),
+        ArchonError::Documentation(message) => render_archon_generic("toolchain.documentation.failed", message, options),
+        ArchonError::Toolchain(error) => render_archon_generic("toolchain.selection.failed", &error.to_string(), options),
+        ArchonError::Discovery(error) => render_archon_generic("toolchain.project.not_found", &error.to_string(), options),
+        ArchonError::Manifest { path, error } => render_archon_generic("toolchain.manifest.invalid", &format!("{}: {error}", path.display()), options),
+        ArchonError::Target(error) => render_archon_generic("toolchain.target.invalid", &error.to_string(), options),
+        ArchonError::Clean { path, error } => render_archon_generic("toolchain.clean.failed", &format!("cannot clean {}: {error}", path.display()), options),
+        ArchonError::TestsFailed { .. } => render_archon_generic("toolchain.tests.failed", &error.to_string(), options),
+    }
+}
+
+fn archon_phase(error: &phalcom_core::toolchain::PlanExecutionError) -> phalcom_core::diagnostics::toolchain::ToolchainPhase {
+    use phalcom_core::diagnostics::toolchain::ToolchainPhase;
+    use phalcom_core::error::PhError;
+    use phalcom_core::incremental::BuildError;
+    use phalcom_core::modules::canonical_artifact::TeloscArtifactError;
+    use phalcom_core::modules::compile::ProgramCompileError;
+    use phalcom_core::modules::package_image::PackageCompilerImageError;
+    use phalcom_core::toolchain::PlanExecutionError;
+
+    let root = match error {
+        PlanExecutionError::Build(error) | PlanExecutionError::Incremental(BuildError::Compilation(error)) => error,
+        PlanExecutionError::ArtifactRead { .. } => return ToolchainPhase::Resolve,
+        PlanExecutionError::Incremental(_) => return ToolchainPhase::Publish,
+        _ => return ToolchainPhase::Resolve,
+    };
+    let compile_error = match root {
+        TeloscArtifactError::PackageCompilerImage(PackageCompilerImageError::Compile(error)) => Some(error),
+        TeloscArtifactError::ProgramExecution(PhError::ProgramCompile(error)) => Some(error.as_ref()),
+        _ => None,
+    };
+    if let Some(error) = compile_error {
+        return match error {
+            ProgramCompileError::Semantic(_) => ToolchainPhase::Semantic,
+            ProgramCompileError::Parse(_) | ProgramCompileError::ModuleLoad(phalcom_modules::ModuleLoadError::Parse { .. }) => ToolchainPhase::Parse,
+            ProgramCompileError::Link(_) => ToolchainPhase::Link,
+            ProgramCompileError::Resolution(_) | ProgramCompileError::Project(_) | ProgramCompileError::Source(_) => ToolchainPhase::Resolve,
+            _ => ToolchainPhase::Lower,
+        };
+    }
+    match root {
+        TeloscArtifactError::ProgramCompilation(_) => ToolchainPhase::Lower,
+        TeloscArtifactError::ProgramExecution(PhError::Compile(_)) | TeloscArtifactError::ExecutableCapture(_) => ToolchainPhase::Lower,
+        TeloscArtifactError::GeneratedExecutableValidation(_) => ToolchainPhase::ValidateArtifact,
+        TeloscArtifactError::ExecutableValidation(_) | TeloscArtifactError::Artifact(_) | TeloscArtifactError::Io(_) => ToolchainPhase::ValidateArtifact,
+        _ => ToolchainPhase::Resolve,
+    }
+}
+
+fn render_archon_generic(code: &str, message: &str, options: &DiagnosticOptions) -> String {
+    match options.format {
+        phalcom_core::diagnostics::toolchain::DiagnosticFormat::Text => {
+            phalcom_diagnostics::format_diagnostic(Some(code), phalcom_diagnostics::Severity::Error, message, &[], &[], &[], &options.config)
+        }
+        phalcom_core::diagnostics::toolchain::DiagnosticFormat::Json => format!(
+            "{}\n",
+            serde_json::json!({
+                "severity": "error",
+                "code": code,
+                "message": message,
+                "family": "toolchain",
+                "primary": null,
+                "related": [],
+                "context": [],
+            })
+        ),
+    }
+}
+
+fn archon_error_exit_code(error: &ArchonError) -> u8 {
+    use phalcom_core::diagnostics::compiler::CompilerDiagnosticClass;
+    use phalcom_core::error::PhError;
+    use phalcom_core::modules::canonical_artifact::TeloscArtifactError;
+    use phalcom_core::modules::compile::ProgramCompileError;
+    use phalcom_core::toolchain::PlanExecutionError;
+
+    fn plan_code(error: &PlanExecutionError) -> u8 {
+        let root = match error {
+            PlanExecutionError::Build(error) => Some(error),
+            PlanExecutionError::Incremental(phalcom_core::incremental::BuildError::Compilation(error)) => Some(error),
+            PlanExecutionError::Incremental(phalcom_core::incremental::BuildError::Io(_))
+            | PlanExecutionError::Incremental(phalcom_core::incremental::BuildError::State(_)) => return 74,
+            _ => return 1,
+        };
+        match root.expect("root error present") {
+            TeloscArtifactError::Io(_) => 74,
+            TeloscArtifactError::GeneratedExecutableValidation(_) | TeloscArtifactError::VmBootstrap(_) => 1,
+            TeloscArtifactError::ProgramExecution(PhError::Compile(error)) => match error.diagnostic_class() {
+                CompilerDiagnosticClass::InternalCompiler => 1,
+                CompilerDiagnosticClass::UserSource | CompilerDiagnosticClass::UnsupportedLowering | CompilerDiagnosticClass::RepresentationLimit => 65,
+            },
+            TeloscArtifactError::ProgramCompilation(failure) => match failure.error.diagnostic_class() {
+                CompilerDiagnosticClass::InternalCompiler => 1,
+                CompilerDiagnosticClass::UserSource | CompilerDiagnosticClass::UnsupportedLowering | CompilerDiagnosticClass::RepresentationLimit => 65,
+            },
+            TeloscArtifactError::ProgramExecution(PhError::ProgramCompile(error)) => match error.as_ref() {
+                ProgramCompileError::Semantic(_)
+                | ProgramCompileError::Parse(_)
+                | ProgramCompileError::ModuleLoad(phalcom_modules::ModuleLoadError::Parse { .. }) => 65,
+                _ => 1,
+            },
+            TeloscArtifactError::PackageCompilerImage(phalcom_core::modules::package_image::PackageCompilerImageError::Compile(
+                ProgramCompileError::Semantic(_)
+                | ProgramCompileError::Parse(_)
+                | ProgramCompileError::ModuleLoad(phalcom_modules::ModuleLoadError::Parse { .. }),
+            )) => 65,
+            TeloscArtifactError::PackageCompilerImage(phalcom_core::modules::package_image::PackageCompilerImageError::Compile(_)) => 1,
+            TeloscArtifactError::ProgramExecution(PhError::Parse(_)) => 65,
+            TeloscArtifactError::ExecutableValidation(_) | TeloscArtifactError::Artifact(_) => 65,
+            _ => 1,
+        }
+    }
+
+    match error {
+        ArchonError::Build(BuildError::Compile { error, .. }) => plan_code(error),
+        _ => 1,
     }
 }
 
@@ -340,7 +527,11 @@ fn doc_build(args: &DocArgs) -> Result<PathBuf, ArchonError> {
     let package = session.manifest().package.name.to_string();
     let version = session.manifest().package.version.to_string();
     let mut builder = session.builder();
-    let documents = if args.dependencies { builder.document_all()? } else { vec![(package.clone(), version.clone(), builder.document(&target)?)] };
+    let documents = if args.dependencies {
+        builder.document_all()?
+    } else {
+        vec![(package.clone(), version.clone(), builder.document(&target)?)]
+    };
     let mut bundles = Vec::with_capacity(documents.len());
     for (name, version, documentation) in documents {
         bundles.push(bundle_json(name, version, documentation)?);
@@ -353,7 +544,11 @@ fn doc_build(args: &DocArgs) -> Result<PathBuf, ArchonError> {
             ),
         }
     }
-    let bundle = bundles.iter().find(|bundle| bundle["package"]["name"] == package && bundle["package"]["version"] == version).expect("root is documented").clone();
+    let bundle = bundles
+        .iter()
+        .find(|bundle| bundle["package"]["name"] == package && bundle["package"]["version"] == version)
+        .expect("root is documented")
+        .clone();
     let root = doc_root(&session, &args.common);
     let bundle_directory = root.join("bundles");
     std::fs::create_dir_all(&bundle_directory).map_err(|error| ArchonError::Documentation(format!("{}: {error}", bundle_directory.display())))?;
@@ -361,7 +556,8 @@ fn doc_build(args: &DocArgs) -> Result<PathBuf, ArchonError> {
         let name = entry["package"]["name"].as_str().expect("name");
         let version = entry["package"]["version"].as_str().expect("version");
         let path = bundle_directory.join(format!("{name}-{version}.json"));
-        std::fs::write(&path, serde_json::to_vec_pretty(entry).expect("JSON")).map_err(|error| ArchonError::Documentation(format!("{}: {error}", path.display())))?;
+        std::fs::write(&path, serde_json::to_vec_pretty(entry).expect("JSON"))
+            .map_err(|error| ArchonError::Documentation(format!("{}: {error}", path.display())))?;
     }
     let rendered = if args.dependencies || bundles.len() > 1 {
         serde_json::json!({"schema": 1, "defaultPackage": {"name": package, "version": version}, "packages": bundles})
@@ -369,8 +565,13 @@ fn doc_build(args: &DocArgs) -> Result<PathBuf, ArchonError> {
         bundle
     };
     let site = root.join("site");
-    telos_cli::web_build::build(renderer, &site, &PackageLabel { name: package, version }, &serde_json::to_string(&rendered).expect("JSON"))
-        .map_err(|error| ArchonError::Documentation(error.to_string()))?;
+    telos_cli::web_build::build(
+        renderer,
+        &site,
+        &PackageLabel { name: package, version },
+        &serde_json::to_string(&rendered).expect("JSON"),
+    )
+    .map_err(|error| ArchonError::Documentation(error.to_string()))?;
     println!("documentation: {}", site.display());
     Ok(site)
 }
@@ -411,10 +612,7 @@ fn bundle_json(package: String, version: String, documentation: PackageDocumenta
         })
         .collect::<Vec<_>>();
     let input = SiteInput {
-        package: PackageLabel {
-            name: package,
-            version,
-        },
+        package: PackageLabel { name: package, version },
         section: &documentation.section,
         diagnostics: &diagnostics,
         limits: SiteLimits::default(),
@@ -458,14 +656,18 @@ fn doc(args: &DocArgs) -> Result<(), ArchonError> {
 fn serve_docs(args: &DocArgs, root: &std::path::Path, options: &DocServeArgs, open: bool) -> Result<(), ArchonError> {
     let address = format!("{}:{}", options.host, options.port);
     let listener = TcpListener::bind(&address).map_err(|error| ArchonError::Documentation(format!("cannot bind {address}: {error}")))?;
-    listener.set_nonblocking(true).map_err(|error| ArchonError::Documentation(format!("cannot configure server: {error}")))?;
+    listener
+        .set_nonblocking(true)
+        .map_err(|error| ArchonError::Documentation(format!("cannot configure server: {error}")))?;
     let url = format!("http://{address}/");
     println!("serving documentation at {url}");
     if open {
         open_browser(&url)?;
     }
     let mut watched = if options.no_watch { None } else { Some(source_stamp(args)?) };
-    if watched.is_some() { eprintln!("watching package source; pass --no-watch to disable rebuilds"); }
+    if watched.is_some() {
+        eprintln!("watching package source; pass --no-watch to disable rebuilds");
+    }
     loop {
         if let Some(previous) = watched.as_mut() {
             let current = source_stamp(args)?;
@@ -489,9 +691,7 @@ fn serve_docs(args: &DocArgs, root: &std::path::Path, options: &DocServeArgs, op
             .set_read_timeout(Some(Duration::from_millis(250)))
             .map_err(|error| ArchonError::Documentation(format!("cannot configure client: {error}")))?;
         let mut request = [0_u8; 4096];
-        let Some(read) = read_request(&mut stream, &mut request)
-            .map_err(|error| ArchonError::Documentation(format!("server read failed: {error}")))?
-        else {
+        let Some(read) = read_request(&mut stream, &mut request).map_err(|error| ArchonError::Documentation(format!("server read failed: {error}")))? else {
             continue;
         };
         let target = std::str::from_utf8(&request[..read])
@@ -504,7 +704,8 @@ fn serve_docs(args: &DocArgs, root: &std::path::Path, options: &DocServeArgs, op
             let body = std::fs::read(&file).map_err(|error| ArchonError::Documentation(format!("{}: {error}", file.display())))?;
             format!(
                 "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nContent-Type: {}\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n",
-                body.len(), content_type(&file)
+                body.len(),
+                content_type(&file)
             )
             .into_bytes()
             .into_iter()
@@ -545,12 +746,19 @@ fn source_stamp(args: &DocArgs) -> Result<SystemTime, ArchonError> {
         let Ok(entries) = std::fs::read_dir(dir) else { return };
         for entry in entries.flatten() {
             let path = entry.path();
-            if path.file_name().is_some_and(|name| name == ".telos") { continue; }
-            if path.is_dir() { walk(&path, latest); }
-            else if let Ok(modified) = entry.metadata().and_then(|m| m.modified()) { *latest = (*latest).max(modified); }
+            if path.file_name().is_some_and(|name| name == ".telos") {
+                continue;
+            }
+            if path.is_dir() {
+                walk(&path, latest);
+            } else if let Ok(modified) = entry.metadata().and_then(|m| m.modified()) {
+                *latest = (*latest).max(modified);
+            }
         }
     }
-    if let Some(root) = manifest.parent() { walk(&root.join("src"), &mut latest); }
+    if let Some(root) = manifest.parent() {
+        walk(&root.join("src"), &mut latest);
+    }
     Ok(latest)
 }
 
@@ -599,45 +807,6 @@ fn open_browser(url: &str) -> Result<(), ArchonError> {
         Ok(())
     } else {
         Err(ArchonError::Documentation(format!("cannot open {url}: {status}")))
-    }
-}
-
-#[cfg(test)]
-mod documentation_server_tests {
-    use super::{read_request, resolve_site_file};
-
-    #[test]
-    fn static_server_resolves_prerendered_directory_routes_without_traversal() {
-        let root = tempfile::tempdir().expect("root");
-        let route = root.path().join("packages/app/0.1.0");
-        std::fs::create_dir_all(&route).expect("route directory");
-        std::fs::write(route.join("index.html"), "site").expect("index");
-        assert_eq!(resolve_site_file(root.path(), "/packages/app/0.1.0/").as_deref(), Some(route.join("index.html").as_path()));
-        assert!(resolve_site_file(root.path(), "/../secret").is_none());
-        assert!(resolve_site_file(root.path(), "/packages/../../secret").is_none());
-    }
-
-    #[test]
-    fn static_server_marks_modules_and_styles_with_browser_safe_types() {
-        assert_eq!(super::content_type(std::path::Path::new("site.js")), "text/javascript; charset=utf-8");
-        assert_eq!(super::content_type(std::path::Path::new("site.css")), "text/css; charset=utf-8");
-    }
-
-    #[test]
-    fn static_server_ignores_a_nonblocking_preconnection_without_a_request() {
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind listener");
-        listener.set_nonblocking(true).expect("make listener nonblocking");
-        let address = listener.local_addr().expect("listener address");
-        let _client = std::net::TcpStream::connect(address).expect("connect client");
-        let (mut stream, _) = loop {
-            match listener.accept() {
-                Ok(connection) => break connection,
-                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => std::thread::yield_now(),
-                Err(error) => panic!("accept connection: {error}"),
-            }
-        };
-        let mut request = [0_u8; 16];
-        assert_eq!(read_request(&mut stream, &mut request).expect("ignore preconnection"), None);
     }
 }
 
@@ -769,4 +938,46 @@ fn bench(common: &Common) -> Result<(), ArchonError> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod documentation_server_tests {
+    use super::{read_request, resolve_site_file};
+
+    #[test]
+    fn static_server_resolves_prerendered_directory_routes_without_traversal() {
+        let root = tempfile::tempdir().expect("root");
+        let route = root.path().join("packages/app/0.1.0");
+        std::fs::create_dir_all(&route).expect("route directory");
+        std::fs::write(route.join("index.html"), "site").expect("index");
+        assert_eq!(
+            resolve_site_file(root.path(), "/packages/app/0.1.0/").as_deref(),
+            Some(route.join("index.html").as_path())
+        );
+        assert!(resolve_site_file(root.path(), "/../secret").is_none());
+        assert!(resolve_site_file(root.path(), "/packages/../../secret").is_none());
+    }
+
+    #[test]
+    fn static_server_marks_modules_and_styles_with_browser_safe_types() {
+        assert_eq!(super::content_type(std::path::Path::new("site.js")), "text/javascript; charset=utf-8");
+        assert_eq!(super::content_type(std::path::Path::new("site.css")), "text/css; charset=utf-8");
+    }
+
+    #[test]
+    fn static_server_ignores_a_nonblocking_preconnection_without_a_request() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind listener");
+        listener.set_nonblocking(true).expect("make listener nonblocking");
+        let address = listener.local_addr().expect("listener address");
+        let _client = std::net::TcpStream::connect(address).expect("connect client");
+        let (mut stream, _) = loop {
+            match listener.accept() {
+                Ok(connection) => break connection,
+                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => std::thread::yield_now(),
+                Err(error) => panic!("accept connection: {error}"),
+            }
+        };
+        let mut request = [0_u8; 16];
+        assert_eq!(read_request(&mut stream, &mut request).expect("ignore preconnection"), None);
+    }
 }

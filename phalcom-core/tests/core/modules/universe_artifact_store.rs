@@ -9,9 +9,10 @@ use phalcom_compiler_artifact::TeloscContainerView;
 use phalcom_compiler_artifact::limits::ValidationLimits;
 use phalcom_core::modules::canonical_artifact::build_full_universe_telosc;
 use phalcom_core::modules::canonical_universe::canonical_universe_program;
+#[allow(deprecated)]
+use phalcom_core::modules::universe_artifact_store::embedded_universe_source_digest;
 use phalcom_core::modules::universe_artifact_store::{
-    UNIVERSE_ARTIFACT_STRICT_ENV, configured_universe_artifact_path, embedded_universe_source_digest, regenerate_universe_artifact,
-    universe_source_digest,
+    UNIVERSE_ARTIFACT_STRICT_ENV, configured_universe_artifact_path, regenerate_universe_artifact, universe_source_digest,
 };
 
 #[test]

@@ -102,13 +102,19 @@ pub enum MetadataTransportError {
     #[error("metadata codec: {0}")]
     Decode(#[from] phalcom_type_meta::MetadataDecodeError),
     #[error("metadata validation: {0}")]
-    Validation(#[from] phalcom_type_meta::MetadataValidationError),
+    Validation(#[source] Box<phalcom_type_meta::MetadataValidationError>),
     #[error("metadata JSON: {0}")]
     Encode(#[from] serde_json::Error),
     #[error("metadata is not UTF-8: {0}")]
     Utf8(#[from] std::str::Utf8Error),
     #[error("metadata envelope disagrees with decoded bundle: {0}")]
     HeaderMismatch(&'static str),
+}
+
+impl From<phalcom_type_meta::MetadataValidationError> for MetadataTransportError {
+    fn from(error: phalcom_type_meta::MetadataValidationError) -> Self {
+        Self::Validation(Box::new(error))
+    }
 }
 
 impl MetadataSectionV1 {

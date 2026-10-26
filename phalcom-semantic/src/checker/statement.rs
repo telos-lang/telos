@@ -196,6 +196,11 @@ pub fn check_statement(ctx: &mut CheckingContext<'_>, statement: &Statement) -> 
                 if let Some(val) = &binding.value {
                     diag = diag.with_label(val.range(), "inferred type");
                 }
+                if binding.annotation.is_some()
+                    && let Some(contract) = contract.as_ref()
+                {
+                    diag = diag.with_guidance(crate::diagnostic::DiagnosticGuidance::SupplyAssignableValue { expected: contract.ty });
+                }
                 if let (Some(expected), TypeKnowledge::Known(actual)) = (contract.as_ref().map(|contract| contract.ty), &val_typed.knowledge) {
                     let expected_is_canonical_map = ctx
                         .store
@@ -512,7 +517,8 @@ pub fn check_statement(ctx: &mut CheckingContext<'_>, statement: &Statement) -> 
                                             engine.retain_blocked(reason);
                                         }
                                         let mut arm_bindings = Vec::new();
-                                        let pattern_res = crate::checker::pattern::resolve_pattern_for_knowledge(ctx, pat, &subject, lane_knowledge, &mut arm_bindings);
+                                        let pattern_res =
+                                            crate::checker::pattern::resolve_pattern_for_knowledge(ctx, pat, &subject, lane_knowledge, &mut arm_bindings);
                                         if let Some(reason) = crate::checker::pattern::blocked_reason_for_resolution(&pattern_res) {
                                             engine.retain_blocked(reason.clone());
                                         }
@@ -579,7 +585,8 @@ pub fn check_statement(ctx: &mut CheckingContext<'_>, statement: &Statement) -> 
                                                 engine.retain_blocked(reason);
                                             }
                                             let mut arm_bindings = Vec::new();
-                                            let pattern_res = crate::checker::pattern::resolve_pattern_for_knowledge(ctx, pat, &subject, lane_knowledge, &mut arm_bindings);
+                                            let pattern_res =
+                                                crate::checker::pattern::resolve_pattern_for_knowledge(ctx, pat, &subject, lane_knowledge, &mut arm_bindings);
                                             if let Some(reason) = crate::checker::pattern::blocked_reason_for_resolution(&pattern_res) {
                                                 engine.retain_blocked(reason.clone());
                                             }

@@ -113,7 +113,10 @@ fn doc_clean_removes_only_documentation_without_a_toolchain() {
     write(scratch.path(), "solo/.telos/build/debug/solo.telosc", "generated");
     assert_eq!(archon(&["doc", "clean", "--manifest-path", path(&manifest)]), 0);
     assert!(!scratch.path().join("solo/.telos/doc").exists());
-    assert!(scratch.path().join("solo/.telos/build/debug/solo.telosc").is_file(), "documentation cleanup must preserve build state");
+    assert!(
+        scratch.path().join("solo/.telos/build/debug/solo.telosc").is_file(),
+        "documentation cleanup must preserve build state"
+    );
 }
 
 #[test]
@@ -121,8 +124,14 @@ fn doc_build_requires_a_renderer_from_the_selected_toolchain_before_writing_outp
     let scratch = tempfile::tempdir().expect("scratch");
     let manifest = standalone_app(scratch.path());
     let toolchain = toolchain(scratch.path());
-    assert_eq!(archon(&["doc", "build", "--manifest-path", path(&manifest), "--toolchain", path(&toolchain)]), 1);
-    assert!(!scratch.path().join("solo/.telos/doc").exists(), "a missing renderer must leave no partial documentation output");
+    assert_eq!(
+        archon(&["doc", "build", "--manifest-path", path(&manifest), "--toolchain", path(&toolchain)]),
+        1
+    );
+    assert!(
+        !scratch.path().join("solo/.telos/doc").exists(),
+        "a missing renderer must leave no partial documentation output"
+    );
 }
 
 #[test]
@@ -142,10 +151,16 @@ fn doc_no_universe_omits_the_toolchain_universe() {
     let scratch = tempfile::tempdir().expect("scratch");
     let manifest = standalone_app(scratch.path());
     let toolchain = toolchain_with_docsite(scratch.path());
-    assert_eq!(archon(&["doc", "--no-universe", "--manifest-path", path(&manifest), "--toolchain", path(&toolchain)]), 0);
+    assert_eq!(
+        archon(&["doc", "--no-universe", "--manifest-path", path(&manifest), "--toolchain", path(&toolchain)]),
+        0
+    );
     let bundles = scratch.path().join("solo/.telos/doc/bundles");
     assert!(bundles.join("solo-0.1.0.json").is_file());
-    assert!(!bundles.join("universe-0.1.0.json").exists(), "--no-universe leaves Universe out of the collection");
+    assert!(
+        !bundles.join("universe-0.1.0.json").exists(),
+        "--no-universe leaves Universe out of the collection"
+    );
 }
 
 #[test]
@@ -153,13 +168,19 @@ fn doc_dependencies_emits_a_bundle_for_every_resolved_package() {
     let scratch = tempfile::tempdir().expect("scratch");
     let manifest = app_with_path_dependency(scratch.path());
     let toolchain = toolchain_with_docsite(scratch.path());
-    assert_eq!(archon(&["doc", "--dependencies", "--manifest-path", path(&manifest), "--toolchain", path(&toolchain)]), 0);
+    assert_eq!(
+        archon(&["doc", "--dependencies", "--manifest-path", path(&manifest), "--toolchain", path(&toolchain)]),
+        0
+    );
     let bundles = scratch.path().join("app/.telos/doc/bundles");
     assert!(bundles.join("app-0.1.0.json").is_file());
     assert!(bundles.join("util-0.2.0.json").is_file());
     let site = scratch.path().join("app/.telos/doc/site/packages");
     assert!(site.join("app/0.1.0/index.html").is_file(), "the root site links the application package route");
-    assert!(site.join("util/0.2.0/index.html").is_file(), "the root site links every dependency package route");
+    assert!(
+        site.join("util/0.2.0/index.html").is_file(),
+        "the root site links every dependency package route"
+    );
 }
 
 fn app_with_path_dependency(root: &Path) -> PathBuf {

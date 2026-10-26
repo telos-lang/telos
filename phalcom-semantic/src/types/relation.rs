@@ -151,7 +151,7 @@ impl MapTypeHierarchy {
     /// Registers the direct superclass contribution for a declaration.
     pub fn insert(&mut self, class: DeclarationId, superclass: DeclarationId) {
         debug_assert!(
-            self.parent.as_ref().map_or(true, |parent| parent.superclass(&class).is_none())
+            self.parent.as_ref().is_none_or(|parent| parent.superclass(&class).is_none())
                 && self.frozen_superclasses.as_ref().is_none_or(|entries| !entries.contains_key(&class)),
             "local mutation cannot overwrite canonical parent superclass: {class:?}"
         );
@@ -164,7 +164,7 @@ impl MapTypeHierarchy {
         debug_assert!(
             self.parent
                 .as_ref()
-                .map_or(true, |parent| parent.supertype_template(&template.declaration).is_none())
+                .is_none_or(|parent| parent.supertype_template(&template.declaration).is_none())
                 && self
                     .frozen_templates
                     .as_ref()
@@ -468,7 +468,10 @@ fn check_ordered_product_subtype(
     }
     let mut reducer = RelationReducer::new(RelationConnective::All, failure);
     for (sub_ty, sup_ty) in obligations {
-        observe_branch!(reducer, check_subtype_impl(store, hierarchy, sub_ty, sup_ty, budget, cancellation, visited, depth + 1));
+        observe_branch!(
+            reducer,
+            check_subtype_impl(store, hierarchy, sub_ty, sup_ty, budget, cancellation, visited, depth + 1)
+        );
     }
     reducer.finish()
 }
@@ -642,18 +645,30 @@ fn check_subtype_impl(
                             match variance {
                                 Variance::Covariant => {
                                     // Covariant: a_sub <: a_sup
-                                    observe_branch!(reducer, check_subtype_impl(store, hierarchy, a_sub, a_sup, budget, cancellation, visited, depth + 1));
+                                    observe_branch!(
+                                        reducer,
+                                        check_subtype_impl(store, hierarchy, a_sub, a_sup, budget, cancellation, visited, depth + 1)
+                                    );
                                 }
                                 Variance::Contravariant => {
                                     // Contravariant: a_sup <: a_sub
-                                    observe_branch!(reducer, check_subtype_impl(store, hierarchy, a_sup, a_sub, budget, cancellation, visited, depth + 1));
+                                    observe_branch!(
+                                        reducer,
+                                        check_subtype_impl(store, hierarchy, a_sup, a_sub, budget, cancellation, visited, depth + 1)
+                                    );
                                 }
                                 // Invariant: a_sub == a_sup (fast-path TypeId identity or
                                 // bounded semantic equality as both directions).
                                 Variance::Invariant if a_sub == a_sup => {}
                                 Variance::Invariant => {
-                                    observe_branch!(reducer, check_subtype_impl(store, hierarchy, a_sub, a_sup, budget, cancellation, visited, depth + 1));
-                                    observe_branch!(reducer, check_subtype_impl(store, hierarchy, a_sup, a_sub, budget, cancellation, visited, depth + 1));
+                                    observe_branch!(
+                                        reducer,
+                                        check_subtype_impl(store, hierarchy, a_sub, a_sup, budget, cancellation, visited, depth + 1)
+                                    );
+                                    observe_branch!(
+                                        reducer,
+                                        check_subtype_impl(store, hierarchy, a_sup, a_sub, budget, cancellation, visited, depth + 1)
+                                    );
                                 }
                             }
                         }
@@ -825,12 +840,24 @@ fn check_subtype_impl(
                     let mut reducer = RelationReducer::new(RelationConnective::All, RelationFailure::TypeMismatch { actual: sub, expected: sup });
                     for (sub_p, sup_p) in sub_call.parameters.iter().zip(sup_call.parameters.iter()) {
                         // Contravariant parameters: sup_p.ty <: sub_p.ty
-                        observe_branch!(reducer, check_subtype_impl(store, hierarchy, sup_p.ty, sub_p.ty, budget, cancellation, visited, depth + 1));
+                        observe_branch!(
+                            reducer,
+                            check_subtype_impl(store, hierarchy, sup_p.ty, sub_p.ty, budget, cancellation, visited, depth + 1)
+                        );
                     }
                     // Covariant return type: sub_call.return_type <: sup_call.return_type
                     observe_branch!(
                         reducer,
-                        check_subtype_impl(store, hierarchy, sub_call.return_type, sup_call.return_type, budget, cancellation, visited, depth + 1)
+                        check_subtype_impl(
+                            store,
+                            hierarchy,
+                            sub_call.return_type,
+                            sup_call.return_type,
+                            budget,
+                            cancellation,
+                            visited,
+                            depth + 1
+                        )
                     );
                     reducer.finish()
                 } else {
@@ -858,7 +885,10 @@ fn check_subtype_impl(
                         return RelationOutcome::Refuted(RelationFailure::TypeMismatch { actual: sub, expected: sup });
                     }
                     // Member subtyping: sub_m.ty <: sup_m.ty
-                    observe_branch!(reducer, check_subtype_impl(store, hierarchy, sub_m.ty, sup_m.ty, budget, cancellation, visited, depth + 1));
+                    observe_branch!(
+                        reducer,
+                        check_subtype_impl(store, hierarchy, sub_m.ty, sup_m.ty, budget, cancellation, visited, depth + 1)
+                    );
                 }
                 reducer.finish()
             }
@@ -1443,7 +1473,10 @@ mod tests {
         let actual = store.tuple(vec![TupleTypeElement::unlabeled(projection), TupleTypeElement::unlabeled(string)].into_boxed_slice());
         let expected = store.tuple(vec![TupleTypeElement::unlabeled(int), TupleTypeElement::unlabeled(int)].into_boxed_slice());
         let outcome = relate(&mut store, &hier, actual, expected);
-        assert!(outcome.is_refuted(), "later refuted element must not be hidden by an earlier blocked one: {outcome:?}");
+        assert!(
+            outcome.is_refuted(),
+            "later refuted element must not be hidden by an earlier blocked one: {outcome:?}"
+        );
     }
 
     #[test]
@@ -1455,7 +1488,10 @@ mod tests {
         let a_then_b = store.tuple(vec![TupleTypeElement::labeled("a".into(), int), TupleTypeElement::labeled("b".into(), string)].into_boxed_slice());
         let b_then_a = store.tuple(vec![TupleTypeElement::labeled("b".into(), string), TupleTypeElement::labeled("a".into(), int)].into_boxed_slice());
         assert!(relate(&mut store, &hier, a_then_b, a_then_b).is_proven());
-        assert!(relate(&mut store, &hier, a_then_b, b_then_a).is_refuted(), "labels must match at corresponding positions");
+        assert!(
+            relate(&mut store, &hier, a_then_b, b_then_a).is_refuted(),
+            "labels must match at corresponding positions"
+        );
         assert!(relate(&mut store, &hier, b_then_a, a_then_b).is_refuted());
     }
 
@@ -1473,12 +1509,20 @@ mod tests {
             KindId::TYPE,
         );
         let required = store.tuple(vec![TupleTypeElement::labeled("a".into(), int)].into_boxed_slice());
-        assert!(relate(&mut store, &hier, open_source, required).is_refuted(), "a remainder may hold zero entries");
+        assert!(
+            relate(&mut store, &hier, open_source, required).is_refuted(),
+            "a remainder may hold zero entries"
+        );
     }
 
     fn open_parameter(store: &mut TypeStore) -> TypeId {
         use crate::types::parameter::{TypeParameterData, TypeParameterOwner};
-        let id = store.intern_type_parameter(TypeParameterData::new(TypeParameterOwner::Declaration(test_decl("Owner")), 0, "T".to_string(), KindId::TYPE));
+        let id = store.intern_type_parameter(TypeParameterData::new(
+            TypeParameterOwner::Declaration(test_decl("Owner")),
+            0,
+            "T".to_string(),
+            KindId::TYPE,
+        ));
         store.parameter_form(id)
     }
 
@@ -1496,7 +1540,10 @@ mod tests {
         let int = store.nominal(test_decl("Int"));
         let never = store.never();
         let parameter_or_int = store.union(&[parameter, int]);
-        assert!(knowledge_relation(&mut store, &hier, never, parameter).is_proven(), "Never is the bottom proper type");
+        assert!(
+            knowledge_relation(&mut store, &hier, never, parameter).is_proven(),
+            "Never is the bottom proper type"
+        );
         assert!(knowledge_relation(&mut store, &hier, parameter, parameter_or_int).is_proven(), "T <: T | Int");
     }
 

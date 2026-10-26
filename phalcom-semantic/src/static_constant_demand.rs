@@ -447,7 +447,8 @@ impl StaticConstantDemandDriver<'_> {
             }
         };
         let expected_type = expression.result_type;
-        let input_fingerprint = crate::db::fingerprint::static_constant_input_fingerprint(id, initializer, binding.annotation.as_ref(), expected_type, self.store);
+        let input_fingerprint =
+            crate::db::fingerprint::static_constant_input_fingerprint(id, initializer, binding.annotation.as_ref(), expected_type, self.store);
         let checked = crate::static_constant::CheckedStaticConstantInitializer {
             id: id.clone(),
             declaration_range: binding.range,
@@ -659,7 +660,7 @@ impl StaticConstantDemandDriver<'_> {
                 imported: None,
             });
             let inputs = FormalQueryInputs {
-            static_values: self.values,
+                static_values: self.values,
                 sources: self.sources,
                 source_resolution_input: self.source_resolution_input,
                 linked_component_product: self.linked_component_product,

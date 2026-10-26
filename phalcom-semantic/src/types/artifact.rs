@@ -390,7 +390,8 @@ impl<'identity> ExportIds<'identity> {
             let mut extended = false;
             for parameter in &walker.ids.parameter_order {
                 let data = store.type_parameter(*parameter);
-                let current = store.find_type_parameter_id(&data.owner, data.index)
+                let current = store
+                    .find_type_parameter_id(&data.owner, data.index)
                     .ok_or_else(|| invalid("reachable parameter has no current binder selection"))?;
                 let key = CanonicalTypeRootKey {
                     family_tag: CanonicalRootFamilyTag::ParameterCurrentSlot,
@@ -1508,14 +1509,12 @@ impl TypeStore {
         let mut current_slots = BTreeMap::new();
         for parameter in &ids.parameter_order {
             let data = self.type_parameter(*parameter);
-            let selected = self.find_type_parameter_id(&data.owner, data.index)
+            let selected = self
+                .find_type_parameter_id(&data.owner, data.index)
                 .ok_or_else(|| invalid("reachable parameter has no current binder selection"))?;
             current_slots.insert((stable_parameter_owner(&data.owner, &ids.identity)?, data.index), selected);
         }
-        let current_parameters = current_slots
-            .values()
-            .map(|parameter| ids.parameter(*parameter))
-            .collect::<Result<_, _>>()?;
+        let current_parameters = current_slots.values().map(|parameter| ids.parameter(*parameter)).collect::<Result<_, _>>()?;
         let rows = ids
             .row_order
             .iter()
@@ -1632,7 +1631,11 @@ impl TypeStore {
         for ((owner, index), variance) in overrides {
             let owner = declaration_out(&owner, &ids.identity)?;
             if current_slots.contains_key(&(StableOwnerRef::Declaration(owner.clone()), index)) {
-                variance_overrides.push(VarianceOverrideV1 { owner, index, variance: variance_out(variance) });
+                variance_overrides.push(VarianceOverrideV1 {
+                    owner,
+                    index,
+                    variance: variance_out(variance),
+                });
             }
         }
         variance_overrides.sort_unstable_by(|left, right| (&left.owner, left.index).cmp(&(&right.owner, right.index)));
@@ -1778,12 +1781,12 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
         allocations: &'b mut AllocationBudget,
     ) -> Result<Self, ArtifactError> {
         fn make_options<T: Clone>(len: usize, allocations: &mut AllocationBudget) -> Result<Vec<Option<T>>, ArtifactError> {
-            let mut v = allocations.vector(len).map_err(|e| ArtifactError::Allocation(e))?;
+            let mut v = allocations.vector(len).map_err(ArtifactError::Allocation)?;
             v.resize(len, None);
             Ok(v)
         }
 
-        let active = allocations.vector(limits.max_recursion_depth).map_err(|e| ArtifactError::Allocation(e))?;
+        let active = allocations.vector(limits.max_recursion_depth).map_err(ArtifactError::Allocation)?;
         let types = make_options(graph.types.len(), allocations)?;
         let kinds = make_options(graph.kinds.len(), allocations)?;
         let parameters = make_options(graph.parameters.len(), allocations)?;
@@ -1975,7 +1978,7 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
 
     resolve_node!(ty: types(ArtifactTypeId) -> TypeId, Type, build_type, kind: kinds(ArtifactKindId) -> KindId, Kind, build_kind, parameter: parameters(ArtifactTypeParameterId) -> TypeParameterId, Parameter, build_parameter, row: rows(ArtifactRecordRowId) -> RecordRowId, Row, build_row, family: families(ArtifactFamilyTypeId) -> FamilyTypeId, Family, build_family, variant: variants(ArtifactVariantTypeId) -> VariantTypeId, Variant, build_variant, domain: domains(ArtifactStaticDomainId) -> StaticDomainId, Domain, build_domain, constructor: constructors(ArtifactStaticConstructorId) -> AlgebraicStaticConstructorId, Constructor, build_constructor, scoped: scoped(ArtifactScopedTypeId) -> ScopedTypeId, Scoped, build_scoped, lambda: lambdas(ArtifactTypeLambdaId) -> TypeLambdaId, Lambda, build_lambda);
     fn args(&mut self, values: &[StaticArgumentV1]) -> Result<Box<[StaticArgument]>, ArtifactError> {
-        let mut result = self.allocations.vector(values.len()).map_err(|e| ArtifactError::Allocation(e))?;
+        let mut result = self.allocations.vector(values.len()).map_err(ArtifactError::Allocation)?;
         for value in values {
             result.push(match value {
                 StaticArgumentV1::Term { term } => StaticArgument::Term(self.ty(*term)?),
@@ -1983,28 +1986,28 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
                 StaticArgumentV1::DynamicType => StaticArgument::DynamicType,
             });
         }
-        self.allocations.boxed_slice(result).map_err(|e| ArtifactError::Allocation(e))
+        self.allocations.boxed_slice(result).map_err(ArtifactError::Allocation)
     }
     fn type_list(&mut self, values: &[ArtifactTypeId]) -> Result<Box<[TypeId]>, ArtifactError> {
-        let mut result = self.allocations.vector(values.len()).map_err(|e| ArtifactError::Allocation(e))?;
+        let mut result = self.allocations.vector(values.len()).map_err(ArtifactError::Allocation)?;
         for ty in values {
             result.push(self.ty(*ty)?);
         }
-        self.allocations.boxed_slice(result).map_err(|e| ArtifactError::Allocation(e))
+        self.allocations.boxed_slice(result).map_err(ArtifactError::Allocation)
     }
     fn scope_list(&mut self, values: &[ArtifactScopedTypeId]) -> Result<Box<[ScopedTypeId]>, ArtifactError> {
-        let mut result = self.allocations.vector(values.len()).map_err(|e| ArtifactError::Allocation(e))?;
+        let mut result = self.allocations.vector(values.len()).map_err(ArtifactError::Allocation)?;
         for ty in values {
             result.push(self.scoped(*ty)?);
         }
-        self.allocations.boxed_slice(result).map_err(|e| ArtifactError::Allocation(e))
+        self.allocations.boxed_slice(result).map_err(ArtifactError::Allocation)
     }
     fn kind_list(&mut self, values: &[ArtifactKindId]) -> Result<Box<[KindId]>, ArtifactError> {
-        let mut result = self.allocations.vector(values.len()).map_err(|e| ArtifactError::Allocation(e))?;
+        let mut result = self.allocations.vector(values.len()).map_err(ArtifactError::Allocation)?;
         for kind in values {
             result.push(self.kind(*kind)?);
         }
-        self.allocations.boxed_slice(result).map_err(|e| ArtifactError::Allocation(e))
+        self.allocations.boxed_slice(result).map_err(ArtifactError::Allocation)
     }
     fn remainder(&mut self, value: &TupleRemainderV1) -> Result<AnonymousTupleRemainder, ArtifactError> {
         Ok(match value {
@@ -2014,10 +2017,10 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
         })
     }
     fn tuple(&mut self, value: &TupleV1) -> Result<TupleType, ArtifactError> {
-        let mut elements = self.allocations.vector(value.elements.len()).map_err(|e| ArtifactError::Allocation(e))?;
+        let mut elements = self.allocations.vector(value.elements.len()).map_err(ArtifactError::Allocation)?;
         for element in &value.elements {
             let label = match &element.label {
-                Some(label) => Some(self.allocations.boxed_str(label).map_err(|e| ArtifactError::Allocation(e))?),
+                Some(label) => Some(self.allocations.boxed_str(label).map_err(ArtifactError::Allocation)?),
                 None => None,
             };
             elements.push(TupleTypeElement {
@@ -2025,7 +2028,7 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
                 ty: self.ty(element.ty)?,
             });
         }
-        let elements = self.allocations.boxed_slice(elements).map_err(|e| ArtifactError::Allocation(e))?;
+        let elements = self.allocations.boxed_slice(elements).map_err(ArtifactError::Allocation)?;
         Ok(TupleType {
             elements,
             positional_remainder: self.remainder(&value.positionals)?,
@@ -2040,7 +2043,7 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
         })
     }
     fn scoped_fields(&mut self, values: &[ScopedFieldV1]) -> Result<Box<[ScopedRecordField]>, ArtifactError> {
-        let mut result = self.allocations.vector(values.len()).map_err(|e| ArtifactError::Allocation(e))?;
+        let mut result = self.allocations.vector(values.len()).map_err(ArtifactError::Allocation)?;
         for value in values {
             result.push(ScopedRecordField {
                 key: key_in_with_allocation_budget(&value.key, self.limits, self.allocations)?,
@@ -2048,13 +2051,13 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
                 presence: presence_in(&value.presence),
             });
         }
-        self.allocations.boxed_slice(result).map_err(|e| ArtifactError::Allocation(e))
+        self.allocations.boxed_slice(result).map_err(ArtifactError::Allocation)
     }
     fn scoped_elements(&mut self, values: &[ScopedElementV1]) -> Result<Box<[ScopedTupleElement]>, ArtifactError> {
-        let mut result = self.allocations.vector(values.len()).map_err(|e| ArtifactError::Allocation(e))?;
+        let mut result = self.allocations.vector(values.len()).map_err(ArtifactError::Allocation)?;
         for value in values {
             let label = match &value.label {
-                Some(label) => Some(self.allocations.boxed_str(label).map_err(|e| ArtifactError::Allocation(e))?),
+                Some(label) => Some(self.allocations.boxed_str(label).map_err(ArtifactError::Allocation)?),
                 None => None,
             };
             result.push(ScopedTupleElement {
@@ -2062,7 +2065,7 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
                 ty: self.scoped(value.ty)?,
             });
         }
-        self.allocations.boxed_slice(result).map_err(|e| ArtifactError::Allocation(e))
+        self.allocations.boxed_slice(result).map_err(ArtifactError::Allocation)
     }
     fn scoped_remainder(&mut self, value: &ScopedRemainderV1) -> Result<ScopedPackRemainder, ArtifactError> {
         Ok(match value {
@@ -2113,7 +2116,7 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
         if !crate::types::parameter::expansion_mode_accepts_kind(mode_in(&data.mode), kind) {
             return Err(invalid("parameter expansion mode has incompatible kind"));
         }
-        let name = self.allocations.boxed_str(&data.name).map_err(|e| ArtifactError::Allocation(e))?;
+        let name = self.allocations.boxed_str(&data.name).map_err(ArtifactError::Allocation)?;
         let param_data = TypeParameterData {
             owner,
             index: data.index,
@@ -2149,7 +2152,7 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
         if data.case_name.is_empty() {
             return Err(invalid("empty static constructor name"));
         }
-        let case_name = self.allocations.boxed_str(&data.case_name).map_err(|e| ArtifactError::Allocation(e))?;
+        let case_name = self.allocations.boxed_str(&data.case_name).map_err(ArtifactError::Allocation)?;
         let ctor_data = AlgebraicStaticConstructorData {
             domain,
             declaration,
@@ -2246,21 +2249,21 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
                 if members.len() < 2 || members.windows(2).any(|pair| pair[0] == pair[1]) {
                     return Err(invalid("noncanonical union members"));
                 }
-                TypeData::Union(self.allocations.boxed_slice(members).map_err(|e| ArtifactError::Allocation(e))?)
+                TypeData::Union(self.allocations.boxed_slice(members).map_err(ArtifactError::Allocation)?)
             }
             TypeV1::Tuple { tuple } => TypeData::Tuple(self.tuple(tuple)?),
             TypeV1::Record { row } => TypeData::Record(self.row(*row)?),
             TypeV1::TypePack { members } => TypeData::TypePack(self.type_list(members)?),
             TypeV1::LabeledTypePack { members } => {
-                let mut elements = self.allocations.vector(members.len()).map_err(|e| ArtifactError::Allocation(e))?;
+                let mut elements = self.allocations.vector(members.len()).map_err(ArtifactError::Allocation)?;
                 for value in members {
-                    let label = self.allocations.boxed_str(&value.label).map_err(|e| ArtifactError::Allocation(e))?;
+                    let label = self.allocations.boxed_str(&value.label).map_err(ArtifactError::Allocation)?;
                     elements.push(LabeledTypePackElement {
                         label,
                         element: self.ty(value.ty)?,
                     });
                 }
-                TypeData::LabeledTypePack(self.allocations.boxed_slice(elements).map_err(|e| ArtifactError::Allocation(e))?)
+                TypeData::LabeledTypePack(self.allocations.boxed_slice(elements).map_err(ArtifactError::Allocation)?)
             }
             TypeV1::CompleteTypePack { positionals, labeled } => TypeData::CompleteTypePack {
                 positionals: self.ty(*positionals)?,
@@ -2290,10 +2293,10 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
                 return_type: self.ty(*result)?,
             },
             TypeV1::Callable { callable } => {
-                let mut parameters = self.allocations.vector(callable.parameters.len()).map_err(|e| ArtifactError::Allocation(e))?;
+                let mut parameters = self.allocations.vector(callable.parameters.len()).map_err(ArtifactError::Allocation)?;
                 for parameter in &callable.parameters {
                     let label = match &parameter.label {
-                        Some(label) => Some(self.allocations.boxed_str(label).map_err(|e| ArtifactError::Allocation(e))?),
+                        Some(label) => Some(self.allocations.boxed_str(label).map_err(ArtifactError::Allocation)?),
                         None => None,
                     };
                     parameters.push(CallableParameterType {
@@ -2302,7 +2305,7 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
                         rest: rest_in(&parameter.rest),
                     });
                 }
-                let parameters = self.allocations.boxed_slice(parameters).map_err(|e| ArtifactError::Allocation(e))?;
+                let parameters = self.allocations.boxed_slice(parameters).map_err(ArtifactError::Allocation)?;
                 TypeData::Callable(CallableType {
                     parameters,
                     return_type: self.ty(callable.result)?,
@@ -2413,10 +2416,10 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
                 tail: self.scoped_tail(&row.tail)?,
             }),
             ScopedTypeV1::Callable { callable } => {
-                let mut parameters = self.allocations.vector(callable.parameters.len()).map_err(|e| ArtifactError::Allocation(e))?;
+                let mut parameters = self.allocations.vector(callable.parameters.len()).map_err(ArtifactError::Allocation)?;
                 for parameter in &callable.parameters {
                     let label = match &parameter.label {
-                        Some(label) => Some(self.allocations.boxed_str(label).map_err(|e| ArtifactError::Allocation(e))?),
+                        Some(label) => Some(self.allocations.boxed_str(label).map_err(ArtifactError::Allocation)?),
                         None => None,
                     };
                     parameters.push(ScopedCallableParameter {
@@ -2425,7 +2428,7 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
                         rest: parameter.rest,
                     });
                 }
-                let parameters = self.allocations.boxed_slice(parameters).map_err(|e| ArtifactError::Allocation(e))?;
+                let parameters = self.allocations.boxed_slice(parameters).map_err(ArtifactError::Allocation)?;
                 ScopedTypeData::Callable(ScopedCallableType {
                     parameters,
                     return_type: self.scoped(callable.result)?,
@@ -2438,15 +2441,15 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
             }),
             ScopedTypeV1::TypePack { members } => ScopedTypeData::TypePack(self.scope_list(members)?),
             ScopedTypeV1::LabeledTypePack { members } => {
-                let mut elements = self.allocations.vector(members.len()).map_err(|e| ArtifactError::Allocation(e))?;
+                let mut elements = self.allocations.vector(members.len()).map_err(ArtifactError::Allocation)?;
                 for member in members {
-                    let label = self.allocations.boxed_str(&member.label).map_err(|e| ArtifactError::Allocation(e))?;
+                    let label = self.allocations.boxed_str(&member.label).map_err(ArtifactError::Allocation)?;
                     elements.push(ScopedLabeledTypePackElement {
                         label,
                         element: self.scoped(member.ty)?,
                     });
                 }
-                ScopedTypeData::LabeledTypePack(self.allocations.boxed_slice(elements).map_err(|e| ArtifactError::Allocation(e))?)
+                ScopedTypeData::LabeledTypePack(self.allocations.boxed_slice(elements).map_err(ArtifactError::Allocation)?)
             }
             ScopedTypeV1::CompleteTypePack { positionals, labeled } => ScopedTypeData::CompleteTypePack {
                 positionals: self.scoped(*positionals)?,
@@ -2485,11 +2488,11 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
             return Err(invalid("lambda binder kind/mode count mismatch"));
         }
         let kinds = self.kind_list(&value.parameter_kinds)?;
-        let mut modes_vec = self.allocations.vector(value.parameter_modes.len()).map_err(|e| ArtifactError::Allocation(e))?;
+        let mut modes_vec = self.allocations.vector(value.parameter_modes.len()).map_err(ArtifactError::Allocation)?;
         for mode in &value.parameter_modes {
             modes_vec.push(mode_in(mode));
         }
-        let modes = self.allocations.boxed_slice(modes_vec).map_err(|e| ArtifactError::Allocation(e))?;
+        let modes = self.allocations.boxed_slice(modes_vec).map_err(ArtifactError::Allocation)?;
         for (kind, mode) in kinds.iter().zip(modes.iter()) {
             if !crate::types::parameter::expansion_mode_accepts_kind(*mode, *kind) {
                 return Err(invalid("lambda binder expansion kind mismatch"));
@@ -3622,7 +3625,11 @@ mod artifact_owner_catalog_regressions {
         assert_eq!(fork.find_type_parameter_id(&owner, 0), Some(replacement));
         assert_eq!(fork.type_parameters_for_owner(&owner), vec![replacement]);
         assert_eq!(fork.get_parameter_variance(&declaration, 0), Some(Variance::Covariant));
-        assert_eq!(fork.type_parameter(old_parameter).name.as_ref(), "T", "retained historical meanings are immutable");
+        assert_eq!(
+            fork.type_parameter(old_parameter).name.as_ref(),
+            "T",
+            "retained historical meanings are immutable"
+        );
         let revised = export(&fork);
         assert_eq!(revised.parameters.len(), 2);
         assert_eq!(revised.current_parameters.len(), 1);
@@ -3645,7 +3652,9 @@ mod artifact_owner_catalog_regressions {
             product_subkey: ordinal,
         };
         let mut source = TypeStore::new();
-        let family = source.family_type([FamilyMemberType::value(FamilyOperationShape::getter(), source.unit())]).unwrap();
+        let family = source
+            .family_type([FamilyMemberType::value(FamilyOperationShape::getter(), source.unit())])
+            .unwrap();
         let mut roots = TypeExportContext::new(&source, StableIdentityContext::new(&projects));
         roots.register_type_root(roots.expected_lineage(), key(0), family).unwrap();
         roots.close_graph(&source, &limits).unwrap();
@@ -3655,7 +3664,9 @@ mod artifact_owner_catalog_regressions {
         assert_eq!(imported.family_count(), 1, "frozen entries are part of the visible arena");
         let mut fork = imported.fork_from_baseline();
         let family = relocation.ty(wire_family).unwrap();
-        let extra = fork.family_type([FamilyMemberType::value(FamilyOperationShape::setter(), fork.unit())]).unwrap();
+        let extra = fork
+            .family_type([FamilyMemberType::value(FamilyOperationShape::setter(), fork.unit())])
+            .unwrap();
         assert_eq!(fork.family_count(), 2, "overlay entries follow the frozen prefix");
         let mut roots = TypeExportContext::new(&fork, StableIdentityContext::new(&projects));
         roots.register_type_root(roots.expected_lineage(), key(0), family).unwrap();

@@ -14,8 +14,7 @@ use phalcom_compiler_artifact::module_world_v5::ModuleWorldV5;
 use phalcom_compiler_artifact::query::QueryImageV4;
 use phalcom_compiler_artifact::semantic::world::SemanticWorldV4;
 use phalcom_compiler_artifact::{ArtifactError, ValidationError, ValidationLimits};
-use phalcom_modules::{CanonicalExternalModuleWorld, ExternalModuleAuthority, ExternalModuleAuthoritySet, ModuleId, ProjectUniverse, TrustedPackageResolver};
-use phalcom_type_meta::allocation::AllocationBudget;
+use phalcom_modules::{CanonicalExternalModuleWorld, ExternalModuleAuthority, ExternalModuleAuthoritySet, ProjectUniverse, TrustedPackageResolver};
 use phalcom_semantic::artifact::import::{
     validate_and_import_semantic_world_into_shared_stores_with_module_world_and_project_universe_and_allocation_budget,
     validate_and_import_semantic_world_into_type_store_with_module_world_and_project_universe_and_allocation_budget,
@@ -23,13 +22,14 @@ use phalcom_semantic::artifact::import::{
 };
 use phalcom_semantic::artifact::query::reconstruct_query_image_v4_with_project_catalog_and_allocation_budget;
 use phalcom_semantic::canonical_image::{
-    CanonicalDependencyFingerprints, CanonicalSemanticQueryImage, CanonicalSemanticWorldId,
-    CanonicalUniverseFormalImage, ExternalSemanticQueryCatalogue, ExternalSemanticQueryGeneration,
+    CanonicalDependencyFingerprints, CanonicalSemanticQueryImage, CanonicalSemanticWorldId, CanonicalUniverseFormalImage, ExternalSemanticQueryCatalogue,
+    ExternalSemanticQueryGeneration,
 };
-use phalcom_semantic::{ExternalSemanticSessionSeed, SemanticWorkspaceSession};
 use phalcom_semantic::snapshot::SemanticSnapshot;
 use phalcom_semantic::static_value::StaticValueStore;
 use phalcom_semantic::types::store::TypeStore;
+use phalcom_semantic::{ExternalSemanticSessionSeed, SemanticWorkspaceSession};
+use phalcom_type_meta::allocation::AllocationBudget;
 use std::sync::Arc;
 
 /// One immutable artifact generation admitted to the composed compiler base.
@@ -61,23 +61,35 @@ pub(crate) struct ComposedArtifactSemanticBase {
 }
 
 impl ComposedArtifactSemanticBase {
-    pub(crate) fn projects(&self) -> &Arc<ProjectUniverse> { &self.projects }
-    pub(crate) fn modules(&self) -> &Arc<ExternalModuleAuthoritySet> { &self.modules }
-    pub(crate) fn type_store(&self) -> &Arc<TypeStore> { &self.type_store }
-    pub(crate) fn static_values(&self) -> &Arc<StaticValueStore> { &self.static_values }
-    pub(crate) fn query_catalogue(&self) -> &Arc<ExternalSemanticQueryCatalogue> { &self.query_catalogue }
+    pub(crate) fn projects(&self) -> &Arc<ProjectUniverse> {
+        &self.projects
+    }
+    pub(crate) fn modules(&self) -> &Arc<ExternalModuleAuthoritySet> {
+        &self.modules
+    }
+    #[cfg(test)]
+    pub(crate) fn type_store(&self) -> &Arc<TypeStore> {
+        &self.type_store
+    }
+    #[cfg(test)]
+    pub(crate) fn static_values(&self) -> &Arc<StaticValueStore> {
+        &self.static_values
+    }
+    pub(crate) fn query_catalogue(&self) -> &Arc<ExternalSemanticQueryCatalogue> {
+        &self.query_catalogue
+    }
 
     /// Constructs a fresh mutable semantic database over this immutable
     /// composed package authority. External products remain immutable leaves;
     /// only local workspace queries enter mutable database state.
+    #[cfg(test)]
     pub(crate) fn semantic_db(&self, workspace: phalcom_semantic::identity::WorkspaceId) -> phalcom_semantic::db::SemanticDb {
-        phalcom_semantic::db::SemanticDb::with_external_query_catalogue(
-            workspace,
-            Arc::clone(&self.query_catalogue),
-        )
+        phalcom_semantic::db::SemanticDb::with_external_query_catalogue(workspace, Arc::clone(&self.query_catalogue))
     }
 
-    pub(crate) fn generations(&self) -> &[StagedArtifactSemanticGeneration] { &self.generations }
+    pub(crate) fn generations(&self) -> &[StagedArtifactSemanticGeneration] {
+        &self.generations
+    }
 
     /// Universe semantic snapshot retained inside the same composed authority.
     /// Production composition guarantees exactly one Universe-owned generation.
@@ -103,12 +115,6 @@ impl ComposedArtifactSemanticBase {
         )?;
         Ok(SemanticWorkspaceSession::from_external_artifact_base(workspace, Arc::new(seed)))
     }
-
-    /// Exact semantic generation owning one externally provided module.
-    pub(crate) fn generation_for_module(&self, module: &ModuleId) -> Option<&StagedArtifactSemanticGeneration> {
-        let origin = self.modules.origin(module)?;
-        self.generations.get(origin.index())
-    }
 }
 
 /// Validated portable compiler products, prior to native ID relocation.
@@ -119,7 +125,6 @@ pub(crate) struct StagedTeloscCompilerWire {
     pub module_world: ModuleWorldV5,
     pub semantic_world: SemanticWorldV4,
     pub query_image: QueryImageV4,
-    pub metadata: MetadataSectionV1,
 }
 
 impl StagedTeloscCompilerWire {
@@ -136,27 +141,29 @@ impl StagedTeloscCompilerWire {
         use super::telosc_dependency_plan::{PackageDependencyNode, plan_package_dependencies};
 
         let mut plan_budget = allocations.child(allocations.remaining());
-        let mut nodes = plan_budget.vector::<PackageDependencyNode<'_>>(artifacts.len())
+        let mut nodes = plan_budget
+            .vector::<PackageDependencyNode<'_>>(artifacts.len())
             .map_err(ArtifactError::Allocation)?;
         for artifact in artifacts {
             if !matches!(&artifact.header.package_identity, TeloscPackageIdentity::Package { .. }) {
                 return Err(ArtifactError::from(ValidationError::IncompatibleWorld(
                     "artifact dependency plan requires exact package identities".into(),
-                )).into());
+                ))
+                .into());
             }
             let wire = &artifact.module_world;
-            let root = wire.modules.get(wire.entry.0 as usize).ok_or_else(|| {
-                ArtifactError::from(ValidationError::ReferentialIntegrity("missing package artifact entry module".into()))
-            })?;
+            let root = wire
+                .modules
+                .get(wire.entry.0 as usize)
+                .ok_or_else(|| ArtifactError::from(ValidationError::ReferentialIntegrity("missing package artifact entry module".into())))?;
             if !root.identity.path.is_empty() || !artifact.header.package_identity.matches_project(&root.identity.project) {
                 return Err(ArtifactError::from(ValidationError::ReferentialIntegrity(
                     "package artifact header does not own its root module".into(),
-                )).into());
+                ))
+                .into());
             }
             if wire.modules.iter().any(|module| module.identity.project != root.identity.project) {
-                return Err(ArtifactError::from(ValidationError::ReferentialIntegrity(
-                    "package artifact embeds a foreign module owner".into(),
-                )).into());
+                return Err(ArtifactError::from(ValidationError::ReferentialIntegrity("package artifact embeds a foreign module owner".into())).into());
             }
             nodes.push(PackageDependencyNode {
                 owner: &root.identity.project,
@@ -187,14 +194,7 @@ impl StagedTeloscCompilerWire {
             ));
         }
         let projects = Arc::clone(universe.modules().projects());
-        Self::compose_artifact_semantic_base_impl(
-            artifacts,
-            projects.as_ref(),
-            Some(universe),
-            resolver,
-            limits,
-            allocations,
-        )
+        Self::compose_artifact_semantic_base_impl(artifacts, projects.as_ref(), Some(universe), resolver, limits, allocations)
     }
 
     /// Like [`Self::compose_artifact_semantic_base`], over a caller catalog
@@ -238,14 +238,7 @@ impl StagedTeloscCompilerWire {
         limits: &ValidationLimits,
         allocations: &mut AllocationBudget,
     ) -> Result<ComposedArtifactSemanticBase, TeloscStagingError> {
-        Self::compose_artifact_semantic_base_impl(
-            artifacts,
-            projects,
-            None,
-            resolver,
-            limits,
-            allocations,
-        )
+        Self::compose_artifact_semantic_base_impl(artifacts, projects, None, resolver, limits, allocations)
     }
 
     /// Internal composition transaction shared by the production Universe-rooted
@@ -265,20 +258,14 @@ impl StagedTeloscCompilerWire {
         let artifact_count = artifacts.len();
         let generation_count = artifact_count
             .checked_add(usize::from(universe.is_some()))
-            .ok_or_else(|| ArtifactError::from(ValidationError::ReferentialIntegrity(
-                "artifact generation count overflow".into(),
-            )))?;
-        let mut pending = composition_budget
-            .vector::<Option<Self>>(artifact_count)
-            .map_err(ArtifactError::Allocation)?;
+            .ok_or_else(|| ArtifactError::from(ValidationError::ReferentialIntegrity("artifact generation count overflow".into())))?;
+        let mut pending = composition_budget.vector::<Option<Self>>(artifact_count).map_err(ArtifactError::Allocation)?;
         for artifact in artifacts {
             pending.push(Some(artifact));
         }
 
         let mut project_candidate = projects.clone();
-        let mut receiving_types = universe
-            .as_ref()
-            .map_or_else(TypeStore::new, |image| image.snapshot().store.as_ref().clone());
+        let mut receiving_types = universe.as_ref().map_or_else(TypeStore::new, |image| image.snapshot().store.as_ref().clone());
         let mut receiving_static_values = universe
             .as_ref()
             .map_or_else(StaticValueStore::new, |image| image.snapshot().static_values.as_ref().clone());
@@ -295,14 +282,11 @@ impl StagedTeloscCompilerWire {
             if !project_candidate.preserves_authority_of(universe.modules().projects()) {
                 return Err(ArtifactError::from(ValidationError::ReferentialIntegrity(
                     "loaded Universe artifact project authority does not match composition base".into(),
-                )).into());
+                ))
+                .into());
             }
-            let fingerprints = universe
-                .dependency_fingerprints()
-                .clone_with_allocation_budget(&mut composition_budget)?;
-            let fingerprints = composition_budget
-                .arc(fingerprints)
-                .map_err(ArtifactError::Allocation)?;
+            let fingerprints = universe.dependency_fingerprints().clone_with_allocation_budget(&mut composition_budget)?;
+            let fingerprints = composition_budget.arc(fingerprints).map_err(ArtifactError::Allocation)?;
             worlds.push(Arc::clone(universe.modules()));
             generations.push(StagedArtifactSemanticGeneration {
                 world: universe.world().clone(),
@@ -314,19 +298,24 @@ impl StagedTeloscCompilerWire {
         }
 
         for index in order {
-            let artifact = pending
-                .get_mut(index)
-                .and_then(Option::take)
-                .ok_or_else(|| ArtifactError::from(ValidationError::ReferentialIntegrity(
+            let artifact = pending.get_mut(index).and_then(Option::take).ok_or_else(|| {
+                ArtifactError::from(ValidationError::ReferentialIntegrity(
                     "package artifact dependency plan selected an invalid or repeated slot".into(),
-                )))?;
+                ))
+            })?;
             // Prefix admission: this artifact may resolve external owners only
             // against generations already authenticated and admitted above.
             let prefix = ExternalModuleAuthoritySet::from_worlds(Arc::new(project_candidate.clone()), worlds.clone())
                 .map_err(|error| ArtifactError::from(ValidationError::ReferentialIntegrity(error)))?;
             let upstream_witness_fingerprints = generations
                 .iter()
-                .flat_map(|generation| generation.snapshot.conformance_witness_plans.iter().map(|(id, plan)| (id.clone(), plan.fingerprint)))
+                .flat_map(|generation| {
+                    generation
+                        .snapshot
+                        .conformance_witness_plans
+                        .iter()
+                        .map(|(id, plan)| (id.clone(), plan.fingerprint))
+                })
                 .collect::<Vec<_>>();
             let generation = artifact.stage_package_semantic_generation_into_shared_stores(
                 &project_candidate,
@@ -342,7 +331,8 @@ impl StagedTeloscCompilerWire {
             if !next_projects.preserves_authority_of(&project_candidate) {
                 return Err(ArtifactError::from(ValidationError::ReferentialIntegrity(
                     "package artifact import replaced previously validated project authority".into(),
-                )).into());
+                ))
+                .into());
             }
             project_candidate = next_projects;
             worlds.push(Arc::clone(&generation.modules));
@@ -352,12 +342,11 @@ impl StagedTeloscCompilerWire {
         if pending.iter().any(Option::is_some) {
             return Err(ArtifactError::from(ValidationError::ReferentialIntegrity(
                 "package artifact dependency plan did not consume every artifact".into(),
-            )).into());
+            ))
+            .into());
         }
 
-        let final_projects = composition_budget
-            .arc(project_candidate)
-            .map_err(ArtifactError::Allocation)?;
+        let final_projects = composition_budget.arc(project_candidate).map_err(ArtifactError::Allocation)?;
         let module_set = ExternalModuleAuthoritySet::from_worlds(Arc::clone(&final_projects), worlds)
             .map_err(|error| ArtifactError::from(ValidationError::ReferentialIntegrity(error)))?;
         let modules = composition_budget.arc(module_set).map_err(ArtifactError::Allocation)?;
@@ -368,11 +357,7 @@ impl StagedTeloscCompilerWire {
         // shared stores. Revalidate all retained query images against that
         // final lineage before publishing any composed authority.
         for generation in &generations {
-            generation.queries.reader(
-                &generation.world,
-                type_store.as_ref(),
-                static_values.as_ref(),
-            )?;
+            generation.queries.reader(&generation.world, type_store.as_ref(), static_values.as_ref())?;
         }
 
         // Query ownership is exact and singular just like module ownership.
@@ -382,20 +367,20 @@ impl StagedTeloscCompilerWire {
             for right_index in (left_index + 1)..generations.len() {
                 let mut left = generations[left_index].queries.entries().peekable();
                 let mut right = generations[right_index].queries.entries().peekable();
-                loop {
-                    match (left.peek(), right.peek()) {
-                        (Some((left_key, _)), Some((right_key, _))) => {
-                            match left_key.cmp(right_key) {
-                                std::cmp::Ordering::Less => { left.next(); }
-                                std::cmp::Ordering::Greater => { right.next(); }
-                                std::cmp::Ordering::Equal => {
-                                    return Err(ArtifactError::from(ValidationError::ReferentialIntegrity(
-                                        "query key is owned by multiple immutable artifacts".into(),
-                                    )).into());
-                                }
-                            }
+                while let (Some((left_key, _)), Some((right_key, _))) = (left.peek(), right.peek()) {
+                    match left_key.cmp(right_key) {
+                        std::cmp::Ordering::Less => {
+                            left.next();
                         }
-                        _ => break,
+                        std::cmp::Ordering::Greater => {
+                            right.next();
+                        }
+                        std::cmp::Ordering::Equal => {
+                            return Err(ArtifactError::from(ValidationError::ReferentialIntegrity(
+                                "query key is owned by multiple immutable artifacts".into(),
+                            ))
+                            .into());
+                        }
                     }
                 }
             }
@@ -405,22 +390,17 @@ impl StagedTeloscCompilerWire {
             .vector::<ExternalSemanticQueryGeneration>(generations.len())
             .map_err(ArtifactError::Allocation)?;
         for generation in &generations {
-            query_generations.push(
-                ExternalSemanticQueryGeneration::from_validated_parts_with_allocation_budget(
-                    &generation.world,
-                    Arc::clone(&generation.snapshot),
-                    Arc::clone(&generation.queries),
-                    Arc::clone(&generation.fingerprints),
-                    type_store.as_ref(),
-                    static_values.as_ref(),
-                    &mut composition_budget,
-                )?,
-            );
+            query_generations.push(ExternalSemanticQueryGeneration::from_validated_parts_with_allocation_budget(
+                &generation.world,
+                Arc::clone(&generation.snapshot),
+                Arc::clone(&generation.queries),
+                Arc::clone(&generation.fingerprints),
+                type_store.as_ref(),
+                static_values.as_ref(),
+                &mut composition_budget,
+            )?);
         }
-        let query_catalogue = ExternalSemanticQueryCatalogue::from_generations_with_allocation_budget(
-            query_generations,
-            &mut composition_budget,
-        )?;
+        let query_catalogue = ExternalSemanticQueryCatalogue::from_generations_with_allocation_budget(query_generations, &mut composition_budget)?;
         let query_catalogue = composition_budget.arc(query_catalogue).map_err(ArtifactError::Allocation)?;
 
         let base = ComposedArtifactSemanticBase {
@@ -438,17 +418,15 @@ impl StagedTeloscCompilerWire {
     /// Decode one compiler-capable artifact without granting it semantic,
     /// module, or executable ownership. All allocations share the caller's
     /// cumulative transaction budget.
-    pub(crate) fn decode(
-        bytes: &[u8],
-        limits: &ValidationLimits,
-        allocations: &mut AllocationBudget,
-    ) -> Result<Self, TeloscStagingError> {
+    pub(crate) fn decode(bytes: &[u8], limits: &ValidationLimits, allocations: &mut AllocationBudget) -> Result<Self, TeloscStagingError> {
         // Private decode transaction: any failure rolls back budget authority
         // as well as withholding all partially reconstructed wire products.
         let mut decode_budget = allocations.child(allocations.remaining());
         let container = TeloscContainerView::parse_with_allocation_budget(bytes, limits, &mut decode_budget)?;
         let sections = StagedCompilerSections::from_container(&container)?;
-        let header = container.header().clone_with_allocation_budget(&mut decode_budget)
+        let header = container
+            .header()
+            .clone_with_allocation_budget(&mut decode_budget)
             .map_err(ArtifactError::Allocation)?;
         let module_world = ModuleWorldV5::decode_any_with_allocation_budget(sections.module_world, limits, &mut decode_budget)?;
         let semantic_world = SemanticWorldV4::decode_with_allocation_budget(sections.semantic_world, limits, &mut decode_budget)?;
@@ -463,9 +441,15 @@ impl StagedTeloscCompilerWire {
         if metadata.package_digest != *header.package_identity.digest().as_bytes() {
             return Err(ArtifactError::from(ValidationError::IncompatibleWorld(
                 "metadata package digest does not match artifact header identity".into(),
-            )).into());
+            ))
+            .into());
         }
-        let staged = Self { header, module_world, semantic_world, query_image, metadata };
+        let staged = Self {
+            header,
+            module_world,
+            semantic_world,
+            query_image,
+        };
         allocations.commit_child(decode_budget).map_err(ArtifactError::Allocation)?;
         Ok(staged)
     }
@@ -474,6 +458,10 @@ impl StagedTeloscCompilerWire {
     /// package in one private transaction. On failure no session authority is
     /// published. The result must not be combined with another independently
     /// imported artifact as though their native store IDs shared a lineage.
+    #[allow(
+        dead_code,
+        reason = "ARTF001 retains the atomic package import entry point until composed snapshot publication is wired"
+    )]
     pub(crate) fn stage_package_semantic_generation(
         self,
         projects: &ProjectUniverse,
@@ -545,6 +533,10 @@ impl StagedTeloscCompilerWire {
     ///
     /// Static values remain package-local in this A4 increment, so the returned
     /// generation is still private and not a composed workspace authority.
+    #[allow(
+        dead_code,
+        reason = "ARTF001 retains the atomic package import entry point until shared-store snapshot publication is wired"
+    )]
     pub(crate) fn stage_package_semantic_generation_into_type_store(
         self,
         projects: &ProjectUniverse,
@@ -564,15 +556,14 @@ impl StagedTeloscCompilerWire {
         let mut type_candidate = receiving_types.clone();
         let module_products = self.stage_package_modules(projects, None, resolver, limits, &mut generation_budget)?;
         let modules = generation_budget.arc(module_products).map_err(ArtifactError::Allocation)?;
-        let parts =
-            validate_and_import_semantic_world_into_type_store_with_module_world_and_project_universe_and_allocation_budget(
-                self.semantic_world,
-                &self.module_world,
-                modules.linked().universe.as_ref(),
-                &mut type_candidate,
-                limits,
-                &mut generation_budget,
-            )?;
+        let parts = validate_and_import_semantic_world_into_type_store_with_module_world_and_project_universe_and_allocation_budget(
+            self.semantic_world,
+            &self.module_world,
+            modules.linked().universe.as_ref(),
+            &mut type_candidate,
+            limits,
+            &mut generation_budget,
+        )?;
         let header = self.header;
         let compatibility = phalcom_compiler_artifact::CanonicalCompatibilityIdentity {
             package: header.package_identity,
@@ -616,6 +607,10 @@ impl StagedTeloscCompilerWire {
     /// Completes one package import against shared receiving type and
     /// static-value generations. Both caller-visible stores are replaced only
     /// after module, semantic, query, reader, and allocation validation commit.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "Atomic import requires distinct project, prefix, resolver, type, static, witness, limit, and budget authorities"
+    )]
     pub(crate) fn stage_package_semantic_generation_into_shared_stores(
         self,
         projects: &ProjectUniverse,
@@ -636,17 +631,16 @@ impl StagedTeloscCompilerWire {
         let mut static_candidate = receiving_static_values.clone();
         let module_products = self.stage_package_modules(projects, Some(prefix), resolver, limits, &mut generation_budget)?;
         let modules = generation_budget.arc(module_products).map_err(ArtifactError::Allocation)?;
-        let parts =
-            validate_and_import_semantic_world_into_shared_stores_with_module_world_and_project_universe_and_allocation_budget(
-                self.semantic_world,
-                &self.module_world,
-                modules.linked().universe.as_ref(),
-                &mut type_candidate,
-                &mut static_candidate,
-                upstream_witness_fingerprints,
-                limits,
-                &mut generation_budget,
-            )?;
+        let parts = validate_and_import_semantic_world_into_shared_stores_with_module_world_and_project_universe_and_allocation_budget(
+            self.semantic_world,
+            &self.module_world,
+            modules.linked().universe.as_ref(),
+            &mut type_candidate,
+            &mut static_candidate,
+            upstream_witness_fingerprints,
+            limits,
+            &mut generation_budget,
+        )?;
 
         let header = self.header;
         let compatibility = phalcom_compiler_artifact::CanonicalCompatibilityIdentity {
@@ -709,7 +703,8 @@ impl StagedTeloscCompilerWire {
         if !matches!(&self.header.package_identity, TeloscPackageIdentity::Package { .. }) {
             return Err(ArtifactError::from(ValidationError::IncompatibleWorld(
                 "ordinary package module staging requires a package artifact identity".into(),
-            )).into());
+            ))
+            .into());
         }
         let mut module_budget = allocations.child(allocations.remaining());
         let portable = &self.module_world;
@@ -721,11 +716,14 @@ impl StagedTeloscCompilerWire {
             resolver,
         )?;
         let modules = match prefix {
-            Some(prefix) => phalcom_modules::compiler_artifact::load_module_world_with_prefix_authority(
-                portable, limits, &mut module_budget, candidate, prefix,
-            )?,
+            Some(prefix) => {
+                phalcom_modules::compiler_artifact::load_module_world_with_prefix_authority(portable, limits, &mut module_budget, candidate, prefix)?
+            }
             None => phalcom_modules::compiler_artifact::load_module_world_with_project_catalog_and_allocation_budget(
-                portable, limits, &mut module_budget, candidate,
+                portable,
+                limits,
+                &mut module_budget,
+                candidate,
             )?,
         };
         allocations.commit_child(module_budget).map_err(ArtifactError::Allocation)?;
@@ -740,10 +738,7 @@ mod staging_transaction_tests {
     struct NoPackageReceipts;
 
     impl TrustedPackageResolver for NoPackageReceipts {
-        fn package_authority_receipt(
-            &self,
-            _: &phalcom_type_meta::identity::StableProjectRef,
-        ) -> Option<phalcom_modules::ValidatedPackageAuthorityReceipt> {
+        fn package_authority_receipt(&self, _: &phalcom_type_meta::identity::StableProjectRef) -> Option<phalcom_modules::ValidatedPackageAuthorityReceipt> {
             None
         }
     }

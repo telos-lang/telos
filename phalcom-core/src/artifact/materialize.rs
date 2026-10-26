@@ -24,9 +24,7 @@ fn internal(message: impl Into<String>) -> PhError {
     RuntimeError::Internal(message.into()).into()
 }
 
-pub(crate) fn bootstrap_vm(
-    artifact: &crate::modules::canonical_artifact::LoadedUniverseArtifact,
-) -> Result<VM, VmBootstrapError> {
+pub(crate) fn bootstrap_vm(artifact: &crate::modules::canonical_artifact::LoadedUniverseArtifact) -> Result<VM, VmBootstrapError> {
     bootstrap_vm_with_output(artifact, Box::new(crate::vm::StdoutOutput))
 }
 
@@ -50,8 +48,7 @@ pub(crate) fn bootstrap_vm_with_output(
     vm.materialize_universe_artifact_linkage(&artifact.formal_image)
         .map_err(VmBootstrapError::Runtime)?;
     ExecutableMaterializer::new(&mut vm, executable).install().map_err(VmBootstrapError::Runtime)?;
-    crate::native::install::install_source_owned_primitives_from_artifact(&mut vm, &executable.image().native_anchors)
-        .map_err(VmBootstrapError::Runtime)?;
+    crate::native::install::install_source_owned_primitives_from_artifact(&mut vm, &executable.image().native_anchors).map_err(VmBootstrapError::Runtime)?;
     vm.bind_native_error_constructors();
     vm.bind_canonical_variant_aliases()?;
     vm.sync_universe_class_aliases()?;
@@ -156,11 +153,7 @@ impl<'a> ExecutableMaterializer<'a> {
             for class in classes {
                 self.vm.bind_metadata_for_class(class)?;
             }
-            self.vm
-                .module_registry
-                .get_mut(&module_id)
-                .expect("artifact module remains registered")
-                .state = crate::modules::registry::ModuleState::Initialized;
+            self.vm.module_registry.get_mut(&module_id).expect("artifact module remains registered").state = crate::modules::registry::ModuleState::Initialized;
             self.vm.bind_canonical_variant_aliases().map_err(|error| internal(error.to_string()))?;
         }
 
@@ -200,8 +193,7 @@ impl<'a> ExecutableMaterializer<'a> {
                 let key_name = role
                     .strip_prefix("universe:")
                     .ok_or_else(|| internal(format!("invalid primordial role {role}")))?;
-                let key = phalcom_native_meta::UniverseKey::from_name(key_name)
-                    .ok_or_else(|| internal(format!("unknown primordial role {role}")))?;
+                let key = phalcom_native_meta::UniverseKey::from_name(key_name).ok_or_else(|| internal(format!("unknown primordial role {role}")))?;
                 let class = self.vm.universe.classes.resolve(key);
                 let target = match recipe.class.side {
                     StableDispatchSide::Instance => class,
@@ -286,10 +278,7 @@ impl<'a> ExecutableMaterializer<'a> {
             .image
             .classes
             .iter()
-            .filter(|recipe| {
-                recipe.class.side == StableDispatchSide::Instance
-                    && matches!(&recipe.allocation, PortableClassAllocationV1::SourceDeclared)
-            })
+            .filter(|recipe| recipe.class.side == StableDispatchSide::Instance && matches!(&recipe.allocation, PortableClassAllocationV1::SourceDeclared))
             .map(|recipe| recipe.class.declaration.clone())
             .collect::<Vec<_>>();
         let mut active = BTreeSet::new();
@@ -425,11 +414,13 @@ impl<'a> ExecutableMaterializer<'a> {
             .semantic_pools
             .get(row.semantics.0 as usize)
             .ok_or_else(|| internal(format!("artifact semantic pool {} is absent", row.semantics.0)))?;
-        chunk.executable_semantics =
-            super::semantic_materialize::materialize_semantic_pool(self.vm, semantic_pool, &row.constants)?;
+        chunk.executable_semantics = super::semantic_materialize::materialize_semantic_pool(self.vm, semantic_pool, &row.constants)?;
         for (index, instruction) in row.code.into_iter().enumerate() {
             let span = row.spans.get(index).map_or_else(SourceRange::default, |span| {
-                SourceRange::new(usize::try_from(span.start).unwrap_or(usize::MAX), usize::try_from(span.end).unwrap_or(usize::MAX))
+                SourceRange::new(
+                    usize::try_from(span.start).unwrap_or(usize::MAX),
+                    usize::try_from(span.end).unwrap_or(usize::MAX),
+                )
             });
             chunk.add_instruction(instruction.into(), span);
         }
@@ -445,8 +436,14 @@ impl<'a> ExecutableMaterializer<'a> {
                 .upvalues
                 .into_iter()
                 .map(|capture| match capture {
-                    UpvalueCaptureV1::Local(index) => UpvalueDescriptor { is_local: true, index: index as usize },
-                    UpvalueCaptureV1::Upvalue(index) => UpvalueDescriptor { is_local: false, index: index as usize },
+                    UpvalueCaptureV1::Local(index) => UpvalueDescriptor {
+                        is_local: true,
+                        index: index as usize,
+                    },
+                    UpvalueCaptureV1::Upvalue(index) => UpvalueDescriptor {
+                        is_local: false,
+                        index: index as usize,
+                    },
                 })
                 .collect(),
             arity: row.arity as usize,
@@ -496,7 +493,13 @@ impl<'a> ExecutableMaterializer<'a> {
             ConstantRecipeV1::Class { reference } => Value::obj(self.resolve_class(&reference)?),
             ConstantRecipeV1::Module { module } => {
                 let id = phalcom_semantic::metadata::stable_identity::from_stable_module(&module).map_err(internal)?;
-                Value::obj(self.vm.module_registry.get(&id).ok_or_else(|| internal(format!("artifact module {id} is absent")))?.object)
+                Value::obj(
+                    self.vm
+                        .module_registry
+                        .get(&id)
+                        .ok_or_else(|| internal(format!("artifact module {id} is absent")))?
+                        .object,
+                )
             }
             ConstantRecipeV1::ClosureTemplate {
                 prototype,
@@ -505,7 +508,12 @@ impl<'a> ExecutableMaterializer<'a> {
                 super_anchor,
             } => {
                 let module_id = phalcom_semantic::metadata::stable_identity::from_stable_module(&module).map_err(internal)?;
-                let module = self.vm.module_registry.get(&module_id).ok_or_else(|| internal(format!("artifact module {module_id} is absent")))?.object;
+                let module = self
+                    .vm
+                    .module_registry
+                    .get(&module_id)
+                    .ok_or_else(|| internal(format!("artifact module {module_id} is absent")))?
+                    .object;
                 let lexical_class = lexical_class.as_ref().map(|class| self.resolve_class(class)).transpose()?;
                 let super_anchor = super_anchor.as_ref().map(|class| self.resolve_class(class)).transpose()?;
                 Value::obj(self.materialize_closure(prototype, module, lexical_class, super_anchor)?)
@@ -525,10 +533,7 @@ impl<'a> ExecutableMaterializer<'a> {
                 labels,
                 labeled_values,
             } => {
-                let positionals = positionals
-                    .into_iter()
-                    .map(|id| self.materialize_constant(id))
-                    .collect::<PhResult<Vec<_>>>()?;
+                let positionals = positionals.into_iter().map(|id| self.materialize_constant(id)).collect::<PhResult<Vec<_>>>()?;
                 let labeled_values = labeled_values
                     .into_iter()
                     .map(|id| self.materialize_constant(id))
@@ -541,10 +546,7 @@ impl<'a> ExecutableMaterializer<'a> {
                 crate::product::finish_tuple_value(self.vm, positionals, labeled)?
             }
             ConstantRecipeV1::Record { labels, values } => {
-                let values = values
-                    .into_iter()
-                    .map(|id| self.materialize_constant(id))
-                    .collect::<PhResult<Vec<_>>>()?;
+                let values = values.into_iter().map(|id| self.materialize_constant(id)).collect::<PhResult<Vec<_>>>()?;
                 crate::product::finish_record(
                     self.vm,
                     labels
@@ -560,10 +562,7 @@ impl<'a> ExecutableMaterializer<'a> {
                 labels,
                 labeled_values,
             } => {
-                let positionals = positionals
-                    .into_iter()
-                    .map(|id| self.materialize_constant(id))
-                    .collect::<PhResult<Vec<_>>>()?;
+                let positionals = positionals.into_iter().map(|id| self.materialize_constant(id)).collect::<PhResult<Vec<_>>>()?;
                 let labeled_values = labeled_values
                     .into_iter()
                     .map(|id| self.materialize_constant(id))
@@ -595,7 +594,11 @@ impl<'a> ExecutableMaterializer<'a> {
 
     fn materialize_method(&mut self, recipe: MethodRecipeV1) -> PhResult<crate::heap::ObjRef> {
         if let MethodBodyV1::Native { anchor } = recipe.body {
-            let anchor = self.image.native_anchors.get(anchor.0 as usize).ok_or_else(|| internal("artifact native anchor is absent"))?;
+            let anchor = self
+                .image
+                .native_anchors
+                .get(anchor.0 as usize)
+                .ok_or_else(|| internal("artifact native anchor is absent"))?;
             let owner = self.resolve_class(&anchor.owner)?;
             let selector = self.vm.interner.intern(&anchor.signature.selector);
             return self
@@ -606,7 +609,10 @@ impl<'a> ExecutableMaterializer<'a> {
                 .ok_or_else(|| internal(format!("installed native method {} is absent", anchor.binding_key)));
         }
         let MethodBodyV1::Closure { template } = recipe.body else { unreachable!() };
-        let closure = self.materialize_constant(template)?.as_obj().ok_or_else(|| internal("artifact method template is not an object"))?;
+        let closure = self
+            .materialize_constant(template)?
+            .as_obj()
+            .ok_or_else(|| internal("artifact method template is not an object"))?;
         let holder = recipe.holder.as_ref().map(|class| self.resolve_class(class)).transpose()?;
         let access_owner = recipe.access_owner.as_ref().map(|class| self.resolve_class(class)).transpose()?;
         let mut method = MethodObject::new(signature(self.vm, recipe.signature), MethodKind::Closure(closure), holder);
@@ -668,7 +674,12 @@ fn signature(vm: &mut VM, signature: MethodSignatureV1) -> Signature {
         MethodSignatureKindV1::SubscriptSet { slots } => SignatureKind::SubscriptSet(slots),
     };
     let rest = signature.rest.map(|rest| {
-        let labels = rest.fixed_labels.iter().map(|label| vm.interner.intern(label)).collect::<Vec<_>>().into_boxed_slice();
+        let labels = rest
+            .fixed_labels
+            .iter()
+            .map(|label| vm.interner.intern(label))
+            .collect::<Vec<_>>()
+            .into_boxed_slice();
         let mode = match rest.mode {
             RestModeV1::Positional { param_index } => RestMode::Positional { param_index },
             RestModeV1::Labeled { param_index } => RestMode::Labeled { param_index },
@@ -718,5 +729,5 @@ fn portable_selector_pattern(
         pattern.suffix.into_iter().map(slot).collect::<Vec<_>>(),
         pattern.has_gap,
     )
-        .map_err(|error| internal(error.to_string()))
+    .map_err(|error| internal(error.to_string()))
 }

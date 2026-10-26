@@ -132,8 +132,20 @@ impl InspectReport {
         let quote = |text: &str| format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""));
         let mut members = Vec::new();
         if matches!(topic, Topic::All | Topic::Header) {
-            let schemas = self.header.schemas.iter().map(|(name, value)| format!("{}:{value}", quote(name))).collect::<Vec<_>>().join(",");
-            let digests = self.header.digests.iter().map(|(name, digest)| format!("{}:{}", quote(name), quote(digest))).collect::<Vec<_>>().join(",");
+            let schemas = self
+                .header
+                .schemas
+                .iter()
+                .map(|(name, value)| format!("{}:{value}", quote(name)))
+                .collect::<Vec<_>>()
+                .join(",");
+            let digests = self
+                .header
+                .digests
+                .iter()
+                .map(|(name, digest)| format!("{}:{}", quote(name), quote(digest)))
+                .collect::<Vec<_>>()
+                .join(",");
             members.push(format!(
                 "\"header\":{{\"package\":{},\"capabilities\":{},\"schemas\":{{{schemas}}},\"digests\":{{{digests}}}}}",
                 quote(&self.header.package),

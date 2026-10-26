@@ -33,16 +33,14 @@ mod modules_package_artifact;
 mod modules_package_chain;
 #[path = "modules/package_documentation.rs"]
 mod modules_package_documentation;
-#[path = "modules/universe_artifact_store.rs"]
-mod modules_universe_artifact_store;
-#[path = "modules/plan_parity.rs"]
-mod modules_plan_parity;
 #[path = "modules/package_info.rs"]
 mod modules_package_info;
 #[path = "modules/parity.rs"]
 mod modules_parity;
 #[path = "modules/parse_package.rs"]
 mod modules_parse_package;
+#[path = "modules/plan_parity.rs"]
+mod modules_plan_parity;
 #[path = "modules/project_reflection.rs"]
 mod modules_project_reflection;
 #[path = "modules/reflection.rs"]
@@ -53,6 +51,8 @@ mod modules_slotmap_package;
 mod modules_telogue_project;
 #[path = "modules/universe.rs"]
 mod modules_universe;
+#[path = "modules/universe_artifact_store.rs"]
+mod modules_universe_artifact_store;
 #[path = "native/contracts.rs"]
 mod native_surface_contracts;
 #[path = "object_model/invariants.rs"]

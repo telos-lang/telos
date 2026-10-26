@@ -168,9 +168,8 @@ pub use resolver::LinkedTypeResolver;
 pub use scope::ScopeTable;
 pub use semantic_shard::ModuleSemanticStructureShard;
 pub use session::{
-    PriorGeneration, ResumeRejected,
-    SemanticPublicationEffects, SemanticUpdateFailure, SemanticUpdateStats, SemanticWorkspacePublication, SemanticWorkspaceSession, SemanticWorkspaceUpdate,
-    SemanticWorkspaceUpdateError,
+    PriorGeneration, ResumeRejected, SemanticPublicationEffects, SemanticUpdateFailure, SemanticUpdateStats, SemanticWorkspacePublication,
+    SemanticWorkspaceSession, SemanticWorkspaceUpdate, SemanticWorkspaceUpdateError,
 };
 pub use signature::{
     CallableParameterSemantic, CallableSemanticSignature, CallableSignatureTable, ConstructorInitializationProduct, ConstructorInitializationTable,
@@ -211,9 +210,7 @@ pub use traits::{
 pub use type_alias::{TypeAliasInfo, TypeAliasTable};
 pub use workspace_inputs::*;
 
-pub use artifact::{
-    CompilerArtifactImage, decode_and_validate_artifact, encode_artifact,
-};
+pub use artifact::{CompilerArtifactImage, decode_and_validate_artifact, encode_artifact};
 pub use field_key::{FieldKey, FieldKeyKind};
 pub use scalar::StaticInt;
 pub use source::ParsedSourceUnit;

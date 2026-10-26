@@ -139,12 +139,7 @@ pub fn embedded_universe_source_digest() -> ArtifactDigest {
 /// Builds the Universe artifact using the incremental engine.
 ///
 /// When `force_cold` is false, runs `ensure` semantics (disposition `Unchanged` if fresh).
-pub fn build_universe_artifact(
-    state_dir: &Path,
-    output: &Path,
-    force_cold: bool,
-    explain: bool,
-) -> Result<BuildReport, BuildError> {
+pub fn build_universe_artifact(state_dir: &Path, output: &Path, force_cold: bool, explain: bool) -> Result<BuildReport, BuildError> {
     let universe_root = phalcom_modules::builtin::universe_source_root();
     let request = BuildRequest {
         package_root: &universe_root,
@@ -159,15 +154,17 @@ pub fn build_universe_artifact(
         producer_override: None,
     };
     let builder = IncrementalBuilder::new();
-    let report = builder.build_with_validated_incremental_compiler(&request, |req, _staging, prior| {
-        compile_universe_candidate(prior, &ValidationLimits::default(), req.producer_fingerprints().semantic.0)
-    }, |manifest, bytes| {
-        let loaded = load_universe_telosc_from_bytes(bytes, &ValidationLimits::default()).map_err(|error| error.to_string())?;
-        if !loaded.has_portable_executable() || loaded.header().source_digest != manifest.source_digest {
-            return Err("prior Universe lacks executable products or disagrees with its source manifest".into());
-        }
-        Ok(())
-    })?;
+    let report = builder.build_with_validated_incremental_compiler(
+        &request,
+        |req, _staging, prior| compile_universe_candidate(prior, &ValidationLimits::default(), req.producer_fingerprints().semantic.0),
+        |manifest, bytes| {
+            let loaded = load_universe_telosc_from_bytes(bytes, &ValidationLimits::default()).map_err(|error| error.to_string())?;
+            if !loaded.has_portable_executable() || loaded.header().source_digest != manifest.source_digest {
+                return Err("prior Universe lacks executable products or disagrees with its source manifest".into());
+            }
+            Ok(())
+        },
+    )?;
 
     if explain {
         eprintln!("universe: {:?} (generation {})", report.disposition, report.generation);
@@ -177,18 +174,15 @@ pub fn build_universe_artifact(
 }
 
 fn cold_universe_candidate(limits: &ValidationLimits, rejection: Option<String>, producer: [u8; 32]) -> Result<CompiledArtifact, String> {
-    let canonical = crate::modules::canonical_universe_program()
-        .map_err(|error| format!("canonical Universe build failed: {error}"))?;
+    let canonical = crate::modules::canonical_universe_program().map_err(|error| format!("canonical Universe build failed: {error}"))?;
     let mut phase_timings = canonical.phase_timings().clone();
 
     let t_encode = std::time::Instant::now();
-    let built = build_full_universe_telosc(canonical, limits)
-        .map_err(|error| format!("Universe artifact build failed: {error}"))?;
+    let built = build_full_universe_telosc(canonical, limits).map_err(|error| format!("Universe artifact build failed: {error}"))?;
     phase_timings.encode_ns = t_encode.elapsed().as_nanos() as u64;
 
     let t_val = std::time::Instant::now();
-    load_universe_telosc_from_bytes(&built.bytes, limits)
-        .map_err(|error| format!("Universe candidate validation failed: {error}"))?;
+    load_universe_telosc_from_bytes(&built.bytes, limits).map_err(|error| format!("Universe candidate validation failed: {error}"))?;
     phase_timings.validate_ns = t_val.elapsed().as_nanos() as u64;
 
     Ok(CompiledArtifact {
@@ -200,8 +194,7 @@ fn cold_universe_candidate(limits: &ValidationLimits, rejection: Option<String>,
         },
         warm_start_rejection: rejection,
         source_digest: None,
-        incremental_graph: phalcom_semantic::canonical_image::canonical_universe_incremental_graph()
-            .map(|graph| graph.encode_with_producer(&producer)),
+        incremental_graph: phalcom_semantic::canonical_image::canonical_universe_incremental_graph().map(|graph| graph.encode_with_producer(&producer)),
     })
 }
 
@@ -212,9 +205,14 @@ fn compile_universe_candidate(prior: Option<&PriorBuild<'_>>, limits: &Validatio
     // Build state is never authority: use the full consumer reader before
     // exposing reconstructed products to either the semantic or lowering lane.
     let loaded = match load_universe_telosc_from_bytes(prior.bytes, limits) {
-        Ok(loaded) if loaded.has_portable_executable()
-            && loaded.header().source_digest == prior.manifest.source_digest => loaded,
-        Ok(_) => return cold_universe_candidate(limits, Some("prior artifact disagrees with its manifest or lacks executable products".into()), producer),
+        Ok(loaded) if loaded.has_portable_executable() && loaded.header().source_digest == prior.manifest.source_digest => loaded,
+        Ok(_) => {
+            return cold_universe_candidate(
+                limits,
+                Some("prior artifact disagrees with its manifest or lacks executable products".into()),
+                producer,
+            );
+        }
         Err(error) => return cold_universe_candidate(limits, Some(error.to_string()), producer),
     };
     let mut prior_sources = BTreeMap::new();
@@ -252,13 +250,12 @@ fn compile_universe_candidate(prior: Option<&PriorBuild<'_>>, limits: &Validatio
         loaded.formal_image.clone()
     } else {
         let provider = UniverseSourceProvider::new();
-        let module_graph_changed = prior_sources.len() != provider.nodes().len()
-            || prior_sources.keys().any(|module| provider.source_text(module).is_err());
-        let generation = phalcom_semantic::PriorGeneration { image: loaded.formal_image.clone(), sources: prior_sources };
-        let mut session = match phalcom_semantic::SemanticWorkspaceSession::resume(
-            generation,
-            phalcom_semantic::identity::WorkspaceId::from_raw(1),
-        ) {
+        let module_graph_changed = prior_sources.len() != provider.nodes().len() || prior_sources.keys().any(|module| provider.source_text(module).is_err());
+        let generation = phalcom_semantic::PriorGeneration {
+            image: loaded.formal_image.clone(),
+            sources: prior_sources,
+        };
+        let mut session = match phalcom_semantic::SemanticWorkspaceSession::resume(generation, phalcom_semantic::identity::WorkspaceId::from_raw(1)) {
             Ok(session) => session.with_product_request(phalcom_semantic::request::SemanticProductRequest::canonical_compiler_image()),
             Err(error) => return cold_universe_candidate(limits, Some(error.to_string()), producer),
         };
@@ -270,23 +267,35 @@ fn compile_universe_candidate(prior: Option<&PriorBuild<'_>>, limits: &Validatio
             .map_err(|error| format!("incremental Universe analysis failed: {error}"))?;
         let sem_ns = t_sem.elapsed().as_nanos() as u64;
         // Universe owners are builtin, so an empty project universe suffices.
-        let graph = phalcom_semantic::incremental::capture_incremental_graph(
-            session.db(),
-            &phalcom_modules::project::ProjectUniverse::new(),
-            producer,
-        );
+        let graph = phalcom_semantic::incremental::capture_incremental_graph(session.db(), &phalcom_modules::project::ProjectUniverse::new(), producer);
         incremental_graph = Some(graph.encode());
         stats.phase_timings.semantic_ns = sem_ns;
 
         let recomputed = session.db().revision_recomputed_keys().cloned().collect::<std::collections::BTreeSet<_>>();
         let revalidated = session.db().revision_revalidated_keys().cloned().collect::<std::collections::BTreeSet<_>>();
-        let current = image.query_image().entries().map(|(key, _)| key.clone()).collect::<std::collections::BTreeSet<_>>();
+        let current = image
+            .query_image()
+            .entries()
+            .map(|(key, _)| key.clone())
+            .collect::<std::collections::BTreeSet<_>>();
         stats.queries_recomputed = query_kind_counts(recomputed.iter());
         stats.queries_revalidated = query_kind_counts(revalidated.iter());
-        stats.queries_reused = query_kind_counts(loaded.formal_image.query_image().entries()
-            .map(|(key, _)| key).filter(|key| current.contains(*key) && !recomputed.contains(*key) && !revalidated.contains(*key)));
-        stats.queries_retired = query_kind_counts(loaded.formal_image.query_image().entries()
-            .map(|(key, _)| key).filter(|key| !current.contains(*key)));
+        stats.queries_reused = query_kind_counts(
+            loaded
+                .formal_image
+                .query_image()
+                .entries()
+                .map(|(key, _)| key)
+                .filter(|key| current.contains(*key) && !recomputed.contains(*key) && !revalidated.contains(*key)),
+        );
+        stats.queries_retired = query_kind_counts(
+            loaded
+                .formal_image
+                .query_image()
+                .entries()
+                .map(|(key, _)| key)
+                .filter(|key| !current.contains(*key)),
+        );
 
         stats.provider_invocations = session.db().metrics().provider_invocations();
         stats.provider_wall_time_ns = session.db().metrics().provider_wall_time_ns();
@@ -306,14 +315,21 @@ fn compile_universe_candidate(prior: Option<&PriorBuild<'_>>, limits: &Validatio
         super::canonical_artifact::relower_full_universe_telosc(&canonical, prior.bytes, limits)
     } else {
         build_full_universe_telosc(&canonical, limits)
-    }.map_err(|error| format!("Universe artifact build failed: {error}"))?;
+    }
+    .map_err(|error| format!("Universe artifact build failed: {error}"))?;
     stats.phase_timings.encode_ns += t_encode.elapsed().as_nanos() as u64;
 
     let t_val = std::time::Instant::now();
     load_universe_telosc_from_bytes(&built.bytes, limits).map_err(|error| format!("Universe candidate validation failed: {error}"))?;
     stats.phase_timings.validate_ns += t_val.elapsed().as_nanos() as u64;
 
-    Ok(CompiledArtifact { bytes: built.bytes, stats, source_digest: None, warm_start_rejection: None, incremental_graph })
+    Ok(CompiledArtifact {
+        bytes: built.bytes,
+        stats,
+        source_digest: None,
+        warm_start_rejection: None,
+        incremental_graph,
+    })
 }
 
 fn query_kind_counts<'a>(keys: impl IntoIterator<Item = &'a phalcom_semantic::db::QueryKey>) -> BTreeMap<phalcom_semantic::db::QueryKind, usize> {
@@ -325,11 +341,7 @@ fn query_kind_counts<'a>(keys: impl IntoIterator<Item = &'a phalcom_semantic::db
 }
 
 /// Ensures the Universe artifact is up to date at `output`, building only if stale.
-pub fn ensure_universe_artifact(
-    state_dir: &Path,
-    output: &Path,
-    explain: bool,
-) -> Result<BuildReport, BuildError> {
+pub fn ensure_universe_artifact(state_dir: &Path, output: &Path, explain: bool) -> Result<BuildReport, BuildError> {
     build_universe_artifact(state_dir, output, false, explain)
 }
 
@@ -342,8 +354,7 @@ pub fn ensure_universe_artifact(
 /// write step.
 pub fn regenerate_universe_artifact(path: &Path) -> Result<Vec<u8>, String> {
     let state_dir = configured_universe_state_path();
-    let _report = build_universe_artifact(&state_dir, path, true, false)
-        .map_err(|error| format!("cannot regenerate Universe artifact: {error}"))?;
+    let _report = build_universe_artifact(&state_dir, path, true, false).map_err(|error| format!("cannot regenerate Universe artifact: {error}"))?;
     std::fs::read(path).map_err(|error| format!("cannot read regenerated {}: {error}", path.display()))
 }
 
@@ -364,14 +375,9 @@ fn regeneration_hint(path: &Path, state_dir: &Path) -> String {
 /// In addition to container validation and whole-package source digest comparison,
 /// when `state_dir` contains a current generation manifest for this artifact, checks
 /// that compiler producer fingerprints match the running binary.
-pub fn load_fresh(
-    path: &Path,
-    expected_source: ArtifactDigest,
-    state_dir: Option<&Path>,
-) -> Result<Arc<LoadedUniverseArtifact>, String> {
+pub fn load_fresh(path: &Path, expected_source: ArtifactDigest, state_dir: Option<&Path>) -> Result<Arc<LoadedUniverseArtifact>, String> {
     let bytes = std::fs::read(path).map_err(|error| format!("cannot read {}: {error}", path.display()))?;
-    let artifact = load_universe_telosc_from_bytes(&bytes, &ValidationLimits::default())
-        .map_err(|error| format!("cannot load {}: {error}", path.display()))?;
+    let artifact = load_universe_telosc_from_bytes(&bytes, &ValidationLimits::default()).map_err(|error| format!("cannot load {}: {error}", path.display()))?;
     if !artifact.has_portable_executable() {
         return Err(format!("{} has no portable executable section", path.display()));
     }
@@ -389,10 +395,7 @@ pub fn load_fresh(
                     if let Ok(manifest) = state.read_manifest(&current_id) {
                         if manifest.artifact_digest == ArtifactDigest::digest(&bytes) {
                             if manifest.producer_fingerprints != PRODUCER {
-                                return Err(format!(
-                                    "compiler producer fingerprints changed for {} (rebuild required)",
-                                    path.display()
-                                ));
+                                return Err(format!("compiler producer fingerprints changed for {} (rebuild required)", path.display()));
                             }
                         } else {
                             return Err(format!(
@@ -412,11 +415,7 @@ pub fn load_fresh(
 /// Checks whether `path` is fresh according to Universe sources and state directory.
 ///
 /// In strict mode, returns a formatted error containing the `telos universe ensure` hint.
-pub fn check_universe_artifact_freshness(
-    path: &Path,
-    state_dir: Option<&Path>,
-    strict: bool,
-) -> Result<Arc<LoadedUniverseArtifact>, String> {
+pub fn check_universe_artifact_freshness(path: &Path, state_dir: Option<&Path>, strict: bool) -> Result<Arc<LoadedUniverseArtifact>, String> {
     let expected_source = universe_source_digest();
     let state_path = state_dir.map(PathBuf::from).unwrap_or_else(configured_universe_state_path);
     match load_fresh(path, expected_source, Some(&state_path)) {
@@ -450,10 +449,9 @@ fn resolve_configured_universe_artifact() -> Option<Arc<LoadedUniverseArtifact>>
     }
 
     eprintln!("[phalcom] {stale}; refreshing {} via incremental engine", path.display());
-    ensure_universe_artifact(&state_dir, &path, false)
-        .unwrap_or_else(|error| panic!("cannot refresh Universe artifact {}: {error}", path.display()));
-    let artifact = load_universe_telosc(&path, &ValidationLimits::default())
-        .unwrap_or_else(|error| panic!("regenerated {} does not load: {error}", path.display()));
+    ensure_universe_artifact(&state_dir, &path, false).unwrap_or_else(|error| panic!("cannot refresh Universe artifact {}: {error}", path.display()));
+    let artifact =
+        load_universe_telosc(&path, &ValidationLimits::default()).unwrap_or_else(|error| panic!("regenerated {} does not load: {error}", path.display()));
     Some(artifact)
 }
 
@@ -476,27 +474,49 @@ mod incremental_regressions {
             super::super::canonical_artifact::write_full_universe_telosc(Path::new(&path), &cold)
                 .expect("save the freshly built cold fixture for focused consumer tests");
         }
-        let sources = canonical.compiler_image_view().unwrap().formal.sources().iter().map(|(module, unit)| {
-            (module.to_string(), ArtifactDigest::digest_domain(DOMAIN_SOURCE, unit.text.as_bytes()))
-        }).collect();
+        let sources = canonical
+            .compiler_image_view()
+            .unwrap()
+            .formal
+            .sources()
+            .iter()
+            .map(|(module, unit)| (module.to_string(), ArtifactDigest::digest_domain(DOMAIN_SOURCE, unit.text.as_bytes())))
+            .collect();
         let manifest = GenerationManifest {
             schema_version: MANIFEST_SCHEMA_VERSION,
-            package_name: "universe".into(), package_namespace: Some("universe".into()),
-            package_version: "0.1.0".into(), profile: "debug".into(), build_key: ArtifactDigest::ZERO,
-            artifact_digest: ArtifactDigest::digest(&cold.bytes), source_digest: universe_source_digest(),
-            module_fingerprints: sources, producer_fingerprints: PRODUCER, dependencies: Vec::new(), objects: Vec::new(),
+            package_name: "universe".into(),
+            package_namespace: Some("universe".into()),
+            package_version: "0.1.0".into(),
+            profile: "debug".into(),
+            build_key: ArtifactDigest::ZERO,
+            artifact_digest: ArtifactDigest::digest(&cold.bytes),
+            source_digest: universe_source_digest(),
+            module_fingerprints: sources,
+            producer_fingerprints: PRODUCER,
+            dependencies: Vec::new(),
+            objects: Vec::new(),
             incremental_graph_digest: None,
         };
         let cold_view = TeloscContainerView::parse(&cold.bytes, &limits).unwrap();
         for disposition in [Disposition::Reassembled, Disposition::Relowered, Disposition::Incremental] {
             let started = std::time::Instant::now();
-            let prior = PriorBuild { manifest: &manifest, bytes: &cold.bytes, disposition: disposition.clone(), incremental_graph: None };
-            let warmed = compile_universe_candidate(Some(&prior), &limits, PRODUCER.semantic.0)
-                .unwrap_or_else(|error| panic!("{disposition:?}: {error}"));
+            let prior = PriorBuild {
+                manifest: &manifest,
+                bytes: &cold.bytes,
+                disposition: disposition.clone(),
+                incremental_graph: None,
+            };
+            let warmed = compile_universe_candidate(Some(&prior), &limits, PRODUCER.semantic.0).unwrap_or_else(|error| panic!("{disposition:?}: {error}"));
             eprintln!("{disposition:?}: {:?}", started.elapsed());
             assert!(warmed.warm_start_rejection.is_none(), "{disposition:?} must use the prior");
             let warm_view = TeloscContainerView::parse(&warmed.bytes, &limits).unwrap();
-            for kind in [SectionKind::ModuleWorld, SectionKind::SemanticWorld, SectionKind::QueryImage, SectionKind::Metadata, SectionKind::Executable] {
+            for kind in [
+                SectionKind::ModuleWorld,
+                SectionKind::SemanticWorld,
+                SectionKind::QueryImage,
+                SectionKind::Metadata,
+                SectionKind::Executable,
+            ] {
                 let warm_section = warm_view.require_section(kind).unwrap();
                 let cold_section = cold_view.require_section(kind).unwrap();
                 if warm_section != cold_section {
@@ -504,13 +524,24 @@ mod incremental_regressions {
                     for (name, bytes) in [("cold", cold_section), ("warm", warm_section)] {
                         std::fs::write(directory.join(format!("{name}.bin")), bytes).unwrap();
                         let details = match kind {
-                            SectionKind::SemanticWorld => format!("{:#?}", phalcom_compiler_artifact::semantic::world::SemanticWorldV4::decode(bytes, &limits).unwrap()),
+                            SectionKind::SemanticWorld => format!(
+                                "{:#?}",
+                                phalcom_compiler_artifact::semantic::world::SemanticWorldV4::decode(bytes, &limits).unwrap()
+                            ),
                             SectionKind::QueryImage => format!("{:#?}", phalcom_compiler_artifact::query::QueryImageV4::decode(bytes, &limits).unwrap()),
                             SectionKind::Metadata => format!("{:#?}", phalcom_compiler_artifact::metadata::MetadataSectionV1::decode(bytes, &limits).unwrap()),
                             SectionKind::Executable => {
                                 let mut budget = phalcom_type_meta::allocation::AllocationBudget::new(limits.max_total_allocation_bytes as usize);
-                                format!("{:#?}", phalcom_compiler_artifact::executable::image::ExecutableImageV1::decode(bytes, &limits,
-                                    &phalcom_compiler_artifact::executable::image::ExecutableImageLimitsV1::default(), &mut budget).unwrap())
+                                format!(
+                                    "{:#?}",
+                                    phalcom_compiler_artifact::executable::image::ExecutableImageV1::decode(
+                                        bytes,
+                                        &limits,
+                                        &phalcom_compiler_artifact::executable::image::ExecutableImageLimitsV1::default(),
+                                        &mut budget
+                                    )
+                                    .unwrap()
+                                )
                             }
                             _ => String::new(),
                         };
@@ -524,7 +555,11 @@ mod incremental_regressions {
                     "{disposition:?} changed {kind:?}",
                 );
             }
-            assert_eq!(ArtifactDigest::digest(&warmed.bytes), manifest.artifact_digest, "{disposition:?} bytes differ from cold");
+            assert_eq!(
+                ArtifactDigest::digest(&warmed.bytes),
+                manifest.artifact_digest,
+                "{disposition:?} bytes differ from cold"
+            );
             if disposition == Disposition::Incremental {
                 assert!(warmed.stats.queries_revalidated.values().sum::<usize>() > 0, "seeded queries were reused");
             } else {

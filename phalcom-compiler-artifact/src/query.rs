@@ -266,20 +266,20 @@ impl PortableQueryProductFamilyV1 {
 pub const fn product_family_is_valid_for_query_kind(kind: PortableQueryKindV1, family: PortableQueryProductFamilyV1) -> bool {
     use PortableQueryKindV1 as K;
     use PortableQueryProductFamilyV1 as F;
-    match (kind, family) {
-        (K::UnlinkedInterface | K::ResolvedImports | K::LinkedInterface, F::Module) => true,
-        (K::DeclarationShell, F::NominalDeclarationShell | F::TypeAlias) => true,
-        (K::CallableDefinition, F::CallableDefinition)
-        | (K::CallableSignature, F::CallableSignature)
-        | (K::DeclarationSurface | K::FieldSignature, F::DispatchSurface)
-        | (K::TraitHeader | K::TraitSurface, F::TraitSurface)
-        | (K::DataDeclaration, F::DataDeclaration)
-        | (K::EnumDeclaration, F::EnumDeclaration)
-        | (K::AssociatedSurface, F::AssociatedSurface)
-        | (K::TypeMemberDeclaration, F::TypeMemberDeclaration)
-        | (K::ModuleStaticBindingCatalog | K::ModuleStaticBindings, F::ModuleStaticBindings) => true,
-        _ => false,
-    }
+    matches!(
+        (kind, family),
+        (K::UnlinkedInterface | K::ResolvedImports | K::LinkedInterface, F::Module)
+            | (K::DeclarationShell, F::NominalDeclarationShell | F::TypeAlias)
+            | (K::CallableDefinition, F::CallableDefinition)
+            | (K::CallableSignature, F::CallableSignature)
+            | (K::DeclarationSurface | K::FieldSignature, F::DispatchSurface)
+            | (K::TraitHeader | K::TraitSurface, F::TraitSurface)
+            | (K::DataDeclaration, F::DataDeclaration)
+            | (K::EnumDeclaration, F::EnumDeclaration)
+            | (K::AssociatedSurface, F::AssociatedSurface)
+            | (K::TypeMemberDeclaration, F::TypeMemberDeclaration)
+            | (K::ModuleStaticBindingCatalog | K::ModuleStaticBindings, F::ModuleStaticBindings)
+    )
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -659,7 +659,7 @@ fn portable_callable_definition_digest64(
 }
 
 fn type_member_row_matches_owner(row: &TypeMemberDeclarationRecordV1, owner: &StableTypeMemberRef) -> bool {
-    if &row.owner != &owner.owner {
+    if row.owner != owner.owner {
         return false;
     }
     match &row.selector {

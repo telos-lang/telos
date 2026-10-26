@@ -163,7 +163,7 @@ fn segment_out(segment: &PathSegment) -> SegmentV1 {
     }
 }
 fn segment_in(segment: &SegmentV1, allocations: &mut AllocationBudget) -> Result<PathSegment, ArtifactError> {
-    ModuleComponent::validate_identifier(&segment.name).map_err(|e| invalid(e))?;
+    ModuleComponent::validate_identifier(&segment.name).map_err(invalid)?;
     let name = allocations.string(&segment.name).map_err(allocation_error)?;
     Ok(PathSegment {
         name,
@@ -1131,7 +1131,7 @@ pub fn project_package_module_world_v5(
     // MW5 validation requires the root row to be `entry`. The executable
     // entry (`slotmap.main`, say) belongs to executable-package authority.
     let ownership_root = ModuleId {
-        project: executable.entry.project.clone(),
+        project: executable.entry.project,
         path: ModulePath::root(),
     };
     let mut projected = ModuleWorldV5 {
@@ -1532,7 +1532,7 @@ fn resolve_external_module(
     }
     let mut components = allocations.vector::<ModuleComponent>(external.path.len()).map_err(allocation_error)?;
     for part in external.path.iter() {
-        ModuleComponent::validate_identifier(part).map_err(|e| invalid(e))?;
+        ModuleComponent::validate_identifier(part).map_err(invalid)?;
         let boxed = allocations.boxed_str(part).map_err(allocation_error)?;
         components.push(ModuleComponent::from_owned_identifier(boxed).map_err(|_| invalid("invalid identifier"))?);
     }
@@ -1617,7 +1617,7 @@ fn load_module_world_inner_with_prefix(
         }
         let mut components = allocations.vector::<ModuleComponent>(module.path.len()).map_err(allocation_error)?;
         for part in &module.path {
-            ModuleComponent::validate_identifier(part).map_err(|e| invalid(e))?;
+            ModuleComponent::validate_identifier(part).map_err(invalid)?;
             let boxed = allocations.boxed_str(part).map_err(allocation_error)?;
             let comp = ModuleComponent::from_owned_identifier(boxed).map_err(|_| invalid("invalid identifier"))?;
             components.push(comp);
@@ -1731,7 +1731,7 @@ fn load_module_world_inner_with_prefix(
             .vector::<ModuleComponent>(payload.exposed_children.len())
             .map_err(allocation_error)?;
         for value in &payload.exposed_children {
-            ModuleComponent::validate_identifier(value).map_err(|e| invalid(e))?;
+            ModuleComponent::validate_identifier(value).map_err(invalid)?;
             let boxed = allocations.boxed_str(value).map_err(allocation_error)?;
             let comp = ModuleComponent::from_owned_identifier(boxed).map_err(|_| invalid("invalid identifier"))?;
             exposed_vec.push(comp);
@@ -1757,10 +1757,10 @@ fn load_module_world_inner_with_prefix(
         let interface = UnlinkedModuleInterface {
             id: id.clone_with_allocation_budget(allocations).map_err(allocation_error)?,
             kind,
-            declarations: declarations.into(),
-            exports: exports.into(),
+            declarations,
+            exports,
             imports,
-            exposed_children: exposed_children.clone().into(),
+            exposed_children: exposed_children.clone(),
             metadata: unlinked_metadata,
         };
         if interface.fingerprint().raw() != payload.interface_fingerprint {
@@ -1798,7 +1798,7 @@ fn load_module_world_inner_with_prefix(
         let linked_interface = LinkedModuleInterface {
             module: id.clone_with_allocation_budget(allocations).map_err(allocation_error)?,
             kind,
-            exports: linked_exports.into(),
+            exports: linked_exports,
             metadata: linked_metadata,
         };
         if linked_interface.fingerprint().raw() != payload.linked_interface_fingerprint {
@@ -1836,8 +1836,8 @@ fn load_module_world_inner_with_prefix(
         let linked_module = LinkedModule {
             interface: linked_interface,
             bindings: ModuleBindingLayout {
-                local_globals: globals.into(),
-                imports: import_bindings.into(),
+                local_globals: globals,
+                imports: import_bindings,
             },
             linked_reads,
             runtime_dependencies,
@@ -1897,7 +1897,7 @@ fn load_module_world_inner_with_prefix(
         runtime_graph_entries.push((id.clone_with_allocation_budget(allocations).map_err(allocation_error)?, rt_edges));
 
         let parent = payload.topology_parent.map(|value| module_id(&ids, value, allocations)).transpose()?;
-        if !has_expected_topology_parent(&id, parent.as_ref()) {
+        if !has_expected_topology_parent(id, parent.as_ref()) {
             return Err(invalid("topology parent differs from logical module path"));
         }
         let node_id = id.clone_with_allocation_budget(allocations).map_err(allocation_error)?;
@@ -2082,7 +2082,7 @@ fn load_module_world_inner_with_prefix(
     let linked = allocations
         .arc(LinkedProgram {
             universe,
-            modules: modules.into(),
+            modules,
             graphs,
             entry,
             initialization_order,

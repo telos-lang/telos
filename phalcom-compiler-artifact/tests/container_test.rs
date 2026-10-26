@@ -404,8 +404,10 @@ fn section_size_limit_is_enforced() {
     builder.add_section(SectionKind::Metadata, 1, SectionFlags::REQUIRED, b"meta".to_vec());
 
     let bytes = builder.build().expect("build");
-    let mut tight_limits = ValidationLimits::default();
-    tight_limits.max_encoded_section_bytes = 50; // Smaller than 100
+    let tight_limits = ValidationLimits {
+        max_encoded_section_bytes: 50, // Smaller than 100
+        ..Default::default()
+    };
 
     let err = TeloscContainerView::parse(&bytes, &tight_limits).unwrap_err();
     match err {

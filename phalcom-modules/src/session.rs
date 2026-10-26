@@ -837,7 +837,12 @@ impl WorkspaceModuleSession {
     pub fn with_external_modules(external: Arc<dyn crate::external_authority::ExternalModuleAuthority>) -> Self {
         let mut session = Self::build_with_optional_universe_source_provider(None);
         session.universe = external.projects().as_ref().clone();
-        session.topology = Arc::new(ModuleTopology::from_parts(ResolverGeneration(0), &session.universe, &BTreeMap::new(), &BTreeMap::new()));
+        session.topology = Arc::new(ModuleTopology::from_parts(
+            ResolverGeneration(0),
+            &session.universe,
+            &BTreeMap::new(),
+            &BTreeMap::new(),
+        ));
         session.external = Some(external);
         session
     }
@@ -1004,7 +1009,8 @@ impl WorkspaceModuleSession {
         // Artifact bindings and graph IDs survive root-list changes. Source-only
         // sessions retain their existing root reload behavior.
         let mut target_universe = if let Some(external) = &self.external {
-            self.universe.workspace_update_candidate(|project| external.owns_project(crate::ProjectIdentity::Resolved(project)))
+            self.universe
+                .workspace_update_candidate(|project| external.owns_project(crate::ProjectIdentity::Resolved(project)))
         } else {
             ProjectUniverse::new()
         };

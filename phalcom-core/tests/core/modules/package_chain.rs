@@ -11,9 +11,9 @@ use phalcom_core::modules::canonical_artifact::{
     LoadedUniverseArtifact, build_full_universe_telosc, load_universe_telosc, load_universe_telosc_from_bytes, write_full_universe_telosc,
 };
 use phalcom_core::modules::canonical_universe::canonical_universe_program;
-use phalcom_core::modules::{build_full_package_telosc, load_package_telosc_from_bytes};
 use phalcom_core::modules::compile::{EntrySelection, ProgramCompiler};
 use phalcom_core::modules::semantic_lowering::LoweringSiteKind;
+use phalcom_core::modules::{build_full_package_telosc, load_package_telosc_from_bytes};
 use phalcom_core::vm::{BufferedOutput, VM};
 use std::path::Path;
 use std::sync::Arc;
@@ -36,7 +36,9 @@ fn full_universe(limits: &ValidationLimits, scratch: &Path) -> Arc<LoadedUnivers
 fn package(root: &Path, name: &str, dependencies: &[&str], files: &[(&str, &str)]) -> std::path::PathBuf {
     let directory = root.join(name);
     std::fs::create_dir_all(directory.join("src")).expect("create package source root");
-    let mut manifest = format!("[package]\nname = \"{name}\"\nnamespace = \"{name}\"\nversion = \"0.1.0\"\n[lib]\n[[bin]]\nname = \"{name}\"\nentry = \"{name}.main\"\n\n[dependencies]\n");
+    let mut manifest = format!(
+        "[package]\nname = \"{name}\"\nnamespace = \"{name}\"\nversion = \"0.1.0\"\n[lib]\n[[bin]]\nname = \"{name}\"\nentry = \"{name}.main\"\n\n[dependencies]\n"
+    );
     for dependency in dependencies {
         manifest.push_str(&format!("{dependency} = {{ path = \"{}\" }}\n", root.join(dependency).display()));
     }
@@ -85,11 +87,12 @@ fn cross_project_uuid_version_singleton_reexport_has_consumer_lowering() {
         .collect::<Vec<_>>();
     let singleton_sites = sites
         .iter()
-        .filter(|(range, kind, _)| {
-            *kind == LoweringSiteKind::AssociatedLookup && source.get(range.start..range.end) == Some("UUIDVersion::Random")
-        })
+        .filter(|(range, kind, _)| *kind == LoweringSiteKind::AssociatedLookup && source.get(range.start..range.end) == Some("UUIDVersion::Random"))
         .count();
-    assert_eq!(singleton_sites, 2, "both nested enum singleton lookups need exact lowering: {sites:?}; source={source:?}");
+    assert_eq!(
+        singleton_sites, 2,
+        "both nested enum singleton lookups need exact lowering: {sites:?}; source={source:?}"
+    );
     VM::new_with_output(Box::new(BufferedOutput::new()))
         .run_compiled(&compiled)
         .expect("execute cross-project UUID enum singleton lookup");
@@ -118,9 +121,7 @@ fn diamond_of_package_artifacts_runs_from_artifacts_in_any_dependency_order() {
     // Inside a method a bare `Key(..)` is a send to `self`, so the side
     // packages construct through `Key.call`.
     let side = |name: &str, class: &str, value: u32| {
-        let source = format!(
-            "from keys.key import Key\n\nclass {class} {{\n  @class\n  make -> Key {{ Key.call({value}) }}\n}}\n\nexport {class}\n"
-        );
+        let source = format!("from keys.key import Key\n\nclass {class} {{\n  @class\n  make -> Key {{ Key.call({value}) }}\n}}\n\nexport {class}\n");
         package(
             &root,
             name,

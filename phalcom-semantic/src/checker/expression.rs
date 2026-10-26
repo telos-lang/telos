@@ -5205,12 +5205,7 @@ fn synthesize_ordinary_binary_expr(ctx: &mut CheckingContext<'_>, binary: &Binar
     )
 }
 
-fn contextual_equality_operand_expectation(
-    ctx: &mut CheckingContext<'_>,
-    op: &BinaryOp,
-    left: &TypedExpression,
-    right: &Expr,
-) -> ExpectedType {
+fn contextual_equality_operand_expectation(ctx: &mut CheckingContext<'_>, op: &BinaryOp, left: &TypedExpression, right: &Expr) -> ExpectedType {
     if !matches!(op, BinaryOp::Equal | BinaryOp::Same | BinaryOp::NotEqual) {
         return ExpectedType::None;
     }

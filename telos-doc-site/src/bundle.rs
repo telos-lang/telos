@@ -345,7 +345,13 @@ fn relationship_kind_name(kind: PortableApiRelationshipKind) -> &'static str {
 fn generate_bundle_from_api_surface(input: &SiteInput<'_>) -> Result<Bundle, SiteError> {
     let signatures_by_id: BTreeMap<&str, &PortableApiSignature> = input.section.signatures.iter().map(|s| (s.id.as_ref(), s)).collect();
     // Module symbols are not in the bundle's symbol list, so they are never link targets.
-    let resolvable: BTreeSet<&str> = input.section.symbols.iter().filter(|s| s.kind != PortableApiSymbolKind::Module).map(|s| s.id.as_ref()).collect();
+    let resolvable: BTreeSet<&str> = input
+        .section
+        .symbols
+        .iter()
+        .filter(|s| s.kind != PortableApiSymbolKind::Module)
+        .map(|s| s.id.as_ref())
+        .collect();
 
     let mut relationships_by_source: BTreeMap<&str, Vec<&phalcom_compiler_artifact::presentation::PortableApiRelationship>> = BTreeMap::new();
     for rel in &input.section.relationships {

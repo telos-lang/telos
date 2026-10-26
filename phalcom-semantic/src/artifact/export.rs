@@ -16,8 +16,8 @@ use crate::types::case_environment::CaseTypeEnvironment;
 use crate::types::evidence::{DynamicReason, EvidenceOrigin, EvidenceStatus, TypeKnowledge, UnknownReason};
 use crate::types::parameter::{GenericConstraint, GenericParameterMode, GenericSignature, SelfRole, TypeParameterOwner, TypeTerm};
 use crate::types::relation::MapTypeHierarchy;
-use crate::types::store::artifact::TypeExportContext;
 use crate::types::store::TypeStore;
+use crate::types::store::artifact::TypeExportContext;
 use crate::types::variance::Variance;
 use phalcom_common::modifier::Visibility;
 use phalcom_compiler_artifact::semantic::aggregates::*;
@@ -42,7 +42,12 @@ pub(crate) fn require_durable_numbering(identity: &crate::metadata::stable_ident
     use phalcom_modules::{ProjectIdNamespace, ProjectIdentity, stable_project_id};
 
     for project in identity.projects.projects() {
-        let reject = |reason: String| ArtifactError::from(ValidationError::NonDurableProjectNumbering(format!("{} ({}): {reason}", project.name, project.id)));
+        let reject = |reason: String| {
+            ArtifactError::from(ValidationError::NonDurableProjectNumbering(format!(
+                "{} ({}): {reason}",
+                project.name, project.id
+            )))
+        };
         if project.id.namespace() != ProjectIdNamespace::Stable {
             return Err(reject("ephemeral project identities cannot participate in durable artifact export".into()));
         }
@@ -56,7 +61,10 @@ pub(crate) fn require_durable_numbering(identity: &crate::metadata::stable_ident
 }
 
 /// Exports a parameter owner through the caller's stable identity authority.
-pub fn export_parameter_owner(owner: &TypeParameterOwner, identity: &crate::metadata::stable_identity::StableIdentityContext<'_>) -> Result<ParameterOwnerV1, ArtifactError> {
+pub fn export_parameter_owner(
+    owner: &TypeParameterOwner,
+    identity: &crate::metadata::stable_identity::StableIdentityContext<'_>,
+) -> Result<ParameterOwnerV1, ArtifactError> {
     Ok(match owner {
         TypeParameterOwner::Declaration(decl) => ParameterOwnerV1::Declaration {
             owner: to_stable_declaration_with_context(decl, identity),
@@ -207,7 +215,11 @@ pub fn export_generic_signature(sig: &GenericSignature, types: &TypeExportContex
         rows.push((portable.canonical_order_key()?, portable, shape));
     }
     rows.sort_by(|left, right| left.0.cmp(&right.0));
-    let constraint_shapes = if sig.constraint_shapes.is_empty() { Vec::new() } else { rows.iter().map(|row| row.2.clone()).collect() };
+    let constraint_shapes = if sig.constraint_shapes.is_empty() {
+        Vec::new()
+    } else {
+        rows.iter().map(|row| row.2.clone()).collect()
+    };
     let constraints = rows.into_iter().map(|row| row.1).collect();
 
     Ok(GenericSignatureV1 {
@@ -648,11 +660,22 @@ mod structural_type_roots_tests {
             };
             let union = store.union(&[a, b]);
             let mut constraints = vec![
-                GenericConstraint::Equivalent { left: TypeTerm::Canonical(if reverse { b } else { a }), right: TypeTerm::Canonical(if reverse { a } else { b }) },
-                GenericConstraint::Subtype { lower: TypeTerm::Canonical(a), upper: TypeTerm::Canonical(b) },
+                GenericConstraint::Equivalent {
+                    left: TypeTerm::Canonical(if reverse { b } else { a }),
+                    right: TypeTerm::Canonical(if reverse { a } else { b }),
+                },
+                GenericConstraint::Subtype {
+                    lower: TypeTerm::Canonical(a),
+                    upper: TypeTerm::Canonical(b),
+                },
             ];
-            if reverse { constraints.reverse(); }
-            let shapes = constraints.iter().map(|constraint| crate::types::annotation::generic_constraint_shape(&store, constraint)).collect::<Vec<_>>();
+            if reverse {
+                constraints.reverse();
+            }
+            let shapes = constraints
+                .iter()
+                .map(|constraint| crate::types::annotation::generic_constraint_shape(&store, constraint))
+                .collect::<Vec<_>>();
             let signature = GenericSignature::with_constraints(TypeParameterOwner::Declaration(a_owner.clone()), Box::new([]), constraints.into_boxed_slice())
                 .with_constraint_shapes(shapes.into_boxed_slice());
             let mut roots = TypeExportContext::new(&store, crate::metadata::stable_identity::StableIdentityContext::new(&projects));
@@ -665,7 +688,10 @@ mod structural_type_roots_tests {
                 roots.register_type_root(roots.expected_lineage(), key, ty).unwrap();
             }
             roots.close_graph(&store, &ValidationLimits::default()).unwrap();
-            (roots.project_graph(&store, &ValidationLimits::default()).unwrap(), export_generic_signature(&signature, &roots).unwrap())
+            (
+                roots.project_graph(&store, &ValidationLimits::default()).unwrap(),
+                export_generic_signature(&signature, &roots).unwrap(),
+            )
         }
         let cold = fixture(false);
         let reordered = fixture(true);
@@ -684,7 +710,10 @@ mod structural_type_roots_tests {
         declarations.insert(header.into_type_info(None));
 
         let artifact_identity_projects_1 = phalcom_modules::ProjectUniverse::new();
-        let mut roots = TypeExportContext::new(&source_store, crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_1));
+        let mut roots = TypeExportContext::new(
+            &source_store,
+            crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_1),
+        );
         register_structural_primary_roots(
             &mut roots,
             &DataSemanticTable::new(),
@@ -854,7 +883,11 @@ pub fn export_structural_primary_contracts_scoped(
         let generic_signature = info.generic_signature.as_ref().map(|s| export_generic_signature(s, types)).transpose()?;
         let static_data = info.static_data.as_ref().map(|s| export_static_data(s, types)).transpose()?;
         let default_result_type = types.ty(info.default_result_type)?;
-        let variants = info.variants.iter().map(|value| to_stable_variant_with_context(value, types.identity_context())).collect();
+        let variants = info
+            .variants
+            .iter()
+            .map(|value| to_stable_variant_with_context(value, types.identity_context()))
+            .collect();
 
         for variant_id in info.variants.iter() {
             let Some(var_info) = enum_table.variant_info(variant_id) else {
@@ -1707,7 +1740,7 @@ impl CallableConformanceEvidenceExport<'_, '_> {
             return Err(referential("conditional call capability applicability belongs to another implementation"));
         }
         Ok(phalcom_compiler_artifact::semantic::world::CallableConditionalSelectedCallCapabilityV1 {
-                    selection: export_conditional_dispatch_selection(&capability.selection, self.types.identity_context()),
+            selection: export_conditional_dispatch_selection(&capability.selection, self.types.identity_context()),
             applicability: self.inherent_specialization(&capability.applicability, depth + 1)?,
         })
     }
@@ -2614,7 +2647,10 @@ fn export_callable_analysis_record(
             ordinal: ordinals.expressions[expression_id],
             range,
             knowledge,
-            callable: expression.callable.as_ref().map(|value| to_stable_callable_with_context(value, types.identity_context())),
+            callable: expression
+                .callable
+                .as_ref()
+                .map(|value| to_stable_callable_with_context(value, types.identity_context())),
             conditional_dispatch: expression
                 .conditional_dispatch
                 .as_ref()
@@ -3001,7 +3037,10 @@ fn export_callable_analysis_record(
                 flow: export_callable_flow_state(&exit.flow, &ordinals, types)?,
                 status: export_callable_expression_status(&exit.status, &ordinals, types)?,
                 causal_invalidity: export_callable_causal_invalidity(exit.causal_invalidity, &ordinals)?,
-                direct_result_dependency: exit.direct_result_dependency.as_ref().map(|value| to_stable_callable_with_context(value, types.identity_context())),
+                direct_result_dependency: exit
+                    .direct_result_dependency
+                    .as_ref()
+                    .map(|value| to_stable_callable_with_context(value, types.identity_context())),
             })
         })
         .collect::<Result<Vec<_>, ArtifactError>>()?;
@@ -3079,7 +3118,11 @@ fn export_callable_analysis_record(
             .iter()
             .map(|diagnostic| export_semantic_diagnostic(diagnostic, Some(&ordinals), None, None, types))
             .collect::<Result<_, _>>()?,
-        dependencies: analysis.dependencies.iter().map(|value| to_stable_callable_with_context(value, types.identity_context())).collect(),
+        dependencies: analysis
+            .dependencies
+            .iter()
+            .map(|value| to_stable_callable_with_context(value, types.identity_context()))
+            .collect(),
         semantic_dependencies: analysis
             .semantic_dependencies
             .iter()
@@ -3624,6 +3667,7 @@ fn export_callable_definition(
     })
 }
 
+#[allow(dead_code, reason = "kept as the whole-image adapter for the scoped artifact exporter")]
 pub(super) fn export_enum_requirements(
     requirements: &EnumRequirementTable,
     enum_semantics: &EnumSemanticTable,
@@ -4137,7 +4181,10 @@ pub(super) fn export_semantic_denotation(
                     .map(|member| CapturedBehavioralMemberV1 {
                         operation: export_family_operation_shape(&member.operation),
                         target: export_invocation_target(&member.target, types.identity_context()),
-                        conditional: member.conditional.as_ref().map(|value| export_conditional_dispatch_selection(value, types.identity_context())),
+                        conditional: member
+                            .conditional
+                            .as_ref()
+                            .map(|value| export_conditional_dispatch_selection(value, types.identity_context())),
                     })
                     .collect(),
             },
@@ -4145,6 +4192,7 @@ pub(super) fn export_semantic_denotation(
     })
 }
 
+#[allow(dead_code, reason = "kept as the whole-image adapter for the scoped artifact exporter")]
 pub(super) fn export_associated_authority(
     type_member_products: &crate::parent_map::ParentMap<
         crate::types::type_member::TypeMemberDeclarationId,
@@ -4157,7 +4205,13 @@ pub(super) fn export_associated_authority(
     surface_products: &crate::associated::AssociatedFamilyTable,
     types: &TypeExportContext<'_>,
 ) -> Result<ExportedAssociatedAuthority, ArtifactError> {
-    export_associated_authority_scoped(type_member_products, static_domain_products, surface_products, &super::projection::ArtifactProjectionScope::whole_image(), types)
+    export_associated_authority_scoped(
+        type_member_products,
+        static_domain_products,
+        surface_products,
+        &super::projection::ArtifactProjectionScope::whole_image(),
+        types,
+    )
 }
 
 /// Exports associated type-member, static-domain, and surface authority owned by `scope`.
@@ -4175,7 +4229,7 @@ pub(super) fn export_associated_authority_scoped(
     types: &TypeExportContext<'_>,
 ) -> Result<ExportedAssociatedAuthority, ArtifactError> {
     let mut type_member_products = type_member_products.iter().filter(|(id, _)| scope.owns_type_member(id)).collect::<Vec<_>>();
-    type_member_products.sort_unstable_by(|(left, _), (right, _)| left.cmp(right));
+    type_member_products.sort_unstable_by_key(|(left, _)| *left);
     let mut type_member_declarations = Vec::with_capacity(type_member_products.len());
     for (id, product) in type_member_products {
         if id != &product.id || product.signature.selector != id.selector {
@@ -4218,8 +4272,12 @@ pub(super) fn export_associated_authority_scoped(
         });
     }
 
-    let mut associated_surface_products = surface_products.surfaces.iter().filter(|(id, _)| scope.owns_declaration(id)).collect::<Vec<_>>();
-    associated_surface_products.sort_unstable_by(|(left, _), (right, _)| left.cmp(right));
+    let mut associated_surface_products = surface_products
+        .surfaces
+        .iter()
+        .filter(|(id, _)| scope.owns_declaration(id))
+        .collect::<Vec<_>>();
+    associated_surface_products.sort_unstable_by_key(|(left, _)| *left);
     let mut associated_surfaces = Vec::with_capacity(associated_surface_products.len());
     for (owner, surface) in associated_surface_products {
         if owner != &surface.owner {
@@ -4304,7 +4362,9 @@ pub fn export_semantic_world_scoped(
     let static_values = statics.project_graph(snapshot.static_values.as_ref(), types, limits)?;
 
     let mut ordered_analyses = snapshot.callable_analyses.iter().filter(|(id, _)| scope.owns_callable(id)).collect::<Vec<_>>();
-    ordered_analyses.sort_unstable_by(|(left, _), (right, _)| to_stable_callable_with_context(left, projection.identity_context()).cmp(&to_stable_callable_with_context(right, projection.identity_context())));
+    ordered_analyses.sort_unstable_by(|(left, _), (right, _)| {
+        to_stable_callable_with_context(left, projection.identity_context()).cmp(&to_stable_callable_with_context(right, projection.identity_context()))
+    });
     let mut portable_explanations = BTreeMap::new();
     let mut portable_causes = BTreeMap::new();
     for (callable, analysis) in ordered_analyses {
@@ -4318,8 +4378,14 @@ pub fn export_semantic_world_scoped(
         }
     }
 
-    let mut ordered_witness_plans = snapshot.conformance_witness_plans.iter().filter(|(id, _)| scope.owns_impl(id)).collect::<Vec<_>>();
-    ordered_witness_plans.sort_unstable_by(|(left, _), (right, _)| to_stable_impl_with_context(left, projection.identity_context()).cmp(&to_stable_impl_with_context(right, projection.identity_context())));
+    let mut ordered_witness_plans = snapshot
+        .conformance_witness_plans
+        .iter()
+        .filter(|(id, _)| scope.owns_impl(id))
+        .collect::<Vec<_>>();
+    ordered_witness_plans.sort_unstable_by(|(left, _), (right, _)| {
+        to_stable_impl_with_context(left, projection.identity_context()).cmp(&to_stable_impl_with_context(right, projection.identity_context()))
+    });
     for (_, plan) in &ordered_witness_plans {
         for diagnostic in plan.diagnostics.iter().chain(plan.associated_type_plan.diagnostics.iter()) {
             if let Some(cause) = diagnostic.root_cause
@@ -4341,8 +4407,14 @@ pub fn export_semantic_world_scoped(
         }
     }
 
-    let mut ordered_static_definitions = snapshot.static_definitions.iter().filter(|(id, _)| scope.owns_declaration(id)).collect::<Vec<_>>();
-    ordered_static_definitions.sort_unstable_by(|(left, _), (right, _)| to_stable_declaration_with_context(left, projection.identity_context()).cmp(&to_stable_declaration_with_context(right, projection.identity_context())));
+    let mut ordered_static_definitions = snapshot
+        .static_definitions
+        .iter()
+        .filter(|(id, _)| scope.owns_declaration(id))
+        .collect::<Vec<_>>();
+    ordered_static_definitions.sort_unstable_by(|(left, _), (right, _)| {
+        to_stable_declaration_with_context(left, projection.identity_context()).cmp(&to_stable_declaration_with_context(right, projection.identity_context()))
+    });
     for (_, product) in &ordered_static_definitions {
         for diagnostic in product.diagnostics.iter() {
             if let Some(cause) = diagnostic.root_cause
@@ -4353,8 +4425,12 @@ pub fn export_semantic_world_scoped(
             }
         }
     }
-    let mut ordered_static_constants = snapshot.static_constants.iter().filter(|(id, _)| scope.owns_static_constant(id)).collect::<Vec<_>>();
-    ordered_static_constants.sort_unstable_by(|(left, _), (right, _)| left.cmp(right));
+    let mut ordered_static_constants = snapshot
+        .static_constants
+        .iter()
+        .filter(|(id, _)| scope.owns_static_constant(id))
+        .collect::<Vec<_>>();
+    ordered_static_constants.sort_unstable_by_key(|(left, _)| *left);
     for (_, product) in &ordered_static_constants {
         for diagnostic in product.diagnostics.iter() {
             if let Some(cause) = diagnostic.root_cause
@@ -4462,8 +4538,12 @@ pub fn export_semantic_world_scoped(
         });
     }
 
-    let mut ordered_module_bindings = snapshot.module_static_bindings.iter().filter(|(id, _)| scope.owns_module(id)).collect::<Vec<_>>();
-    ordered_module_bindings.sort_unstable_by(|(left, _), (right, _)| left.cmp(right));
+    let mut ordered_module_bindings = snapshot
+        .module_static_bindings
+        .iter()
+        .filter(|(id, _)| scope.owns_module(id))
+        .collect::<Vec<_>>();
+    ordered_module_bindings.sort_unstable_by_key(|(left, _)| *left);
     let mut module_static_bindings = Vec::with_capacity(ordered_module_bindings.len());
     for (module, index) in ordered_module_bindings {
         if index.module() != module {
@@ -4573,7 +4653,9 @@ pub fn export_semantic_world_scoped(
             .filter_map(|req| match req {
                 crate::impls::RequirementSelectionTemplate::ConformanceCallable { callable }
                 | crate::impls::RequirementSelectionTemplate::InherentCallable { callable, .. }
-                | crate::impls::RequirementSelectionTemplate::TraitDefault { callable } => Some(to_stable_callable_with_context(callable, projection.identity_context())),
+                | crate::impls::RequirementSelectionTemplate::TraitDefault { callable } => {
+                    Some(to_stable_callable_with_context(callable, projection.identity_context()))
+                }
                 _ => None,
             })
             .collect();
@@ -4597,8 +4679,15 @@ pub fn export_semantic_world_scoped(
         });
     }
 
-    let mut ordered_derived_rules = snapshot.derived_conformance_rules.iter().filter(|rule| scope.owns_impl(&rule.impl_id)).collect::<Vec<_>>();
-    ordered_derived_rules.sort_unstable_by(|left, right| to_stable_impl_with_context(&left.impl_id, projection.identity_context()).cmp(&to_stable_impl_with_context(&right.impl_id, projection.identity_context())));
+    let mut ordered_derived_rules = snapshot
+        .derived_conformance_rules
+        .iter()
+        .filter(|rule| scope.owns_impl(&rule.impl_id))
+        .collect::<Vec<_>>();
+    ordered_derived_rules.sort_unstable_by(|left, right| {
+        to_stable_impl_with_context(&left.impl_id, projection.identity_context())
+            .cmp(&to_stable_impl_with_context(&right.impl_id, projection.identity_context()))
+    });
     let mut derived_conformance_rules = Vec::with_capacity(ordered_derived_rules.len());
     for rule in ordered_derived_rules {
         if rule.associated_type_plan.impl_id != rule.impl_id {
@@ -4693,7 +4782,9 @@ pub fn export_semantic_world_scoped(
     callable_analyses.sort_unstable_by(|left, right| left.callable.cmp(&right.callable));
 
     let mut trait_owners = snapshot.trait_surfaces.iter().filter(|(id, _)| scope.owns_declaration(id)).collect::<Vec<_>>();
-    trait_owners.sort_unstable_by(|(left, _), (right, _)| to_stable_declaration_with_context(left, projection.identity_context()).cmp(&to_stable_declaration_with_context(right, projection.identity_context())));
+    trait_owners.sort_unstable_by(|(left, _), (right, _)| {
+        to_stable_declaration_with_context(left, projection.identity_context()).cmp(&to_stable_declaration_with_context(right, projection.identity_context()))
+    });
     let mut portable_explanations = BTreeMap::new();
     for (callable, analysis) in snapshot.callable_analyses.iter().filter(|(id, _)| scope.owns_callable(id)) {
         portable_explanations.insert(callable.clone(), assign_local_ordinals(analysis.explanations.iter().map(|(id, _)| *id))?);
@@ -5053,7 +5144,11 @@ pub fn export_semantic_world_scoped(
     }
 
     let mut constructor_initializations = Vec::new();
-    for (_, product) in snapshot.constructor_initializations.iter().filter(|(_, product)| scope.owns_callable(&product.factory)) {
+    for (_, product) in snapshot
+        .constructor_initializations
+        .iter()
+        .filter(|(_, product)| scope.owns_callable(&product.factory))
+    {
         let factory = to_stable_callable_with_context(&product.factory, projection.identity_context());
         let initializer = to_stable_callable_with_context(&product.initializer, projection.identity_context());
         let origin = match product.origin {
@@ -5179,14 +5274,7 @@ pub fn export_semantic_world_v4(
     module_world: &phalcom_compiler_artifact::module_world_v5::ModuleWorldV5,
     limits: &ValidationLimits,
 ) -> Result<phalcom_compiler_artifact::semantic::world::SemanticWorldV4, ArtifactError> {
-    export_semantic_world_v4_with_runtime_requirements(
-        snapshot,
-        types,
-        statics,
-        module_world,
-        &snapshot.generated_runtime_requirements,
-        limits,
-    )
+    export_semantic_world_v4_with_runtime_requirements(snapshot, types, statics, module_world, &snapshot.generated_runtime_requirements, limits)
 }
 
 /// Exports current-main semantic authority with the exact executable runtime
@@ -5387,7 +5475,11 @@ fn export_structural_primary_contracts_v2(
     }
 
     let mut intrinsic_static_domains_by_owner = BTreeMap::new();
-    for declaration in snapshot.declarations.intrinsic_static_domain_declarations().filter(|id| scope.owns_declaration(id)) {
+    for declaration in snapshot
+        .declarations
+        .intrinsic_static_domain_declarations()
+        .filter(|id| scope.owns_declaration(id))
+    {
         let kind = snapshot
             .declarations
             .intrinsic_static_domain_kind(declaration)
@@ -5404,7 +5496,11 @@ fn export_structural_primary_contracts_v2(
         .collect();
 
     let mut intrinsic_type_owners_by_owner = BTreeMap::new();
-    for declaration in snapshot.declarations.intrinsic_type_owner_declarations().filter(|id| scope.owns_declaration(id)) {
+    for declaration in snapshot
+        .declarations
+        .intrinsic_type_owner_declarations()
+        .filter(|id| scope.owns_declaration(id))
+    {
         let owner = snapshot
             .declarations
             .intrinsic_type_owner(declaration)
@@ -5451,7 +5547,9 @@ fn export_structural_primary_contracts_v2(
             .transpose()?;
         hierarchy_edges.push(wire::HierarchyEdgeRecordV1 {
             declaration: to_stable_declaration_with_context(&declaration, types.identity_context()),
-            superclass: superclass.as_ref().map(|value| to_stable_declaration_with_context(value, types.identity_context())),
+            superclass: superclass
+                .as_ref()
+                .map(|value| to_stable_declaration_with_context(value, types.identity_context())),
             supertype_template,
         });
     }
@@ -5472,7 +5570,11 @@ fn export_structural_primary_contracts_v2(
                 .transpose()?,
             form: types.ty(alias.form)?,
             structural_form: alias.structural_form.clone(),
-            dependencies: alias.dependencies.iter().map(|value| to_stable_declaration_with_context(value, types.identity_context())).collect(),
+            dependencies: alias
+                .dependencies
+                .iter()
+                .map(|value| to_stable_declaration_with_context(value, types.identity_context()))
+                .collect(),
             source_span: export_source_range(alias.source.range)?,
         });
     }
@@ -5559,10 +5661,10 @@ pub(crate) fn export_runtime_dependency_requirements(
         });
         let target = match &requirement.provenance.target {
             RuntimeRequirementTarget::Module(module) => wire::RuntimeRequirementTargetV1::Module {
-            module: to_stable_module_with_context(module, identity),
+                module: to_stable_module_with_context(module, identity),
             },
             RuntimeRequirementTarget::Binding { module, name } => wire::RuntimeRequirementTargetV1::Binding {
-            module: to_stable_module_with_context(module, identity),
+                module: to_stable_module_with_context(module, identity),
                 name: name.clone(),
             },
         };
@@ -6234,7 +6336,7 @@ fn portable_query_product_ref(
             unique_row(
                 &world.dispatch_surfaces,
                 |row| {
-                    &row.declaration == &owner.owner
+                    row.declaration == owner.owner
                         && row.fields.iter().any(|field| {
                             field.name == owner.name && field.side == u8::from(owner.side == phalcom_type_meta::identity::StableDispatchSide::Class)
                         })
@@ -6275,7 +6377,7 @@ fn portable_query_product_ref(
             unique_row(
                 &world.type_member_declarations,
                 |row| {
-                    &row.owner == &owner.owner
+                    row.owner == owner.owner
                         && match &row.selector {
                             phalcom_compiler_artifact::semantic::type_store::TypeMemberSelectorV1::Named { name } => name.as_str() == owner.selector.as_ref(),
                             phalcom_compiler_artifact::semantic::type_store::TypeMemberSelectorV1::Subscript => owner.selector.as_ref() == "[]",
@@ -6502,11 +6604,17 @@ mod callable_analysis_status_tests {
             conformances: Box::default(),
         });
         let artifact_identity_projects_2 = phalcom_modules::ProjectUniverse::new();
-        let mut types = crate::types::store::artifact::TypeExportContext::new(&store, crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_2));
+        let mut types = crate::types::store::artifact::TypeExportContext::new(
+            &store,
+            crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_2),
+        );
         super::super::roots::register_callable_analysis_roots(&mut types, &analysis, &store).unwrap();
         types.close_graph(&store, &ValidationLimits::default()).unwrap();
         let artifact_identity_projects_3 = phalcom_modules::ProjectUniverse::new();
-        let mut parameter_only = crate::types::store::artifact::TypeExportContext::new(&store, crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_3));
+        let mut parameter_only = crate::types::store::artifact::TypeExportContext::new(
+            &store,
+            crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_3),
+        );
         let parameter_only_lineage = parameter_only.expected_lineage();
         for (product_subkey, ty) in [(100, blocked_subject), (101, blocked_argument)] {
             parameter_only
@@ -6514,7 +6622,10 @@ mod callable_analysis_status_tests {
                     parameter_only_lineage,
                     phalcom_compiler_artifact::semantic::type_store::CanonicalTypeRootKey {
                         family_tag: phalcom_compiler_artifact::semantic::type_store::CanonicalRootFamilyTag::CallableAnalysis,
-                        owner: phalcom_compiler_artifact::semantic::type_store::StableOwnerRef::Callable(to_stable_callable_with_context(&callable, parameter_only.identity_context())),
+                        owner: phalcom_compiler_artifact::semantic::type_store::StableOwnerRef::Callable(to_stable_callable_with_context(
+                            &callable,
+                            parameter_only.identity_context(),
+                        )),
                         product_subkey,
                     },
                     ty,
@@ -6526,7 +6637,10 @@ mod callable_analysis_status_tests {
                 parameter_only_lineage,
                 phalcom_compiler_artifact::semantic::type_store::CanonicalTypeRootKey {
                     family_tag: phalcom_compiler_artifact::semantic::type_store::CanonicalRootFamilyTag::CallableAnalysis,
-                    owner: phalcom_compiler_artifact::semantic::type_store::StableOwnerRef::Callable(to_stable_callable_with_context(&callable, parameter_only.identity_context())),
+                    owner: phalcom_compiler_artifact::semantic::type_store::StableOwnerRef::Callable(to_stable_callable_with_context(
+                        &callable,
+                        parameter_only.identity_context(),
+                    )),
                     product_subkey: 102,
                 },
                 parameter,
@@ -6576,8 +6690,8 @@ mod callable_analysis_status_tests {
         );
         let mut other_analysis = analysis.clone();
         other_analysis.callable = other_callable.clone();
-        let other_ordinals = CallableAnalysisOrdinalMap::new(&other_callable, &other_analysis, &ordinal_identity)
-            .expect("other callable has its own local coordinate space");
+        let other_ordinals =
+            CallableAnalysisOrdinalMap::new(&other_callable, &other_analysis, &ordinal_identity).expect("other callable has its own local coordinate space");
         assert_eq!(other_ordinals.expressions.get(&expression_b), Some(&0));
         assert_ne!(ordinals.owner, other_ordinals.owner);
 
@@ -6657,7 +6771,10 @@ mod callable_analysis_status_tests {
         ]
         .into_boxed_slice();
         let artifact_identity_projects_4 = phalcom_modules::ProjectUniverse::new();
-        let mut types = crate::types::store::artifact::TypeExportContext::new(&store, crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_4));
+        let mut types = crate::types::store::artifact::TypeExportContext::new(
+            &store,
+            crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_4),
+        );
         super::super::roots::register_callable_analysis_roots(&mut types, &analysis, &store).unwrap();
         types.close_graph(&store, &ValidationLimits::default()).unwrap();
         let identity = types.identity_context();
@@ -6861,7 +6978,10 @@ mod callable_analysis_status_tests {
         .with_root_cause(cause)
         .with_explanation(ExplanationRef::new(callable.clone(), first))]);
         let artifact_identity_projects_5 = phalcom_modules::ProjectUniverse::new();
-        let mut types = TypeExportContext::new(&store, crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_5));
+        let mut types = TypeExportContext::new(
+            &store,
+            crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_5),
+        );
         crate::artifact::roots::register_callable_analysis_roots(&mut types, &source, &store).unwrap();
         types.close_graph(&store, &limits).unwrap();
         let portable_record = export_callable_analysis_record(&callable, &source, &BTreeMap::new(), &types, &store, &limits).unwrap();
@@ -6895,7 +7015,10 @@ mod callable_analysis_status_tests {
             crate::db::fingerprint::callable_body_product_fingerprint(imported, &store)
         );
         let artifact_identity_projects_6 = phalcom_modules::ProjectUniverse::new();
-        let mut imported_types = TypeExportContext::new(&imported_store, crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_6));
+        let mut imported_types = TypeExportContext::new(
+            &imported_store,
+            crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_6),
+        );
         crate::artifact::roots::register_callable_analysis_roots(&mut imported_types, imported, &imported_store).unwrap();
         imported_types.close_graph(&imported_store, &limits).unwrap();
         let reexported = export_callable_analysis_record(&callable, imported, &BTreeMap::new(), &imported_types, &store, &limits).unwrap();
@@ -6938,7 +7061,10 @@ mod callable_analysis_status_tests {
         denoted.expressions.get_source_mut(&expression_id).unwrap().unwrap().denotation = Some(SemanticDenotation::TypeForm(denotation_type));
 
         let artifact_identity_projects_7 = phalcom_modules::ProjectUniverse::new();
-        let mut types = TypeExportContext::new(&store, crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_7));
+        let mut types = TypeExportContext::new(
+            &store,
+            crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_7),
+        );
         crate::artifact::roots::register_callable_analysis_roots(&mut types, &denoted, &store).unwrap();
         types.close_graph(&store, &ValidationLimits::default()).unwrap();
         let empty_record = export_callable_analysis_record(&callable, &source, &BTreeMap::new(), &types, &store, &ValidationLimits::default()).unwrap();
@@ -7032,7 +7158,10 @@ mod callable_analysis_status_tests {
         }
         source.family_applications = Arc::new(families);
         let artifact_identity_projects_8 = phalcom_modules::ProjectUniverse::new();
-        let mut types = crate::types::store::artifact::TypeExportContext::new(&store, crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_8));
+        let mut types = crate::types::store::artifact::TypeExportContext::new(
+            &store,
+            crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_8),
+        );
         crate::artifact::roots::register_callable_analysis_roots(&mut types, &source, &store).unwrap();
         types.close_graph(&store, &ValidationLimits::default()).unwrap();
         let record = phalcom_compiler_artifact::semantic::world::CallableAnalysisRecordV2::from_v1_with_observed_import_phases(
@@ -7207,7 +7336,10 @@ mod callable_analysis_status_tests {
             .unwrap();
         source.known_invalid_positional_expansions = Arc::new(invalid);
         let artifact_identity_projects_9 = phalcom_modules::ProjectUniverse::new();
-        let mut types = crate::types::store::artifact::TypeExportContext::new(&store, crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_9));
+        let mut types = crate::types::store::artifact::TypeExportContext::new(
+            &store,
+            crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_9),
+        );
         crate::artifact::roots::register_callable_analysis_roots(&mut types, &source, &store).unwrap();
         types.close_graph(&store, &ValidationLimits::default()).unwrap();
         let mut record = phalcom_compiler_artifact::semantic::world::CallableAnalysisRecordV2::from_v1_with_observed_import_phases(
@@ -7385,7 +7517,10 @@ mod callable_analysis_status_tests {
         }));
 
         let artifact_identity_projects_10 = phalcom_modules::ProjectUniverse::new();
-        let mut types = TypeExportContext::new(&store, crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_10));
+        let mut types = TypeExportContext::new(
+            &store,
+            crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_10),
+        );
         crate::artifact::roots::register_callable_analysis_roots(&mut types, &enriched, &store).unwrap();
         types.close_graph(&store, &ValidationLimits::default()).unwrap();
         let source_record = phalcom_compiler_artifact::semantic::world::CallableAnalysisRecordV2::from_v1_with_observed_import_phases(
@@ -7442,9 +7577,9 @@ mod package_owned_identity_tests {
     use crate::metadata::stable_identity::StableIdentityContext;
     use crate::static_value::StaticExportContext;
     use crate::types::store::artifact::TypeExportContext;
-    use phalcom_compiler_artifact::module_world_v5::ModuleWorldV5;
-    use phalcom_compiler_artifact::module_world::ArtifactModuleId;
     use phalcom_compiler_artifact::ValidationLimits;
+    use phalcom_compiler_artifact::module_world::ArtifactModuleId;
+    use phalcom_compiler_artifact::module_world_v5::ModuleWorldV5;
     use phalcom_modules::{ModuleComponent, ModuleId, ModulePath, ProjectUniverse, ResolvedProjectId};
     use phalcom_type_meta::allocation::AllocationBudget;
     use phalcom_type_meta::fingerprint::Fingerprint128;
@@ -7499,15 +7634,7 @@ mod package_owned_identity_tests {
             bootstrap_modules: Vec::new(),
             bootstrap_availability: Vec::new(),
         };
-        let semantic_world = export_semantic_world_v4_scoped(
-            projection,
-            &types,
-            &statics,
-            &module_world,
-            &[],
-            &limits,
-        )
-        .unwrap();
+        let semantic_world = export_semantic_world_v4_scoped(projection, &types, &statics, &module_world, &[], &limits).unwrap();
 
         let key = QueryKey::CallableSignature(callable);
         let query_product_fingerprint = crate::db::fingerprint::callable_signature_product_fingerprint(&signature, &snapshot.store);
@@ -7558,9 +7685,7 @@ mod durable_numbering_tests {
     use crate::canonical_image::{CanonicalDependencyFingerprints, CanonicalQueryEntries, CanonicalSemanticQueryImage, CanonicalSemanticWorldId};
     use crate::metadata::stable_identity::StableIdentityContext;
     use crate::types::store::artifact::TypeExportContext;
-    use phalcom_modules::{
-        ModuleComponent, ModuleId, ModulePath, ProjectUniverse, ResolvedProjectRealization, ResolvedProjectSpec, package_project_id,
-    };
+    use phalcom_modules::{ModuleComponent, ModuleId, ModulePath, ProjectUniverse, ResolvedProjectRealization, ResolvedProjectSpec, package_project_id};
     use phalcom_type_meta::allocation::AllocationBudget;
     use std::collections::BTreeMap;
     use std::path::Path;
@@ -7612,8 +7737,11 @@ mod durable_numbering_tests {
                 artifact_fingerprint: phalcom_type_meta::fingerprint::Fingerprint128([1; 16]),
             };
             let receipt = phalcom_modules::ValidatedPackageAuthorityReceipt::from_trusted_resolver(
-                stable.clone(), phalcom_compiler_artifact::digest::ArtifactDigest::ZERO, project.id,
-            ).unwrap();
+                stable.clone(),
+                phalcom_compiler_artifact::digest::ArtifactDigest::ZERO,
+                project.id,
+            )
+            .unwrap();
             universe.register_package_authority_receipt(&stable, receipt, None).unwrap();
         }
         assert!(universe.is_durable_numbered());
@@ -7679,18 +7807,33 @@ mod durable_numbering_tests {
         use phalcom_type_meta::{fingerprint::Fingerprint128, identity::StableProjectRef};
         let temp = tempfile::tempdir().unwrap();
         let mut projects = ProjectUniverse::new();
-        let ids = projects.register_resolved_project_graph(&[spec("alpha", &package_tree(temp.path(), "alpha"))]).unwrap();
+        let ids = projects
+            .register_resolved_project_graph(&[spec("alpha", &package_tree(temp.path(), "alpha"))])
+            .unwrap();
         let identity = StableIdentityContext::new(&projects);
         let fallback = crate::metadata::stable_identity::to_stable_project_with_context(&ProjectIdentity::Resolved(ids[0]), &identity);
-        assert!(matches!(phalcom_modules::stable_project_id(&fallback), Err(phalcom_modules::StableProjectIdError::PhysicalLocation(_))));
+        assert!(matches!(
+            phalcom_modules::stable_project_id(&fallback),
+            Err(phalcom_modules::StableProjectIdError::PhysicalLocation(_))
+        ));
         assert!(require_durable_numbering(&identity).is_err());
-        let package = StableProjectRef::Package { package: "alpha".into(), version: "1.0.0".into(), artifact_fingerprint: Fingerprint128([1; 16]) };
+        let package = StableProjectRef::Package {
+            package: "alpha".into(),
+            version: "1.0.0".into(),
+            artifact_fingerprint: Fingerprint128([1; 16]),
+        };
         assert!(require_durable_numbering(&StableIdentityContext::publishing(&projects, ids[0], &package)).is_ok());
         // A stable-looking raw ID paired with a different serialized identity
         // must fail even when the caller supplies a publishing override.
         let forged = ResolvedProjectId::from_raw(ids[0].raw());
-        let other = StableProjectRef::Package { package: "other".into(), version: "1.0.0".into(), artifact_fingerprint: Fingerprint128([1; 16]) };
-        let error = require_durable_numbering(&StableIdentityContext::publishing(&projects, forged, &other)).unwrap_err().to_string();
+        let other = StableProjectRef::Package {
+            package: "other".into(),
+            version: "1.0.0".into(),
+            artifact_fingerprint: Fingerprint128([1; 16]),
+        };
+        let error = require_durable_numbering(&StableIdentityContext::publishing(&projects, forged, &other))
+            .unwrap_err()
+            .to_string();
         assert!(error.contains("does not match"), "{error}");
         projects.load_synthetic_root("local", temp.path().join("alpha/src"), "main").unwrap();
         assert!(require_durable_numbering(&StableIdentityContext::publishing(&projects, ids[0], &package)).is_err());
@@ -7705,7 +7848,10 @@ mod durable_numbering_tests {
 
         let queries = empty_query_image();
         let fingerprints = CanonicalDependencyFingerprints::Source(BTreeMap::new());
-        assert!(is_non_durable(&export_query_image(&queries, &fingerprints, &identity, &limits)), "V2 query image");
+        assert!(
+            is_non_durable(&export_query_image(&queries, &fingerprints, &identity, &limits)),
+            "V2 query image"
+        );
         let module_world = phalcom_compiler_artifact::module_world_v5::ModuleWorldV5 {
             entry: phalcom_compiler_artifact::module_world::ArtifactModuleId(0),
             initialization_order: Vec::new(),
@@ -7741,14 +7887,19 @@ mod durable_numbering_tests {
         assert!(!is_non_durable(&accepted), "{accepted:?}");
         assert!(!is_non_durable(&export_semantic_world_with(&package)));
         assert!(require_durable_numbering(&identity).is_ok());
-        assert!(require_durable_numbering(&StableIdentityContext::new(&ProjectUniverse::new())).is_ok(), "an empty universe is durable");
+        assert!(
+            require_durable_numbering(&StableIdentityContext::new(&ProjectUniverse::new())).is_ok(),
+            "an empty universe is durable"
+        );
     }
 
     #[test]
     fn rejection_names_the_sequential_projects() {
         let temp = tempfile::tempdir().expect("tempdir");
         let sequential = sequential_universe(temp.path());
-        let message = require_durable_numbering(&StableIdentityContext::new(&sequential)).expect_err("sequential").to_string();
+        let message = require_durable_numbering(&StableIdentityContext::new(&sequential))
+            .expect_err("sequential")
+            .to_string();
         assert!(message.contains("sequential") && message.contains("proj#1"), "{message}");
     }
 
@@ -7758,9 +7909,8 @@ mod durable_numbering_tests {
         let forward = package_universe(temp.path(), &["alpha", "beta"]);
         let reversed = package_universe(temp.path(), &["beta", "alpha"]);
         let entry = ModuleId::resolved(package_project_id("alpha", "1.0.0"), ModulePath::from_components(vec![component("alpha")]));
-        let fingerprint = |universe: &ProjectUniverse| {
-            crate::db::fingerprint::semantic_component_input_fingerprint(&entry, universe, &BTreeMap::new(), &BTreeMap::new())
-        };
+        let fingerprint =
+            |universe: &ProjectUniverse| crate::db::fingerprint::semantic_component_input_fingerprint(&entry, universe, &BTreeMap::new(), &BTreeMap::new());
         assert_eq!(fingerprint(&forward), fingerprint(&reversed));
     }
 }

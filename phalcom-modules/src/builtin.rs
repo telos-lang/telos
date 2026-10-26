@@ -136,23 +136,27 @@ impl LiveTree {
         let mut specs = Vec::with_capacity(raw_nodes.len());
 
         for node in raw_nodes {
-            let path_parts: Vec<&'static str> = node.path.iter().map(|p| {
-                let leaked: &'static str = Box::leak(p.clone().into_boxed_str());
-                leaked
-            }).collect();
+            let path_parts: Vec<&'static str> = node
+                .path
+                .iter()
+                .map(|p| {
+                    let leaked: &'static str = Box::leak(p.clone().into_boxed_str());
+                    leaked
+                })
+                .collect();
             let static_path: &'static [&'static str] = Box::leak(path_parts.into_boxed_slice());
 
-            let child_parts: Vec<&'static str> = node.children.iter().map(|c| {
-                let leaked: &'static str = Box::leak(c.clone().into_boxed_str());
-                leaked
-            }).collect();
+            let child_parts: Vec<&'static str> = node
+                .children
+                .iter()
+                .map(|c| {
+                    let leaked: &'static str = Box::leak(c.clone().into_boxed_str());
+                    leaked
+                })
+                .collect();
             let static_children: &'static [&'static str] = Box::leak(child_parts.into_boxed_slice());
 
-            let kind = if node.package {
-                ModuleKind::Package
-            } else {
-                ModuleKind::Module
-            };
+            let kind = if node.package { ModuleKind::Package } else { ModuleKind::Module };
 
             specs.push(UniverseNodeSpec {
                 path: static_path,
@@ -177,15 +181,13 @@ struct LiveRawNode {
 
 fn walk_live(dir: &Path, path: Vec<String>, nodes: &mut Vec<LiveRawNode>) -> Result<(), String> {
     let package_file = dir.join("package.ph");
-    let package_source = std::fs::read_to_string(&package_file)
-        .map_err(|e| format!("cannot read package file {}: {e}", package_file.display()))?;
+    let package_source = std::fs::read_to_string(&package_file).map_err(|e| format!("cannot read package file {}: {e}", package_file.display()))?;
 
     let mut subdirs = Vec::new();
     let mut names = Vec::new();
     let mut physical_names = BTreeMap::<String, PathBuf>::new();
 
-    let read_dir = std::fs::read_dir(dir)
-        .map_err(|e| format!("cannot read universe directory {}: {e}", dir.display()))?;
+    let read_dir = std::fs::read_dir(dir).map_err(|e| format!("cannot read universe directory {}: {e}", dir.display()))?;
 
     for entry in read_dir {
         let entry = entry.map_err(|e| format!("universe directory entry error: {e}"))?.path();
@@ -203,8 +205,7 @@ fn walk_live(dir: &Path, path: Vec<String>, nodes: &mut Vec<LiveRawNode>) -> Res
             let stem = component_name(name.trim_end_matches(".ph"));
             record_name_live(&mut physical_names, &stem, &entry, dir)?;
             names.push(stem.clone());
-            let source = std::fs::read_to_string(&entry)
-                .map_err(|e| format!("cannot read module file {}: {e}", entry.display()))?;
+            let source = std::fs::read_to_string(&entry).map_err(|e| format!("cannot read module file {}: {e}", entry.display()))?;
             nodes.push(LiveRawNode {
                 path: [path.clone(), vec![stem]].concat(),
                 package: false,
@@ -248,12 +249,7 @@ fn ordered_live(mut found: Vec<String>, package_source: &str) -> Vec<String> {
     out
 }
 
-fn record_name_live(
-    names: &mut BTreeMap<String, PathBuf>,
-    normalized: &str,
-    path: &Path,
-    parent: &Path,
-) -> Result<(), String> {
+fn record_name_live(names: &mut BTreeMap<String, PathBuf>, normalized: &str, path: &Path, parent: &Path) -> Result<(), String> {
     if let Some(previous) = names.insert(normalized.to_owned(), path.to_path_buf()) {
         return Err(format!(
             "canonical Universe source paths normalize to the same module `{normalized}` under {}: {} and {}",
@@ -268,14 +264,10 @@ fn record_name_live(
 #[derive(Clone, Debug)]
 enum Source {
     Embedded,
-    Live {
-        root: PathBuf,
-        tree: Arc<OnceLock<Arc<LiveTree>>>,
-    },
+    Live { root: PathBuf, tree: Arc<OnceLock<Arc<LiveTree>>> },
 }
 
-static GLOBAL_LIVE_TREE: std::sync::LazyLock<Arc<OnceLock<Arc<LiveTree>>>> =
-    std::sync::LazyLock::new(|| Arc::new(OnceLock::new()));
+static GLOBAL_LIVE_TREE: std::sync::LazyLock<Arc<OnceLock<Arc<LiveTree>>>> = std::sync::LazyLock::new(|| Arc::new(OnceLock::new()));
 
 /// Toolchain-owned source/interface authority for the Universe package.
 #[derive(Clone, Debug)]
@@ -400,7 +392,9 @@ impl UniverseSourceProvider {
                     Arc::new(LiveTree::discover(root).unwrap_or_else(|e| panic!("failed to discover universe live tree at {}: {e}", root.display())))
                 });
                 let key: Vec<String> = id.path.components().iter().map(|c| c.as_str().to_string()).collect();
-                let content = live.sources.get(&key)
+                let content = live
+                    .sources
+                    .get(&key)
                     .ok_or_else(|| ModuleResolutionError::ModuleNotFound(format!("builtin live source for {id} not found")))?;
                 Ok(content.clone())
             }

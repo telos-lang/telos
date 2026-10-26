@@ -101,7 +101,8 @@ fn retained_documentation_loads_source_free_and_never_affects_other_sections() {
     // semantic digest are bitwise identical regardless of retention.
     assert_eq!(section_payloads(&none, &limits), section_payloads(&all, &limits));
     assert_eq!(section_payloads(&none, &limits), section_payloads(&public, &limits));
-    for (a, b) in [(none_view.header(), all_view.header())] {
+    {
+        let (a, b) = (none_view.header(), all_view.header());
         assert_eq!(a.interface_digest, b.interface_digest);
         assert_eq!(a.semantic_digest, b.semantic_digest);
         assert_eq!(a.query_digest, b.query_digest);
@@ -112,7 +113,11 @@ fn retained_documentation_loads_source_free_and_never_affects_other_sections() {
     // TLD-I8: documentation comes back with no package source on disk.
     std::fs::remove_dir_all(&root).expect("remove package source");
 
-    assert!(load_artifact_presentation(&none, ArtifactPresentationPolicy::Documentation, &limits).unwrap().is_none());
+    assert!(
+        load_artifact_presentation(&none, ArtifactPresentationPolicy::Documentation, &limits)
+            .unwrap()
+            .is_none()
+    );
     assert!(load_artifact_presentation(&all, ArtifactPresentationPolicy::Ignore, &limits).unwrap().is_none());
 
     let all_section = load_artifact_presentation(&all, ArtifactPresentationPolicy::Documentation, &limits)
@@ -125,15 +130,35 @@ fn retained_documentation_loads_source_free_and_never_affects_other_sections() {
     assert_eq!(public_section.retention, DocumentationRetentionV1::Public);
 
     let summary_of = |section: &phalcom_compiler_artifact::presentation::PresentationSectionV1, pick: &dyn Fn(&PortableDocumentationOwnerV1) -> bool| {
-        section.records.iter().find(|record| pick(&record.owner)).and_then(|record| record.summary.clone())
+        section
+            .records
+            .iter()
+            .find(|record| pick(&record.owner))
+            .and_then(|record| record.summary.clone())
     };
     let is_declaration = |name: &'static str| move |owner: &PortableDocumentationOwnerV1| matches!(owner, PortableDocumentationOwnerV1::Declaration(d) if d.path[..] == [name.into()]);
-    assert_eq!(summary_of(&all_section, &is_declaration("Counter")).as_deref(), Some("A counter that starts at a fixed value."));
-    assert_eq!(summary_of(&all_section, &is_declaration("Hidden")).as_deref(), Some("Not exported from its module."));
-    assert_eq!(summary_of(&public_section, &is_declaration("Counter")).as_deref(), Some("A counter that starts at a fixed value."));
-    assert!(summary_of(&public_section, &is_declaration("Hidden")).is_none(), "Public retention must drop unexported declarations");
     assert_eq!(
-        summary_of(&public_section, &|owner| matches!(owner, PortableDocumentationOwnerV1::Module(m) if m.path[..] == ["counter".into()])).as_deref(),
+        summary_of(&all_section, &is_declaration("Counter")).as_deref(),
+        Some("A counter that starts at a fixed value.")
+    );
+    assert_eq!(
+        summary_of(&all_section, &is_declaration("Hidden")).as_deref(),
+        Some("Not exported from its module.")
+    );
+    assert_eq!(
+        summary_of(&public_section, &is_declaration("Counter")).as_deref(),
+        Some("A counter that starts at a fixed value.")
+    );
+    assert!(
+        summary_of(&public_section, &is_declaration("Hidden")).is_none(),
+        "Public retention must drop unexported declarations"
+    );
+    assert_eq!(
+        summary_of(
+            &public_section,
+            &|owner| matches!(owner, PortableDocumentationOwnerV1::Module(m) if m.path[..] == ["counter".into()])
+        )
+        .as_deref(),
         Some("Counting helpers.")
     );
     assert!(all_section.records.len() > public_section.records.len());
@@ -191,7 +216,11 @@ fn retained_documentation_loads_source_free_and_never_affects_other_sections() {
         builder.add_section(entry.kind, entry.schema_version, entry.flags, payload);
     }
     let corrupt = builder.build().expect("rebuild with corrupt presentation");
-    assert!(load_artifact_presentation(&corrupt, ArtifactPresentationPolicy::Ignore, &limits).unwrap().is_none());
+    assert!(
+        load_artifact_presentation(&corrupt, ArtifactPresentationPolicy::Ignore, &limits)
+            .unwrap()
+            .is_none()
+    );
     assert!(load_artifact_presentation(&corrupt, ArtifactPresentationPolicy::Documentation, &limits).is_err());
     load_package_telosc_from_bytes(&corrupt, &universe, &[], &limits).expect("package loading never decodes PRESENTATION");
 }

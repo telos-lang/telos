@@ -25,10 +25,13 @@ fn main() {
     println!("compiler.query_digest={}", hex(header.query_digest.as_bytes()));
     println!("compiler.metadata_digest={}", hex(header.metadata_digest.as_bytes()));
     let sm = &compiler.summary;
-    println!("sections module={} semantic={} query={} metadata={}", sm.module_world_bytes, sm.semantic_world_bytes, sm.query_image_bytes, sm.metadata_bytes);
+    println!(
+        "sections module={} semantic={} query={} metadata={}",
+        sm.module_world_bytes, sm.semantic_world_bytes, sm.query_image_bytes, sm.metadata_bytes
+    );
     println!("compiler.len={}", compiler.bytes.len());
     println!("compiler.artifact_digest={}", hex(&compiler.summary.artifact_digest));
-    let full = build_full_universe_telosc(&program, &limits).expect("full artifact");
+    let full = build_full_universe_telosc(program, &limits).expect("full artifact");
     println!("full.len={}", full.bytes.len());
     println!("full.artifact_digest={}", hex(&full.summary.artifact_digest));
 }

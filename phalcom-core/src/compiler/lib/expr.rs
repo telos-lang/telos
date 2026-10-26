@@ -2125,9 +2125,10 @@ impl<'vm> Compiler<'vm> {
             }
             Expr::Field { value, kind, range } => {
                 let name_sym = self.vm.interner.intern(&value);
-                let class_key = self
-                    .current_class
-                    .ok_or_else(|| CompilerError::Message(format!("Fields can only be accessed within a class: {}", value)))?;
+                let class_key = self.current_class.ok_or_else(|| CompilerError::FieldRequiresClassContext {
+                    field: value.clone(),
+                    span: range,
+                })?;
                 let layout = self
                     .vm
                     .field_layouts
@@ -2215,9 +2216,10 @@ impl<'vm> Compiler<'vm> {
                     }
                     Expr::Field { value, kind: _, range } => {
                         let name_sym = self.vm.interner.intern(&value);
-                        let class_key = self
-                            .current_class
-                            .ok_or_else(|| CompilerError::Message(format!("Fields can only be accessed within a class: {}", value)))?;
+                        let class_key = self.current_class.ok_or_else(|| CompilerError::FieldRequiresClassContext {
+                            field: value.clone(),
+                            span: range,
+                        })?;
                         let layout = self
                             .vm
                             .field_layouts

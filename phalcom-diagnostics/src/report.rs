@@ -45,8 +45,12 @@ pub struct ReportNote {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ReportSectionKind {
     Explanation,
+    Because,
     Guidance,
     Context,
+    Comparison,
+    Inference,
+    CallShape,
     Trace,
 }
 
@@ -54,15 +58,19 @@ impl ReportSectionKind {
     fn heading(self) -> &'static str {
         match self {
             Self::Explanation => "explanation",
+            Self::Because => "because",
             Self::Guidance => "guidance",
             Self::Context => "context",
+            Self::Comparison => "types",
+            Self::Inference => "inference",
+            Self::CallShape => "call shape",
             Self::Trace => "type trace",
         }
     }
 
     fn heading_role(self) -> Role {
         match self {
-            Self::Explanation => Role::Identifier,
+            Self::Explanation | Self::Because | Self::Comparison | Self::Inference | Self::CallShape => Role::Identifier,
             Self::Guidance => Role::SeverityHelp,
             Self::Context => Role::Chain,
             Self::Trace => Role::Rail,
@@ -72,7 +80,7 @@ impl ReportSectionKind {
     fn body_role(self) -> Role {
         match self {
             Self::Trace => Role::Rail,
-            Self::Explanation | Self::Guidance | Self::Context => Role::Source,
+            Self::Explanation | Self::Because | Self::Guidance | Self::Context | Self::Comparison | Self::Inference | Self::CallShape => Role::Source,
         }
     }
 }

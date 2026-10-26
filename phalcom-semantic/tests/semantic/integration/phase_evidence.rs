@@ -216,10 +216,7 @@ fn mutual_type_only_import_cycle_finalizes_without_runtime_edges() {
     }
 
     let linker = ModuleLinker::new(Arc::new(ProjectUniverse::new()), interfaces);
-    let resolved = BTreeMap::from([
-        ((a.clone(), ".cycle_b".to_owned()), b.clone()),
-        ((b.clone(), ".cycle_a".to_owned()), a.clone()),
-    ]);
+    let resolved = BTreeMap::from([((a.clone(), ".cycle_b".to_owned()), b.clone()), ((b.clone(), ".cycle_a".to_owned()), a.clone())]);
     let semantic = Arc::new(
         linker
             .link_semantic(a.clone(), &resolved)
@@ -261,11 +258,7 @@ fn mutual_type_only_import_cycle_finalizes_without_runtime_edges() {
     );
 
     let executable = ModuleLinker::new(semantic.universe.clone(), BTreeMap::new())
-        .finalize_executable_with_requirements(
-            (*semantic).clone(),
-            &snapshot.import_phase_products,
-            &snapshot.generated_runtime_requirements,
-        )
+        .finalize_executable_with_requirements((*semantic).clone(), &snapshot.import_phase_products, &snapshot.generated_runtime_requirements)
         .expect("interface-only mutual cycle must finalize without a runtime cycle");
 
     let a_read = LinkedReadSpec::Binding(SymbolId {

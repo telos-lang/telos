@@ -27,19 +27,39 @@ pub trait ExternalModuleAuthority: Debug + Send + Sync {
 }
 
 impl ExternalModuleAuthority for CanonicalExternalModuleWorld {
-    fn projects(&self) -> &Arc<ProjectUniverse> { &self.linked().universe }
-    fn module_ids(&self) -> Box<dyn Iterator<Item = &ModuleId> + '_> { Box::new(self.interfaces().keys()) }
-    fn owns_project(&self, project: ProjectIdentity) -> bool { self.interfaces().keys().any(|module| module.project == project) }
-    fn interface(&self, module: &ModuleId) -> Option<&Arc<UnlinkedModuleInterface>> { self.interfaces().get(module) }
-    fn linked_module(&self, module: &ModuleId) -> Option<&LinkedModule> { self.linked().modules.get(module) }
+    fn projects(&self) -> &Arc<ProjectUniverse> {
+        &self.linked().universe
+    }
+    fn module_ids(&self) -> Box<dyn Iterator<Item = &ModuleId> + '_> {
+        Box::new(self.interfaces().keys())
+    }
+    fn owns_project(&self, project: ProjectIdentity) -> bool {
+        self.interfaces().keys().any(|module| module.project == project)
+    }
+    fn interface(&self, module: &ModuleId) -> Option<&Arc<UnlinkedModuleInterface>> {
+        self.interfaces().get(module)
+    }
+    fn linked_module(&self, module: &ModuleId) -> Option<&LinkedModule> {
+        self.linked().modules.get(module)
+    }
 }
 
 impl<T: ExternalModuleAuthority + ?Sized> ExternalModuleAuthority for Arc<T> {
-    fn projects(&self) -> &Arc<ProjectUniverse> { (**self).projects() }
-    fn module_ids(&self) -> Box<dyn Iterator<Item = &ModuleId> + '_> { (**self).module_ids() }
-    fn owns_project(&self, project: ProjectIdentity) -> bool { (**self).owns_project(project) }
-    fn interface(&self, module: &ModuleId) -> Option<&Arc<UnlinkedModuleInterface>> { (**self).interface(module) }
-    fn linked_module(&self, module: &ModuleId) -> Option<&LinkedModule> { (**self).linked_module(module) }
+    fn projects(&self) -> &Arc<ProjectUniverse> {
+        (**self).projects()
+    }
+    fn module_ids(&self) -> Box<dyn Iterator<Item = &ModuleId> + '_> {
+        (**self).module_ids()
+    }
+    fn owns_project(&self, project: ProjectIdentity) -> bool {
+        (**self).owns_project(project)
+    }
+    fn interface(&self, module: &ModuleId) -> Option<&Arc<UnlinkedModuleInterface>> {
+        (**self).interface(module)
+    }
+    fn linked_module(&self, module: &ModuleId) -> Option<&LinkedModule> {
+        (**self).linked_module(module)
+    }
 }
 
 /// Set-local origin index. This is provenance, not a persistent artifact identity.
@@ -48,7 +68,9 @@ pub struct ExternalModuleOrigin(usize);
 
 impl ExternalModuleOrigin {
     /// Stable index of the owning artifact within the composed authority set.
-    pub fn index(self) -> usize { self.0 }
+    pub fn index(self) -> usize {
+        self.0
+    }
 }
 
 /// A closed immutable collection of completed native module worlds.
@@ -97,17 +119,30 @@ impl ExternalModuleAuthoritySet {
                 }
             }
         }
-        Ok(Self { projects, worlds, owners, project_owners })
+        Ok(Self {
+            projects,
+            worlds,
+            owners,
+            project_owners,
+        })
     }
 
     /// Returns the exact artifact origin within this authority set.
-    pub fn origin(&self, module: &ModuleId) -> Option<ExternalModuleOrigin> { self.owners.get(module).copied() }
+    pub fn origin(&self, module: &ModuleId) -> Option<ExternalModuleOrigin> {
+        self.owners.get(module).copied()
+    }
 }
 
 impl ExternalModuleAuthority for ExternalModuleAuthoritySet {
-    fn projects(&self) -> &Arc<ProjectUniverse> { &self.projects }
-    fn module_ids(&self) -> Box<dyn Iterator<Item = &ModuleId> + '_> { Box::new(self.owners.keys()) }
-    fn owns_project(&self, project: ProjectIdentity) -> bool { self.project_owners.contains_key(&project) }
+    fn projects(&self) -> &Arc<ProjectUniverse> {
+        &self.projects
+    }
+    fn module_ids(&self) -> Box<dyn Iterator<Item = &ModuleId> + '_> {
+        Box::new(self.owners.keys())
+    }
+    fn owns_project(&self, project: ProjectIdentity) -> bool {
+        self.project_owners.contains_key(&project)
+    }
     fn interface(&self, module: &ModuleId) -> Option<&Arc<UnlinkedModuleInterface>> {
         self.worlds.get(self.origin(module)?.0)?.interface(module)
     }
