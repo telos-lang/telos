@@ -40,7 +40,11 @@ pub(crate) fn module_name(module: &[String]) -> String {
 }
 
 fn declaration_name(module: &[String], path: &[String]) -> String {
-    if module.is_empty() { path.join(".") } else { format!("{}.{}", module.join("."), path.join(".")) }
+    if module.is_empty() {
+        path.join(".")
+    } else {
+        format!("{}.{}", module.join("."), path.join("."))
+    }
 }
 
 fn page_label(key: &PageKey) -> String {
@@ -61,14 +65,17 @@ fn layout(package: &PackageLabel, retention: DocumentationRetentionV1, from: &Si
     w.open("html", &[("lang", "en")]).newline();
     w.open("head", &[]).newline();
     w.void("meta", &[("charset", "utf-8")]).newline();
-    w.void("meta", &[("name", "viewport"), ("content", "width=device-width, initial-scale=1")]).newline();
+    w.void("meta", &[("name", "viewport"), ("content", "width=device-width, initial-scale=1")])
+        .newline();
     w.void("meta", &[("http-equiv", "Content-Security-Policy"), ("content", CSP)]).newline();
     w.open("title", &[]).text(title).close().newline();
     w.void("link", &[("rel", "stylesheet"), ("href", &stylesheet)]).newline();
     w.close().newline();
     w.open("body", &[]).newline();
     w.open("header", &[("class", "site-header")]);
-    w.open("a", &[("class", "site-title"), ("href", &home)]).text(&format!("{} {}", package.name, package.version)).close();
+    w.open("a", &[("class", "site-title"), ("href", &home)])
+        .text(&format!("{} {}", package.name, package.version))
+        .close();
     w.open("nav", &[("aria-label", "Site")]);
     w.open("a", &[("href", &home)]).text("Overview").close();
     w.open("a", &[("href", &diagnostics)]).text("Diagnostics").close();
@@ -114,16 +121,33 @@ fn heading(w: &mut HtmlWriter, level: u8) -> &mut HtmlWriter {
 }
 
 fn render_markdown(ctx: &mut PageCtx<'_>, entry: &Entry<'_>, text: &str, mode: Mode) -> String {
-    let links = PageLinks { index: ctx.index, router: ctx.router, from: ctx.from, context: &entry.context };
+    let links = PageLinks {
+        index: ctx.index,
+        router: ctx.router,
+        from: ctx.from,
+        context: &entry.context,
+    };
     let rendered = markdown::render(text, &links, mode);
     for used in &rendered.semantic {
         if let Some(reason) = &used.unresolved {
-            let code = if reason.starts_with("ambiguous") { "site.link.ambiguous" } else { "site.link.unresolved" };
-            ctx.diagnostics.push(SiteDiagnostic { code, owner: entry.label.clone(), message: format!("`{}`: {reason}", used.target) });
+            let code = if reason.starts_with("ambiguous") {
+                "site.link.ambiguous"
+            } else {
+                "site.link.unresolved"
+            };
+            ctx.diagnostics.push(SiteDiagnostic {
+                code,
+                owner: entry.label.clone(),
+                message: format!("`{}`: {reason}", used.target),
+            });
         }
     }
     if rendered.flattened {
-        ctx.diagnostics.push(SiteDiagnostic { code: "site.markdown.too_deep", owner: entry.label.clone(), message: "nesting too deep; shown as preformatted text".to_owned() });
+        ctx.diagnostics.push(SiteDiagnostic {
+            code: "site.markdown.too_deep",
+            owner: entry.label.clone(),
+            message: "nesting too deep; shown as preformatted text".to_owned(),
+        });
     }
     rendered.html
 }
@@ -133,18 +157,30 @@ fn reference_html(w: &mut HtmlWriter, ctx: &mut PageCtx<'_>, entry: &Entry<'_>, 
     match ctx.index.resolve_reference(&entry.context, reference) {
         Resolution::Target(target) => {
             let url = href(ctx.router, ctx.from, &target);
-            w.open("a", &[("class", "semantic"), ("href", &url)]).open("code", &[]).text(&label).close().close();
+            w.open("a", &[("class", "semantic"), ("href", &url)])
+                .open("code", &[])
+                .text(&label)
+                .close()
+                .close();
         }
         Resolution::External(url) => {
             w.open("a", &[("rel", "noopener noreferrer nofollow"), ("href", &url)]).text(&label).close();
         }
         Resolution::Unresolved(reason) => {
-            ctx.diagnostics.push(SiteDiagnostic { code: "site.link.unresolved", owner: entry.label.clone(), message: format!("`{label}`: {reason}") });
+            ctx.diagnostics.push(SiteDiagnostic {
+                code: "site.link.unresolved",
+                owner: entry.label.clone(),
+                message: format!("`{label}`: {reason}"),
+            });
             w.open("code", &[("class", "unresolved"), ("title", &reason)]).text(&label).close();
         }
         Resolution::Ambiguous(count) => {
             let reason = format!("ambiguous: {count} declarations match; qualify the name");
-            ctx.diagnostics.push(SiteDiagnostic { code: "site.link.ambiguous", owner: entry.label.clone(), message: format!("`{label}`: {reason}") });
+            ctx.diagnostics.push(SiteDiagnostic {
+                code: "site.link.ambiguous",
+                owner: entry.label.clone(),
+                message: format!("`{label}`: {reason}"),
+            });
             w.open("code", &[("class", "unresolved"), ("title", &reason)]).text(&label).close();
         }
     }
@@ -262,11 +298,28 @@ fn render_documentation(w: &mut HtmlWriter, ctx: &mut PageCtx<'_>, entry: &Entry
 
 fn render_member(w: &mut HtmlWriter, ctx: &mut PageCtx<'_>, entry: &Entry<'_>, container_label: &str) {
     let anchor = entry.placement.anchor.clone().unwrap_or_default();
-    let display = entry.label.strip_prefix(container_label).map(|rest| rest.trim_start_matches('.')).filter(|rest| !rest.is_empty()).unwrap_or(&entry.label);
+    let display = entry
+        .label
+        .strip_prefix(container_label)
+        .map(|rest| rest.trim_start_matches('.'))
+        .filter(|rest| !rest.is_empty())
+        .unwrap_or(&entry.label);
     w.open("section", &[("class", "entry"), ("id", &anchor)]).newline();
     let link = format!("#{anchor}");
-    heading(w, 3).open("a", &[("class", "anchor"), ("href", &link), ("aria-label", "Link to this item")]).text("#").close().text(" ");
-    w.open("code", &[]).text(display).close().text(" ").open("span", &[("class", "kind")]).text(entry.kind.as_str()).close().close().newline();
+    heading(w, 3)
+        .open("a", &[("class", "anchor"), ("href", &link), ("aria-label", "Link to this item")])
+        .text("#")
+        .close()
+        .text(" ");
+    w.open("code", &[])
+        .text(display)
+        .close()
+        .text(" ")
+        .open("span", &[("class", "kind")])
+        .text(entry.kind.as_str())
+        .close()
+        .close()
+        .newline();
     render_documentation(w, ctx, entry);
     w.close().newline();
 }
@@ -274,7 +327,12 @@ fn render_member(w: &mut HtmlWriter, ctx: &mut PageCtx<'_>, entry: &Entry<'_>, c
 fn coverage_text(coverage: &DocumentationCoverageV1) -> String {
     match coverage.total_symbols {
         0 => format!("{} documented (no documentable symbols counted)", coverage.documented_symbols),
-        total => format!("{} of {} symbols documented ({}%)", coverage.documented_symbols, total, u64::from(coverage.documented_symbols) * 100 / u64::from(total)),
+        total => format!(
+            "{} of {} symbols documented ({}%)",
+            coverage.documented_symbols,
+            total,
+            u64::from(coverage.documented_symbols) * 100 / u64::from(total)
+        ),
     }
 }
 
@@ -289,16 +347,43 @@ pub(crate) fn render_index(
     let title = format!("{} {} documentation", package.name, package.version);
     layout(package, retention, ctx.from, &title, |w| {
         heading(w, 1).text(&format!("{} {}", package.name, package.version)).close().newline();
-        w.open("p", &[("class", "meta")]).text(&format!("Retention: {}. Coverage: {}.", retention_name(retention), coverage_text(coverage))).close().newline();
+        w.open("p", &[("class", "meta")])
+            .text(&format!("Retention: {}. Coverage: {}.", retention_name(retention), coverage_text(coverage)))
+            .close()
+            .newline();
         let diagnostics = format!("{}diagnostics.html", ctx.from.root_prefix());
-        w.open("p", &[]).text("Documentation diagnostics: ").open("a", &[("href", &diagnostics)]).text(&diagnostic_count.to_string()).close().close().newline();
+        w.open("p", &[])
+            .text("Documentation diagnostics: ")
+            .open("a", &[("href", &diagnostics)])
+            .text(&diagnostic_count.to_string())
+            .close()
+            .close()
+            .newline();
         heading(w, 2).text("Modules").close().newline();
         w.open("ul", &[("class", "toc")]).newline();
         for (key, page) in pages {
             let PageKey::Module(module) = key else { continue };
-            let url = href(ctx.router, ctx.from, &crate::links::Target { page: key.clone(), anchor: None, kind: OwnerKind::Module });
-            w.open("li", &[]).open("a", &[("href", &url)]).open("code", &[]).text(&module_name(module)).close().close();
-            if let Some(summary) = page.header.as_ref().and_then(|header| header.record.summary.as_deref()).filter(|summary| !summary.is_empty()) {
+            let url = href(
+                ctx.router,
+                ctx.from,
+                &crate::links::Target {
+                    page: key.clone(),
+                    anchor: None,
+                    kind: OwnerKind::Module,
+                },
+            );
+            w.open("li", &[])
+                .open("a", &[("href", &url)])
+                .open("code", &[])
+                .text(&module_name(module))
+                .close()
+                .close();
+            if let Some(summary) = page
+                .header
+                .as_ref()
+                .and_then(|header| header.record.summary.as_deref())
+                .filter(|summary| !summary.is_empty())
+            {
                 let html = markdown::render(summary, &markdown::NoLinks, Mode::Inline).html;
                 w.text(" — ").trusted(&html);
             }
@@ -321,19 +406,49 @@ pub(crate) fn render_module(
     let title = format!("module {name} — {} {}", package.name, package.version);
     layout(package, retention, ctx.from, &title, |w| {
         breadcrumbs(w, ctx, &[(name.clone(), None)]);
-        heading(w, 1).open("span", &[("class", "kind")]).text("module").close().text(" ").open("code", &[]).text(&name).close().close().newline();
+        heading(w, 1)
+            .open("span", &[("class", "kind")])
+            .text("module")
+            .close()
+            .text(" ")
+            .open("code", &[])
+            .text(&name)
+            .close()
+            .close()
+            .newline();
         if let Some(header) = &page.header {
             render_documentation(w, ctx, header);
         }
-        let declarations = pages.iter().filter(|(candidate, _)| matches!(candidate, PageKey::Declaration { module: owner, .. } if owner == module)).collect::<Vec<_>>();
+        let declarations = pages
+            .iter()
+            .filter(|(candidate, _)| matches!(candidate, PageKey::Declaration { module: owner, .. } if owner == module))
+            .collect::<Vec<_>>();
         if !declarations.is_empty() {
             heading(w, 2).text("Declarations").close().newline();
             w.open("ul", &[("class", "toc")]).newline();
             for (candidate, declaration) in declarations {
                 let PageKey::Declaration { path, .. } = candidate else { continue };
-                let url = href(ctx.router, ctx.from, &crate::links::Target { page: candidate.clone(), anchor: None, kind: OwnerKind::Declaration });
-                w.open("li", &[]).open("a", &[("href", &url)]).open("code", &[]).text(&path.join(".")).close().close();
-                if let Some(summary) = declaration.header.as_ref().and_then(|header| header.record.summary.as_deref()).filter(|summary| !summary.is_empty()) {
+                let url = href(
+                    ctx.router,
+                    ctx.from,
+                    &crate::links::Target {
+                        page: candidate.clone(),
+                        anchor: None,
+                        kind: OwnerKind::Declaration,
+                    },
+                );
+                w.open("li", &[])
+                    .open("a", &[("href", &url)])
+                    .open("code", &[])
+                    .text(&path.join("."))
+                    .close()
+                    .close();
+                if let Some(summary) = declaration
+                    .header
+                    .as_ref()
+                    .and_then(|header| header.record.summary.as_deref())
+                    .filter(|summary| !summary.is_empty())
+                {
                     let html = markdown::render(summary, &markdown::NoLinks, Mode::Inline).html;
                     w.text(" — ").trusted(&html);
                 }
@@ -363,15 +478,34 @@ pub(crate) fn render_declaration(
     pages: &BTreeMap<PageKey, PageModel<'_>>,
     ctx: &mut PageCtx<'_>,
 ) -> String {
-    let PageKey::Declaration { module, .. } = key else { unreachable!("render_declaration is only called with declaration keys") };
+    let PageKey::Declaration { module, .. } = key else {
+        unreachable!("render_declaration is only called with declaration keys")
+    };
     let page = &pages[key];
     let name = page_label(key);
     let title = format!("{name} — {} {}", package.name, package.version);
     layout(package, retention, ctx.from, &title, |w| {
-        let module_url = href(ctx.router, ctx.from, &crate::links::Target { page: PageKey::Module(module.clone()), anchor: None, kind: OwnerKind::Module });
+        let module_url = href(
+            ctx.router,
+            ctx.from,
+            &crate::links::Target {
+                page: PageKey::Module(module.clone()),
+                anchor: None,
+                kind: OwnerKind::Module,
+            },
+        );
         breadcrumbs(w, ctx, &[(module_name(module), Some(module_url)), (name.clone(), None)]);
         let kind = page.header.as_ref().map(|header| header.kind.as_str()).unwrap_or("declaration");
-        heading(w, 1).open("span", &[("class", "kind")]).text(kind).close().text(" ").open("code", &[]).text(&name).close().close().newline();
+        heading(w, 1)
+            .open("span", &[("class", "kind")])
+            .text(kind)
+            .close()
+            .text(" ")
+            .open("code", &[])
+            .text(&name)
+            .close()
+            .close()
+            .newline();
         if let Some(header) = &page.header {
             render_documentation(w, ctx, header);
         }
@@ -412,7 +546,11 @@ pub(crate) fn render_diagnostics(
             for diagnostic in compiler {
                 w.open("tr", &[]);
                 w.open("td", &[]).text(&diagnostic.severity).close();
-                w.open("td", &[]).open("code", &[]).text(&format!("{}:{}:{}", diagnostic.module, diagnostic.line, diagnostic.column)).close().close();
+                w.open("td", &[])
+                    .open("code", &[])
+                    .text(&format!("{}:{}:{}", diagnostic.module, diagnostic.line, diagnostic.column))
+                    .close()
+                    .close();
                 w.open("td", &[]).open("code", &[]).text(&diagnostic.code).close().close();
                 w.open("td", &[]).text(&diagnostic.message).close();
                 w.close().newline();
@@ -425,7 +563,17 @@ pub(crate) fn render_diagnostics(
         } else {
             w.open("ul", &[]).newline();
             for diagnostic in site {
-                w.open("li", &[]).open("code", &[]).text(diagnostic.code).close().text(" ").open("code", &[]).text(&diagnostic.owner).close().text(&format!(": {}", diagnostic.message)).close().newline();
+                w.open("li", &[])
+                    .open("code", &[])
+                    .text(diagnostic.code)
+                    .close()
+                    .text(" ")
+                    .open("code", &[])
+                    .text(&diagnostic.owner)
+                    .close()
+                    .text(&format!(": {}", diagnostic.message))
+                    .close()
+                    .newline();
             }
             w.close().newline();
         }

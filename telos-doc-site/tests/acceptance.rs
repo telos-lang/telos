@@ -5,8 +5,8 @@
 //! compiled Universe.
 
 use phalcom_compiler_artifact::presentation::{
-    DocumentationCoverageV1 as Coverage, DocumentationRetentionV1, PortableDocDirectiveV1, PortableDocExampleModeV1, PortableDocExampleV1, PortableDocMemberSideV1,
-    PortableDocReferenceV1, PortableDocumentationOwnerV1, PortableDocumentationRecordV1, PresentationSectionV1,
+    DocumentationCoverageV1 as Coverage, DocumentationRetentionV1, PortableDocDirectiveV1, PortableDocExampleModeV1, PortableDocExampleV1,
+    PortableDocMemberSideV1, PortableDocReferenceV1, PortableDocumentationOwnerV1, PortableDocumentationRecordV1, PresentationSectionV1,
 };
 use phalcom_type_meta::identity::{
     StableCallableOwnerRef, StableCallableRef, StableDeclarationRef, StableDispatchSide, StableFieldRef, StableModuleRef, StableProjectRef, StableVariantRef,
@@ -15,15 +15,28 @@ use std::collections::{BTreeMap, BTreeSet};
 use telos_doc_site::{CompilerDiagnostic, PackageLabel, SiteError, SiteFiles, SiteInput, SiteLimits, SitePath, generate};
 
 fn module(parts: &[&str]) -> StableModuleRef {
-    StableModuleRef { project: StableProjectRef::Builtin { namespace: "test".into(), version: "0".into() }, path: parts.iter().map(|part| Box::<str>::from(*part)).collect() }
+    StableModuleRef {
+        project: StableProjectRef::Builtin {
+            namespace: "test".into(),
+            version: "0".into(),
+        },
+        path: parts.iter().map(|part| Box::<str>::from(*part)).collect(),
+    }
 }
 
 fn declaration(module_path: &[&str], path: &[&str]) -> StableDeclarationRef {
-    StableDeclarationRef { module: module(module_path), path: path.iter().map(|part| Box::<str>::from(*part)).collect() }
+    StableDeclarationRef {
+        module: module(module_path),
+        path: path.iter().map(|part| Box::<str>::from(*part)).collect(),
+    }
 }
 
 fn callable(decl: &StableDeclarationRef, side: StableDispatchSide, selector: &str) -> PortableDocumentationOwnerV1 {
-    PortableDocumentationOwnerV1::Callable(StableCallableRef { owner: StableCallableOwnerRef::Declaration(decl.clone()), side, selector: selector.into() })
+    PortableDocumentationOwnerV1::Callable(StableCallableRef {
+        owner: StableCallableOwnerRef::Declaration(decl.clone()),
+        side,
+        selector: selector.into(),
+    })
 }
 
 fn record(owner: PortableDocumentationOwnerV1, summary: Option<&str>, body: &str) -> PortableDocumentationRecordV1 {
@@ -41,28 +54,78 @@ fn record(owner: PortableDocumentationOwnerV1, summary: Option<&str>, body: &str
 /// The `DOCUMENTED_COUNTER` shape of the CLI tests, plus a second module and an operator.
 fn counter_records() -> Vec<PortableDocumentationRecordV1> {
     let counter = declaration(&["counter"], &["Counter"]);
-    let mut value = record(callable(&counter, StableDispatchSide::Instance, "value"), Some("Reads the count."), "Reads the count.\n\nSee [`Counter`] and [`Counter::call(_)`].");
-    value.directives = Box::new([PortableDocDirectiveV1::Returns { description: "The current count.".into() }]);
-    let mut call = record(callable(&counter, StableDispatchSide::Class, "call(_)"), Some("Creates a counter."), "Creates a counter.");
+    let mut value = record(
+        callable(&counter, StableDispatchSide::Instance, "value"),
+        Some("Reads the count."),
+        "Reads the count.\n\nSee [`Counter`] and [`Counter::call(_)`].",
+    );
+    value.directives = Box::new([PortableDocDirectiveV1::Returns {
+        description: "The current count.".into(),
+    }]);
+    let mut call = record(
+        callable(&counter, StableDispatchSide::Class, "call(_)"),
+        Some("Creates a counter."),
+        "Creates a counter.",
+    );
     call.directives = Box::new([
-        PortableDocDirectiveV1::Param { authored_name: "n".into(), description: "The initial count.".into() },
-        PortableDocDirectiveV1::See { targets: Box::new([PortableDocReferenceV1::Member { owner: Some("Counter".into()), side: PortableDocMemberSideV1::Instance, selector: "value".into() }]) },
+        PortableDocDirectiveV1::Param {
+            authored_name: "n".into(),
+            description: "The initial count.".into(),
+        },
+        PortableDocDirectiveV1::See {
+            targets: Box::new([PortableDocReferenceV1::Member {
+                owner: Some("Counter".into()),
+                side: PortableDocMemberSideV1::Instance,
+                selector: "value".into(),
+            }]),
+        },
     ]);
-    call.examples = Box::new([PortableDocExampleV1 { language: "telos".into(), mode: Some(PortableDocExampleModeV1::NoRun), source: "let c = Counter(1)\n".into() }]);
+    call.examples = Box::new([PortableDocExampleV1 {
+        language: "telos".into(),
+        mode: Some(PortableDocExampleModeV1::NoRun),
+        source: "let c = Counter(1)\n".into(),
+    }]);
     vec![
-        record(PortableDocumentationOwnerV1::Module(module(&["counter"])), Some("Counting helpers."), "Counting helpers."),
-        record(PortableDocumentationOwnerV1::Declaration(counter.clone()), Some("A counter that starts at a fixed value."), "A counter that starts at a fixed value.\n\nCounts *up* from `start`; see [`Counter#value`]."),
+        record(
+            PortableDocumentationOwnerV1::Module(module(&["counter"])),
+            Some("Counting helpers."),
+            "Counting helpers.",
+        ),
+        record(
+            PortableDocumentationOwnerV1::Declaration(counter.clone()),
+            Some("A counter that starts at a fixed value."),
+            "A counter that starts at a fixed value.\n\nCounts *up* from `start`; see [`Counter#value`].",
+        ),
         value,
         call,
         record(callable(&counter, StableDispatchSide::Instance, "+"), Some("Adds."), "Adds."),
-        record(PortableDocumentationOwnerV1::Field(StableFieldRef { owner: counter, side: StableDispatchSide::Instance, name: "n".into() }), Some("The count."), ""),
-        record(PortableDocumentationOwnerV1::Declaration(declaration(&["util", "deep"], &["Outer", "Inner"])), Some("Nested."), ""),
+        record(
+            PortableDocumentationOwnerV1::Field(StableFieldRef {
+                owner: counter,
+                side: StableDispatchSide::Instance,
+                name: "n".into(),
+            }),
+            Some("The count."),
+            "",
+        ),
+        record(
+            PortableDocumentationOwnerV1::Declaration(declaration(&["util", "deep"], &["Outer", "Inner"])),
+            Some("Nested."),
+            "",
+        ),
     ]
 }
 
 fn section(records: Vec<PortableDocumentationRecordV1>) -> PresentationSectionV1 {
     let documented = records.len() as u32;
-    PresentationSectionV1::new(DocumentationRetentionV1::All, Coverage { documented_symbols: documented, total_symbols: documented + 1 }, records)
+    PresentationSectionV1::new(
+        DocumentationRetentionV1::All,
+        Coverage {
+            documented_symbols: documented,
+            total_symbols: documented + 1,
+        },
+        records,
+    )
 }
 
 fn site(section: &PresentationSectionV1) -> SiteFiles {
@@ -70,12 +133,27 @@ fn site(section: &PresentationSectionV1) -> SiteFiles {
 }
 
 fn site_with(section: &PresentationSectionV1, diagnostics: &[CompilerDiagnostic], limits: SiteLimits) -> Result<SiteFiles, SiteError> {
-    generate(&SiteInput { package: PackageLabel { name: "counting".into(), version: "0.1.0".into() }, section, diagnostics, limits })
+    generate(&SiteInput {
+        package: PackageLabel {
+            name: "counting".into(),
+            version: "0.1.0".into(),
+        },
+        section,
+        diagnostics,
+        limits,
+    })
 }
 
 fn text(files: &SiteFiles, path: &str) -> String {
     let path = SitePath::new(path, 200).unwrap();
-    String::from_utf8(files.files.get(&path).unwrap_or_else(|| panic!("no {path}; have {:?}", files.files.keys().map(SitePath::as_str).collect::<Vec<_>>())).clone()).unwrap()
+    String::from_utf8(
+        files
+            .files
+            .get(&path)
+            .unwrap_or_else(|| panic!("no {path}; have {:?}", files.files.keys().map(SitePath::as_str).collect::<Vec<_>>()))
+            .clone(),
+    )
+    .unwrap()
 }
 
 fn names(files: &SiteFiles) -> BTreeSet<String> {
@@ -137,7 +215,15 @@ fn assert_links_resolve(files: &SiteFiles) {
         .files
         .iter()
         .filter(|(path, _)| path.as_str().ends_with(".html"))
-        .map(|(path, body)| (path.as_str().to_owned(), attribute_values(std::str::from_utf8(body).unwrap(), "id").into_iter().map(str::to_owned).collect()))
+        .map(|(path, body)| {
+            (
+                path.as_str().to_owned(),
+                attribute_values(std::str::from_utf8(body).unwrap(), "id")
+                    .into_iter()
+                    .map(str::to_owned)
+                    .collect(),
+            )
+        })
         .collect();
     for (path, body) in files.files.iter().filter(|(path, _)| path.as_str().ends_with(".html")) {
         let html = std::str::from_utf8(body).unwrap();
@@ -147,9 +233,15 @@ fn assert_links_resolve(files: &SiteFiles) {
                     continue;
                 }
                 let (target, fragment) = resolve(path.as_str(), value);
-                assert!(files.files.contains_key(&SitePath::new(target.clone(), 400).unwrap()), "{path}: {attribute}=\"{value}\" -> missing {target}");
+                assert!(
+                    files.files.contains_key(&SitePath::new(target.clone(), 400).unwrap()),
+                    "{path}: {attribute}=\"{value}\" -> missing {target}"
+                );
                 if let Some(fragment) = fragment {
-                    assert!(ids[&target].contains(&fragment), "{path}: {attribute}=\"{value}\" -> no id `{fragment}` in {target}");
+                    assert!(
+                        ids[&target].contains(&fragment),
+                        "{path}: {attribute}=\"{value}\" -> no id `{fragment}` in {target}"
+                    );
                 }
             }
         }
@@ -223,17 +315,35 @@ fn every_internal_link_and_anchor_resolves() {
 #[test]
 fn semantic_links_resolve_within_the_site_and_degrade_otherwise() {
     let mut records = counter_records();
-    records.push(record(PortableDocumentationOwnerV1::Declaration(declaration(&["counter"], &["Odd"])), Some("Odd."), "Refers to [`Missing`] and [`Counter#nothing`] and [`counter.Counter`]."));
+    records.push(record(
+        PortableDocumentationOwnerV1::Declaration(declaration(&["counter"], &["Odd"])),
+        Some("Odd."),
+        "Refers to [`Missing`] and [`Counter#nothing`] and [`counter.Counter`].",
+    ));
     let files = site(&section(records));
     let value = text(&files, "types/counter.Counter.html");
-    assert!(value.contains("<a class=\"semantic\" href=\"../types/counter.Counter.html\"><code>Counter</code></a>"), "{value}");
+    assert!(
+        value.contains("<a class=\"semantic\" href=\"../types/counter.Counter.html\"><code>Counter</code></a>"),
+        "{value}"
+    );
     assert!(value.contains("href=\"../types/counter.Counter.html#callable.class.call~28_~29\""), "{value}");
     assert!(value.contains("href=\"../types/counter.Counter.html#callable.instance.value\""), "{value}");
     let odd = text(&files, "types/counter.Odd.html");
     assert!(odd.contains("class=\"unresolved\""), "{odd}");
     assert!(odd.contains("href=\"../types/counter.Counter.html\""), "{odd}");
-    let codes: Vec<_> = files.diagnostics.iter().map(|diagnostic| (diagnostic.code, diagnostic.owner.as_str())).collect();
-    assert_eq!(codes.iter().filter(|(code, owner)| *code == "site.link.unresolved" && *owner == "counter.Odd").count(), 2, "{codes:?}");
+    let codes: Vec<_> = files
+        .diagnostics
+        .iter()
+        .map(|diagnostic| (diagnostic.code, diagnostic.owner.as_str()))
+        .collect();
+    assert_eq!(
+        codes
+            .iter()
+            .filter(|(code, owner)| *code == "site.link.unresolved" && *owner == "counter.Odd")
+            .count(),
+        2,
+        "{codes:?}"
+    );
     assert!(text(&files, "diagnostics.html").contains("site.link.unresolved"));
     assert_links_resolve(&files);
 }
@@ -241,11 +351,23 @@ fn semantic_links_resolve_within_the_site_and_degrade_otherwise() {
 #[test]
 fn ambiguous_links_choose_nothing() {
     let records = vec![
-        record(PortableDocumentationOwnerV1::Declaration(declaration(&["dup"], &["X"])), Some("A declaration."), ""),
-        record(PortableDocumentationOwnerV1::Binding(module(&["dup"]), "X".into()), Some("A binding."), "Both are named [`X`]."),
+        record(
+            PortableDocumentationOwnerV1::Declaration(declaration(&["dup"], &["X"])),
+            Some("A declaration."),
+            "",
+        ),
+        record(
+            PortableDocumentationOwnerV1::Binding(module(&["dup"]), "X".into()),
+            Some("A binding."),
+            "Both are named [`X`].",
+        ),
     ];
     let files = site(&section(records));
-    assert!(files.diagnostics.iter().any(|diagnostic| diagnostic.code == "site.link.ambiguous"), "{:?}", files.diagnostics);
+    assert!(
+        files.diagnostics.iter().any(|diagnostic| diagnostic.code == "site.link.ambiguous"),
+        "{:?}",
+        files.diagnostics
+    );
     assert!(text(&files, "modules/dup.html").contains("class=\"unresolved\""));
     assert_links_resolve(&files);
 }
@@ -259,11 +381,26 @@ fn site_i2_hostile_documentation_yields_no_markup_or_unsafe_links() {
         "<img src=x onerror=alert(1)>\n\n[click](JaVaScRiPt:alert(2)) <iframe src=//evil.example></iframe>\n\n```\"><script>alert(3)</script>\nx\n```\n\n![tracker](https://t.example/p.gif)",
     );
     hostile.directives = Box::new([
-        PortableDocDirectiveV1::Param { authored_name: "<b onmouseover=1>".into(), description: "<script>alert(4)</script>".into() },
-        PortableDocDirectiveV1::See { targets: Box::new([PortableDocReferenceV1::ExternalUrl { label: "<x>".into(), url: "javascript:alert(5)".into() }]) },
-        PortableDocDirectiveV1::Raises { target: PortableDocReferenceV1::LexicalDeclaration { path: "<script>".into() }, description: "\"><script>".into() },
+        PortableDocDirectiveV1::Param {
+            authored_name: "<b onmouseover=1>".into(),
+            description: "<script>alert(4)</script>".into(),
+        },
+        PortableDocDirectiveV1::See {
+            targets: Box::new([PortableDocReferenceV1::ExternalUrl {
+                label: "<x>".into(),
+                url: "javascript:alert(5)".into(),
+            }]),
+        },
+        PortableDocDirectiveV1::Raises {
+            target: PortableDocReferenceV1::LexicalDeclaration { path: "<script>".into() },
+            description: "\"><script>".into(),
+        },
     ]);
-    hostile.examples = Box::new([PortableDocExampleV1 { language: "\"><script>alert(6)</script>".into(), mode: None, source: "</code></pre><script>alert(7)</script>".into() }]);
+    hostile.examples = Box::new([PortableDocExampleV1 {
+        language: "\"><script>alert(6)</script>".into(),
+        mode: None,
+        source: "</code></pre><script>alert(7)</script>".into(),
+    }]);
     let files = site(&section(vec![hostile]));
     for (path, body) in &files.files {
         if !path.as_str().ends_with(".html") {
@@ -273,7 +410,10 @@ fn site_i2_hostile_documentation_yields_no_markup_or_unsafe_links() {
         // Authored `<` is always escaped, so every raw `<` starts a tag the generator wrote itself.
         for tag in html.split('<').skip(1).map(|rest| rest.split('>').next().unwrap()) {
             let name = tag.trim_start_matches('/').split(|c: char| !c.is_ascii_alphanumeric()).next().unwrap();
-            assert!(!matches!(name, "script" | "img" | "iframe" | "object" | "embed" | "style" | "form" | "svg"), "{path}: <{tag}>");
+            assert!(
+                !matches!(name, "script" | "img" | "iframe" | "object" | "embed" | "style" | "form" | "svg"),
+                "{path}: <{tag}>"
+            );
             assert!(!tag.contains(" on"), "{path}: event handler in <{tag}>");
             assert!(!tag.contains("javascript:"), "{path}: <{tag}>");
         }
@@ -296,7 +436,11 @@ fn site_i1_no_machine_local_paths() {
 
 #[test]
 fn modules_without_a_module_record_still_get_a_page() {
-    let records = vec![record(PortableDocumentationOwnerV1::Declaration(declaration(&["only", "decl"], &["T"])), Some("T."), "")];
+    let records = vec![record(
+        PortableDocumentationOwnerV1::Declaration(declaration(&["only", "decl"], &["T"])),
+        Some("T."),
+        "",
+    )];
     let files = site(&section(records));
     assert!(files.files.contains_key(&SitePath::new("modules/only.decl.html", 200).unwrap()));
     assert!(text(&files, "modules/only.decl.html").contains("<code>T</code>"));
@@ -305,19 +449,29 @@ fn modules_without_a_module_record_still_get_a_page() {
 
 #[test]
 fn root_module_and_empty_sections_are_valid() {
-    let root = site(&section(vec![record(PortableDocumentationOwnerV1::Declaration(declaration(&[], &["Root"])), Some("Root type."), "")]));
+    let root = site(&section(vec![record(
+        PortableDocumentationOwnerV1::Declaration(declaration(&[], &["Root"])),
+        Some("Root type."),
+        "",
+    )]));
     assert!(root.files.contains_key(&SitePath::new("modules/~root.html", 200).unwrap()));
     assert!(root.files.contains_key(&SitePath::new("types/~root.Root.html", 200).unwrap()));
     assert_links_resolve(&root);
     let empty = site(&section(Vec::new()));
-    assert_eq!(names(&empty), ["assets/site.css", "diagnostics.html", "index.html"].iter().map(|s| (*s).to_owned()).collect());
+    assert_eq!(
+        names(&empty),
+        ["assets/site.css", "diagnostics.html", "index.html"].iter().map(|s| (*s).to_owned()).collect()
+    );
     assert_links_resolve(&empty);
 }
 
 #[test]
 fn case_colliding_and_operator_names_keep_distinct_files() {
     let owners = ["Foo", "foo", "+", "~2B"];
-    let records: Vec<_> = owners.iter().map(|name| record(PortableDocumentationOwnerV1::Declaration(declaration(&["m"], &[name])), Some("d"), "")).collect();
+    let records: Vec<_> = owners
+        .iter()
+        .map(|name| record(PortableDocumentationOwnerV1::Declaration(declaration(&["m"], &[name])), Some("d"), ""))
+        .collect();
     let files = site(&section(records));
     let lowered: BTreeSet<String> = files.files.keys().map(|path| path.as_str().to_ascii_lowercase()).collect();
     assert_eq!(lowered.len(), files.files.len(), "paths must stay distinct on a case-insensitive file system");
@@ -332,18 +486,51 @@ fn site_i10_each_limit_trips_with_its_typed_error() {
         Err(SiteError::InvalidPath { .. }) if name == "max_path_bytes" => {}
         other => panic!("{name}: expected a limit error, got {other:?}"),
     };
-    trips(SiteLimits { max_pages: 3, ..SiteLimits::default() }, "max_pages");
-    trips(SiteLimits { max_page_bytes: 200, ..SiteLimits::default() }, "max_page_bytes");
-    trips(SiteLimits { max_total_bytes: 2_000, ..SiteLimits::default() }, "max_total_bytes");
-    trips(SiteLimits { max_path_bytes: 14, ..SiteLimits::default() }, "max_path_bytes");
-    trips(SiteLimits { max_anchor_bytes: 8, ..SiteLimits::default() }, "max_anchor_bytes");
+    trips(
+        SiteLimits {
+            max_pages: 3,
+            ..SiteLimits::default()
+        },
+        "max_pages",
+    );
+    trips(
+        SiteLimits {
+            max_page_bytes: 200,
+            ..SiteLimits::default()
+        },
+        "max_page_bytes",
+    );
+    trips(
+        SiteLimits {
+            max_total_bytes: 2_000,
+            ..SiteLimits::default()
+        },
+        "max_total_bytes",
+    );
+    trips(
+        SiteLimits {
+            max_path_bytes: 14,
+            ..SiteLimits::default()
+        },
+        "max_path_bytes",
+    );
+    trips(
+        SiteLimits {
+            max_anchor_bytes: 8,
+            ..SiteLimits::default()
+        },
+        "max_anchor_bytes",
+    );
 }
 
 #[test]
 fn duplicate_owner_records_are_rejected() {
     let mut records = counter_records();
     records.push(records[0].clone());
-    assert!(matches!(site_with(&section(records), &[], SiteLimits::default()), Err(SiteError::Render { .. })));
+    assert!(matches!(
+        site_with(&section(records), &[], SiteLimits::default()),
+        Err(SiteError::Render { .. })
+    ));
 }
 
 #[test]
@@ -371,10 +558,16 @@ fn every_page_is_a_self_contained_offline_document() {
         }
         let html = std::str::from_utf8(body).unwrap();
         assert!(html.starts_with("<!doctype html>\n<html lang=\"en\">"), "{path}");
-        assert!(html.contains("Content-Security-Policy") && html.contains("default-src &#39;none&#39;"), "{path}");
+        assert!(
+            html.contains("Content-Security-Policy") && html.contains("default-src &#39;none&#39;"),
+            "{path}"
+        );
         assert!(!html.contains("<script"), "{path}: P1 pages contain no script");
         for value in attribute_values(html, "href").into_iter().chain(attribute_values(html, "src")) {
-            assert!(!value.starts_with('/') && !value.starts_with("//"), "{path}: root-relative or scheme-relative URL {value}");
+            assert!(
+                !value.starts_with('/') && !value.starts_with("//"),
+                "{path}: root-relative or scheme-relative URL {value}"
+            );
         }
     }
     let css = text(&files, "assets/site.css");
@@ -384,12 +577,19 @@ fn every_page_is_a_self_contained_offline_document() {
 #[test]
 fn nested_member_kinds_land_on_their_declaration_pages() {
     let option = declaration(&["opt"], &["Option"]);
-    let some = StableVariantRef { owner: option.clone(), selector: "Some".into() };
+    let some = StableVariantRef {
+        owner: option.clone(),
+        selector: "Some".into(),
+    };
     let records = vec![
         record(PortableDocumentationOwnerV1::Declaration(option.clone()), Some("An option."), ""),
         record(PortableDocumentationOwnerV1::Variant(some.clone()), Some("Has a value."), ""),
         record(
-            PortableDocumentationOwnerV1::Callable(StableCallableRef { owner: StableCallableOwnerRef::Variant(some), side: StableDispatchSide::Instance, selector: "map(_)".into() }),
+            PortableDocumentationOwnerV1::Callable(StableCallableRef {
+                owner: StableCallableOwnerRef::Variant(some),
+                side: StableDispatchSide::Instance,
+                selector: "map(_)".into(),
+            }),
             Some("Maps."),
             "",
         ),

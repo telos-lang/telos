@@ -56,7 +56,11 @@ impl LinkContext {
         let module = page.module().join(".");
         let enclosing_declaration = match &page {
             PageKey::Module(_) => None,
-            PageKey::Declaration { module, path } => Some(if module.is_empty() { path.join(".") } else { format!("{}.{}", module.join("."), path.join(".")) }),
+            PageKey::Declaration { module, path } => Some(if module.is_empty() {
+                path.join(".")
+            } else {
+                format!("{}.{}", module.join("."), path.join("."))
+            }),
         };
         Self { module, enclosing_declaration }
     }
@@ -75,7 +79,11 @@ impl LinkIndex {
         for owner in owners {
             let (kind, label) = owner_label(owner);
             let placement = place(owner);
-            by_label.entry(label).or_default().push(Target { page: placement.page, anchor: placement.anchor, kind });
+            by_label.entry(label).or_default().push(Target {
+                page: placement.page,
+                anchor: placement.anchor,
+                kind,
+            });
         }
         for targets in by_label.values_mut() {
             targets.sort_by(|a, b| a.page.cmp(&b.page).then_with(|| a.anchor.cmp(&b.anchor)));
@@ -85,12 +93,19 @@ impl LinkIndex {
     }
 
     fn lookup(&self, label: &str, accepts: impl Fn(OwnerKind) -> bool) -> Vec<&Target> {
-        self.by_label.get(label).map(|targets| targets.iter().filter(|target| accepts(target.kind)).collect()).unwrap_or_default()
+        self.by_label
+            .get(label)
+            .map(|targets| targets.iter().filter(|target| accepts(target.kind)).collect())
+            .unwrap_or_default()
     }
 
     /// Resolves a declaration-like name: first relative to the owner's module, then fully qualified.
     fn resolve_name(&self, context: &LinkContext, path: &str, accepts: impl Fn(OwnerKind) -> bool + Copy, what: &str) -> Resolution {
-        let relative = if context.module.is_empty() { path.to_owned() } else { format!("{}.{path}", context.module) };
+        let relative = if context.module.is_empty() {
+            path.to_owned()
+        } else {
+            format!("{}.{path}", context.module)
+        };
         let mut candidates = vec![relative];
         if candidates[0] != path {
             candidates.push(path.to_owned());
@@ -168,7 +183,11 @@ impl LinkIndex {
 /// The qualified label of a declaration target, recovered from its page key.
 fn owner_label_of(target: &Target) -> Option<String> {
     match &target.page {
-        PageKey::Declaration { module, path } => Some(if module.is_empty() { path.join(".") } else { format!("{}.{}", module.join("."), path.join(".")) }),
+        PageKey::Declaration { module, path } => Some(if module.is_empty() {
+            path.join(".")
+        } else {
+            format!("{}.{}", module.join("."), path.join("."))
+        }),
         PageKey::Module(_) => None,
     }
 }
@@ -198,10 +217,16 @@ pub struct PageLinks<'a> {
 impl SemanticLinks for PageLinks<'_> {
     fn resolve(&self, target: &str) -> LinkResolution {
         match self.index.resolve_text(self.context, target) {
-            Resolution::Target(found) => LinkResolution::Resolved { href: href(self.router, self.from, &found) },
-            Resolution::External(_) => LinkResolution::Unresolved { reason: "not an in-site target".to_owned() },
+            Resolution::Target(found) => LinkResolution::Resolved {
+                href: href(self.router, self.from, &found),
+            },
+            Resolution::External(_) => LinkResolution::Unresolved {
+                reason: "not an in-site target".to_owned(),
+            },
             Resolution::Unresolved(reason) => LinkResolution::Unresolved { reason },
-            Resolution::Ambiguous(count) => LinkResolution::Unresolved { reason: format!("ambiguous: {count} declarations match; qualify the name") },
+            Resolution::Ambiguous(count) => LinkResolution::Unresolved {
+                reason: format!("ambiguous: {count} declarations match; qualify the name"),
+            },
         }
     }
 }
@@ -213,13 +238,19 @@ mod tests {
 
     fn module(parts: &[&str]) -> StableModuleRef {
         StableModuleRef {
-            project: StableProjectRef::Builtin { namespace: "test".into(), version: "0".into() },
+            project: StableProjectRef::Builtin {
+                namespace: "test".into(),
+                version: "0".into(),
+            },
             path: parts.iter().map(|part| Box::<str>::from(*part)).collect(),
         }
     }
 
     fn declaration(module_path: &[&str], name: &str) -> StableDeclarationRef {
-        StableDeclarationRef { module: module(module_path), path: vec![Box::<str>::from(name)].into_boxed_slice() }
+        StableDeclarationRef {
+            module: module(module_path),
+            path: vec![Box::<str>::from(name)].into_boxed_slice(),
+        }
     }
 
     fn callable(module_path: &[&str], name: &str, side: StableDispatchSide, selector: &str) -> PortableDocumentationOwnerV1 {
@@ -250,7 +281,10 @@ mod tests {
     }
 
     fn context(module_path: &str, enclosing: Option<&str>) -> LinkContext {
-        LinkContext { module: module_path.to_owned(), enclosing_declaration: enclosing.map(str::to_owned) }
+        LinkContext {
+            module: module_path.to_owned(),
+            enclosing_declaration: enclosing.map(str::to_owned),
+        }
     }
 
     fn target(resolution: Resolution) -> (PageKey, Option<String>) {
@@ -261,7 +295,10 @@ mod tests {
     }
 
     fn decl_page(module_path: &[&str], name: &str) -> PageKey {
-        PageKey::Declaration { module: module_path.iter().map(|p| (*p).to_owned()).collect(), path: vec![name.to_owned()] }
+        PageKey::Declaration {
+            module: module_path.iter().map(|p| (*p).to_owned()).collect(),
+            path: vec![name.to_owned()],
+        }
     }
 
     #[test]
@@ -310,7 +347,10 @@ mod tests {
         let (_, one) = target(index.resolve_text(&inside, "#at(_)"));
         let (_, two) = target(index.resolve_text(&inside, "#at(_, _)"));
         assert_ne!(one, two);
-        assert!(matches!(index.resolve_text(&inside, "#at"), Resolution::Unresolved(_)), "a selector without its signature is not an exact match");
+        assert!(
+            matches!(index.resolve_text(&inside, "#at"), Resolution::Unresolved(_)),
+            "a selector without its signature is not an exact match"
+        );
     }
 
     #[test]
@@ -331,18 +371,39 @@ mod tests {
     #[test]
     fn member_on_an_unknown_or_non_declaration_owner_is_unresolved() {
         let (_, index) = corpus();
-        assert!(matches!(index.resolve_text(&context("counter", None), "Missing#value"), Resolution::Unresolved(_)));
-        assert!(matches!(index.resolve_text(&context("counter", None), "counter#value"), Resolution::Unresolved(_)), "a module is not a type");
-        assert!(matches!(index.resolve_text(&context("counter", None), "Counter#missing"), Resolution::Unresolved(_)));
-        assert!(matches!(index.resolve_text(&context("counter", None), "Counter::value"), Resolution::Unresolved(_)), "side matters");
+        assert!(matches!(
+            index.resolve_text(&context("counter", None), "Missing#value"),
+            Resolution::Unresolved(_)
+        ));
+        assert!(
+            matches!(index.resolve_text(&context("counter", None), "counter#value"), Resolution::Unresolved(_)),
+            "a module is not a type"
+        );
+        assert!(matches!(
+            index.resolve_text(&context("counter", None), "Counter#missing"),
+            Resolution::Unresolved(_)
+        ));
+        assert!(
+            matches!(index.resolve_text(&context("counter", None), "Counter::value"), Resolution::Unresolved(_)),
+            "side matters"
+        );
     }
 
     #[test]
     fn external_references_are_checked_against_the_url_allowlist() {
         let (_, index) = corpus();
-        let ok = PortableDocReferenceV1::ExternalUrl { label: "x".into(), url: "https://example.com".into() };
-        let bad = PortableDocReferenceV1::ExternalUrl { label: "x".into(), url: "javascript:alert(1)".into() };
-        assert_eq!(index.resolve_reference(&context("", None), &ok), Resolution::External("https://example.com".into()));
+        let ok = PortableDocReferenceV1::ExternalUrl {
+            label: "x".into(),
+            url: "https://example.com".into(),
+        };
+        let bad = PortableDocReferenceV1::ExternalUrl {
+            label: "x".into(),
+            url: "javascript:alert(1)".into(),
+        };
+        assert_eq!(
+            index.resolve_reference(&context("", None), &ok),
+            Resolution::External("https://example.com".into())
+        );
         assert!(matches!(index.resolve_reference(&context("", None), &bad), Resolution::Unresolved(_)));
     }
 
@@ -350,7 +411,13 @@ mod tests {
     fn context_of_an_owner_follows_its_placement() {
         let owner = callable(&["counter"], "Counter", StableDispatchSide::Instance, "value");
         assert_eq!(LinkContext::of(&owner), context("counter", Some("counter.Counter")));
-        assert_eq!(LinkContext::of(&PortableDocumentationOwnerV1::Module(module(&["a", "b"]))), context("a.b", None));
-        assert_eq!(LinkContext::of(&PortableDocumentationOwnerV1::Declaration(declaration(&[], "Root"))), context("", Some("Root")));
+        assert_eq!(
+            LinkContext::of(&PortableDocumentationOwnerV1::Module(module(&["a", "b"]))),
+            context("a.b", None)
+        );
+        assert_eq!(
+            LinkContext::of(&PortableDocumentationOwnerV1::Declaration(declaration(&[], "Root"))),
+            context("", Some("Root"))
+        );
     }
 }

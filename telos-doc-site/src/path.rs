@@ -120,7 +120,10 @@ mod tests {
     fn escape_round_trips_including_operators_and_unicode() {
         for text in ["Counter", "+", "[]", "a.b", "naïve", "~", "foo(_, _)", "日本", ""] {
             let escaped = escape_component(text);
-            assert!(escaped.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-' || b == b'~'), "{escaped}");
+            assert!(
+                escaped.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-' || b == b'~'),
+                "{escaped}"
+            );
             assert_eq!(unescape_component(&escaped).as_deref(), Some(text));
         }
         assert_eq!(escape_component("+"), "~2B");

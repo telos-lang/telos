@@ -61,13 +61,21 @@ impl OwnerKind {
 
 /// Dot-joined module path; `<root>` for the root module.
 pub fn module_label(module: &StableModuleRef) -> String {
-    if module.path.is_empty() { "<root>".to_owned() } else { module.path.iter().map(|part| part.to_string()).collect::<Vec<_>>().join(".") }
+    if module.path.is_empty() {
+        "<root>".to_owned()
+    } else {
+        module.path.iter().map(|part| part.to_string()).collect::<Vec<_>>().join(".")
+    }
 }
 
 /// Qualified declaration name: `module.Decl.Path`, or `Decl.Path` in the root module.
 pub fn declaration_label(declaration: &StableDeclarationRef) -> String {
     let name = declaration.path.iter().map(|part| part.to_string()).collect::<Vec<_>>().join(".");
-    if declaration.module.path.is_empty() { name } else { format!("{}.{name}", module_label(&declaration.module)) }
+    if declaration.module.path.is_empty() {
+        name
+    } else {
+        format!("{}.{name}", module_label(&declaration.module))
+    }
 }
 
 /// `#` for the instance side, `::` for the class side.
@@ -99,18 +107,26 @@ pub fn owner_label(owner: &PortableDocumentationOwnerV1) -> (OwnerKind, String) 
             };
             (OwnerKind::Callable, format!("{owner}{}{}", side_separator(callable.side), callable.selector))
         }
-        PortableDocumentationOwnerV1::Field(field) => (OwnerKind::Field, format!("{}{}{}", declaration_label(&field.owner), side_separator(field.side), field.name)),
-        PortableDocumentationOwnerV1::DataComponent(component) => (OwnerKind::DataComponent, format!("{}[{}]", declaration_label(&component.owner), component.index)),
+        PortableDocumentationOwnerV1::Field(field) => (
+            OwnerKind::Field,
+            format!("{}{}{}", declaration_label(&field.owner), side_separator(field.side), field.name),
+        ),
+        PortableDocumentationOwnerV1::DataComponent(component) => (
+            OwnerKind::DataComponent,
+            format!("{}[{}]", declaration_label(&component.owner), component.index),
+        ),
         PortableDocumentationOwnerV1::Variant(variant) => (OwnerKind::Variant, format!("{}.{}", declaration_label(&variant.owner), variant.selector)),
-        PortableDocumentationOwnerV1::VariantField(field) => {
-            (OwnerKind::VariantField, format!("{}.{}[{}]", declaration_label(&field.variant.owner), field.variant.selector, field.index))
-        }
+        PortableDocumentationOwnerV1::VariantField(field) => (
+            OwnerKind::VariantField,
+            format!("{}.{}[{}]", declaration_label(&field.variant.owner), field.variant.selector, field.index),
+        ),
         PortableDocumentationOwnerV1::VariantFamily(owner, base) => (OwnerKind::VariantFamily, format!("{}.{base}", declaration_label(owner))),
         PortableDocumentationOwnerV1::StaticDomainDeclaration(domain) => (OwnerKind::StaticDomain, domain_label(domain)),
         PortableDocumentationOwnerV1::StaticCase(domain, selector) => (OwnerKind::StaticCase, format!("{}.{selector}", domain_label(domain))),
-        PortableDocumentationOwnerV1::AssociatedType(requirement) => {
-            (OwnerKind::AssociatedType, format!("{}.type#{}", declaration_label(&requirement.owner), requirement.index))
-        }
+        PortableDocumentationOwnerV1::AssociatedType(requirement) => (
+            OwnerKind::AssociatedType,
+            format!("{}.type#{}", declaration_label(&requirement.owner), requirement.index),
+        ),
         PortableDocumentationOwnerV1::TypeMember(member) => (OwnerKind::TypeMember, format!("{}.{}", declaration_label(&member.owner), member.selector)),
         PortableDocumentationOwnerV1::Binding(module, name) | PortableDocumentationOwnerV1::ModuleBinding(module, name) => {
             (OwnerKind::Binding, format!("{}.{name}", module_label(module)))

@@ -12,6 +12,7 @@ pub mod doc;
 pub mod error;
 pub mod inspect;
 pub mod input;
+pub mod site_writer;
 pub mod universe;
 
 use clap::Parser as _;

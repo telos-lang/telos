@@ -10,12 +10,44 @@ struct Links;
 
 impl SemanticLinks for Links {
     fn resolve(&self, target: &str) -> LinkResolution {
-        if target == "A" { LinkResolution::Resolved { href: "../types/m.A.html#x".to_owned() } } else { LinkResolution::Unresolved { reason: format!("no {target}") } }
+        if target == "A" {
+            LinkResolution::Resolved {
+                href: "../types/m.A.html#x".to_owned(),
+            }
+        } else {
+            LinkResolution::Unresolved {
+                reason: format!("no {target}"),
+            }
+        }
     }
 }
 
 const TAGS: &[&str] = &[
-    "p", "a", "code", "pre", "em", "strong", "ul", "ol", "li", "blockquote", "h3", "h4", "h5", "h6", "hr", "table", "thead", "tbody", "tr", "th", "td", "del", "span", "br", "input",
+    "p",
+    "a",
+    "code",
+    "pre",
+    "em",
+    "strong",
+    "ul",
+    "ol",
+    "li",
+    "blockquote",
+    "h3",
+    "h4",
+    "h5",
+    "h6",
+    "hr",
+    "table",
+    "thead",
+    "tbody",
+    "tr",
+    "th",
+    "td",
+    "del",
+    "span",
+    "br",
+    "input",
 ];
 const ATTRIBUTES: &[&str] = &["href", "rel", "class", "title", "checked", "disabled", "type", "start"];
 const VOID: &[&str] = &["hr", "br", "input"];
@@ -30,7 +62,10 @@ fn assert_inert(html: &str, source: &str) {
             index += 1;
             continue;
         }
-        let end = html[index..].find('>').unwrap_or_else(|| panic!("unterminated tag in {html:?} from {source:?}")) + index;
+        let end = html[index..]
+            .find('>')
+            .unwrap_or_else(|| panic!("unterminated tag in {html:?} from {source:?}"))
+            + index;
         let inner = &html[index + 1..end];
         let (closing, inner) = match inner.strip_prefix('/') {
             Some(rest) => (true, rest),
@@ -72,7 +107,11 @@ fn check_attributes(mut rest: &str, html: &str, source: &str) {
         assert!(!value.contains(['<', '>']), "raw angle bracket in attribute value {value:?}");
         if name == "href" {
             let lower = value.to_ascii_lowercase();
-            let allowed = lower.starts_with("http://") || lower.starts_with("https://") || lower.starts_with("mailto:") || value.starts_with('#') || value.starts_with("../types/");
+            let allowed = lower.starts_with("http://")
+                || lower.starts_with("https://")
+                || lower.starts_with("mailto:")
+                || value.starts_with('#')
+                || value.starts_with("../types/");
             assert!(allowed, "href `{value}` not allowed in {html:?} from {source:?}");
         }
         rest = &after[close + 1..];
@@ -179,9 +218,60 @@ impl XorShift {
 #[test]
 fn seeded_fuzz_never_escapes_the_allowlist() {
     const FRAGMENTS: &[&str] = &[
-        "<script>", "</script>", "<img src=x onerror=1>", "[x](javascript:1)", "[x](https://e.com)", "![a](x)", "`", "``", "```", "~~~", "> ", "- ", "1. ", "10. ", "# ", "## ", "| a | b |\n|-|-|\n", "| c |\n",
-        "[`A`]", "[`B`]", "[r]: javascript:x\n", "[r]", "\n", "\n\n", "  ", "&#106;avascript:", "<a href=\"x\">", "*", "**", "_", "~~", "<!--", "-->", "&lt;", "&", "\"", "'", "<", ">", "<<", "\\", "\t", "- [ ] ", "- [x] ", "<https://e.com>",
-        "<a@b.c>", "word", "日本", "\u{0}", "[", "]", "(", ")", "!",
+        "<script>",
+        "</script>",
+        "<img src=x onerror=1>",
+        "[x](javascript:1)",
+        "[x](https://e.com)",
+        "![a](x)",
+        "`",
+        "``",
+        "```",
+        "~~~",
+        "> ",
+        "- ",
+        "1. ",
+        "10. ",
+        "# ",
+        "## ",
+        "| a | b |\n|-|-|\n",
+        "| c |\n",
+        "[`A`]",
+        "[`B`]",
+        "[r]: javascript:x\n",
+        "[r]",
+        "\n",
+        "\n\n",
+        "  ",
+        "&#106;avascript:",
+        "<a href=\"x\">",
+        "*",
+        "**",
+        "_",
+        "~~",
+        "<!--",
+        "-->",
+        "&lt;",
+        "&",
+        "\"",
+        "'",
+        "<",
+        ">",
+        "<<",
+        "\\",
+        "\t",
+        "- [ ] ",
+        "- [x] ",
+        "<https://e.com>",
+        "<a@b.c>",
+        "word",
+        "日本",
+        "\u{0}",
+        "[",
+        "]",
+        "(",
+        ")",
+        "!",
     ];
     let mut rng = XorShift(0x9E37_79B9_7F4A_7C15);
     for _ in 0..4000 {
@@ -198,7 +288,12 @@ fn seeded_fuzz_never_escapes_the_allowlist() {
 fn very_long_lines_and_deep_structures_do_not_overflow() {
     let long = "a".repeat(2_000_000);
     assert_eq!(render(&long, &Links, Mode::Inline).html.len(), long.len());
-    for deep in ["> ".repeat(5000) + "x", "- ".repeat(5000) + "x", "*".repeat(5000) + "x" + &"*".repeat(5000), "[".repeat(5000) + &"]".repeat(5000)] {
+    for deep in [
+        "> ".repeat(5000) + "x",
+        "- ".repeat(5000) + "x",
+        "*".repeat(5000) + "x" + &"*".repeat(5000),
+        "[".repeat(5000) + &"]".repeat(5000),
+    ] {
         let rendered = render(&deep, &Links, Mode::Block);
         assert_inert(&rendered.html, "deep");
     }
@@ -206,7 +301,15 @@ fn very_long_lines_and_deep_structures_do_not_overflow() {
 
 #[test]
 fn the_scanner_itself_rejects_forbidden_constructs() {
-    for bad in ["<script>x</script>", "<img src=\"x\">", "<a onclick=\"x\">y</a>", "<a href=\"javascript:1\">y</a>", "<p>unclosed", "<a href=\"x<y\">z</a>", "<a href=x>z</a>"] {
+    for bad in [
+        "<script>x</script>",
+        "<img src=\"x\">",
+        "<a onclick=\"x\">y</a>",
+        "<a href=\"javascript:1\">y</a>",
+        "<p>unclosed",
+        "<a href=\"x<y\">z</a>",
+        "<a href=x>z</a>",
+    ] {
         let outcome = std::panic::catch_unwind(|| assert_inert(bad, "self-test"));
         assert!(outcome.is_err(), "scanner accepted {bad:?}");
     }

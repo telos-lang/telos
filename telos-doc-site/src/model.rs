@@ -57,7 +57,13 @@ impl<'a> SiteModel<'a> {
             }
             let context = LinkContext::of(&record.owner);
             let page = pages.entry(placement.page.clone()).or_default();
-            let entry = Entry { record, kind, label, placement: placement.clone(), context };
+            let entry = Entry {
+                record,
+                kind,
+                label,
+                placement: placement.clone(),
+                context,
+            };
             match placement.section {
                 Section::Header => page.header = Some(entry),
                 Section::Member(_) => page.members.push(entry),
@@ -70,7 +76,8 @@ impl<'a> SiteModel<'a> {
             pages.entry(PageKey::Module(module)).or_default();
         }
         for page in pages.values_mut() {
-            page.members.sort_by(|a, b| group_of(a).cmp(&group_of(b)).then_with(|| a.placement.anchor.cmp(&b.placement.anchor)));
+            page.members
+                .sort_by(|a, b| group_of(a).cmp(&group_of(b)).then_with(|| a.placement.anchor.cmp(&b.placement.anchor)));
             page.bindings.sort_by(|a, b| a.placement.anchor.cmp(&b.placement.anchor));
             page.implementations.sort_by(|a, b| a.placement.anchor.cmp(&b.placement.anchor));
         }

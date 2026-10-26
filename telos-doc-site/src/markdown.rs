@@ -43,7 +43,9 @@ pub struct NoLinks;
 
 impl SemanticLinks for NoLinks {
     fn resolve(&self, _target: &str) -> LinkResolution {
-        LinkResolution::Unresolved { reason: "links are not resolved here".to_owned() }
+        LinkResolution::Unresolved {
+            reason: "links are not resolved here".to_owned(),
+        }
     }
 }
 
@@ -96,11 +98,18 @@ pub(crate) enum UrlClass {
 pub(crate) fn classify_url(url: &str) -> UrlClass {
     let probe: String = url.chars().filter(|c| !c.is_ascii_control() && *c != ' ').collect();
     if let Some(fragment) = probe.strip_prefix('#') {
-        return if fragment.chars().all(|c| !matches!(c, '"' | '<' | '>' | '\\')) { UrlClass::Fragment(probe) } else { UrlClass::Denied };
+        return if fragment.chars().all(|c| !matches!(c, '"' | '<' | '>' | '\\')) {
+            UrlClass::Fragment(probe)
+        } else {
+            UrlClass::Denied
+        };
     }
-    let Some((scheme, rest)) = probe.split_once(':') else { return UrlClass::Denied };
+    let Some((scheme, rest)) = probe.split_once(':') else {
+        return UrlClass::Denied;
+    };
     let mut characters = scheme.chars();
-    let valid_scheme = characters.next().is_some_and(|c| c.is_ascii_alphabetic()) && characters.all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'));
+    let valid_scheme =
+        characters.next().is_some_and(|c| c.is_ascii_alphabetic()) && characters.all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'));
     if !valid_scheme || rest.is_empty() {
         return UrlClass::Denied;
     }
@@ -112,7 +121,11 @@ pub(crate) fn classify_url(url: &str) -> UrlClass {
 
 pub(crate) fn code_class(info: &str) -> Option<String> {
     let word = info.split_whitespace().next()?;
-    let valid = !word.is_empty() && word.len() <= 32 && word.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'_' | b'+' | b'-'));
+    let valid = !word.is_empty()
+        && word.len() <= 32
+        && word
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'_' | b'+' | b'-'));
     valid.then(|| format!("language-{word}"))
 }
 
@@ -260,18 +273,28 @@ pub fn render(text: &str, links: &dyn SemanticLinks, mode: Mode) -> Rendered {
                                     push_escaped(&mut out, &href);
                                     out.push_str("\">");
                                     stack.push("</a>");
-                                    semantic.push(SemanticUse { target: target.to_owned(), unresolved: None });
+                                    semantic.push(SemanticUse {
+                                        target: target.to_owned(),
+                                        unresolved: None,
+                                    });
                                 }
                                 LinkResolution::Unresolved { reason } => {
                                     out.push_str("<span class=\"unresolved\" title=\"");
                                     push_escaped(&mut out, &reason);
                                     out.push_str("\">");
                                     stack.push("</span>");
-                                    semantic.push(SemanticUse { target: target.to_owned(), unresolved: Some(reason) });
+                                    semantic.push(SemanticUse {
+                                        target: target.to_owned(),
+                                        unresolved: Some(reason),
+                                    });
                                 }
                             },
                             None => {
-                                let destination = if link_type == LinkType::Email && !dest_url.starts_with("mailto:") { format!("mailto:{dest_url}") } else { dest_url.to_string() };
+                                let destination = if link_type == LinkType::Email && !dest_url.starts_with("mailto:") {
+                                    format!("mailto:{dest_url}")
+                                } else {
+                                    dest_url.to_string()
+                                };
                                 match classify_url(&destination) {
                                     UrlClass::External(url) => {
                                         out.push_str("<a rel=\"noopener noreferrer nofollow\" href=\"");
@@ -297,7 +320,13 @@ pub fn render(text: &str, links: &dyn SemanticLinks, mode: Mode) -> Rendered {
                         out.push_str("<span class=\"img-alt\">");
                         stack.push("</span>");
                     }
-                    Tag::FootnoteDefinition(_) | Tag::DefinitionList | Tag::DefinitionListTitle | Tag::DefinitionListDefinition | Tag::Superscript | Tag::Subscript | Tag::MetadataBlock(_) => {
+                    Tag::FootnoteDefinition(_)
+                    | Tag::DefinitionList
+                    | Tag::DefinitionListTitle
+                    | Tag::DefinitionListDefinition
+                    | Tag::Superscript
+                    | Tag::Subscript
+                    | Tag::MetadataBlock(_) => {
                         stack.push("");
                     }
                 }
@@ -325,10 +354,18 @@ pub fn render(text: &str, links: &dyn SemanticLinks, mode: Mode) -> Rendered {
             Event::SoftBreak => out.push('\n'),
             Event::HardBreak => out.push_str("<br>\n"),
             Event::Rule => out.push_str("<hr>\n"),
-            Event::TaskListMarker(checked) => out.push_str(if checked { "<input type=\"checkbox\" disabled checked> " } else { "<input type=\"checkbox\" disabled> " }),
+            Event::TaskListMarker(checked) => out.push_str(if checked {
+                "<input type=\"checkbox\" disabled checked> "
+            } else {
+                "<input type=\"checkbox\" disabled> "
+            }),
         }
     }
-    Rendered { html: out, semantic, flattened: false }
+    Rendered {
+        html: out,
+        semantic,
+        flattened: false,
+    }
 }
 
 fn flattened(text: &str, mode: Mode) -> Rendered {
@@ -336,7 +373,11 @@ fn flattened(text: &str, mode: Mode) -> Rendered {
         Mode::Block => format!("<pre class=\"raw-markdown\">{}</pre>\n", escape(text)),
         Mode::Inline => escape(text),
     };
-    Rendered { html, semantic: Vec::new(), flattened: true }
+    Rendered {
+        html,
+        semantic: Vec::new(),
+        flattened: true,
+    }
 }
 
 #[cfg(test)]
@@ -347,8 +388,12 @@ mod tests {
     impl SemanticLinks for Fixed {
         fn resolve(&self, target: &str) -> LinkResolution {
             match target {
-                "Counter" => LinkResolution::Resolved { href: "../types/counter.Counter.html".to_owned() },
-                other => LinkResolution::Unresolved { reason: format!("no declaration named {other}") },
+                "Counter" => LinkResolution::Resolved {
+                    href: "../types/counter.Counter.html".to_owned(),
+                },
+                other => LinkResolution::Unresolved {
+                    reason: format!("no declaration named {other}"),
+                },
             }
         }
     }
@@ -371,13 +416,31 @@ mod tests {
     #[test]
     fn semantic_links_resolve_or_degrade() {
         let rendered = render("see [`Counter`] and [`Missing`]", &Fixed, Mode::Block);
-        assert!(rendered.html.contains("<a class=\"semantic\" href=\"../types/counter.Counter.html\"><code>Counter</code></a>"), "{}", rendered.html);
-        assert!(rendered.html.contains("<span class=\"unresolved\" title=\"no declaration named Missing\"><code>Missing</code></span>"), "{}", rendered.html);
+        assert!(
+            rendered
+                .html
+                .contains("<a class=\"semantic\" href=\"../types/counter.Counter.html\"><code>Counter</code></a>"),
+            "{}",
+            rendered.html
+        );
+        assert!(
+            rendered
+                .html
+                .contains("<span class=\"unresolved\" title=\"no declaration named Missing\"><code>Missing</code></span>"),
+            "{}",
+            rendered.html
+        );
         assert_eq!(
             rendered.semantic,
             vec![
-                SemanticUse { target: "Counter".into(), unresolved: None },
-                SemanticUse { target: "Missing".into(), unresolved: Some("no declaration named Missing".into()) },
+                SemanticUse {
+                    target: "Counter".into(),
+                    unresolved: None
+                },
+                SemanticUse {
+                    target: "Missing".into(),
+                    unresolved: Some("no declaration named Missing".into())
+                },
             ]
         );
     }

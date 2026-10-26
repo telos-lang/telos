@@ -139,6 +139,8 @@ pub enum DocFormat {
     Json,
     /// A standalone HTML page.
     Html,
+    /// A multi-page static site; `--output` names the site directory.
+    Site,
 }
 
 /// Where `telos doc` reads documentation from.
@@ -160,6 +162,8 @@ pub struct DocArgs {
     #[arg(long, value_enum, default_value = "human", global = true)]
     pub format: DocFormat,
     /// Directory (receives `documentation.<ext>`) or file to write instead of standard output.
+    /// With `--format site` this is required and names the site directory, which must be
+    /// empty, absent, or a previous `telos doc` site.
     #[arg(long, short, value_name = "DIR|FILE", global = true)]
     pub output: Option<PathBuf>,
     /// Report documentation diagnostics (dangling documentation, unknown

@@ -68,17 +68,35 @@ fn single_document_formats_are_pinned_for_source_and_artifact() {
     let scratch = tempfile::tempdir().expect("scratch");
     let source = scratch.path().join("counting").join("src");
     std::fs::create_dir_all(&source).unwrap();
-    for (file, text) in [("package.ph", "expose .counter\nexpose .main\n"), ("counter.ph", DOCUMENTED_COUNTER), ("main.ph", "System.print(\"counting\")\n")] {
+    for (file, text) in [
+        ("package.ph", "expose .counter\nexpose .main\n"),
+        ("counter.ph", DOCUMENTED_COUNTER),
+        ("main.ph", "System.print(\"counting\")\n"),
+    ] {
         std::fs::write(source.join(file), text).unwrap();
     }
-    let input = ["--package-root", path(&source), "--name", "counting", "--version", "0.1.0", "--entry", "main", "--universe", path(universe_path())];
+    let input = [
+        "--package-root",
+        path(&source),
+        "--name",
+        "counting",
+        "--version",
+        "0.1.0",
+        "--entry",
+        "main",
+        "--universe",
+        path(universe_path()),
+    ];
 
     let rendered = scratch.path().join("rendered");
     for (format, extension) in FORMATS {
         let mut args = vec!["doc", "--format", format, "--output", path(&rendered), "source"];
         args.extend(input);
         assert_eq!(telos(&args), 0, "source {format}");
-        check_golden(&format!("counter-source.{extension}"), &std::fs::read_to_string(rendered.join(format!("documentation.{extension}"))).unwrap());
+        check_golden(
+            &format!("counter-source.{extension}"),
+            &std::fs::read_to_string(rendered.join(format!("documentation.{extension}"))).unwrap(),
+        );
     }
 
     let artifact = scratch.path().join("counting.telosc");
@@ -86,7 +104,11 @@ fn single_document_formats_are_pinned_for_source_and_artifact() {
     compile.extend(input);
     assert_eq!(telos(&compile), 0, "compile");
     for (format, extension) in FORMATS {
-        assert_eq!(telos(&["doc", "--format", format, "--output", path(&rendered), "artifact", path(&artifact)]), 0, "artifact {format}");
+        assert_eq!(
+            telos(&["doc", "--format", format, "--output", path(&rendered), "artifact", path(&artifact)]),
+            0,
+            "artifact {format}"
+        );
         let text = std::fs::read_to_string(rendered.join(format!("documentation.{extension}"))).unwrap();
         // The rendering names the artifact by its (temporary) path; nothing else varies.
         check_golden(&format!("counter-artifact.{extension}"), &text.replace(path(&artifact), "<ARTIFACT>"));

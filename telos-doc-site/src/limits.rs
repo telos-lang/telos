@@ -19,14 +19,24 @@ pub struct SiteLimits {
 
 impl Default for SiteLimits {
     fn default() -> Self {
-        Self { max_pages: 20_000, max_page_bytes: 4 << 20, max_total_bytes: 256 << 20, max_path_bytes: 200, max_anchor_bytes: 120 }
+        Self {
+            max_pages: 20_000,
+            max_page_bytes: 4 << 20,
+            max_total_bytes: 256 << 20,
+            max_path_bytes: 200,
+            max_anchor_bytes: 120,
+        }
     }
 }
 
 /// Fails with [`SiteError::LimitExceeded`] when `observed > allowed`.
 pub(crate) fn check(limit: &'static str, observed: usize, allowed: usize) -> Result<(), SiteError> {
     if observed > allowed {
-        Err(SiteError::LimitExceeded { limit, observed: observed as u64, allowed: allowed as u64 })
+        Err(SiteError::LimitExceeded {
+            limit,
+            observed: observed as u64,
+            allowed: allowed as u64,
+        })
     } else {
         Ok(())
     }
@@ -39,6 +49,13 @@ mod tests {
     #[test]
     fn check_names_the_limit() {
         assert_eq!(check("max_pages", 3, 3), Ok(()));
-        assert_eq!(check("max_pages", 4, 3), Err(SiteError::LimitExceeded { limit: "max_pages", observed: 4, allowed: 3 }));
+        assert_eq!(
+            check("max_pages", 4, 3),
+            Err(SiteError::LimitExceeded {
+                limit: "max_pages",
+                observed: 4,
+                allowed: 3
+            })
+        );
     }
 }

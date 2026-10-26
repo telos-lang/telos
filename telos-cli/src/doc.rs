@@ -9,10 +9,13 @@
 use crate::cli::{DocArgs, DocFormat, DocSource};
 use crate::error::CliError;
 use crate::input::prepare_documentation;
+use phalcom_compiler_artifact::container::TeloscContainerView;
+use phalcom_compiler_artifact::identity::TeloscPackageIdentity;
 use phalcom_compiler_artifact::limits::ValidationLimits;
 use phalcom_compiler_artifact::presentation::{DocumentationRetentionV1, PortableDocDirectiveV1, PortableDocumentationRecordV1, PresentationSectionV1};
 use phalcom_core::modules::{ArtifactPresentationPolicy, PackageDocDiagnostic, load_artifact_presentation};
 use telos_doc_site::label::{owner_label, reference_label};
+use telos_doc_site::{CompilerDiagnostic, PackageLabel, SiteInput, SiteLimits};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
@@ -34,6 +37,10 @@ struct DocModel {
     total: u32,
     entries: Vec<Entry>,
     diagnostics: Vec<PackageDocDiagnostic>,
+    /// The retained records, for the site generator.
+    section: PresentationSectionV1,
+    /// The package the documentation belongs to.
+    package: PackageLabel,
 }
 
 fn entry_of(record: &PortableDocumentationRecordV1) -> Entry {
@@ -65,7 +72,7 @@ fn entry_of(record: &PortableDocumentationRecordV1) -> Entry {
     Entry { kind, name, summary, body, directives, examples }
 }
 
-fn model_of(source: String, section: &PresentationSectionV1, diagnostics: Vec<PackageDocDiagnostic>) -> DocModel {
+fn model_of(source: String, package: PackageLabel, section: &PresentationSectionV1, diagnostics: Vec<PackageDocDiagnostic>) -> DocModel {
     let mut entries = section.records.iter().map(entry_of).collect::<Vec<_>>();
     entries.sort_by(|a, b| a.name.cmp(&b.name).then(a.kind.cmp(b.kind)));
     DocModel {
@@ -75,6 +82,8 @@ fn model_of(source: String, section: &PresentationSectionV1, diagnostics: Vec<Pa
         total: section.coverage.total_symbols,
         entries,
         diagnostics,
+        section: section.clone(),
+        package,
     }
 }
 
@@ -277,6 +286,7 @@ fn extension(format: DocFormat) -> &'static str {
         DocFormat::Markdown => "md",
         DocFormat::Json => "json",
         DocFormat::Html => "html",
+        DocFormat::Site => unreachable!("a site is a directory, not a single file"),
     }
 }
 
@@ -317,11 +327,13 @@ pub fn doc(args: &DocArgs) -> Result<(), CliError> {
             let bytes = std::fs::read(artifact).map_err(|error| CliError::io(format!("{}: {error}", artifact.display())))?;
             let section = load_artifact_presentation(&bytes, ArtifactPresentationPolicy::Documentation, &limits)?
                 .ok_or_else(|| CliError::artifact(format!("{} retains no documentation (compile with --documentation public or all)", artifact.display())))?;
-            model_of(artifact.display().to_string(), &section, Vec::new())
+            let package = artifact_package_label(&bytes, &limits)?;
+            model_of(artifact.display().to_string(), package, &section, Vec::new())
         }
         DocSource::Source(input) => {
             let documentation = prepare_documentation(input.as_ref())?;
-            model_of(format!("{} {}", input.name, input.version), &documentation.section, documentation.diagnostics)
+            let package = PackageLabel { name: input.name.clone(), version: input.version.clone() };
+            model_of(format!("{} {}", input.name, input.version), package, &documentation.section, documentation.diagnostics)
         }
     };
 
@@ -332,14 +344,46 @@ pub fn doc(args: &DocArgs) -> Result<(), CliError> {
         render_human_diagnostics(&mut report, &model.diagnostics);
         eprint!("{report}");
         if args.output.is_some() {
-            emit(&render(&model, args.format), args.output.as_deref(), args.format)?;
+            deliver(&model, args)?;
         }
         if !model.diagnostics.is_empty() {
             return Err(CliError::documentation(format!("{} documentation diagnostic(s)", model.diagnostics.len())));
         }
         return Ok(());
     }
-    emit(&render(&model, args.format), args.output.as_deref(), args.format)
+    deliver(&model, args)
+}
+
+/// Writes the rendering the arguments ask for: a single document, or a site directory.
+fn deliver(model: &DocModel, args: &DocArgs) -> Result<(), CliError> {
+    if args.format != DocFormat::Site {
+        return emit(&render(model, args.format), args.output.as_deref(), args.format);
+    }
+    let Some(output) = args.output.as_deref() else {
+        return Err(CliError::usage("`--format site` writes a directory: name it with `--output DIR`"));
+    };
+    let diagnostics = model
+        .diagnostics
+        .iter()
+        .map(|d| CompilerDiagnostic { module: d.module.clone(), line: d.line, column: d.column, code: d.code.clone(), severity: d.severity.clone(), message: d.message.clone() })
+        .collect::<Vec<_>>();
+    let input = SiteInput { package: model.package.clone(), section: &model.section, diagnostics: &diagnostics, limits: SiteLimits::default() };
+    let site = telos_doc_site::generate(&input).map_err(|error| CliError::documentation(format!("cannot generate the site: {error}")))?;
+    for diagnostic in &site.diagnostics {
+        eprintln!("warning: {} [{}] {}", diagnostic.owner, diagnostic.code, diagnostic.message);
+    }
+    let written = crate::site_writer::write(output, &site)?;
+    println!("wrote {written} files to {}", output.display());
+    Ok(())
+}
+
+/// Name and version recorded in an artifact's header, so a site is titled the same from artifact as from source.
+fn artifact_package_label(bytes: &[u8], limits: &ValidationLimits) -> Result<PackageLabel, CliError> {
+    let view = TeloscContainerView::parse(bytes, limits).map_err(|error| CliError::artifact(error.to_string()))?;
+    Ok(match &view.header().package_identity {
+        TeloscPackageIdentity::Package { package, version } => PackageLabel { name: package.to_string(), version: version.to_string() },
+        TeloscPackageIdentity::Builtin { namespace, version } => PackageLabel { name: namespace.to_string(), version: version.to_string() },
+    })
 }
 
 fn render(model: &DocModel, format: DocFormat) -> String {
@@ -348,5 +392,6 @@ fn render(model: &DocModel, format: DocFormat) -> String {
         DocFormat::Markdown => render_markdown(model),
         DocFormat::Json => render_json(model),
         DocFormat::Html => render_html(model),
+        DocFormat::Site => unreachable!("a site is generated by `deliver`, not rendered to a string"),
     }
 }

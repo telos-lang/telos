@@ -100,12 +100,21 @@ pub fn generate(input: &SiteInput<'_>) -> Result<SiteFiles, SiteError> {
     let router = Router::build(&keys, &limits)?;
     let index = LinkIndex::build(input.section.records.iter().map(|record| &record.owner));
     let mut diagnostics = Vec::new();
-    let mut output = Output { files: BTreeMap::new(), total: 0, limits };
+    let mut output = Output {
+        files: BTreeMap::new(),
+        total: 0,
+        limits,
+    };
     let package = &input.package;
     let retention = input.section.retention;
 
     for (key, path) in router.iter() {
-        let mut ctx = PageCtx { router: &router, index: &index, from: path, diagnostics: &mut diagnostics };
+        let mut ctx = PageCtx {
+            router: &router,
+            index: &index,
+            from: path,
+            diagnostics: &mut diagnostics,
+        };
         let html = match key {
             PageKey::Module(module) => render_module(package, retention, module, &model.pages, &mut ctx),
             PageKey::Declaration { .. } => render_declaration(package, retention, key, &model.pages, &mut ctx),
@@ -121,18 +130,38 @@ pub fn generate(input: &SiteInput<'_>) -> Result<SiteFiles, SiteError> {
 
     let index_path = SitePath::new("index.html", limits.max_path_bytes)?;
     let overview = {
-        let ctx = PageCtx { router: &router, index: &index, from: &index_path, diagnostics: &mut Vec::new() };
-        render_index(package, retention, &input.section.coverage, &model.pages, &ctx, compiler.len() + diagnostics.len())
+        let ctx = PageCtx {
+            router: &router,
+            index: &index,
+            from: &index_path,
+            diagnostics: &mut Vec::new(),
+        };
+        render_index(
+            package,
+            retention,
+            &input.section.coverage,
+            &model.pages,
+            &ctx,
+            compiler.len() + diagnostics.len(),
+        )
     };
     output.insert(index_path, overview.into_bytes())?;
 
     let diagnostics_path = SitePath::new("diagnostics.html", limits.max_path_bytes)?;
     let report = {
-        let mut ctx = PageCtx { router: &router, index: &index, from: &diagnostics_path, diagnostics: &mut Vec::new() };
+        let mut ctx = PageCtx {
+            router: &router,
+            index: &index,
+            from: &diagnostics_path,
+            diagnostics: &mut Vec::new(),
+        };
         render_diagnostics(package, retention, &compiler, &diagnostics, &mut ctx)
     };
     output.insert(diagnostics_path, report.into_bytes())?;
     output.insert(SitePath::new("assets/site.css", limits.max_path_bytes)?, STYLESHEET.as_bytes().to_vec())?;
 
-    Ok(SiteFiles { files: output.files, diagnostics })
+    Ok(SiteFiles {
+        files: output.files,
+        diagnostics,
+    })
 }
