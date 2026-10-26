@@ -1,0 +1,7 @@
+# Repository-local development toolchain.  Archon resolves this directory when
+# invoked with `--toolchain .` (or the repository root) and loads the committed,
+# validated Universe artifact rather than rebuilding it from source.
+id = "phalcom-repository"
+compatibility = "phalcom-repository"
+universe = "artifacts/universe.telosc"
+docsite = "apps/telos-docs"
