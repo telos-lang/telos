@@ -34,7 +34,7 @@ objective is met only when those gates pass (or are recorded unrun with a blocke
 
 | Plan | Status | Completion | Verification | Objective |
 |---|---|---|---|---|
-| [`ARTF005.C1.P1`](ARTF005.C1.P1-semantic-docsite-implementation.md) | PROPOSED | NOT_STARTED | UNVERIFIED | Slices A–E: semantic fidelity, declaration renderer, page information architecture, hierarchy and metaclasses, Type System explorer. |
+| [`ARTF005.C1.P1`](ARTF005.C1.P1-semantic-docsite-implementation.md) | IN_PROGRESS | IN_PROGRESS | FOCUSED_TESTED | Slices A–E: semantic fidelity, declaration renderer, page information architecture, hierarchy and metaclasses, Type System explorer. Tasks D1, B2, B3 completed. |
 
 ## Established invariants
 
@@ -46,27 +46,21 @@ objective is met only when those gates pass (or are recorded unrun with a blocke
   from `relationships` and are never independently authored (DS-I3).
 - The old wire and bundle layouts are replaced, not adapted; no dual decoder exists.
 - Pure presentation: nothing here changes semantic results, query kinds, or fingerprints.
+- D1 established: runtime class objects and metaclasses are created only for `Class` declarations (`VM::create_class`); `Object class -> Class` is a direct superclass edge; `InstanceOf` points to `Metaclass` (`object.metaclass.Metaclass`). Trait and data declarations do not have metaclass entities (OQ-5 and OQ-11 settled).
+- B2 established: `--syntax-*` CSS variables in light and dark themes satisfy WCAG AA contrast against code background and resolve outside the error hue range (AT-UI-2, AT-UI-3, AT-UI-4 verified).
+- B3 established: `wrap.ts` implements Wadler/Oppen greedy line breaking matching golden tests across widths 120/80/50 (AT-UI-1 verified).
 
 ## Cross-program coordination
 
-| With | Question | Needed by |
-|---|---|---|
-| ARTF004.C1.P3 | Which program projects `PRESENTATION` into the canonical Universe build path, and which owns the variadic type-form lowering fix? ARTF005 consumes both. | before task A10 |
-| ARTF004.C1.P3 | Both edit `api_surface.rs`, `bundle.rs`, and the artifact store. Land order and rebase point must be agreed before A7/A8. | before task A7 |
-| Telosdoc program | Consultation on changing the API-surface half of the `PRESENTATION` wire schema in place (OQ-1). | before task A1 merges |
-| ARTF004.C2 | `archon doc` renderer packaging and the collection schema move to schema 2 with B1; `COLLECTION_SCHEMA` bumps in step. | with task B1 |
+| With | Question | Needed by | Status |
+|---|---|---|---|
+| ARTF004.C1.P3 | Which program projects `PRESENTATION` into the canonical Universe build path, and which owns the variadic type-form lowering fix? ARTF005 consumes both. | before task A10 | pending |
+| ARTF004.C1.P3 | Both edit `api_surface.rs`, `bundle.rs`, and the artifact store. Land order and rebase point must be agreed before A7/A8. | before task A7 | pending |
+| Telosdoc program | Consultation on changing the API-surface half of the `PRESENTATION` wire schema in place (OQ-1). | before task A1 merges | settled: in place, conditional on A1 proving stale artifacts rejected |
+| ARTF004.C2 | `archon doc` renderer packaging and the collection schema move to schema 2 with B1; `COLLECTION_SCHEMA` bumps in step. | with task B1 | pending |
 
 ## Active plan and next action
 
-`ARTF005.C1.P1` is not started. The first actions are read-only or specification-closing
-and can proceed before any code is written:
-
-1. OQ-1 is decided (in place, conditional on A1 proving stale artifacts are rejected,
-   otherwise bump; owner, 2026-10-27); obtain the OQ-8 owner decision and run the Telosdoc
-   consultation before A1 merges;
-2. start **D1** (state the metaclass rule from `VM::create_class` and the runtime invariant
-   tests; the tower is runtime-owned and the semantic snapshot carries no metaclass data)
-   because it shapes the wire in A1 and may narrow Slice D;
-3. start **B3** (`wrap.ts` pure layout and golden tests) and **B2** (syntax CSS tokens),
-   which need neither the new wire nor the blocked dependencies;
-4. then begin **A1**, the wire foundations.
+`ARTF005.C1.P1` is IN_PROGRESS.
+- Tasks **D1**, **B2**, and **B3** are completed and verified (AT-UI-1, AT-UI-2, AT-UI-3, AT-UI-4 pass).
+- Next action: Begin **A1** (Wire foundations: typed targets, reference table, member/shape/provenance enums, element stream, validation, limits; prove stale-artifact rejection for OQ-1).

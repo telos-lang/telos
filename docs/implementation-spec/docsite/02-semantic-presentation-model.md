@@ -259,10 +259,9 @@ The object model makes class-side behaviour a property of a class object
   record per entity and keeps `StableCallableRef { side: Class }` the sole callable identity.
 - **C3.** The parallel rule is data, not code: for every class `X` with superclass `Y`,
   `relationships` contains `X → Y [Inherits]`, `X class → Y class [Inherits]`, and
-  `X → X class [MetaclassOf]`. For `Object`, a single metaclass edge `Object class → T
-  [Inherits]` replaces the parallel pair, where `T` is `Class` per the originating brief
-  [R]; D1 verifies whether the runtime chain passes through `Behavior`, and the edge
-  encodes what the runtime does, not what the brief says.
+  `X → X class [MetaclassOf]`. For `Object`, a single metaclass edge `Object class → Class
+  [Inherits]` replaces the parallel pair, where `Class` is the direct superclass of `Object class`
+  in `VM::create_class` (verified by D1; `Class.superclass` then reaches `Behavior`).
   **Provenance of the rule.** The semantic snapshot carries no metaclass data
   ([01](01-current-state-baseline.md) §3, fact 3); the tower is maintained at runtime by
   `VM::create_class`. The presentation therefore *derives* these edges from the snapshot's
@@ -272,13 +271,14 @@ The object model makes class-side behaviour a property of a class object
   chain equals the presentation's metaclass `Inherits` edges (AT-GRAPH-3,
   [08](08-acceptance-tests.md)), so the two cannot silently diverge. AT-GRAPH-1 asserts the
   edges mechanically.
-- **C4.** `InstanceOf` is published as `X class → M [InstanceOf]` where `M` is the class of
-  the metaclass in the hierarchy (the brief names `Metaclass`). Whether that class exists
-  as a declaration in the Universe and is stable enough to name is [O]; if not, `InstanceOf`
-  is omitted rather than invented, and the metaclass page omits the "Instance of" row.
-- **C5.** Trait and data declarations: class-side callables of a declaration without a
-  published metaclass render in a "Static members" section on the declaration page
-  ([05](05-declaration-pages.md) §6.3). OQ-5 decides whether they get metaclass entities.
+- **C4.** `InstanceOf` is published as `X class → Metaclass [InstanceOf]`. Verified by D1:
+  `Metaclass` is a stable native primitive class in `packages/universe/src/object/metaclass.ph`
+  (`object.metaclass.Metaclass`), and `VM::create_class` sets `class_mut(metaclass).set_class(metaclass_class)`
+  where `metaclass_class` is `Metaclass`.
+- **C5.** Trait and data declarations: verified by D1 that `VM::create_class` creates class objects
+  only for `class` declarations. Trait and data declarations do not have class objects or metaclass
+  entities (settling OQ-5). Class-side callables of a declaration without a published metaclass
+  render in a "Static members" section on the declaration page ([05](05-declaration-pages.md) §6.3).
 
 ## 7. Relationships as the single graph authority
 

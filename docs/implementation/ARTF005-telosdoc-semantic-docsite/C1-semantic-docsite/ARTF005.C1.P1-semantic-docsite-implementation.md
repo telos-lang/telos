@@ -61,8 +61,8 @@ not claimed until B1.
 | # | Task | Size | Gates |
 |---|---|---|---|
 | B1 | Zod schema 2, `parseBundle`/`parseCollection`, regenerated fixtures, `COLLECTION_SCHEMA` bump | M | AT-REF-5 |
-| B2 | `--syntax-*` CSS tokens, role→class map | S | AT-UI-2/3/4 |
-| B3 | `wrap.ts` pure wrapping layout with golden tests | M | AT-UI-1 |
+| B2 | `--syntax-*` CSS tokens, role→class map | S | AT-UI-2/3/4 (PASSED) |
+| B3 | `wrap.ts` pure wrapping layout with golden tests | M | AT-UI-1 (PASSED) |
 | B4 | Hover card primitive, `SemanticReference`, `symbol-hover-card`, `hrefFor` (blocked on OQ-8) | M | AT-REF-1/2 |
 | B5 | `SemanticSignature`/`SemanticToken`; delete `api-signature.tsx` | M | AT-STOR-1 (DOM) |
 | B6 | `DeclarationShell`: class storage, product, sum, variant elision, `Self.` injection | L | AT-CLASS-2, AT-SIDE-2/4, AT-DATA-1/3/4 |
@@ -87,7 +87,7 @@ tree and TOC behave per [05 §10–§11](../../../implementation-spec/docsite/05
 
 | # | Task | Size | Gates |
 |---|---|---|---|
-| D1 | State the metaclass rule from `VM::create_class` and the runtime invariant tests (the tower is runtime-owned; the semantic snapshot has none): which declarations get a class object, top of the chain, `InstanceOf` target; place the runtime-conformance test; settle OQ-5 and OQ-11 | S | feeds D2 |
+| D1 | State the metaclass rule from `VM::create_class` and the runtime invariant tests (the tower is runtime-owned; the semantic snapshot has none): which declarations get a class object, top of the chain, `InstanceOf` target; place the runtime-conformance test; settle OQ-5 and OQ-11 | S | feeds D2 (DONE) |
 | D2 | Compiler: `metaclass_projection` deriving `Metaclass` symbols/shapes and `MetaclassOf`/`InstanceOf`/metaclass `Inherits` edges from superclass edges, plus the runtime-conformance test | L | AT-GRAPH-1/2/3/7 |
 | D3 | Compiler: `Subtypes` covering edges, `Any`/`Never` flags, `Dynamic` outside (OQ-4) | M | AT-GRAPH-4 |
 | D4 | Bundle: metaclass pages from class-side members; node `counts`/`headline`; graph section | M | AT-GRAPH-7 |
