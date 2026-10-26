@@ -51,8 +51,10 @@ The user expanded the verification scope to workspace formatting and Clippy. Lar
 | Archon diagnostics | `cargo test -p archon --test diagnostics` | 3 passed |
 | Workspace format | `cargo fmt --all -- --check` | Passed |
 | Workspace Clippy | `CARGO_BUILD_JOBS=4 RUSTFLAGS='' RUSTC_WRAPPER='' cargo clippy --workspace --all-targets -- -D warnings` | Passed |
+| Post-merge LSP semantic presenter | `cargo test -p phalcom-lsp --test professional_semantic_presentation -- --test-threads=4` | 2 passed |
+| Post-merge LSP JSON-RPC type mismatch | `cargo test -p phalcom-lsp --test integration test_static_mismatch_publishes_typecheck_diagnostics -- --test-threads=4` | Timed out after 30 seconds with an empty diagnostic list after snapshot publication; recorded as unclear and nonblocking in `CHECKPOINT.md` |
 
-All Cargo verification ran serially with at most four build jobs. Full workspace tests, broad integration suites, and release certification were not run. Actual terminal-width-aware snippet sizing remains presentation polish for a later task.
+The feature branch merged cleanly into local `main` at `7eafcb17f81bf73df8f4f6f1a9a3a49464339ee0`. Post-merge Cargo verification ran serially with at most four build jobs and four test threads. Full workspace tests, broad integration suites, and release certification were not run. Actual terminal-width-aware snippet sizing remains presentation polish for a later task.
 
 ## Verification classification
 
@@ -60,4 +62,4 @@ All Cargo verification ran serially with at most four build jobs. Full workspace
 
 ## Follow-up
 
-Merge the worktree branch into the current local `main`, resolve any conflicts, then rerun the targeted diagnostic regressions on the merged tree.
+No follow-on DIAG001 plan is active. If LSP JSON-RPC diagnostics become part of a future task, compare C1-F1 on the pre-merge revision before changing LSP source or diagnostic adaptation.

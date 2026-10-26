@@ -2870,7 +2870,7 @@ The diagnostics modernization is complete when all of the following are true.
 ## Structured output
 
 - [x] JSON is generated from structured facts, not terminal text.
-- [ ] LSP semantic behavior remains correct; LSP runtime tests were not run in this focused gate.
+- [ ] LSP semantic behavior remains correct for JSON-RPC publication; presentation tests pass, but the type-mismatch publication test remains unresolved (see C1-F1).
 - [x] Diagnostic codes are stable for all migrated families.
 
 ## Motivating regression
@@ -2935,4 +2935,4 @@ The existing public `print_parse`, `print_compile`, and `print_line_information`
 
 ## Verification boundary
 
-Focused renderer, semantic presentation, compiler presenter, package transport, incremental transport, Telos, and Archon diagnostic tests passed. Workspace formatting and all-target Clippy passed. Full workspace tests and release certification were not run; the implementation is `FOCUSED_TESTED`, not `RELEASE_COMPLETE`. Terminal-width-aware snippet sizing remains renderer polish.
+Focused renderer, semantic presentation, compiler presenter, package transport, incremental transport, Telos, and Archon diagnostic tests passed before and after merge. Workspace formatting and all-target Clippy passed. The dedicated LSP semantic-presentation tests passed; one LSP JSON-RPC test timed out with an empty diagnostic list after snapshot publication and remains unclear/nonblocking (see `C1-rich-diagnostics/CHECKPOINT.md`, C1-F1). Full workspace tests and release certification were not run; the implementation is `FOCUSED_TESTED`, not `RELEASE_COMPLETE`. Terminal-width-aware snippet sizing remains renderer polish.
