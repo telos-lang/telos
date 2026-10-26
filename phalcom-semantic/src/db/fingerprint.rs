@@ -1496,7 +1496,16 @@ fn hash_semantic_diagnostic(diagnostic: &SemanticDiagnostic, hasher: &mut impl H
 
 /// Adds diagnostic content to a query's source-sensitive input identity while
 /// keeping it out of the semantic product fingerprint and its dependents.
+///
+/// An empty diagnostic list returns `input` unchanged. A query reachable both
+/// through a diagnostic-free publication path (bootstrap signatures) and a
+/// diagnostic-bearing one (source formation) must record one identity for the
+/// same content; otherwise a resumed build always sees the other path's format
+/// and recomputes every such row.
 pub fn input_fingerprint_with_diagnostics(input: InputFingerprint, diagnostics: &[SemanticDiagnostic]) -> InputFingerprint {
+    if diagnostics.is_empty() {
+        return input;
+    }
     let mut hasher = StableHasher::new();
     input.raw().hash(&mut hasher);
     diagnostics.len().hash(&mut hasher);
