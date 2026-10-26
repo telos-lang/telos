@@ -68,6 +68,11 @@ SITE-I9   offline: no network fetch at generation or view time; no external
           fonts, scripts, or images
 SITE-I10  bounded: page count, page size, and total size obey explicit limits
           and fail with a typed error, not truncation
+SITE-I11  fixed script surface: the only scripts are the embedded
+          `assets/site.js` and the generated data file `assets/nav.js`, each
+          loaded by a `<script src defer>` element with no body; no page has
+          inline script, no event-handler attribute, and the loader never
+          builds markup from strings (textContent and setAttribute only)
 ```
 
 ---
@@ -182,6 +187,8 @@ modules/<module-slug>.html
 types/<declaration-slug>.html
 diagnostics.html
 assets/site.css
+assets/site.js
+assets/nav.js
 .telosdoc-site
 ```
 
@@ -299,16 +306,71 @@ module identity and line/column only.
 **Retention.** Under `public` retention only retained records exist; the
 index states the retention so a reader knows private items are absent.
 
+### 9.1 Navigation
+
+Every HTML page has, in order: a "Skip to content" link targeting
+`<main id="main">` (page anchors always contain a `.`, so `main` cannot
+collide), the site header, and a two-column layout of sidebar and main.
+
+**Sidebar.** `<nav class="sidebar" aria-label="Modules">` holding
+`<div id="sidebar-tree" data-root data-current>`. `data-root` is the page's
+relative prefix to the site root (`""`, `"../"`); `data-current` is the page's
+own site path. The div's static content is the **no-script fallback**: a module
+list of at most `SiteLimits::max_fallback_modules` entries in canonical order,
+plus the page's own module when it falls outside that prefix, with
+`aria-current="page"` on the current module and an "All N modules" link to the
+overview when entries are omitted. Fallback hrefs come from the Router.
+
+**Tree data.** `assets/nav.js` assigns `window.TELOSDOC_NAV` a JSON document
+
+```json
+{ "schema": 1, "modules": [
+  { "path": ["util", "deep"], "href": "modules/util.deep.html",
+    "declarations": [ { "path": ["Outer", "Inner"], "href": "types/util.deep.Outer.Inner.html" } ] } ] }
+```
+
+Modules are in canonical order (the root module, `path: []`, first);
+declarations in canonical order. `href` values are the Router's paths relative
+to the site root. The file is pure ASCII: every character outside printable
+ASCII and each of `< > & '` is a `\uXXXX` escape. The data is JSON-in-script
+rather than a fetched `.json` so the tree loads from `file://`. A name's dots
+are data (`path` is an array); nesting is by path prefix, so a module without
+its own page is a grouping node without an `href`.
+
+**Loader.** `assets/site.js` replaces the fallback with a nested tree
+(`<details>` per node holding children or declarations, the branch containing
+`data-current` open, the current link marked). It tests every `href` against
+`^[A-Za-z0-9_.~/-]+\.html$` before use, ignores data whose `schema` is not 1,
+and leaves the fallback in place when the data is absent.
+
+**Page furniture.**
+
+- *Breadcrumbs* `Overview › module › declaration` as before.
+- *On this page* (`<nav class="page-toc" aria-label="On this page">`): on a
+  declaration page its members grouped by member group; on a module page its
+  bindings and implementations. Links are same-page fragments of the anchors
+  the member sections carry. Omitted when the page has no anchored member.
+- *Pager* (`<nav class="pager">`) on a declaration page: `rel="prev"` and
+  `rel="next"` links to the neighbouring declaration of the same module in
+  canonical order; no wrap-around; omitted when there is no neighbour.
+- *Kind badge* on each declaration row of a module page.
+- *Coverage meter* on the overview: `<meter min=0 max=total value=documented>`
+  (`documented` clamped to `total`), omitted when `total` is 0, with the
+  coverage sentence as its text content.
+
 ---
 
 ## 10. Styling and security headers
 
-`assets/site.css` is embedded in the crate and written verbatim. P1 pages
-contain no script. Every page includes:
+`assets/site.css` and `assets/site.js` are embedded in the crate and written
+verbatim; `assets/nav.js` is generated (§9.1). Pages carry no inline script
+(`SITE-I11`). Every page includes:
 
 ```html
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
 ```
+
+There is no `connect-src`: nothing is fetched at view time.
 
 (The generator HTML-escapes every attribute value, so `'` is written `&#39;`;
 browsers decode it before applying the policy.)
@@ -327,8 +389,16 @@ SiteLimits {
     max_total_bytes: 256 MiB,
     max_path_bytes: 200,
     max_anchor_bytes: 120,
+    max_fallback_modules: 10,
 }
 ```
+
+`max_fallback_modules` caps the per-page no-script module list. It truncates a
+navigation aid, not documentation, and so is a cap rather than an error. On a
+synthetic 5,500-record, 25-module, 530-file site, the whole site is 4.44 MB with
+the cap at 0, 4.56 MB at 5, 4.68 MB at 10 and 4.99 MB at 25; `assets/nav.js` is
+23 KB. A full static tree on every page would add roughly 14 MB (about 525
+entries × 53 bytes × 528 pages, estimated, not measured).
 
 Exceeding a limit returns `SiteError::LimitExceeded { limit, observed }`.
 Nothing is truncated or silently dropped (SITE-I10).
@@ -362,6 +432,9 @@ determinism: generate twice -> identical file maps
 URL stability: reordering records leaves every path and anchor unchanged
 collision: case-fold and operator-selector fixtures keep distinct files
 inert: hostile Markdown corpus yields no script/handler/unsafe href
+script surface: only the two fixed script elements; loader has no markup sinks
+navigation: nav data hrefs equal the routed pages; sidebar, on-this-page,
+            and pager links resolve; nav data is independent of record order
 unresolved/ambiguous links: inert code + diagnostic, never an href
 missing module record: page synthesised
 limits: each limit trips with its typed error

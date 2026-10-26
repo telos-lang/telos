@@ -4,6 +4,7 @@ use crate::error::SiteError;
 use crate::limits::{SiteLimits, check};
 use crate::links::LinkIndex;
 use crate::model::SiteModel;
+use crate::nav::Nav;
 use crate::page::{PageCtx, render_declaration, render_diagnostics, render_index, render_module};
 use crate::path::SitePath;
 use crate::placement::PageKey;
@@ -13,6 +14,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 /// The stylesheet, written verbatim to `assets/site.css`.
 const STYLESHEET: &str = include_str!("../assets/site.css");
+
+/// The sidebar loader, written verbatim to `assets/site.js`.
+const LOADER: &str = include_str!("../assets/site.js");
 
 /// Name and version shown in titles.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -99,6 +103,7 @@ pub fn generate(input: &SiteInput<'_>) -> Result<SiteFiles, SiteError> {
     let keys: BTreeSet<PageKey> = model.pages.keys().cloned().collect();
     let router = Router::build(&keys, &limits)?;
     let index = LinkIndex::build(input.section.records.iter().map(|record| &record.owner));
+    let nav = Nav::build(&keys, limits.max_fallback_modules);
     let mut diagnostics = Vec::new();
     let mut output = Output {
         files: BTreeMap::new(),
@@ -112,6 +117,7 @@ pub fn generate(input: &SiteInput<'_>) -> Result<SiteFiles, SiteError> {
         let mut ctx = PageCtx {
             router: &router,
             index: &index,
+            nav: &nav,
             from: path,
             diagnostics: &mut diagnostics,
         };
@@ -133,6 +139,7 @@ pub fn generate(input: &SiteInput<'_>) -> Result<SiteFiles, SiteError> {
         let ctx = PageCtx {
             router: &router,
             index: &index,
+            nav: &nav,
             from: &index_path,
             diagnostics: &mut Vec::new(),
         };
@@ -152,6 +159,7 @@ pub fn generate(input: &SiteInput<'_>) -> Result<SiteFiles, SiteError> {
         let mut ctx = PageCtx {
             router: &router,
             index: &index,
+            nav: &nav,
             from: &diagnostics_path,
             diagnostics: &mut Vec::new(),
         };
@@ -159,6 +167,11 @@ pub fn generate(input: &SiteInput<'_>) -> Result<SiteFiles, SiteError> {
     };
     output.insert(diagnostics_path, report.into_bytes())?;
     output.insert(SitePath::new("assets/site.css", limits.max_path_bytes)?, STYLESHEET.as_bytes().to_vec())?;
+    output.insert(SitePath::new("assets/site.js", limits.max_path_bytes)?, LOADER.as_bytes().to_vec())?;
+    output.insert(
+        SitePath::new("assets/nav.js", limits.max_path_bytes)?,
+        nav.script(&router, &SitePath::new("index.html", limits.max_path_bytes)?).into_bytes(),
+    )?;
 
     Ok(SiteFiles {
         files: output.files,

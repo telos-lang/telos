@@ -3,9 +3,9 @@ id: ARTF004.C1.P2
 program: ARTF004
 checkpoint: ARTF004.C1
 kind: plan
-status: PROPOSED
-completion: NOT_STARTED
-verification: UNVERIFIED
+status: IN_PROGRESS
+completion: PARTIAL
+verification: FOCUSED_TESTED
 ---
 
 # ARTF004.C1.P2 — Navigation, search, composition, regeneration
@@ -65,16 +65,34 @@ T1/T2/T5/T6 stay inside `telos-doc-site`.
 
 ## T1 — Persistent navigation
 
+**Status: DONE (focused-tested), 2026-10-26.** Outcome and deviations at the end of this section.
+
 **Implements.** Contract amendment §9 (navigation) — add the section to
 `site-generation.md` in the same commit.
 
 **Steps.**
 
-1. Sidebar: module tree (nested by module path) with declarations under their module, current page highlighted. Source of truth is `assets/nav.json` (versioned, bounded, hrefs from the Router), rendered by a small loader with DOM construction only. Each page carries a static fallback: the module-level list with the current branch open, usable without JavaScript. Collapsible via `<details>`.
-2. Page-size control (amended, see Amendments 1): measure what a static full-tree sidebar per page would cost on the P1 scale corpus (5,500 records, 528 files, 3.5 MB) and record it as the evidence for the `nav.json` decision. Per-page fallback size is bounded by module count, not declaration count; add a `SiteLimits` bound and a test.
+1. Sidebar: module tree (nested by module path) with declarations under their module, current page highlighted. Source of truth is `assets/nav.js` (JSON assigned to `window.TELOSDOC_NAV`, versioned, pure ASCII, hrefs from the Router), rendered by `assets/site.js` with DOM construction only. JSON-in-script rather than a fetched `nav.json` so the tree works from `file://`; a second `.json` copy would double the data for no reader. Each page carries a static fallback: the module-level list with the current branch open, usable without JavaScript. Collapsible via `<details>`.
+2. Page-size control (amended, see Amendments 1): measure what a static full-tree sidebar per page would cost on the P1 scale corpus (5,500 records, 528 files, 3.5 MB) and record it as the evidence for the `nav.json` decision. Per-page fallback size is bounded by `SiteLimits::max_fallback_modules`, not by declaration count, and a test pins the bound.
 3. Breadcrumbs (`package › module › declaration`), an "on this page" member list for declaration pages, previous/next declaration within a module in canonical order, and a "skip to content" link.
 4. Kind badges and the coverage meter on the index page, derived from `DocumentationCoverageV1`.
 5. Tests: sidebar entries equal the set of generated module and declaration pages; every nav `href` resolves (reuse P1 relative-link checker); nav content is independent of record order (SITE-I3/I4).
+
+### T1 outcome
+
+Implemented in `telos-doc-site` (`src/nav.rs`, `src/page.rs`, `assets/site.js`, `assets/site.css`), contract §9.1 and `SITE-I11` added.
+
+Deviations from the plan text above:
+
+- **`assets/nav.js`, no `nav.json`.** One JSON-in-script file instead of a `.json` plus a `.js` copy. Tooling can strip the fixed `window.TELOSDOC_NAV=` prefix and `;` suffix.
+- **Fallback cap default is 10 modules**, not a size-ratio trigger. Measured on the synthetic 5,500-record / 25-module site (530 files): 4.44 MB with the cap at 0, 4.56 MB at 5, 4.68 MB at 10, 4.99 MB at 25; `nav.js` 23 KB. A full static tree per page is estimated at +14 MB (525 entries × ~53 bytes × 528 pages; an estimate, not a measurement). The 25 % threshold rule is retired.
+- **Page weight is up 0.9 MB over the P1 figure** (3.5 MB) even with the cap at 0, mostly the per-declaration "On this page" lists (about 10 members per page here). That is real content, not navigation overhead; it is recorded so T8's scale re-run compares like with like.
+- **First executable surface.** CSP gained `script-src 'self'`; no `connect-src` because nothing is fetched. Tests assert only the two fixed `<script src defer>` elements exist, with no body, and source-scan the loader for markup sinks.
+- The sidebar is not yet a top disclosure on narrow screens (T6): at 375 px it stacks above the content and pushes it down about 470 px. No horizontal scroll.
+
+Evidence: `cargo test -p telos-doc-site` 38 lib + 27 acceptance + 7 hostile, all green; `cargo test -p telos-cli` green (the writer test now counts 5 files); clippy, rustdoc `-D warnings`, and `cargo fmt -p telos-doc-site --check` clean for the crate. Browser pane, over HTTP, on the `parse` package: tree built from `nav.js` (12 modules), branch containing the current page open, current link marked, no console errors, no horizontal scroll at 375 px.
+
+Not verified: `file://` loading, keyboard-only navigation, screen readers, a real phone, `--no-script` rendering in a browser (the fallback markup is asserted in tests only), and nesting of modules whose parent has no page (covered by the loader logic but not exercised by a real corpus: `parse` has two-level names `core.cursor` and `source.list_source`, which do exercise it).
 
 ---
 
@@ -154,7 +172,7 @@ Extends contract §12.
 4. Link-integrity check `telos doc --check-site DIR`: walks the generated site, verifies every relative `href`/`src` resolves and every `#anchor` exists, using the manifest as the file list and no network. Exit status 1 with a list on failure. Shares code with the P1 test checker rather than duplicating it.
 5. `--base-url` is intentionally not offered: all links are relative (contract §10), so a base URL would only add a way to be wrong. Record the decision.
 6. Tests: change one record → only that page, its neighbours' prev/next, the sidebar-bearing pages (if nav is static per page), the search index, and the manifest change, and the test asserts that set exactly; no-op regeneration writes zero files; a file placed in the directory by the user survives; tampered manifest (path escaping the directory) is rejected before any write.
-7. Resolved by Amendments 1: with `nav.json`, a record add or remove changes the affected page, `nav.json`, the search index, the module-level fallback lists of that module's pages, and the manifest. The test asserts that set exactly.
+7. Resolved by Amendments 1: with `nav.js`, a record add or remove changes the affected page, `nav.js`, the search index, the module-level fallback lists of that module's pages, and the manifest. The test asserts that set exactly.
 
 ---
 

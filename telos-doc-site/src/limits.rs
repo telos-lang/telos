@@ -15,6 +15,12 @@ pub struct SiteLimits {
     pub max_path_bytes: usize,
     /// Maximum length of one in-page anchor, in bytes.
     pub max_anchor_bytes: usize,
+    /// Maximum number of modules listed in each page's no-script sidebar.
+    ///
+    /// The full tree lives in `assets/nav.js`; this bounds the per-page copy so
+    /// page weight does not grow with the module count. It truncates a
+    /// navigation aid, never documentation, so it is a cap and not an error.
+    pub max_fallback_modules: usize,
 }
 
 impl Default for SiteLimits {
@@ -25,6 +31,7 @@ impl Default for SiteLimits {
             max_total_bytes: 256 << 20,
             max_path_bytes: 200,
             max_anchor_bytes: 120,
+            max_fallback_modules: 10,
         }
     }
 }

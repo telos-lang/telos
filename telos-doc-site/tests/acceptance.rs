@@ -209,6 +209,29 @@ fn resolve(from: &str, reference: &str) -> (String, Option<String>) {
     (segments.join("/"), fragment)
 }
 
+/// `html` without its two fixed `<script src=…></script>` elements.
+///
+/// Panics on any other script element, or one with a body or a source other than the
+/// two embedded assets: pages carry no inline and no authored script (`SITE-I2`, `SITE-I11`).
+fn without_fixed_scripts(path: &str, html: &str) -> String {
+    let mut rest = html;
+    let mut out = String::new();
+    while let Some(start) = rest.to_ascii_lowercase().find("<script") {
+        out.push_str(&rest[..start]);
+        let tail = &rest[start..];
+        let end = tail.find("</script>").unwrap_or_else(|| panic!("{path}: unclosed script"));
+        let element = &tail[..end + "</script>".len()];
+        let ok = element.starts_with("<script src=\"")
+            && element.ends_with("\" defer=\"\"></script>")
+            && (element.contains("assets/nav.js\"") || element.contains("assets/site.js\""))
+            && element.matches('<').count() == 2;
+        assert!(ok, "{path}: unexpected script element {element}");
+        rest = &tail[element.len()..];
+    }
+    out.push_str(rest);
+    out
+}
+
 /// Every internal `href`/`src` resolves to a generated file, and every fragment to an `id` in it.
 fn assert_links_resolve(files: &SiteFiles) {
     let ids: BTreeMap<String, BTreeSet<String>> = files
@@ -255,6 +278,8 @@ fn counter_site_has_the_documented_file_set() {
         "index.html",
         "diagnostics.html",
         "assets/site.css",
+        "assets/site.js",
+        "assets/nav.js",
         "modules/counter.html",
         "modules/util.deep.html",
         "types/counter.Counter.html",
@@ -406,7 +431,7 @@ fn site_i2_hostile_documentation_yields_no_markup_or_unsafe_links() {
         if !path.as_str().ends_with(".html") {
             continue;
         }
-        let html = std::str::from_utf8(body).unwrap().to_ascii_lowercase();
+        let html = without_fixed_scripts(path.as_str(), std::str::from_utf8(body).unwrap()).to_ascii_lowercase();
         // Authored `<` is always escaped, so every raw `<` starts a tag the generator wrote itself.
         for tag in html.split('<').skip(1).map(|rest| rest.split('>').next().unwrap()) {
             let name = tag.trim_start_matches('/').split(|c: char| !c.is_ascii_alphanumeric()).next().unwrap();
@@ -460,7 +485,10 @@ fn root_module_and_empty_sections_are_valid() {
     let empty = site(&section(Vec::new()));
     assert_eq!(
         names(&empty),
-        ["assets/site.css", "diagnostics.html", "index.html"].iter().map(|s| (*s).to_owned()).collect()
+        ["assets/nav.js", "assets/site.css", "assets/site.js", "diagnostics.html", "index.html"]
+            .iter()
+            .map(|s| (*s).to_owned())
+            .collect()
     );
     assert_links_resolve(&empty);
 }
@@ -562,7 +590,12 @@ fn every_page_is_a_self_contained_offline_document() {
             html.contains("Content-Security-Policy") && html.contains("default-src &#39;none&#39;"),
             "{path}"
         );
-        assert!(!html.contains("<script"), "{path}: P1 pages contain no script");
+        let stripped = without_fixed_scripts(path.as_str(), html);
+        assert!(!stripped.contains("<script"), "{path}: no script beyond the two fixed assets");
+        assert!(
+            html.contains("script-src &#39;self&#39;") && !html.contains("unsafe-inline") && !html.contains("unsafe-eval"),
+            "{path}"
+        );
         for value in attribute_values(html, "href").into_iter().chain(attribute_values(html, "src")) {
             assert!(
                 !value.starts_with('/') && !value.starts_with("//"),
@@ -619,6 +652,17 @@ fn scale_probe() {
         files.files.len(),
         files.diagnostics.len()
     );
+    // Page weight of the no-script sidebar against its cap (ARTF004.C1.P2 amendment 1).
+    for cap in [0, 5, 10, 25] {
+        let limits = SiteLimits {
+            max_fallback_modules: cap,
+            ..SiteLimits::default()
+        };
+        let sized = site_with(&section, &[], limits).unwrap();
+        let total: usize = sized.files.values().map(Vec::len).sum();
+        let nav = sized.files[&SitePath::new("assets/nav.js", 200).unwrap()].len();
+        println!("  max_fallback_modules={cap}: {total} bytes total, nav.js {nav} bytes");
+    }
 }
 
 #[test]
@@ -651,4 +695,282 @@ fn nested_member_kinds_land_on_their_declaration_pages() {
     assert!(page.contains("id=\"family.Opt\""));
     assert!(text(&files, "modules/opt.html").contains("id=\"binding.helper\""));
     assert_links_resolve(&files);
+}
+
+// ---- ARTF004.C1.P2.T1: navigation ------------------------------------------
+
+/// Every `"href":"…"` value of `assets/nav.js`.
+fn nav_hrefs(files: &SiteFiles) -> BTreeSet<String> {
+    let script = text(files, "assets/nav.js");
+    let mut hrefs = BTreeSet::new();
+    let mut rest = script.as_str();
+    while let Some(start) = rest.find("\"href\":\"") {
+        let after = &rest[start + 8..];
+        let end = after.find('"').expect("closed href");
+        hrefs.insert(after[..end].to_owned());
+        rest = &after[end..];
+    }
+    hrefs
+}
+
+/// Paths of every module and declaration page.
+fn page_paths(files: &SiteFiles) -> BTreeSet<String> {
+    names(files)
+        .into_iter()
+        .filter(|path| path.starts_with("modules/") || path.starts_with("types/"))
+        .collect()
+}
+
+fn module_records(count: usize) -> Vec<PortableDocumentationRecordV1> {
+    (0..count)
+        .map(|index| {
+            record(
+                PortableDocumentationOwnerV1::Declaration(declaration(&[&format!("m{index:02}")], &["T"])),
+                Some("A type."),
+                "",
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn t1_nav_data_lists_exactly_the_module_and_declaration_pages() {
+    let files = site(&section(counter_records()));
+    assert_eq!(nav_hrefs(&files), page_paths(&files), "nav hrefs are the Router's paths, no more and no fewer");
+    let script = text(&files, "assets/nav.js");
+    assert!(script.starts_with("window.TELOSDOC_NAV={\"schema\":1,\"modules\":["), "{script}");
+    assert!(script.ends_with("]};\n"));
+    assert!(script.contains("\"path\":[\"util\",\"deep\"]") && script.contains("\"path\":[\"Outer\",\"Inner\"]"));
+}
+
+#[test]
+fn t1_root_module_and_dotted_names_appear_in_nav_data() {
+    let files = site(&section(vec![
+        record(PortableDocumentationOwnerV1::Declaration(declaration(&[], &["Root"])), Some("r"), ""),
+        record(PortableDocumentationOwnerV1::Declaration(declaration(&["a"], &["x.y"])), Some("d"), ""),
+    ]));
+    let script = text(&files, "assets/nav.js");
+    assert!(script.contains("{\"path\":[],\"href\":\"modules/~root.html\""), "{script}");
+    assert!(script.contains("\"path\":[\"x.y\"]"), "a dot inside a name is data, not a separator: {script}");
+    assert_eq!(nav_hrefs(&files), page_paths(&files));
+}
+
+#[test]
+fn t1_nav_data_is_ascii_and_independent_of_record_order() {
+    let mut records = counter_records();
+    records.push(record(
+        PortableDocumentationOwnerV1::Declaration(declaration(&["naïve", "日本"], &["Ünï"])),
+        Some("Unicode."),
+        "",
+    ));
+    let reference = site(&section(records.clone()));
+    assert!(text(&reference, "assets/nav.js").is_ascii());
+    for seed in 1..=8 {
+        let shuffled = site(&section(shuffled(records.clone(), seed)));
+        assert_eq!(text(&shuffled, "assets/nav.js"), text(&reference, "assets/nav.js"), "seed {seed}");
+        assert_eq!(text(&shuffled, "modules/counter.html"), text(&reference, "modules/counter.html"), "seed {seed}");
+    }
+}
+
+#[test]
+fn t1_fallback_sidebar_is_bounded_and_keeps_the_current_module() {
+    let files = site(&section(module_records(40)));
+    let limit = SiteLimits::default().max_fallback_modules;
+    assert_eq!(limit, 10);
+    let listed = |path: &str| -> Vec<String> {
+        let html = text(&files, path);
+        let start = html.find("id=\"sidebar-tree\"").expect("sidebar");
+        let end = start + html[start..].find("</nav>").unwrap();
+        html[start..end]
+            .split("<li>")
+            .skip(1)
+            .map(|item| item.split("</li>").next().unwrap().to_owned())
+            .collect()
+    };
+    let first = listed("modules/m00.html");
+    assert_eq!(first.len(), limit, "{first:?}");
+    assert!(first[0].contains("aria-current=\"page\""), "the current module is marked");
+    assert!(text(&files, "modules/m00.html").contains("All 40 modules"));
+    let last = listed("modules/m39.html");
+    assert_eq!(last.len(), limit + 1, "a current module outside the prefix is added");
+    assert!(last.last().unwrap().contains("aria-current=\"page\"") && last.last().unwrap().contains("m39"));
+    let overview = listed("index.html");
+    assert_eq!(overview.len(), limit);
+    assert!(
+        !overview.iter().any(|item| item.contains("aria-current")),
+        "no module is current on the overview"
+    );
+    // A small site lists everything and offers no "All N modules" link.
+    let small = site(&section(counter_records()));
+    assert!(!text(&small, "index.html").contains("All "));
+    // The page-weight cap can be tightened.
+    let tight = site_with(
+        &section(module_records(5)),
+        &[],
+        SiteLimits {
+            max_fallback_modules: 2,
+            ..SiteLimits::default()
+        },
+    )
+    .unwrap();
+    assert!(text(&tight, "index.html").contains("All 5 modules"));
+    assert_links_resolve(&files);
+}
+
+#[test]
+fn t1_every_page_carries_the_same_sidebar_scaffold() {
+    let files = site(&section(counter_records()));
+    for (path, body) in files.files.iter().filter(|(path, _)| path.as_str().ends_with(".html")) {
+        let html = std::str::from_utf8(body).unwrap();
+        let prefix = "../".repeat(path.as_str().matches('/').count());
+        assert!(html.contains("<a class=\"skip-link\" href=\"#main\">"), "{path}");
+        assert!(html.contains("<main id=\"main\">"), "{path}");
+        assert!(html.contains(&format!("data-root=\"{prefix}\" data-current=\"{path}\"")), "{path}");
+        assert!(html.contains(&format!("<script src=\"{prefix}assets/nav.js\" defer=\"\"></script>")), "{path}");
+        assert!(
+            html.find("assets/nav.js").unwrap() < html.find("assets/site.js").unwrap(),
+            "{path}: data loads before its loader"
+        );
+        assert_eq!(html.matches("<h1>").count(), 1, "{path}: one h1");
+    }
+}
+
+#[test]
+fn t1_on_this_page_lists_every_member_section_and_links_resolve() {
+    let files = site(&section(counter_records()));
+    let page = text(&files, "types/counter.Counter.html");
+    let start = page.find("class=\"page-toc\"").expect("on this page");
+    let toc = &page[start..start + page[start..].find("</nav>").unwrap()];
+    assert!(
+        toc.contains("Instance-side callables") && toc.contains("Class-side callables") && toc.contains("Fields"),
+        "{toc}"
+    );
+    assert_eq!(
+        toc.matches("href=\"#").count(),
+        page.matches("<section class=\"entry\"").count(),
+        "one link per member section"
+    );
+    assert_links_resolve(&files);
+    // Pages with nothing anchored have no list.
+    assert!(!text(&files, "types/util.deep.Outer.Inner.html").contains("page-toc"));
+}
+
+#[test]
+fn t1_module_bindings_are_listed_on_this_page() {
+    let files = site(&section(vec![
+        record(PortableDocumentationOwnerV1::Binding(module(&["opt"]), "helper".into()), Some("A helper."), ""),
+        record(PortableDocumentationOwnerV1::Binding(module(&["opt"]), "other".into()), Some("Another."), ""),
+    ]));
+    let page = text(&files, "modules/opt.html");
+    let start = page.find("class=\"page-toc\"").expect("on this page");
+    let toc = &page[start..start + page[start..].find("</nav>").unwrap()];
+    assert!(toc.contains("Bindings") && !toc.contains("Implementations"), "{toc}");
+    assert_eq!(toc.matches("href=\"#").count(), 2, "{toc}");
+    assert_links_resolve(&files);
+    // A module page without anchored members has no list.
+    let bare = site(&section(counter_records()));
+    assert!(!text(&bare, "modules/counter.html").contains("page-toc"));
+}
+
+#[test]
+fn t1_pager_links_neighbouring_declarations_in_canonical_order() {
+    let records = ["Zed", "Alpha", "Mid"]
+        .iter()
+        .map(|name| record(PortableDocumentationOwnerV1::Declaration(declaration(&["m"], &[name])), Some("d"), ""))
+        .collect();
+    let files = site(&section(records));
+    let alpha = text(&files, "types/m.Alpha.html");
+    let mid = text(&files, "types/m.Mid.html");
+    let zed = text(&files, "types/m.Zed.html");
+    assert!(!alpha.contains("rel=\"prev\"") && alpha.contains("rel=\"next\" href=\"../types/m.Mid.html\""));
+    assert!(mid.contains("rel=\"prev\" href=\"../types/m.Alpha.html\"") && mid.contains("rel=\"next\" href=\"../types/m.Zed.html\""));
+    assert!(zed.contains("rel=\"prev\" href=\"../types/m.Mid.html\"") && !zed.contains("rel=\"next\""));
+    assert_links_resolve(&files);
+    // A module's single declaration has no neighbours, hence no pager.
+    let single = site(&section(counter_records()));
+    assert!(!text(&single, "types/counter.Counter.html").contains("class=\"pager\""));
+}
+
+#[test]
+fn t1_overview_shows_coverage_meter_and_declaration_kind_badges() {
+    let files = site(&section(counter_records()));
+    let overview = text(&files, "index.html");
+    assert!(
+        overview.contains("<meter min=\"0\" max=\"8\" value=\"7\" aria-label=\"Documentation coverage\">7 of 8 symbols documented (87%)</meter>"),
+        "{overview}"
+    );
+    let module_page = text(&files, "modules/counter.html");
+    let row = module_page.find("Counter</code></a>").expect("declaration row");
+    assert!(
+        module_page[row..].starts_with("Counter</code></a> <span class=\"kind\">"),
+        "{}",
+        &module_page[row..row + 120]
+    );
+    // Nothing counted: no meter.
+    let empty = site(&PresentationSectionV1::new(
+        DocumentationRetentionV1::All,
+        Coverage {
+            documented_symbols: 0,
+            total_symbols: 0,
+        },
+        Vec::new(),
+    ));
+    assert!(!text(&empty, "index.html").contains("<meter"));
+    // A count above the total cannot overflow the meter.
+    let over = site(&PresentationSectionV1::new(
+        DocumentationRetentionV1::All,
+        Coverage {
+            documented_symbols: 9,
+            total_symbols: 4,
+        },
+        Vec::new(),
+    ));
+    assert!(text(&over, "index.html").contains("max=\"4\" value=\"4\""));
+}
+
+#[test]
+fn t1_hostile_names_cannot_leave_nav_data_or_the_sidebar() {
+    let hostile = "</script><img src=x onerror=alert(1)>\"'&\u{2028}";
+    let files = site(&section(vec![record(
+        PortableDocumentationOwnerV1::Declaration(declaration(&[hostile], &[hostile])),
+        Some("d"),
+        "",
+    )]));
+    let script = text(&files, "assets/nav.js");
+    assert!(
+        script.is_ascii() && !script.contains('<') && !script.contains('>') && !script.contains('&') && !script.contains('\''),
+        "{script}"
+    );
+    assert!(script.contains("\\u003c/script\\u003e"));
+    for (path, body) in files.files.iter().filter(|(path, _)| path.as_str().ends_with(".html")) {
+        let html = without_fixed_scripts(path.as_str(), std::str::from_utf8(body).unwrap());
+        assert!(!html.contains("<img") && !html.contains("</script"), "{path}");
+    }
+    assert_links_resolve(&files);
+}
+
+#[test]
+fn t1_loader_has_no_markup_sinks_and_ships_verbatim() {
+    let source = include_str!("../assets/site.js");
+    assert!(source.len() <= 6 * 1024, "{} bytes", source.len());
+    for forbidden in [
+        "innerHTML",
+        "outerHTML",
+        "insertAdjacentHTML",
+        "document.write",
+        "eval(",
+        "new Function",
+        "setTimeout(\"",
+        "fetch(",
+        "XMLHttpRequest",
+        "import(",
+        "location",
+        "createContextualFragment",
+        "srcdoc",
+    ] {
+        assert!(!source.contains(forbidden), "loader uses {forbidden}");
+    }
+    assert!(source.contains("textContent"));
+    let files = site(&section(counter_records()));
+    assert_eq!(text(&files, "assets/site.js"), source);
 }

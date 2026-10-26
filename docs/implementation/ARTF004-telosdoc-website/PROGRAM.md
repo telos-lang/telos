@@ -43,7 +43,7 @@ resolves no links. It stays unchanged (SITE-I8); the site is a new format.
 
 ## Program invariants
 
-`SITE-I1`…`SITE-I10` in the contract. Together with `TLD-I1`, `TLD-I3`,
+`SITE-I1`…`SITE-I11` in the contract. Together with `TLD-I1`, `TLD-I3`,
 `TLD-I8`: presentation authority only, no semantic query kind, source-free.
 
 ## Checkpoints
@@ -57,7 +57,7 @@ resolves no links. It stays unchanged (SITE-I8); the site is a new format.
 | Plan | Title | Depends on | Status |
 |---|---|---|---|
 | [ARTF004.C1.P1](C1/ARTF004.C1.P1-site-generator-core.md) | Site generator core: model, routing, inert Markdown, pages, CLI, safe writer | — | COMPLETE (focused-tested; see walkthrough) |
-| [ARTF004.C1.P2](C1/ARTF004.C1.P2-navigation-search-composition.md) | Navigation, search, cross-package composition, incremental regeneration | P1 | PROPOSED |
+| [ARTF004.C1.P2](C1/ARTF004.C1.P2-navigation-search-composition.md) | Navigation, search, cross-package composition, incremental regeneration | P1 | IN_PROGRESS (T1 of T1–T8 done) |
 
 Sequencing rule: P2 does not start until P1's exit gate passes. This program
 run stops at the end of P1.

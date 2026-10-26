@@ -5,6 +5,7 @@ use crate::label::{OwnerKind, reference_label};
 use crate::links::{LinkIndex, PageLinks, Resolution, href};
 use crate::markdown::{self, Mode};
 use crate::model::{Entry, PageModel, group_of};
+use crate::nav::Nav;
 use crate::path::SitePath;
 use crate::placement::{MemberGroup, PageKey};
 use crate::route::Router;
@@ -14,7 +15,7 @@ use phalcom_compiler_artifact::presentation::{
 };
 use std::collections::BTreeMap;
 
-const CSP: &str = "default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'";
+const CSP: &str = "default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'";
 
 /// Picks the directives of one kind.
 type DirectiveSelector = fn(&PortableDocDirectiveV1) -> bool;
@@ -23,8 +24,34 @@ type DirectiveSelector = fn(&PortableDocDirectiveV1) -> bool;
 pub(crate) struct PageCtx<'a> {
     pub router: &'a Router,
     pub index: &'a LinkIndex,
+    pub nav: &'a Nav,
     pub from: &'a SitePath,
     pub diagnostics: &'a mut Vec<SiteDiagnostic>,
+}
+
+impl<'a> PageCtx<'a> {
+    /// The read-only view the shared layout needs, detached from the diagnostic sink.
+    fn frame<'b>(&self, module: Option<&'b [String]>) -> Frame<'b>
+    where
+        'a: 'b,
+    {
+        Frame {
+            router: self.router,
+            nav: self.nav,
+            from: self.from,
+            module,
+        }
+    }
+}
+
+/// What the document layout needs: where the page is and which module it belongs to.
+#[derive(Clone, Copy)]
+struct Frame<'a> {
+    router: &'a Router,
+    nav: &'a Nav,
+    from: &'a SitePath,
+    /// The module whose page or declaration is shown; `None` for the overview and diagnostics.
+    module: Option<&'a [String]>,
 }
 
 fn retention_name(retention: DocumentationRetentionV1) -> &'static str {
@@ -54,10 +81,53 @@ fn page_label(key: &PageKey) -> String {
     }
 }
 
+/// The no-script sidebar: a bounded module list that the loader replaces with the full tree.
+fn sidebar(w: &mut HtmlWriter, frame: Frame<'_>) {
+    let fallback = frame.nav.fallback(frame.module);
+    let shown = fallback.shown.len();
+    let root = frame.from.root_prefix();
+    w.open("nav", &[("class", "sidebar"), ("aria-label", "Modules")]);
+    w.open("div", &[("id", "sidebar-tree"), ("data-root", &root), ("data-current", frame.from.as_str())]);
+    w.open("p", &[("class", "sidebar-title")]).text("Modules").close();
+    w.open("ul", &[("class", "tree")]).newline();
+    for module in fallback.shown {
+        let url = href(
+            frame.router,
+            frame.from,
+            &crate::links::Target {
+                page: PageKey::Module(module.to_vec()),
+                anchor: None,
+                kind: OwnerKind::Module,
+            },
+        );
+        w.open("li", &[]);
+        if frame.module == Some(module) {
+            w.open("a", &[("href", &url), ("aria-current", "page")]);
+        } else {
+            w.open("a", &[("href", &url)]);
+        }
+        w.text(&module_name(module)).close().close().newline();
+    }
+    w.close().newline();
+    if fallback.total > shown {
+        let home = format!("{root}index.html");
+        w.open("p", &[("class", "sidebar-more")])
+            .open("a", &[("href", &home)])
+            .text(&format!("All {} modules", fallback.total))
+            .close()
+            .close()
+            .newline();
+    }
+    w.close().close().newline();
+}
+
 /// Wraps `body` in the shared document layout.
-fn layout(package: &PackageLabel, retention: DocumentationRetentionV1, from: &SitePath, title: &str, body: impl FnOnce(&mut HtmlWriter)) -> String {
+fn layout(package: &PackageLabel, retention: DocumentationRetentionV1, frame: Frame<'_>, title: &str, body: impl FnOnce(&mut HtmlWriter)) -> String {
+    let from = frame.from;
     let prefix = from.root_prefix();
     let stylesheet = format!("{prefix}assets/site.css");
+    let nav_data = format!("{prefix}assets/nav.js");
+    let loader = format!("{prefix}assets/site.js");
     let home = format!("{prefix}index.html");
     let diagnostics = format!("{prefix}diagnostics.html");
     let mut w = HtmlWriter::new();
@@ -70,8 +140,14 @@ fn layout(package: &PackageLabel, retention: DocumentationRetentionV1, from: &Si
     w.void("meta", &[("http-equiv", "Content-Security-Policy"), ("content", CSP)]).newline();
     w.open("title", &[]).text(title).close().newline();
     w.void("link", &[("rel", "stylesheet"), ("href", &stylesheet)]).newline();
+    w.open("script", &[("src", &nav_data), ("defer", "")]).close().newline();
+    w.open("script", &[("src", &loader), ("defer", "")]).close().newline();
     w.close().newline();
     w.open("body", &[]).newline();
+    w.open("a", &[("class", "skip-link"), ("href", "#main")])
+        .text("Skip to content")
+        .close()
+        .newline();
     w.open("header", &[("class", "site-header")]);
     w.open("a", &[("class", "site-title"), ("href", &home)])
         .text(&format!("{} {}", package.name, package.version))
@@ -81,8 +157,11 @@ fn layout(package: &PackageLabel, retention: DocumentationRetentionV1, from: &Si
     w.open("a", &[("href", &diagnostics)]).text("Diagnostics").close();
     w.close();
     w.close().newline();
-    w.open("main", &[]).newline();
+    w.open("div", &[("class", "layout")]).newline();
+    sidebar(&mut w, frame);
+    w.open("main", &[("id", "main")]).newline();
     body(&mut w);
+    w.close().newline();
     w.close().newline();
     w.open("footer", &[("class", "site-footer")]);
     w.text(&format!("Documentation retention: {}. Generated by telos doc.", retention_name(retention)));
@@ -310,14 +389,88 @@ fn render_documentation(w: &mut HtmlWriter, ctx: &mut PageCtx<'_>, entry: &Entry
     render_examples(w, entry);
 }
 
-fn render_member(w: &mut HtmlWriter, ctx: &mut PageCtx<'_>, entry: &Entry<'_>, container_label: &str) {
-    let anchor = entry.placement.anchor.clone().unwrap_or_default();
-    let display = entry
+/// The member's label relative to the page that holds it.
+fn member_display<'e>(entry: &'e Entry<'_>, container_label: &str) -> &'e str {
+    entry
         .label
         .strip_prefix(container_label)
         .map(|rest| rest.trim_start_matches('.'))
         .filter(|rest| !rest.is_empty())
-        .unwrap_or(&entry.label);
+        .unwrap_or(&entry.label)
+}
+
+/// One group of the "on this page" list: a heading and its anchored members.
+struct TocGroup<'e, 'r> {
+    heading: &'static str,
+    entries: Vec<&'e Entry<'r>>,
+}
+
+/// The "on this page" member list. Links are same-page fragments of the anchors
+/// the member sections carry, so they cannot drift from the page body.
+fn on_this_page(w: &mut HtmlWriter, groups: &[TocGroup<'_, '_>], container_label: &str) {
+    if groups.iter().all(|group| group.entries.is_empty()) {
+        return;
+    }
+    w.open("nav", &[("class", "page-toc"), ("aria-label", "On this page")]);
+    w.open("p", &[("class", "toc-title")]).text("On this page").close().newline();
+    w.open("ul", &[]).newline();
+    for group in groups.iter().filter(|group| !group.entries.is_empty()) {
+        w.open("li", &[]).open("span", &[("class", "toc-group")]).text(group.heading).close();
+        w.open("ul", &[]);
+        for entry in &group.entries {
+            let link = format!("#{}", entry.placement.anchor.as_deref().unwrap_or_default());
+            w.open("li", &[])
+                .open("a", &[("href", &link)])
+                .open("code", &[])
+                .text(member_display(entry, container_label))
+                .close()
+                .close()
+                .close();
+        }
+        w.close().close().newline();
+    }
+    w.close().close().newline();
+}
+
+/// Previous and next declaration of the same module, in canonical order.
+fn pager(w: &mut HtmlWriter, ctx: &PageCtx<'_>, key: &PageKey) {
+    let neighbors = ctx.nav.neighbors(key);
+    if neighbors.previous.is_none() && neighbors.next.is_none() {
+        return;
+    }
+    let link = |w: &mut HtmlWriter, relation: &'static str, target: &PageKey, arrow_first: bool| {
+        let PageKey::Declaration { module, path } = target else { return };
+        let url = href(
+            ctx.router,
+            ctx.from,
+            &crate::links::Target {
+                page: target.clone(),
+                anchor: None,
+                kind: OwnerKind::Declaration,
+            },
+        );
+        let name = declaration_name(module, path);
+        w.open("a", &[("rel", relation), ("href", &url)]);
+        if arrow_first {
+            w.text("← ").open("code", &[]).text(&name).close();
+        } else {
+            w.open("code", &[]).text(&name).close().text(" →");
+        }
+        w.close();
+    };
+    w.open("nav", &[("class", "pager"), ("aria-label", "Neighbouring declarations")]);
+    if let Some(previous) = &neighbors.previous {
+        link(w, "prev", previous, true);
+    }
+    if let Some(next) = &neighbors.next {
+        link(w, "next", next, false);
+    }
+    w.close().newline();
+}
+
+fn render_member(w: &mut HtmlWriter, ctx: &mut PageCtx<'_>, entry: &Entry<'_>, container_label: &str) {
+    let anchor = entry.placement.anchor.clone().unwrap_or_default();
+    let display = member_display(entry, container_label);
     w.open("section", &[("class", "entry"), ("id", &anchor)]).newline();
     let link = format!("#{anchor}");
     heading(w, 3)
@@ -350,6 +503,24 @@ fn coverage_text(coverage: &DocumentationCoverageV1) -> String {
     }
 }
 
+/// A meter of documented against total symbols; omitted when nothing was counted.
+fn coverage_meter(w: &mut HtmlWriter, coverage: &DocumentationCoverageV1) {
+    if coverage.total_symbols == 0 {
+        return;
+    }
+    let total = coverage.total_symbols.to_string();
+    let documented = coverage.documented_symbols.min(coverage.total_symbols).to_string();
+    w.open("p", &[("class", "coverage")])
+        .open(
+            "meter",
+            &[("min", "0"), ("max", &total), ("value", &documented), ("aria-label", "Documentation coverage")],
+        )
+        .text(&coverage_text(coverage))
+        .close()
+        .close()
+        .newline();
+}
+
 pub(crate) fn render_index(
     package: &PackageLabel,
     retention: DocumentationRetentionV1,
@@ -359,12 +530,13 @@ pub(crate) fn render_index(
     diagnostic_count: usize,
 ) -> String {
     let title = format!("{} {} documentation", package.name, package.version);
-    layout(package, retention, ctx.from, &title, |w| {
+    layout(package, retention, ctx.frame(None), &title, |w| {
         heading(w, 1).text(&format!("{} {}", package.name, package.version)).close().newline();
         w.open("p", &[("class", "meta")])
             .text(&format!("Retention: {}. Coverage: {}.", retention_name(retention), coverage_text(coverage)))
             .close()
             .newline();
+        coverage_meter(w, coverage);
         let diagnostics = format!("{}diagnostics.html", ctx.from.root_prefix());
         w.open("p", &[])
             .text("Documentation diagnostics: ")
@@ -418,7 +590,7 @@ pub(crate) fn render_module(
     let page = &pages[&key];
     let name = module_name(module);
     let title = format!("module {name} — {} {}", package.name, package.version);
-    layout(package, retention, ctx.from, &title, |w| {
+    layout(package, retention, ctx.frame(Some(module)), &title, |w| {
         breadcrumbs(w, ctx, &[(name.clone(), None)]);
         heading(w, 1)
             .open("span", &[("class", "kind")])
@@ -433,6 +605,20 @@ pub(crate) fn render_module(
         if let Some(header) = &page.header {
             render_documentation(w, ctx, header);
         }
+        on_this_page(
+            w,
+            &[
+                TocGroup {
+                    heading: "Bindings",
+                    entries: page.bindings.iter().collect(),
+                },
+                TocGroup {
+                    heading: "Implementations",
+                    entries: page.implementations.iter().collect(),
+                },
+            ],
+            &name,
+        );
         let declarations = pages
             .iter()
             .filter(|(candidate, _)| matches!(candidate, PageKey::Declaration { module: owner, .. } if owner == module))
@@ -457,6 +643,9 @@ pub(crate) fn render_module(
                     .text(&path.join("."))
                     .close()
                     .close();
+                if let Some(header) = &declaration.header {
+                    w.text(" ").open("span", &[("class", "kind")]).text(header.kind.as_str()).close();
+                }
                 if let Some(summary) = declaration
                     .header
                     .as_ref()
@@ -498,7 +687,7 @@ pub(crate) fn render_declaration(
     let page = &pages[key];
     let name = page_label(key);
     let title = format!("{name} — {} {}", package.name, package.version);
-    layout(package, retention, ctx.from, &title, |w| {
+    layout(package, retention, ctx.frame(Some(module.as_slice())), &title, |w| {
         let module_url = href(
             ctx.router,
             ctx.from,
@@ -523,6 +712,18 @@ pub(crate) fn render_declaration(
         if let Some(header) = &page.header {
             render_documentation(w, ctx, header);
         }
+        let mut groups: Vec<TocGroup<'_, '_>> = Vec::new();
+        for entry in &page.members {
+            let group = group_of(entry);
+            match groups.last_mut() {
+                Some(last) if last.heading == group.heading() => last.entries.push(entry),
+                _ => groups.push(TocGroup {
+                    heading: group.heading(),
+                    entries: vec![entry],
+                }),
+            }
+        }
+        on_this_page(w, &groups, &name);
         let mut current: Option<MemberGroup> = None;
         for entry in &page.members {
             let group = group_of(entry);
@@ -532,6 +733,7 @@ pub(crate) fn render_declaration(
             }
             render_member(w, ctx, entry, &name);
         }
+        pager(w, ctx, key);
     })
 }
 
@@ -543,7 +745,7 @@ pub(crate) fn render_diagnostics(
     ctx: &mut PageCtx<'_>,
 ) -> String {
     let title = format!("Diagnostics — {} {}", package.name, package.version);
-    layout(package, retention, ctx.from, &title, |w| {
+    layout(package, retention, ctx.frame(None), &title, |w| {
         breadcrumbs(w, ctx, &[("Diagnostics".to_owned(), None)]);
         heading(w, 1).text("Diagnostics").close().newline();
         heading(w, 2).text("Documentation diagnostics").close().newline();

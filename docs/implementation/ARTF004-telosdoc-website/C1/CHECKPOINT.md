@@ -21,7 +21,12 @@ dependency documentation, and incremental regeneration (P2).
 | Plan | Status | Completion | Verification | Objective |
 |---|---|---|---|---|
 | [`ARTF004.C1.P1`](ARTF004.C1.P1-site-generator-core.md) | COMPLETE | IMPLEMENTED | FOCUSED_TESTED | `telos-doc-site` crate, placement and routing, inert Markdown, pages, link resolution, CLI format, safe writer, acceptance. |
-| [`ARTF004.C1.P2`](ARTF004.C1.P2-navigation-search-composition.md) | PROPOSED | NOT_STARTED | UNVERIFIED | Navigation, search, dependency subtrees and cross-package links, highlighting, accessibility, incremental regeneration. Starts only after P1's exit gate. |
+| [`ARTF004.C1.P2`](ARTF004.C1.P2-navigation-search-composition.md) | IN_PROGRESS | PARTIAL | FOCUSED_TESTED | Navigation, search, dependency subtrees and cross-package links, highlighting, accessibility, incremental regeneration. T1 (navigation) done; T2–T8 not started. |
+
+## P2 progress
+
+- **T1 navigation: done, focused-tested** (2026-10-26). `assets/nav.js` data plus `assets/site.js` loader, bounded no-script fallback, on-this-page, pager, kind badges, coverage meter; contract §9.1 and `SITE-I11`. Outcome, measurements, and deviations are in the P2 plan under "T1 outcome".
+- T2–T8 not started.
 
 ## Run boundary
 
