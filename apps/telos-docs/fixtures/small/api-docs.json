@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "package": {
+    "name": "tiny",
+    "version": "0.1.0",
+    "summary": "A tiny package.",
+    "readme": ""
+  },
+  "coverage": {
+    "documented": 1,
+    "total": 1
+  },
+  "modules": [
+    {
+      "path": [
+        "tiny"
+      ],
+      "summary": "",
+      "body": ""
+    }
+  ],
+  "symbols": [
+    {
+      "id": "tiny.Thing",
+      "module": [
+        "tiny"
+      ],
+      "name": "Thing",
+      "kind": "class",
+      "typeParams": [],
+      "signature": [
+        {
+          "kind": "keyword",
+          "text": "class"
+        },
+        {
+          "kind": "text",
+          "text": " "
+        },
+        {
+          "kind": "identifier",
+          "text": "Thing"
+        }
+      ],
+      "summary": "A thing.",
+      "body": "",
+      "members": [],
+      "examples": [],
+      "seeAlso": []
+    }
+  ]
+}

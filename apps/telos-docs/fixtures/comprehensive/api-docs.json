@@ -1,0 +1,1048 @@
+{
+  "schema": 1,
+  "package": {
+    "name": "slotmap",
+    "version": "0.4.0",
+    "summary": "Generational-index storage for Telos.",
+    "readme": "`slotmap` provides [`SlotMap`](slotmap.SlotMap), a collection that returns stable keys on insertion.\n\n## Getting started\n\n```telos\nlet map = SlotMap.new()\nlet key = map.insert(1)\n```"
+  },
+  "coverage": {
+    "documented": 19,
+    "total": 24
+  },
+  "modules": [
+    {
+      "path": [
+        "slotmap"
+      ],
+      "summary": "Stable-key storage.",
+      "body": "The core types of the package."
+    },
+    {
+      "path": [
+        "collections"
+      ],
+      "summary": "Collection traits and helpers.",
+      "body": ""
+    }
+  ],
+  "symbols": [
+    {
+      "id": "slotmap.SlotMap",
+      "module": [
+        "slotmap"
+      ],
+      "name": "SlotMap",
+      "kind": "class",
+      "typeParams": [
+        "K",
+        "V"
+      ],
+      "signature": [
+        {
+          "kind": "keyword",
+          "text": "class"
+        },
+        {
+          "kind": "text",
+          "text": " "
+        },
+        {
+          "kind": "identifier",
+          "text": "SlotMap"
+        },
+        {
+          "kind": "punctuation",
+          "text": "["
+        },
+        {
+          "kind": "type",
+          "text": "K"
+        },
+        {
+          "kind": "punctuation",
+          "text": ", "
+        },
+        {
+          "kind": "type",
+          "text": "V"
+        },
+        {
+          "kind": "punctuation",
+          "text": "]"
+        }
+      ],
+      "summary": "Stable-key collection with generational identity.",
+      "body": "A `SlotMap` hands out a [`SlotKey`](slotmap.SlotKey) for every inserted value. Keys stay valid until the value is removed; a reused slot gets a new *generation*, so stale keys never alias a newer value.\n\n- Insert and lookup are `O(1)`.\n- Iteration order is unspecified.\n\n> Keys are cheap to copy and compare.",
+      "members": [
+        {
+          "anchor": "field.len",
+          "group": "fields",
+          "kind": "field",
+          "name": "len",
+          "signature": [
+            {
+              "kind": "identifier",
+              "text": "len"
+            },
+            {
+              "kind": "punctuation",
+              "text": ": "
+            },
+            {
+              "kind": "type",
+              "text": "Int"
+            }
+          ],
+          "summary": "Number of live values.",
+          "body": "",
+          "params": []
+        },
+        {
+          "anchor": "constructor.new",
+          "group": "constructors",
+          "kind": "constructor",
+          "name": "new",
+          "signature": [
+            {
+              "kind": "keyword",
+              "text": "new"
+            },
+            {
+              "kind": "punctuation",
+              "text": "()"
+            },
+            {
+              "kind": "punctuation",
+              "text": " \u2192 "
+            },
+            {
+              "kind": "type",
+              "text": "SlotMap",
+              "target": "slotmap.SlotMap"
+            }
+          ],
+          "summary": "Creates an empty map.",
+          "body": "",
+          "params": [],
+          "side": "class",
+          "returns": "An empty map."
+        },
+        {
+          "anchor": "constructor.withCapacity",
+          "group": "constructors",
+          "kind": "constructor",
+          "name": "withCapacity(_)",
+          "signature": [
+            {
+              "kind": "keyword",
+              "text": "new"
+            },
+            {
+              "kind": "punctuation",
+              "text": "("
+            },
+            {
+              "kind": "identifier",
+              "text": "capacity"
+            },
+            {
+              "kind": "punctuation",
+              "text": ": "
+            },
+            {
+              "kind": "type",
+              "text": "Int"
+            },
+            {
+              "kind": "punctuation",
+              "text": ")"
+            },
+            {
+              "kind": "punctuation",
+              "text": " \u2192 "
+            },
+            {
+              "kind": "type",
+              "text": "SlotMap",
+              "target": "slotmap.SlotMap"
+            }
+          ],
+          "summary": "Creates a map that can hold `capacity` values without growing.",
+          "body": "",
+          "params": [
+            {
+              "name": "capacity",
+              "description": "Initial number of slots."
+            }
+          ],
+          "side": "class"
+        },
+        {
+          "anchor": "method.insert",
+          "group": "methods",
+          "kind": "method",
+          "name": "insert(_)",
+          "signature": [
+            {
+              "kind": "identifier",
+              "text": "insert"
+            },
+            {
+              "kind": "punctuation",
+              "text": "("
+            },
+            {
+              "kind": "identifier",
+              "text": "value"
+            },
+            {
+              "kind": "punctuation",
+              "text": ": "
+            },
+            {
+              "kind": "type",
+              "text": "V"
+            },
+            {
+              "kind": "punctuation",
+              "text": ")"
+            },
+            {
+              "kind": "punctuation",
+              "text": " \u2192 "
+            },
+            {
+              "kind": "type",
+              "text": "SlotKey",
+              "target": "slotmap.SlotKey"
+            }
+          ],
+          "summary": "Insert a value and return its stable key.",
+          "body": "The returned key is valid until `remove` is called with it.",
+          "params": [
+            {
+              "name": "value",
+              "description": "The value to store."
+            }
+          ],
+          "side": "instance",
+          "returns": "The key that now identifies `value`."
+        },
+        {
+          "anchor": "method.remove",
+          "group": "methods",
+          "kind": "method",
+          "name": "remove(_)",
+          "signature": [
+            {
+              "kind": "identifier",
+              "text": "remove"
+            },
+            {
+              "kind": "punctuation",
+              "text": "("
+            },
+            {
+              "kind": "identifier",
+              "text": "key"
+            },
+            {
+              "kind": "punctuation",
+              "text": ": "
+            },
+            {
+              "kind": "type",
+              "text": "SlotKey",
+              "target": "slotmap.SlotKey"
+            },
+            {
+              "kind": "punctuation",
+              "text": ")"
+            },
+            {
+              "kind": "punctuation",
+              "text": " \u2192 "
+            },
+            {
+              "kind": "type",
+              "text": "Optional"
+            },
+            {
+              "kind": "punctuation",
+              "text": "["
+            },
+            {
+              "kind": "type",
+              "text": "V"
+            },
+            {
+              "kind": "punctuation",
+              "text": "]"
+            }
+          ],
+          "summary": "Remove and return the value stored under a key.",
+          "body": "",
+          "params": [
+            {
+              "name": "key",
+              "description": "A key returned by `insert`."
+            }
+          ],
+          "side": "instance",
+          "returns": "The value, or nothing when the key is stale."
+        },
+        {
+          "anchor": "method.contains",
+          "group": "methods",
+          "kind": "method",
+          "name": "contains(_)",
+          "signature": [
+            {
+              "kind": "identifier",
+              "text": "contains"
+            },
+            {
+              "kind": "punctuation",
+              "text": "("
+            },
+            {
+              "kind": "identifier",
+              "text": "key"
+            },
+            {
+              "kind": "punctuation",
+              "text": ": "
+            },
+            {
+              "kind": "type",
+              "text": "SlotKey",
+              "target": "slotmap.SlotKey"
+            },
+            {
+              "kind": "punctuation",
+              "text": ")"
+            },
+            {
+              "kind": "punctuation",
+              "text": " \u2192 "
+            },
+            {
+              "kind": "type",
+              "text": "Bool"
+            }
+          ],
+          "summary": "Determine whether a key is currently valid.",
+          "body": "",
+          "params": [],
+          "side": "instance"
+        },
+        {
+          "anchor": "method.legacyClear",
+          "group": "methods",
+          "kind": "method",
+          "name": "legacyClear",
+          "signature": [
+            {
+              "kind": "identifier",
+              "text": "legacyClear"
+            },
+            {
+              "kind": "punctuation",
+              "text": "()"
+            }
+          ],
+          "summary": "Removes every value.",
+          "body": "",
+          "params": [],
+          "side": "instance",
+          "deprecated": "Use `drain` instead."
+        },
+        {
+          "anchor": "method.undocumented",
+          "group": "methods",
+          "kind": "method",
+          "name": "compact",
+          "signature": [
+            {
+              "kind": "identifier",
+              "text": "compact"
+            },
+            {
+              "kind": "punctuation",
+              "text": "()"
+            }
+          ],
+          "summary": "",
+          "body": "",
+          "params": [],
+          "side": "instance"
+        },
+        {
+          "anchor": "operator.index",
+          "group": "operators",
+          "kind": "operator",
+          "name": "[_]",
+          "signature": [
+            {
+              "kind": "identifier",
+              "text": "["
+            },
+            {
+              "kind": "identifier",
+              "text": "key"
+            },
+            {
+              "kind": "punctuation",
+              "text": ": "
+            },
+            {
+              "kind": "type",
+              "text": "SlotKey",
+              "target": "slotmap.SlotKey"
+            },
+            {
+              "kind": "identifier",
+              "text": "]"
+            },
+            {
+              "kind": "punctuation",
+              "text": " \u2192 "
+            },
+            {
+              "kind": "type",
+              "text": "V"
+            }
+          ],
+          "summary": "Look up a value by key.",
+          "body": "",
+          "params": [],
+          "side": "instance"
+        },
+        {
+          "anchor": "conformance.container",
+          "group": "conformances",
+          "kind": "conformance",
+          "name": "Container",
+          "signature": [
+            {
+              "kind": "keyword",
+              "text": "impl"
+            },
+            {
+              "kind": "text",
+              "text": " "
+            },
+            {
+              "kind": "type",
+              "text": "Container",
+              "target": "collections.Container"
+            },
+            {
+              "kind": "punctuation",
+              "text": "["
+            },
+            {
+              "kind": "type",
+              "text": "V"
+            },
+            {
+              "kind": "punctuation",
+              "text": "]"
+            },
+            {
+              "kind": "text",
+              "text": " "
+            },
+            {
+              "kind": "keyword",
+              "text": "for"
+            },
+            {
+              "kind": "text",
+              "text": " "
+            },
+            {
+              "kind": "type",
+              "text": "SlotMap",
+              "target": "slotmap.SlotMap"
+            },
+            {
+              "kind": "punctuation",
+              "text": "["
+            },
+            {
+              "kind": "type",
+              "text": "K"
+            },
+            {
+              "kind": "punctuation",
+              "text": ", "
+            },
+            {
+              "kind": "type",
+              "text": "V"
+            },
+            {
+              "kind": "punctuation",
+              "text": "]"
+            }
+          ],
+          "summary": "Treats the map as a container of its values.",
+          "body": "",
+          "params": []
+        },
+        {
+          "anchor": "assoc.item",
+          "group": "associatedTypes",
+          "kind": "associatedType",
+          "name": "Item",
+          "signature": [
+            {
+              "kind": "keyword",
+              "text": "type"
+            },
+            {
+              "kind": "text",
+              "text": " "
+            },
+            {
+              "kind": "identifier",
+              "text": "Item"
+            },
+            {
+              "kind": "punctuation",
+              "text": " = "
+            },
+            {
+              "kind": "type",
+              "text": "V"
+            }
+          ],
+          "summary": "The element type produced by iteration.",
+          "body": "",
+          "params": []
+        }
+      ],
+      "examples": [
+        {
+          "title": "Insert and look up",
+          "code": "let map = SlotMap.new()\nlet key = map.insert(\"hello\")\nassert(map[key] == \"hello\")\nmap.remove(key)\nassert(!map.contains(key))"
+        }
+      ],
+      "seeAlso": [
+        {
+          "label": "SlotKey",
+          "target": "slotmap.SlotKey"
+        },
+        {
+          "label": "Container",
+          "target": "collections.Container"
+        },
+        {
+          "label": "Generational indices",
+          "url": "https://en.wikipedia.org/wiki/Slot_map"
+        }
+      ],
+      "source": {
+        "path": "slotmap/src/slotmap.tl",
+        "line": 12
+      }
+    },
+    {
+      "id": "slotmap.SlotKey",
+      "module": [
+        "slotmap"
+      ],
+      "name": "SlotKey",
+      "kind": "data",
+      "typeParams": [],
+      "signature": [
+        {
+          "kind": "keyword",
+          "text": "data"
+        },
+        {
+          "kind": "text",
+          "text": " "
+        },
+        {
+          "kind": "identifier",
+          "text": "SlotKey"
+        }
+      ],
+      "summary": "Opaque handle to a value in a `SlotMap`.",
+      "body": "Two keys are equal when they name the same slot and generation.",
+      "members": [
+        {
+          "anchor": "field.index",
+          "group": "fields",
+          "kind": "field",
+          "name": "index",
+          "signature": [
+            {
+              "kind": "identifier",
+              "text": "index"
+            },
+            {
+              "kind": "punctuation",
+              "text": ": "
+            },
+            {
+              "kind": "type",
+              "text": "Int"
+            }
+          ],
+          "summary": "Slot index.",
+          "body": "",
+          "params": []
+        },
+        {
+          "anchor": "field.generation",
+          "group": "fields",
+          "kind": "field",
+          "name": "generation",
+          "signature": [
+            {
+              "kind": "identifier",
+              "text": "generation"
+            },
+            {
+              "kind": "punctuation",
+              "text": ": "
+            },
+            {
+              "kind": "type",
+              "text": "Int"
+            }
+          ],
+          "summary": "Slot generation.",
+          "body": "",
+          "params": []
+        }
+      ],
+      "examples": [],
+      "seeAlso": [
+        {
+          "label": "SlotMap",
+          "target": "slotmap.SlotMap"
+        }
+      ]
+    },
+    {
+      "id": "collections.Container",
+      "module": [
+        "collections"
+      ],
+      "name": "Container",
+      "kind": "trait",
+      "typeParams": [
+        "T"
+      ],
+      "signature": [
+        {
+          "kind": "keyword",
+          "text": "trait"
+        },
+        {
+          "kind": "text",
+          "text": " "
+        },
+        {
+          "kind": "identifier",
+          "text": "Container"
+        },
+        {
+          "kind": "punctuation",
+          "text": "["
+        },
+        {
+          "kind": "type",
+          "text": "T"
+        },
+        {
+          "kind": "punctuation",
+          "text": "]"
+        }
+      ],
+      "summary": "Anything that holds values of type `T`.",
+      "body": "",
+      "members": [
+        {
+          "anchor": "method.size",
+          "group": "methods",
+          "kind": "method",
+          "name": "size",
+          "signature": [
+            {
+              "kind": "identifier",
+              "text": "size"
+            },
+            {
+              "kind": "punctuation",
+              "text": "()"
+            },
+            {
+              "kind": "punctuation",
+              "text": " \u2192 "
+            },
+            {
+              "kind": "type",
+              "text": "Int"
+            }
+          ],
+          "summary": "Number of values held.",
+          "body": "",
+          "params": [],
+          "side": "instance"
+        },
+        {
+          "anchor": "method.isEmpty",
+          "group": "methods",
+          "kind": "method",
+          "name": "isEmpty",
+          "signature": [
+            {
+              "kind": "identifier",
+              "text": "isEmpty"
+            },
+            {
+              "kind": "punctuation",
+              "text": "()"
+            },
+            {
+              "kind": "punctuation",
+              "text": " \u2192 "
+            },
+            {
+              "kind": "type",
+              "text": "Bool"
+            }
+          ],
+          "summary": "True when `size` is zero.",
+          "body": "",
+          "params": [],
+          "side": "instance"
+        }
+      ],
+      "examples": [],
+      "seeAlso": []
+    },
+    {
+      "id": "collections.Color",
+      "module": [
+        "collections"
+      ],
+      "name": "Color",
+      "kind": "enum",
+      "typeParams": [],
+      "signature": [
+        {
+          "kind": "keyword",
+          "text": "enum"
+        },
+        {
+          "kind": "text",
+          "text": " "
+        },
+        {
+          "kind": "identifier",
+          "text": "Color"
+        }
+      ],
+      "summary": "",
+      "body": "",
+      "members": [
+        {
+          "anchor": "variant.red",
+          "group": "variants",
+          "kind": "variant",
+          "name": "Red",
+          "signature": [
+            {
+              "kind": "identifier",
+              "text": "Red"
+            }
+          ],
+          "summary": "Pure red.",
+          "body": "",
+          "params": []
+        },
+        {
+          "anchor": "variant.rgb",
+          "group": "variants",
+          "kind": "variant",
+          "name": "Rgb(_,_,_)",
+          "signature": [
+            {
+              "kind": "identifier",
+              "text": "Rgb"
+            },
+            {
+              "kind": "punctuation",
+              "text": "("
+            },
+            {
+              "kind": "type",
+              "text": "Int"
+            },
+            {
+              "kind": "punctuation",
+              "text": ", "
+            },
+            {
+              "kind": "type",
+              "text": "Int"
+            },
+            {
+              "kind": "punctuation",
+              "text": ", "
+            },
+            {
+              "kind": "type",
+              "text": "Int"
+            },
+            {
+              "kind": "punctuation",
+              "text": ")"
+            }
+          ],
+          "summary": "An explicit colour.",
+          "body": "",
+          "params": []
+        }
+      ],
+      "examples": [],
+      "seeAlso": []
+    },
+    {
+      "id": "collections.zipWithIndexed",
+      "module": [
+        "collections"
+      ],
+      "name": "zipWithIndexed",
+      "kind": "function",
+      "typeParams": [
+        "A",
+        "B",
+        "C"
+      ],
+      "signature": [
+        {
+          "kind": "keyword",
+          "text": "function"
+        },
+        {
+          "kind": "text",
+          "text": " "
+        },
+        {
+          "kind": "identifier",
+          "text": "zipWithIndexed"
+        },
+        {
+          "kind": "punctuation",
+          "text": "["
+        },
+        {
+          "kind": "type",
+          "text": "A"
+        },
+        {
+          "kind": "punctuation",
+          "text": ", "
+        },
+        {
+          "kind": "type",
+          "text": "B"
+        },
+        {
+          "kind": "punctuation",
+          "text": ", "
+        },
+        {
+          "kind": "type",
+          "text": "C"
+        },
+        {
+          "kind": "punctuation",
+          "text": "]"
+        },
+        {
+          "kind": "punctuation",
+          "text": "("
+        },
+        {
+          "kind": "identifier",
+          "text": "left"
+        },
+        {
+          "kind": "punctuation",
+          "text": ": "
+        },
+        {
+          "kind": "type",
+          "text": "Iterable",
+          "target": "collections.Iterable"
+        },
+        {
+          "kind": "punctuation",
+          "text": "["
+        },
+        {
+          "kind": "type",
+          "text": "A"
+        },
+        {
+          "kind": "punctuation",
+          "text": "], "
+        },
+        {
+          "kind": "identifier",
+          "text": "right"
+        },
+        {
+          "kind": "punctuation",
+          "text": ": "
+        },
+        {
+          "kind": "type",
+          "text": "Iterable",
+          "target": "collections.Iterable"
+        },
+        {
+          "kind": "punctuation",
+          "text": "["
+        },
+        {
+          "kind": "type",
+          "text": "B"
+        },
+        {
+          "kind": "punctuation",
+          "text": "], "
+        },
+        {
+          "kind": "identifier",
+          "text": "combine"
+        },
+        {
+          "kind": "punctuation",
+          "text": ": "
+        },
+        {
+          "kind": "type",
+          "text": "Function"
+        },
+        {
+          "kind": "punctuation",
+          "text": "["
+        },
+        {
+          "kind": "type",
+          "text": "Int"
+        },
+        {
+          "kind": "punctuation",
+          "text": ", "
+        },
+        {
+          "kind": "type",
+          "text": "A"
+        },
+        {
+          "kind": "punctuation",
+          "text": ", "
+        },
+        {
+          "kind": "type",
+          "text": "B"
+        },
+        {
+          "kind": "punctuation",
+          "text": ", "
+        },
+        {
+          "kind": "type",
+          "text": "C"
+        },
+        {
+          "kind": "punctuation",
+          "text": "]"
+        },
+        {
+          "kind": "punctuation",
+          "text": ")"
+        },
+        {
+          "kind": "punctuation",
+          "text": " \u2192 "
+        },
+        {
+          "kind": "type",
+          "text": "Iterable",
+          "target": "collections.Iterable"
+        },
+        {
+          "kind": "punctuation",
+          "text": "["
+        },
+        {
+          "kind": "type",
+          "text": "C"
+        },
+        {
+          "kind": "punctuation",
+          "text": "]"
+        }
+      ],
+      "summary": "Pairs two iterables element-wise with their index.",
+      "body": "",
+      "members": [],
+      "examples": [],
+      "seeAlso": []
+    },
+    {
+      "id": "collections.Iterable",
+      "module": [
+        "collections"
+      ],
+      "name": "Iterable",
+      "kind": "trait",
+      "typeParams": [
+        "T"
+      ],
+      "signature": [
+        {
+          "kind": "keyword",
+          "text": "trait"
+        },
+        {
+          "kind": "text",
+          "text": " "
+        },
+        {
+          "kind": "identifier",
+          "text": "Iterable"
+        },
+        {
+          "kind": "punctuation",
+          "text": "["
+        },
+        {
+          "kind": "type",
+          "text": "T"
+        },
+        {
+          "kind": "punctuation",
+          "text": "]"
+        }
+      ],
+      "summary": "A sequence that can be traversed once.",
+      "body": "",
+      "members": [],
+      "examples": [],
+      "seeAlso": []
+    }
+  ]
+}
