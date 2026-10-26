@@ -439,12 +439,8 @@ fn serve_docs(root: &std::path::Path, options: &DocServeArgs, open: bool) -> Res
             .and_then(|text| text.lines().next())
             .and_then(|line| line.split_whitespace().nth(1))
             .unwrap_or("/");
-        let relative = target.split('?').next().unwrap_or("/").trim_start_matches('/');
-        let relative = if relative.is_empty() { "index.html" } else { relative };
-        let path = std::path::Path::new(relative);
-        let safe = path.components().all(|part| matches!(part, std::path::Component::Normal(_)));
-        let file = root.join(path);
-        let response = if safe && file.is_file() {
+        let file = resolve_site_file(root, target);
+        let response = if let Some(file) = file.filter(|file| file.is_file()) {
             let body = std::fs::read(&file).map_err(|error| ArchonError::Documentation(format!("{}: {error}", file.display())))?;
             format!(
                 "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n",
@@ -464,6 +460,19 @@ fn serve_docs(root: &std::path::Path, options: &DocServeArgs, open: bool) -> Res
     Ok(())
 }
 
+/// Resolves a request to a generated static file without permitting traversal.
+/// Directories map to their prerendered `index.html`, including package/version routes.
+fn resolve_site_file(root: &std::path::Path, target: &str) -> Option<PathBuf> {
+    let relative = target.split('?').next().unwrap_or("/").trim_start_matches('/');
+    let relative = if relative.is_empty() { "index.html" } else { relative };
+    let path = std::path::Path::new(relative);
+    if !path.components().all(|part| matches!(part, std::path::Component::Normal(_))) {
+        return None;
+    }
+    let file = root.join(path);
+    Some(if file.is_dir() { file.join("index.html") } else { file })
+}
+
 /// Opens a verified local documentation URL with the platform's default browser.
 fn open_browser(url: &str) -> Result<(), ArchonError> {
     #[cfg(target_os = "macos")]
@@ -481,6 +490,22 @@ fn open_browser(url: &str) -> Result<(), ArchonError> {
         Ok(())
     } else {
         Err(ArchonError::Documentation(format!("cannot open {url}: {status}")))
+    }
+}
+
+#[cfg(test)]
+mod documentation_server_tests {
+    use super::resolve_site_file;
+
+    #[test]
+    fn static_server_resolves_prerendered_directory_routes_without_traversal() {
+        let root = tempfile::tempdir().expect("root");
+        let route = root.path().join("packages/app/0.1.0");
+        std::fs::create_dir_all(&route).expect("route directory");
+        std::fs::write(route.join("index.html"), "site").expect("index");
+        assert_eq!(resolve_site_file(root.path(), "/packages/app/0.1.0/").as_deref(), Some(route.join("index.html").as_path()));
+        assert!(resolve_site_file(root.path(), "/../secret").is_none());
+        assert!(resolve_site_file(root.path(), "/packages/../../secret").is_none());
     }
 }
 
