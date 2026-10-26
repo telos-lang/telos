@@ -1,4 +1,4 @@
-//! Writes a generated documentation site to a directory (site contract §12, `SITE-I6`).
+//! Writes a generated documentation site to a directory (site contract §17, `SITE-I6`).
 //!
 //! The generator is pure; this is the only place a site touches the file
 //! system. A directory is written only when it is absent, empty, or already a

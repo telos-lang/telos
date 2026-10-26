@@ -480,7 +480,7 @@ source-free: artifact path produces the same site as source path (modulo title)
 
 ---
 
-## 11. Composition
+## 14. Composition
 
 `generate_composed(input, dependencies)` adds each dependency as a
 self-contained site under `deps/<name>-<version>/` (each component escaped per
@@ -503,7 +503,7 @@ The CLI is `telos doc --format site --with-artifact NAME@VERSION=FILE[#DIGEST]`
 
 ---
 
-## 12. Example highlighting
+## 15. Example highlighting
 
 Example sources and fenced blocks whose first info word is `telos`, `phalcom`
 or `ph` (examples with an empty language are treated as `phalcom`, the CLI
@@ -516,7 +516,7 @@ as plain escaped text; highlighting never fails a page. Colors live in
 
 ---
 
-## 13a. Accessibility and responsive layout
+## 16. Accessibility and responsive layout
 
 Every page has `<html lang="en">`, the landmarks `header`, `nav` (site, modules,
 breadcrumbs), `main` and `footer`, one `h1`, unique ids, and links with content.
@@ -532,7 +532,7 @@ print hides the header navigation, search and sidebar. Palette contrast (WCAG
 
 ---
 
-## 14. Regeneration and site check
+## 17. Regeneration and site check
 
 The marker `.telosdoc-site` is a manifest, schema 2: `{"generator","schema":2,"files":{path: BLAKE3 hex}}`
 (a schema 1 file list is accepted; every file is then rewritten once and the manifest upgraded).

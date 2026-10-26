@@ -80,7 +80,7 @@ T1/T2/T5/T6 stay inside `telos-doc-site`.
 
 ### T7 outcome
 
-`telos-cli/src/site_writer.rs`: manifest schema 2 (BLAKE3), incremental writer with `WriteReport`, removal of omitted files, path validation before writes, `check()`; `telos doc check-site DIR` (deviation: a `doc` source, because `doc` requires a subcommand). Contract §14. Tests: unchanged rewrite writes nothing, changed/removed counts, user file survives, tampered manifest rejected, digest tamper detected. Not done: exact changed-page-set test through a one-record change, `check-site` CLI integration test, schema 1 upgrade test, `--check-site` spelled as flag.
+`telos-cli/src/site_writer.rs`: manifest schema 2 (BLAKE3), incremental writer with `WriteReport`, removal of omitted files, path validation before writes, `check()`; `telos doc check-site DIR` (deviation: a `doc` source, because `doc` requires a subcommand). Contract §17. Tests: unchanged rewrite writes nothing, changed/removed counts, user file survives, tampered manifest rejected, digest tamper detected. Not done: exact changed-page-set test through a one-record change, `check-site` CLI integration test, schema 1 upgrade test, `--check-site` spelled as flag.
 
 ### T6 outcome
 
@@ -88,11 +88,11 @@ Sidebar is a `<details open>` disclosure collapsed by `site.js` below 50rem, sum
 
 ### T5 outcome
 
-`telos-doc-site/src/highlight.rs` (lexer-driven, comments via comment capture), wired into examples and markdown fences, CSS classes, contract §12. Unit tests: classes, lossless strip, lexer failure fallback. Not verified: visual contrast, fragments the lexer accepts but mis-tokenises, an acceptance test through a full page.
+`telos-doc-site/src/highlight.rs` (lexer-driven, comments via comment capture), wired into examples and markdown fences, CSS classes, contract §15. Unit tests: classes, lossless strip, lexer failure fallback. Not verified: visual contrast, fragments the lexer accepts but mis-tokenises, an acceptance test through a full page.
 
 ### T4 outcome (partial)
 
-`telos-doc-site::{compose.rs, generate_composed}`, `telos doc --with-artifact`, contract §11. Test `t4_dependencies_are_subtrees_and_qualified_links_cross_into_them` (two same-module-path dependencies, one without presentation, qualified link, unqualified left inert). Not done: `--with-universe-docs`, CLI-level tests (digest mismatch writes nothing), search/nav across dependencies (each subtree has its own), stale `site_writer` test expecting 6 files.
+`telos-doc-site::{compose.rs, generate_composed}`, `telos doc --with-artifact`, contract §14. Test `t4_dependencies_are_subtrees_and_qualified_links_cross_into_them` (two same-module-path dependencies, one without presentation, qualified link, unqualified left inert). Not done: `--with-universe-docs`, CLI-level tests (digest mismatch writes nothing), search/nav across dependencies (each subtree has its own), stale `site_writer` test expecting 6 files.
 
 ### T3 outcome
 
@@ -186,7 +186,7 @@ Not verified: `file://` loading, keyboard-only navigation, screen readers, a rea
 
 ## T7 — Incremental, stale-safe regeneration
 
-Extends contract §12.
+Extends contract §17.
 
 **Steps.**
 

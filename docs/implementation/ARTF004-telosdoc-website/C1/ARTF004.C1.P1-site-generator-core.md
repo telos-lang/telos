@@ -213,7 +213,7 @@ Implements contract §12.
 
 ## T7 — Limits
 
-Implements contract §11. Alongside T4.
+Implements contract §14. Alongside T4.
 
 **Steps.**
 
