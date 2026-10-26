@@ -23,9 +23,9 @@ Specifications:
 
 "Website" is interpreted as the **generated static documentation site for a
 package** (the docs.rs / rustdoc analogue), not a hosted service or the
-language's marketing site. This reading was fixed by the program author's
-session without a written brief; the checkpoint records it as an open item
-for the owner to confirm (see [C1/CHECKPOINT.md](C1/CHECKPOINT.md)).
+language's marketing site. The program author fixed this reading without a
+written brief; the owner confirmed it on 2026-10-26 (see
+[C1/CHECKPOINT.md](C1/CHECKPOINT.md)).
 
 ## Baseline (main `d28420746`)
 

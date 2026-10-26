@@ -12,7 +12,9 @@ Updated 2026-10-26.
 | Plan | State |
 |---|---|
 | ARTF004.C1.P1 | COMPLETE / IMPLEMENTED / FOCUSED_TESTED. `telos doc --format site` works from source and from a source-free artifact. |
-| ARTF004.C1.P2 | PROPOSED. Planned in detail (T1–T8); not started. |
+| ARTF004.C1.P2 | PROPOSED. Planned in detail (T1–T8); amended with P1 findings on 2026-10-26 (JSON navigation primary, write-count metrics, fixture limits, Router-only hrefs); no code yet. |
+
+Owner decisions 2026-10-26: scope confirmed as static per-package site; `pulldown-cmark` approved.
 
 Branch: `feat/artf004-telosdoc-site` (worktree `.claude/worktrees/artf004-telosdoc-site`), not merged, not pushed.
 

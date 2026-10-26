@@ -28,6 +28,19 @@ recorded in CHECKPOINT.md before P2 begins.
   are read, and the tasks below are re-ordered if they contradict the
   assumptions here.
 
+## Amendments from P1 (recorded 2026-10-26, before any P2 code)
+
+Scope confirmed by the owner: a generated static documentation site per
+package via `telos doc --format site`. `pulldown-cmark` as a workspace
+dependency approved. These amendments override the task text below where they
+conflict.
+
+1. **JSON navigation is the primary design, not a fallback.** P1 measured 5,500 records at 528 files and 3.5 MB (about 6.6 KB per page before navigation). A static sidebar per page would trip T1.2's 25% threshold and make every record add or remove rewrite every page. T1 therefore renders `assets/nav.json` plus a small loader, and a static module-level list per page as the no-script fallback. T1.2's measurement is still recorded, but as confirmation of the decision rather than its trigger. T7.7 is resolved the same way.
+2. **Regeneration is about writes, not CPU.** Generation took about 52 ms (release) for 5,500 records. T7's acceptance and T8.4's scale record measure files written and bytes written; wall-clock numbers are not a gate and are never timed on a loaded box.
+3. **Cross-package links have no real corpus.** No compiling package carries semantic links. T4 resolution is validated only on purpose-written fixtures. The two-dependency fixture is `packages/parse` plus a small purpose-written package carrying `` [`dep::Name`] `` references. `telogue`, `measure`, and `toml` do not compile at the base and are excluded. State this limit in the walkthrough.
+4. **`file://` search cannot be verified in the pane.** The built-in browser renders `file://` as a static snapshot. T3.2 and T8.5 verify search, navigation, and layout over HTTP (`.claude/launch.json` entry `telosdoc-smoke`), and the walkthrough states that real `file://` behaviour is unverified.
+5. **Never rebuild paths.** Navigation entries, search entries, breadcrumbs, and prev/next all take their `href` from `links::href` and the `Router`. Page anchors are `.`-joined escaped parts with zero-padded indexes; no module constructs a path or anchor itself. A test asserts that every nav and search `href` equals a Router-produced `href`.
+
 ## Exit gate
 
 1. The acceptance matrix (T8) is green, including the hostile-script corpus against the new JavaScript surface.
@@ -57,8 +70,8 @@ T1/T2/T5/T6 stay inside `telos-doc-site`.
 
 **Steps.**
 
-1. Sidebar: module tree (nested by module path) with declarations under their module, current page highlighted, rendered statically into every page (no JavaScript required). Collapsible via `<details>` with the current branch open.
-2. Page-size control: the sidebar is identical across pages, so every page repeats it. Measure the cost on the P1 scale corpus. If sidebar bytes exceed 25% of total site size, move the tree to `assets/nav.json` plus a small loader and keep a static module-level list as the no-script fallback. Record the measurement and the decision.
+1. Sidebar: module tree (nested by module path) with declarations under their module, current page highlighted. Source of truth is `assets/nav.json` (versioned, bounded, hrefs from the Router), rendered by a small loader with DOM construction only. Each page carries a static fallback: the module-level list with the current branch open, usable without JavaScript. Collapsible via `<details>`.
+2. Page-size control (amended, see Amendments 1): measure what a static full-tree sidebar per page would cost on the P1 scale corpus (5,500 records, 528 files, 3.5 MB) and record it as the evidence for the `nav.json` decision. Per-page fallback size is bounded by module count, not declaration count; add a `SiteLimits` bound and a test.
 3. Breadcrumbs (`package › module › declaration`), an "on this page" member list for declaration pages, previous/next declaration within a module in canonical order, and a "skip to content" link.
 4. Kind badges and the coverage meter on the index page, derived from `DocumentationCoverageV1`.
 5. Tests: sidebar entries equal the set of generated module and declaration pages; every nav `href` resolves (reuse P1 relative-link checker); nav content is independent of record order (SITE-I3/I4).
@@ -83,7 +96,7 @@ T1/T2/T5/T6 stay inside `telos-doc-site`.
 **Steps.**
 
 1. `assets/search.js`, hand-written, no dependencies, ≤ 6 KiB unminified, embedded with `include_str!`. It loads `search-index.json` lazily on first focus of the search box, ranks exact > prefix > word-prefix > substring on `title`, then `summary`, and renders results with `textContent`/DOM construction only — never `innerHTML`. Keyboard: `/` focuses, arrows move, Enter opens, Escape closes.
-2. `file://` caveat: `fetch` of a sibling JSON is blocked in some browsers for `file://` origins. Decision: generate `assets/search-index.js` (assigns `window.TELOSDOC_INDEX = …` as JSON-in-JS) instead of fetching, so search works from `file://` and any static host. Verify in the built-in browser and record the result. The JSON file stays for tooling.
+2. `file://` caveat: `fetch` of a sibling JSON is blocked in some browsers for `file://` origins. Decision: generate `assets/search-index.js` (assigns `window.TELOSDOC_INDEX = …` as JSON-in-JS) instead of fetching, so search works from `file://` and any static host. Verify over HTTP in the built-in browser and record the result; `file://` itself cannot be verified in the pane (Amendments 4). The JSON file stays for tooling.
 3. A source-scan test asserts `search.js` contains no `innerHTML`, `outerHTML`, `document.write`, `eval`, `new Function`, or `insertAdjacentHTML`.
 4. A JavaScript unit test of the ranking function through Node if present on the host (skipped with a recorded note when absent), against a fixed index: exact title beats prefix; stable tie-break by path.
 5. Hostile test: a record whose title and summary are `"><img src=x onerror=alert(1)>` renders as literal text in the result list (verified in the browser pane by DOM inspection, not only by source scan).
@@ -102,7 +115,8 @@ T1/T2/T5/T6 stay inside `telos-doc-site`.
 4. Identity: portable owners from different projects can carry equal module paths. Place records by `(package, owner)`, never by owner alone. Test with two dependencies exporting the same module path.
 5. Universe documentation is optional (`--with-universe-docs`), default off, mounted at `deps/universe-<version>/`. Rationale: it is large; the default site stays small.
 6. Back-pressure: dependency subtrees count toward the same `SiteLimits.max_total_bytes`.
-7. Tests: two-dependency fixture; a link into a dependency resolves to the right subtree; same-named modules across dependencies stay separate; a dependency with no presentation section; a mismatched digest is refused by existing import checks and nothing is written.
+7. Fixture (Amendments 3): `parse` plus a small purpose-written dependency with qualified references; no real corpus exercises cross-package links.
+8. Tests: two-dependency fixture; a link into a dependency resolves to the right subtree; same-named modules across dependencies stay separate; a dependency with no presentation section; a mismatched digest is refused by existing import checks and nothing is written.
 
 ---
 
@@ -140,7 +154,7 @@ Extends contract §12.
 4. Link-integrity check `telos doc --check-site DIR`: walks the generated site, verifies every relative `href`/`src` resolves and every `#anchor` exists, using the manifest as the file list and no network. Exit status 1 with a list on failure. Shares code with the P1 test checker rather than duplicating it.
 5. `--base-url` is intentionally not offered: all links are relative (contract §10), so a base URL would only add a way to be wrong. Record the decision.
 6. Tests: change one record → only that page, its neighbours' prev/next, the sidebar-bearing pages (if nav is static per page), the search index, and the manifest change, and the test asserts that set exactly; no-op regeneration writes zero files; a file placed in the directory by the user survives; tampered manifest (path escaping the directory) is rejected before any write.
-7. If static per-page sidebars make every page change on every record add/remove, record that cost and apply the T1.2 JSON-nav decision.
+7. Resolved by Amendments 1: with `nav.json`, a record add or remove changes the affected page, `nav.json`, the search index, the module-level fallback lists of that module's pages, and the manifest. The test asserts that set exactly.
 
 ---
 
@@ -149,8 +163,8 @@ Extends contract §12.
 1. Acceptance matrix mapping every P2 behaviour to an invariant, in `telos-doc-site/tests/acceptance_p2.rs`.
 2. Hostile surface re-run: P1 Markdown corpus plus the JavaScript surface (T3.3, T3.5).
 3. Determinism soak with dependencies: shuffled records and shuffled `--with-artifact` order produce one file map.
-4. Scale: re-run the P1 probe with navigation and search enabled; record regeneration time (full and incremental).
-5. Browser verification on a real package with two dependencies: search, cross-package link, theme, 375px layout. Record limits.
+4. Scale: re-run the P1 probe with navigation and search enabled; record file count, total bytes, and files written on full and incremental regeneration (counts, not wall-clock; Amendments 2).
+5. Browser verification over HTTP on `parse` plus the purpose-written dependency: search, cross-package link, theme, 375px layout. Record limits, including that `file://` is unverified.
 6. `ARTF004.C1.P2-walkthrough.md`, then update PROGRAM.md, STATUS.md, CHECKPOINT.md, INDEX.md. Close `ARTF004.C1` only if both plans meet their gates.
 
 ---
@@ -159,7 +173,7 @@ Extends contract §12.
 
 | Risk | Mitigation |
 |---|---|
-| Per-page static sidebar bloats the site and forces whole-site rewrites | T1.2 measured fallback to `nav.json` |
+| Per-page static sidebar bloats the site and forces whole-site rewrites | `nav.json` is the primary design; bounded static fallback per page (Amendments 1) |
 | `file://` blocks `fetch` | T3.2 JSON-in-JS index |
 | JavaScript is the first executable surface and widens SITE-I2 | no `innerHTML`, source scan, DOM-level hostile test, strict CSP |
 | Same module path in two dependencies | placement keyed by `(package, owner)` (T4.4) |

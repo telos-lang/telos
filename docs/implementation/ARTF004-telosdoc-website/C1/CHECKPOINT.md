@@ -29,17 +29,21 @@ The authoring run that created this checkpoint was instructed to write the
 program and both plans and to **stop at the end of P1**. P1 is done; P2 is
 planned in detail and unstarted.
 
+## Owner decisions (2026-10-26)
+
+- **Scope: confirmed.** "Telosdoc website" is the generated static documentation site per package (`telos doc --format site`). Not a hosted service, not a marketing site.
+- **`pulldown-cmark`: approved** as a workspace dependency (requirement `0.13.4`, locked at 0.13.5, no default features).
+- **P2 plan amended** with the five P1 findings below; see "Amendments from P1" in the P2 plan. No P2 code existed when the amendment was recorded.
+
 ## Open items for the owner
 
-1. **Scope interpretation.** "Telosdoc website" was read as the generated static documentation site for a package. If a hosted service or a project marketing site was meant, P1's core (model, routing, inert rendering, safe writer) still applies; P2 would change.
-2. **Cross-reference quality.** `PRESENTATION` V1 stores authored references, not resolved targets. The site resolves by exact match within the section and degrades otherwise. Exact resolution would need resolved targets in the artifact (the unimplemented `PortableDocumentationLinkV1` in presentation-artifact.md §9): a Telosdoc schema decision, not made here.
-3. **Dependency choice.** P1 adds `pulldown-cmark` (requirement `0.13.4`, locked at 0.13.5, resolved from the local registry cache; no features) for Markdown events. Confirm acceptable as a workspace dependency.
-4. **Base worktree.** Work is on branch `feat/artf004-telosdoc-site`, created from local `main` at `d28420746` (one commit ahead of `origin/main`).
+1. **Cross-reference quality.** `PRESENTATION` V1 stores authored references, not resolved targets. The site resolves by exact match within the section and degrades otherwise. Exact resolution would need resolved targets in the artifact (the unimplemented `PortableDocumentationLinkV1` in presentation-artifact.md §9): a Telosdoc schema decision, not made here.
+2. **Base worktree.** Work is on branch `feat/artf004-telosdoc-site`, created from local `main` at `d28420746` (one commit ahead of `origin/main`). Merge or PR target not decided; branch not pushed.
 
 ## P1 findings that amend P2
 
 - **Real-corpus links.** The one real package that compiles today with docs (`parse`, 16 declarations, 101/123 symbols documented) contains no `` [`…`] `` links, so presentation-level resolution is exercised only by synthetic and counter fixtures. P2 T4 cross-package resolution has no real corpus to validate against yet.
-- **Page weight.** A synthetic 5,500-record section produced 528 files and 3.5 MB (about 6.6 KB per page before navigation). P2 T1.2's static-sidebar-per-page cost check should use this as its baseline, and its 25% threshold is likely to trip for large packages: plan for the JSON navigation fallback from the start.
+- **Page weight.** A synthetic 5,500-record section produced 528 files and 3.5 MB (about 6.6 KB per page before navigation). Applied to P2: `nav.json` plus loader is the primary design with a bounded static fallback (Amendments 1).
 - **Generation speed.** 5,500 records generate in about 52 ms (release) / 157 ms (debug) on a loaded shared machine; generation is not the bottleneck, so P2 incremental regeneration is about avoiding writes and churn, not CPU.
 - **`file://` in the built-in browser.** The pane renders `file://` pages as static snapshots without their stylesheet or navigation. P2 T3's `file://` search verification needs an HTTP server or a real browser; the JSON-in-JS index decision stands for real `file://` use but cannot be checked in the pane.
 - **Compiler state.** `telogue` (prolog) and `measure` fail to compile at `d28420746` (call-shape and impl-member errors); `toml` needs `parse`. P2's two-dependency fixture must be built from `parse` plus a small purpose-written package, not from these.
