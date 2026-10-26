@@ -356,7 +356,7 @@ fn render_examples(w: &mut HtmlWriter, entry: &Entry<'_>) {
 
 /// Removes a leading copy of `summary` from `body`, comparing words so that line breaks inside
 /// the summary paragraph do not defeat the match.
-fn strip_summary<'a>(body: &'a str, summary: &str) -> &'a str {
+pub(crate) fn strip_summary<'a>(body: &'a str, summary: &str) -> &'a str {
     let mut rest = body;
     for word in summary.split_whitespace() {
         rest = rest.trim_start();

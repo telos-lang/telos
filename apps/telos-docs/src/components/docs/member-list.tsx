@@ -7,12 +7,15 @@ import { SymbolKind } from "./symbol-kind";
 export const GROUPS: { id: Member["group"]; title: string }[] = [
   { id: "variants", title: "Variants" },
   { id: "fields", title: "Fields" },
+  { id: "components", title: "Components" },
   { id: "constructors", title: "Constructors" },
   { id: "methods", title: "Methods" },
   { id: "operators", title: "Operators" },
   { id: "associatedTypes", title: "Associated types" },
   { id: "conformances", title: "Conformances" },
   { id: "bindings", title: "Bindings" },
+  { id: "staticCases", title: "Static domains and cases" },
+  { id: "typeMembers", title: "Type members" },
 ];
 
 /** One group of members, separated by rules rather than cards (spec §14). */

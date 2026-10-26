@@ -10,6 +10,14 @@ TELOS_DOCS_BUNDLE=/abs/api-docs.json pnpm build   # static site in dist/client
 pnpm test                                  # schema validation
 ```
 
-Open items: Rust `ApiDocBundle` projection and `telos doc build` wiring, Pagefind full-text search
-(`pnpm index`), a `pathological` fixture, and generated (not hand-kept) TypeScript schema bindings.
-The palette indexes the bundle's own symbols and members today.
+From the compiler (bundle schema 1, projected by `telos-doc-site::generate_bundle`):
+
+```sh
+telos doc --format bundle --output DIR source …   # DIR/api-docs.json
+telos doc --format web --output SITE source …     # builds this app with that bundle, copies dist/client to SITE
+```
+
+Limits of schema 1 today: PRESENTATION records retain no declaration form or types, so symbols are
+`declaration`, signatures are the authored name only (no type links), and documented implementation
+callables are omitted (reported as a warning). Open: Pagefind full-text search (`pnpm index`), a
+`pathological` fixture, and generated (not hand-kept) TypeScript bindings.

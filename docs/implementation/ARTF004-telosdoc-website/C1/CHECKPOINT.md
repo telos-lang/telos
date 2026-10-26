@@ -27,6 +27,7 @@ dependency documentation, and incremental regeneration (P2).
 
 - **T1 navigation: done, focused-tested** (2026-10-26). `assets/nav.js` data plus `assets/site.js` loader, bounded no-script fallback, on-this-page, pager, kind badges, coverage meter; contract §9.1 and `SITE-I11`. Outcome, measurements, and deviations are in the P2 plan under "T1 outcome".
 - **T2 search index: done, focused-tested** (2026-10-26). One file `assets/search-index.js` (`window.TELOSDOC_INDEX`, schema 1) instead of `search-index.json` (same file:// rationale as `nav.js`); contract §9.2; `max_search_entries`, `max_search_summary_bytes`. Index adds about 0.8 MB at 5,500 records (5.47 MB total at fallback cap 10). Not referenced by pages yet (T3).
+- **Web app + bundle** (2026-10-26): `apps/telos-docs` (React/TanStack Start/Tailwind) renders `ApiDocBundle` schema 1; `telos-doc-site::generate_bundle` projects it from PRESENTATION; `telos doc --format bundle|web`. Verified on `packages/parse` (16 symbols, schema-valid, built and viewed). Schema 1 limits: kind `declaration`, name-only signatures, implementations omitted. Pagefind, artifact-equivalence gate, incremental builds not done.
 - T3–T8 not started.
 
 ## Run boundary

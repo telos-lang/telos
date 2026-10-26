@@ -10,12 +10,12 @@ export const spanSchema = z.object({
   target: z.string().optional(),
 });
 
-export const memberKinds = ["field", "constructor", "method", "operator", "associatedType", "variant", "conformance", "binding"] as const;
+export const memberKinds = ["field", "constructor", "method", "operator", "associatedType", "variant", "conformance", "binding", "component", "staticCase", "typeMember"] as const;
 
 export const memberSchema = z.object({
   /** Stable anchor, unique within the symbol page. */
   anchor: z.string().min(1),
-  group: z.enum(["fields", "constructors", "methods", "operators", "associatedTypes", "variants", "conformances", "bindings"]),
+  group: z.enum(["fields", "constructors", "methods", "operators", "associatedTypes", "variants", "conformances", "bindings", "components", "staticCases", "typeMembers"]),
   kind: z.enum(memberKinds),
   side: z.enum(["instance", "class"]).optional(),
   name: z.string().min(1),
@@ -32,7 +32,8 @@ export const symbolSchema = z.object({
   /** Module path segments, empty for the root module. */
   module: z.array(z.string()),
   name: z.string().min(1),
-  kind: z.enum(["class", "trait", "data", "enum", "alias", "function", "constant"]),
+  /** `declaration` is what PRESENTATION records can say: they do not retain the declaration form. */
+  kind: z.enum(["declaration", "class", "trait", "data", "enum", "alias", "function", "constant"]),
   typeParams: z.array(z.string()).default([]),
   signature: z.array(spanSchema),
   summary: z.string().default(""),

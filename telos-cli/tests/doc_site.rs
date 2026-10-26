@@ -187,3 +187,32 @@ fn site_is_generated_from_source_and_from_a_source_free_artifact() {
         4
     );
 }
+
+#[test]
+fn bundle_is_projected_from_source_and_web_needs_an_output_directory() {
+    let scratch = tempfile::tempdir().expect("scratch");
+    let source = scratch.path().join("counting").join("src");
+    std::fs::create_dir_all(&source).unwrap();
+    for (file, text) in [
+        ("package.ph", "expose .counter\nexpose .main\n"),
+        ("counter.ph", DOCUMENTED_COUNTER),
+        ("main.ph", "System.print(\"counting\")\n"),
+    ] {
+        std::fs::write(source.join(file), text).unwrap();
+    }
+    let input = ["--package-root", path(&source), "--name", "counting", "--version", "0.1.0", "--entry", "main", "--universe", path(universe_path())];
+    let run = |prefix: &[&str]| {
+        let mut args = prefix.to_vec();
+        args.extend(input);
+        telos(&args)
+    };
+    assert_eq!(run(&["doc", "--format", "web", "source"]), 2, "web without --output is a usage error");
+    let out = scratch.path().join("bundle");
+    assert_eq!(run(&["doc", "--format", "bundle", "--output", path(&out), "source"]), 0);
+    let bundle: serde_json::Value = serde_json::from_slice(&std::fs::read(out.join("api-docs.json")).unwrap()).unwrap();
+    assert_eq!(bundle["schema"], 1);
+    assert_eq!(bundle["package"]["name"], "counting");
+    let counter = bundle["symbols"].as_array().unwrap().iter().find(|s| s["id"] == "counter.Counter").expect("Counter symbol");
+    assert_eq!(counter["summary"], "A counter that starts at a fixed value.");
+    assert!(counter["members"].as_array().unwrap().iter().any(|m| m["name"].as_str().is_some_and(|n| n.contains("value"))));
+}

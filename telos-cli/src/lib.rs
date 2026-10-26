@@ -14,6 +14,7 @@ pub mod inspect;
 pub mod input;
 pub mod site_writer;
 pub mod universe;
+pub mod web_build;
 
 use clap::Parser as _;
 use cli::{Cli, Command};

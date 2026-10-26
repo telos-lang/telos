@@ -9,6 +9,7 @@
 
 #![warn(missing_docs)]
 
+pub mod bundle;
 pub mod error;
 pub mod generate;
 pub mod html;
@@ -25,6 +26,7 @@ pub mod placement;
 pub mod route;
 mod search;
 
+pub use bundle::{Bundle, generate_bundle};
 pub use error::SiteError;
 pub use generate::{CompilerDiagnostic, PackageLabel, SiteDiagnostic, SiteFiles, SiteInput, generate};
 pub use limits::SiteLimits;

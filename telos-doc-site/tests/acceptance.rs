@@ -1112,3 +1112,46 @@ fn t2_summaries_carry_no_markup_and_respect_the_bound() {
         }
     }
 }
+
+// ---- ApiDocBundle projection -----------------------------------------------
+
+fn bundle_of(records: Vec<PortableDocumentationRecordV1>) -> serde_json::Value {
+    let section = section(records);
+    let input = SiteInput {
+        package: PackageLabel {
+            name: "counting".into(),
+            version: "0.1.0".into(),
+        },
+        section: &section,
+        diagnostics: &[],
+        limits: SiteLimits::default(),
+    };
+    serde_json::from_str(&telos_doc_site::generate_bundle(&input).unwrap().json).unwrap()
+}
+
+#[test]
+fn bundle_projects_symbols_members_and_resolved_links() {
+    let bundle = bundle_of(counter_records());
+    assert_eq!(bundle["schema"], 1);
+    assert_eq!(bundle["package"]["name"], "counting");
+    let symbols = bundle["symbols"].as_array().unwrap();
+    let ids: Vec<&str> = symbols.iter().map(|s| s["id"].as_str().unwrap()).collect();
+    assert!(ids.windows(2).all(|pair| pair[0] < pair[1]), "sorted, unique: {ids:?}");
+    let counter = symbols.iter().find(|s| s["id"] == "counter.Counter").unwrap();
+    assert_eq!(counter["summary"], "A counter that starts at a fixed value.");
+    let value = counter["members"].as_array().unwrap().iter().find(|m| m["name"] == "value").unwrap();
+    assert_eq!(value["side"], "instance");
+    assert_eq!(value["group"], "methods");
+    assert_eq!(value["returns"], "The current count.");
+    assert!(value["body"].as_str().unwrap().contains("[`Counter`](counter.Counter)"), "{value}");
+    let anchors: BTreeSet<&str> = counter["members"].as_array().unwrap().iter().map(|m| m["anchor"].as_str().unwrap()).collect();
+    assert_eq!(anchors.len(), counter["members"].as_array().unwrap().len());
+}
+
+#[test]
+fn bundle_is_independent_of_record_order() {
+    let reference = bundle_of(counter_records());
+    for seed in 1..=8 {
+        assert_eq!(bundle_of(shuffled(counter_records(), seed)), reference, "seed {seed}");
+    }
+}

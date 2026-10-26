@@ -10,3 +10,4 @@ phalcom-type-meta = { path = "../phalcom-type-meta" }
 telos-doc = { path = "../telos-doc" }
 thiserror = { workspace = true }
 pulldown-cmark = { workspace = true }
+serde_json = { workspace = true }

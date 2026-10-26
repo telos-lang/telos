@@ -141,6 +141,12 @@ pub enum DocFormat {
     Html,
     /// A multi-page static site; `--output` names the site directory.
     Site,
+    /// The `ApiDocBundle` JSON the `apps/telos-docs` renderer consumes; `--output` names a
+    /// directory (receiving `api-docs.json`) or a file.
+    Bundle,
+    /// The React documentation site: projects the bundle, builds `apps/telos-docs` with it, and
+    /// copies the static result into `--output` (required; see `--web-app`).
+    Web,
 }
 
 /// Where `telos doc` reads documentation from.
@@ -166,6 +172,9 @@ pub struct DocArgs {
     /// empty, absent, or a previous `telos doc` site.
     #[arg(long, short, value_name = "DIR|FILE", global = true)]
     pub output: Option<PathBuf>,
+    /// The `apps/telos-docs` directory `--format web` builds.
+    #[arg(long, value_name = "DIR", default_value = "apps/telos-docs", global = true)]
+    pub web_app: PathBuf,
     /// Report documentation diagnostics (dangling documentation, unknown
     /// parameters, unclosed code fences) and exit with status 1 if any exist.
     #[arg(long, global = true)]

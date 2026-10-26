@@ -200,6 +200,42 @@ fn truncate_with_ellipsis(mut text: String, max_bytes: usize) -> String {
     text
 }
 
+/// Rewrites every semantic reference ``[`Name`]`` in `text` to an ordinary Markdown link.
+///
+/// `resolve` maps the authored target to a destination; a reference it cannot resolve becomes
+/// inert inline code. Everything else, including authored links and raw HTML, is copied
+/// unchanged, so the result is still inert Markdown for a consumer that renders it.
+pub fn link_semantic_references(text: &str, resolve: &dyn Fn(&str) -> Option<String>) -> String {
+    let mut callback = semantic_reference;
+    let parser = Parser::new_with_broken_link_callback(text, parser_options(), Some(&mut callback));
+    let mut out = String::with_capacity(text.len());
+    let mut copied = 0;
+    let mut depth = 0usize;
+    for (event, range) in parser.into_offset_iter() {
+        match event {
+            Event::Start(Tag::Link {
+                link_type: LinkType::ReferenceUnknown | LinkType::CollapsedUnknown | LinkType::ShortcutUnknown,
+                dest_url,
+                ..
+            }) if depth == 0 && dest_url.starts_with(SEMANTIC_MARKER) => {
+                let target = &dest_url[SEMANTIC_MARKER.len()..];
+                out.push_str(&text[copied..range.start]);
+                match resolve(target) {
+                    Some(destination) => out.push_str(&format!("[`{target}`]({destination})")),
+                    None => out.push_str(&format!("`{target}`")),
+                }
+                copied = range.end;
+                depth = 1;
+            }
+            Event::Start(_) if depth > 0 => depth += 1,
+            Event::End(_) if depth > 0 => depth -= 1,
+            _ => {}
+        }
+    }
+    out.push_str(&text[copied..]);
+    out
+}
+
 /// Renders `text` as inert HTML.
 pub fn render(text: &str, links: &dyn SemanticLinks, mode: Mode) -> Rendered {
     let mut callback = semantic_reference;
@@ -565,6 +601,16 @@ mod tests {
         assert!(rendered.html.starts_with("<pre class=\"raw-markdown\">"));
         assert!(!render("> > > x", &Fixed, Mode::Block).flattened);
     }
+    #[test]
+    fn semantic_references_become_links_or_inert_code() {
+        let resolve = |target: &str| (target == "Counter").then(|| "m.Counter".to_owned());
+        assert_eq!(
+            link_semantic_references("See [`Counter`] and [`Nope`], plus [a](https://x.y).", &resolve),
+            "See [`Counter`](m.Counter) and `Nope`, plus [a](https://x.y)."
+        );
+        assert_eq!(link_semantic_references("no refs <b>", &resolve), "no refs <b>");
+    }
+
     #[test]
     fn plain_text_keeps_only_readable_text() {
         assert_eq!(plain_text("**b** <b>x</b> [l](u)", 240), "b x l");
