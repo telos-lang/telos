@@ -2264,16 +2264,12 @@ pub fn callable_body_product_fingerprint(analysis: &CallableAnalysis, store: &Ty
         hash_internal_incident_shape(incident, &identity, &mut hasher);
     }
 
-    unordered(analysis.dependencies.iter().map(|dependency| {
-        let mut item = StableHasher::new();
-        dependency.hash(&mut item);
-        item.finish()
-    })).hash(&mut hasher);
-    unordered(analysis.semantic_dependencies.iter().map(|dependency| {
-        let mut item = StableHasher::new();
-        hash_semantic_dependency(dependency, &identity, &mut item);
-        item.finish()
-    })).hash(&mut hasher);
+    // `dependencies` and `semantic_dependencies` are evidence, not product:
+    // they become this body's own dependency edges and are validated through
+    // those edges. Hashing them would make a recomputed body whose callee
+    // contract gained or lost prerequisites (e.g. a widened parameter type
+    // adding hierarchy evidence) publish a new product and recompute every
+    // consumer even though its observable analysis is identical.
     analysis.constructor_super_initializer.hash(&mut hasher);
     hash_callable_analysis_status(analysis.status, &analysis.internal_incidents, &identity, &mut hasher);
     hash_return_contract_validation(analysis.return_validation, &mut hasher);

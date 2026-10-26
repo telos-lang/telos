@@ -2095,7 +2095,18 @@ impl SemanticWorkspaceSession {
                     roots.insert(QueryKey::ModuleDiagnostics(module.clone()));
                 }
             }
-            callable_body_work.extend(roots.iter().filter(|root| !matches!(root, QueryKey::CallableBody(_))).flat_map(|root| {
+            // Structural edits seed every prior ConformanceDispatch of the
+            // module speculatively. Those roots widen the semantic worklist
+            // but must not force their body clients: a client body revalidates
+            // against the republished dispatch fingerprint instead, so an
+            // unrelated conformance keeps its consumers reusable.
+            let forcing_roots = roots
+                .iter()
+                .filter(|root| !matches!(root, QueryKey::ConformanceDispatch(_)))
+                .cloned()
+                .collect::<BTreeSet<_>>();
+            let forced_closure = self.db.index().reverse_closure(forcing_roots.clone());
+            callable_body_work.extend(forcing_roots.iter().filter(|root| !matches!(root, QueryKey::CallableBody(_))).flat_map(|root| {
                 self.db
                     .index()
                     .dependents_of(root)
@@ -2122,7 +2133,7 @@ impl SemanticWorkspaceSession {
                     QueryKey::FieldSignature(field) => {
                         field_signature_work.insert(field.clone());
                     }
-                    QueryKey::CallableBody(callable) => {
+                    QueryKey::CallableBody(callable) if forced_closure.contains(key) => {
                         callable_body_work.insert(callable.clone());
                     }
                     _ => {}
@@ -2452,8 +2463,11 @@ impl SemanticWorkspaceSession {
                             formal_declaration_modules.insert(declaration.module.clone());
                         }
                     }
+                    // Witness rebuilds are seeded conservatively (every
+                    // signature in a work module), so their clients are not
+                    // forced: each revalidates against the republished witness
+                    // fingerprints and recomputes only on a real change.
                     QueryKey::CallableBody(callable) if !retired_conformance_witnesses.contains(&callable) => {
-                        callable_body_work.insert(callable.clone());
                         prior_conformance_clients.insert(callable.clone());
                         semantic_work_modules.insert(callable.module().clone());
                         diagnostic_work_modules.insert(callable.module().clone());
@@ -2821,6 +2835,10 @@ impl SemanticWorkspaceSession {
 
         // 5. Realize Declaration Shells
         let mut diags_by_module: BTreeMap<ModuleId, Vec<SemanticDiagnostic>> = BTreeMap::new();
+        // Modules whose prior aggregate is retained below. If a later pass
+        // pulls one into body work, its retained body diagnostics must be
+        // replaced by the final analyses rather than duplicated.
+        let retained_diagnostic_modules = semantic_work_modules.clone();
         for (module_id, diagnostics) in &self.canonical_native_diagnostics {
             diags_by_module.entry(module_id.clone()).or_default().extend(diagnostics.iter().cloned());
         }
@@ -4651,13 +4669,17 @@ impl SemanticWorkspaceSession {
                     }
                 },
             );
+        // Rebuilt witnesses usually keep their identity, so discard only their
+        // own state. Retiring would cascade through every client and destroy
+        // reusable evidence; clients instead fail dependency validation if a
+        // witness is not republished with the observed fingerprint.
         for callable in &retired_conformance_witnesses {
             callable_definitions.remove(callable);
             callable_signatures.remove(callable);
-            self.db.retire_query(&QueryKey::CallableDefinition(callable.clone()));
-            self.db.retire_query(&QueryKey::CallableSignature(callable.clone()));
-            self.db.retire_query(&QueryKey::CallableBody(callable.clone()));
-            self.db.retire_query(&QueryKey::AdvisoryCallable(callable.clone()));
+            self.db.discard_for_recompute(&QueryKey::CallableDefinition(callable.clone()));
+            self.db.discard_for_recompute(&QueryKey::CallableSignature(callable.clone()));
+            self.db.discard_for_recompute(&QueryKey::CallableBody(callable.clone()));
+            self.db.discard_for_recompute(&QueryKey::AdvisoryCallable(callable.clone()));
         }
         let previous_callable_formal_states = callable_signature_work
             .iter()
@@ -8194,8 +8216,6 @@ impl SemanticWorkspaceSession {
             if callable_signatures.get(&callable).is_none() || source_body_for_callable(&callable, definition.as_deref(), unit).is_none() {
                 continue;
             }
-            semantic_work_modules.insert(callable.module().clone());
-            diagnostic_work_modules.insert(callable.module().clone());
             revalidate_downstream_callable_body(
                 &mut self.db,
                 &callable,
@@ -8214,6 +8234,14 @@ impl SemanticWorkspaceSession {
                     cancel,
                 },
             )?;
+            // This pass visits every retained body. Only a body that actually
+            // recomputed under the module value environment makes its module
+            // semantic/diagnostic work; a revalidated body keeps its module's
+            // retained diagnostics untouched.
+            if callable_dispositions.get(&callable) == Some(&CallableRevisionDisposition::Recomputed) {
+                semantic_work_modules.insert(callable.module().clone());
+                diagnostic_work_modules.insert(callable.module().clone());
+            }
         }
         let conformance_semantics = crate::trait_dispatch::ConformanceSemanticView {
             trait_dispatch: &trait_dispatch_index,
@@ -8228,6 +8256,20 @@ impl SemanticWorkspaceSession {
         // rebuilt module. Intermediate inferred-result and conformance-plan
         // refreshes may replace those analyses, so accumulating diagnostics
         // during each pass can retain stale or duplicated diagnostics.
+        if let Some(previous) = previous_snapshot.as_ref() {
+            for (callable, analysis) in previous.callable_analyses.iter() {
+                let module = callable.module();
+                if retained_diagnostic_modules.contains(module) || !semantic_work_modules.contains(module) {
+                    continue;
+                }
+                let Some(retained) = diags_by_module.get_mut(module) else { continue };
+                for diagnostic in analysis.diagnostics.iter() {
+                    if let Some(index) = retained.iter().position(|existing| existing == diagnostic) {
+                        retained.remove(index);
+                    }
+                }
+            }
+        }
         let mut diagnostic_callables = callable_analyses.keys().collect::<Vec<_>>();
         diagnostic_callables.sort_unstable();
         for callable in diagnostic_callables {

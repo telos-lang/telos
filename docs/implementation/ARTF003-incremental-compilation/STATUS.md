@@ -42,14 +42,19 @@ verification: FOCUSED_TESTED
 
 ## Known failures (pre-existing, not S2)
 
+Fixed after S4 (incremental group 8 -> 4 failing):
+
+- `algebraic_realization::unrelated_conformance_keeps_realization_consumer_reusable`. Two forced paths re-executed `Probe.build`. First, a structural edit seeds every prior `ConformanceDispatch(impl)` of the module as a root, and their body clients were forced. Those roots now widen the worklist only. Second, the conservative witness rebuild (every signature in a work module) retired the witnesses with the cascading `retire_query`, which wiped every client's state, and it also force-seeded those clients. Witnesses now drop only their own state (`discard_for_recompute`, same identity republished), and clients revalidate through their dependency fingerprints. `ImplLocalId` is not renumbered by appending an impl.
+- `product_stability::pa8_recomputed_stable_intermediate_allows_downstream_reuse`. `callable_body_product_fingerprint` hashed `dependencies` and `semantic_dependencies`. Widening a callee parameter (`Int` to `Object`) added hierarchy evidence, so B published a new product with an identical analysis. Dependency sets are evidence: they become B's own edges and are validated there, so they no longer enter the product fingerprint.
+- `product_stability::{diagnostic_aggregate_matches_cold_after_repair_and_unrelated_edit, unrelated_edit_retains_unaffected_module_diagnostics}`. The module-body pass visited every retained body and put every module into semantic and diagnostic work. Modules whose prior diagnostics had already been retained then got their body diagnostics appended again (duplicate `ReturnMismatch`), and unrelated modules showed up in `diagnostics_changed`. A module now joins work there only when its body actually recomputed. Retained body diagnostics of a module that joins work late are replaced by the final analyses instead of duplicated.
+
+Still failing, out of ARTF003 scope:
+
 | Test | Cause |
 |---|---|
-| `algebraic_realization::unrelated_conformance_keeps_realization_consumer_reusable` | Previously masked by the disposition-demotion bug. A structural edit seeds every previous `ConformanceDispatch(impl)` of the module as a root, and their body dependents are force-recomputed with no fingerprint early-cutoff. Belongs to S5/S8 (`try_mark_green`, explicit buckets). |
-| `derived_conformance::trait_contract_edit_invalidates_derived_evidence` | Trait contract edit does not invalidate derived evidence. |
-| `product_stability::pa8_recomputed_stable_intermediate_allows_downstream_reuse` | Republished product fingerprint differs. |
-| `product_stability::{diagnostic_aggregate_matches_cold_after_repair_and_unrelated_edit, unrelated_edit_retains_unaffected_module_diagnostics}` | Diagnostic aggregate drift. |
-| `workspace_indexing::{alias_dual_relation, imported_binding, production_module_session_import_products_preserve_dual_identity}` | Source-index and editor reference indexing; unrelated to incremental compilation. |
-| lib `artifact::compatibility_tests::package_artifact_import_registers_trusted_receipt_in_retained_workspace_graph` | `phalcom_modules::package_project_id` mismatch; `phalcom-modules` is untouched by ARTF003. |
+| `derived_conformance::trait_contract_edit_invalidates_derived_evidence` | Not incremental. A cold session on the edited source also reports no error: the checker does not yet enforce a trait `where Self::Element \|= Bound` clause against a blanket (derived) conformance. Incremental output matches cold. |
+| `workspace_indexing::{alias_dual_relation, imported_binding, production_module_session_import_products_preserve_dual_identity}` | Source-index and editor reference indexing (lexical and semantic reference counts are 0 on a single cold update). Unrelated to incremental compilation. |
+| lib `artifact::compatibility_tests::package_artifact_import_registers_trusted_receipt_in_retained_workspace_graph` | `phalcom_modules::package_project_id` mismatch. `phalcom-modules` is untouched by ARTF003. |
 
 ## S3 Closeout Notes
 
