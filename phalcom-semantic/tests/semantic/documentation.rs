@@ -460,3 +460,64 @@ impl Named for Derived {
     let mut budget = phalcom_type_meta::allocation::AllocationBudget::new(8 * 1024 * 1024);
     PresentationSectionV1::decode_with_allocation_budget(&bytes, &ValidationLimits::default(), &mut budget).expect("referentially valid section");
 }
+
+#[test]
+fn exported_presentation_section_roundtrips_and_is_deterministic() {
+    use phalcom_compiler_artifact::limits::ValidationLimits;
+    use phalcom_compiler_artifact::presentation::{DocumentationCoverageV1, PresentationSectionV1};
+
+    let source = r#"trait Named {
+    name() -> String
+}
+
+data Shape { Circle(Int), Square(Int) }
+
+class Base {
+    describe() -> String { "base" }
+}
+
+class Derived is Base {
+    describe() -> String { "derived" }
+}
+
+impl Named for Derived {
+    name() -> String { "derived" }
+}
+"#;
+
+    let export = |permute: bool| {
+        let parsed = parse(source, 0);
+        assert!(parsed.errors.is_empty(), "parser errors: {:?}", parsed.errors);
+        let module_id = ModuleId::universe_root();
+        let analysis = analyze_single_module(module_id.clone(), Arc::from(source), Arc::new(parsed.program)).expect("analysis succeeds");
+        let surface = build_api_surface(&analysis.snapshot, &[module_id], DocumentationRetentionV1::All, &|_, _| true);
+        let (references, mut symbols, mut signatures, mut relationships) =
+            (surface.references.clone(), surface.symbols.clone(), surface.signatures.clone(), surface.relationships.clone());
+        if permute {
+            // The reference table is producer-canonical (its indices are carried by signatures);
+            // symbol, signature, and relationship order must not leak into bytes.
+            relationships.reverse();
+            signatures.reverse();
+            symbols.reverse();
+        }
+        let section = PresentationSectionV1::with_api_surface(
+            DocumentationRetentionV1::All,
+            DocumentationCoverageV1 { documented_symbols: 0, total_symbols: surface.total_eligible as u32 },
+            references,
+            symbols,
+            signatures,
+            relationships,
+            Vec::new(),
+        );
+        section.encode().expect("encode")
+    };
+
+    let first = export(false);
+    assert_eq!(first, export(false), "AT-DET-1: repeated export is byte-equal");
+    assert_eq!(first, export(true), "AT-DET-2: input order does not reach the wire");
+
+    let mut budget = phalcom_type_meta::allocation::AllocationBudget::new(8 * 1024 * 1024);
+    let decoded = PresentationSectionV1::decode_with_allocation_budget(&first, &ValidationLimits::default(), &mut budget).expect("decode");
+    assert_eq!(decoded.encode().expect("re-encode"), first, "AT-PRES-3: encode -> decode -> encode is byte-identical");
+    assert!(decoded.symbols.iter().any(|s| s.kind == PortableApiSymbolKind::Class && &*s.name == "Derived"));
+}

@@ -19,6 +19,7 @@ use phalcom_semantic::artifact::documentation::{owner_declaration_name, owner_mo
 use phalcom_semantic::artifact::export::{export_query_image_v4_scoped, export_semantic_world_v4_scoped};
 use phalcom_semantic::artifact::projection::ArtifactSemanticProjection;
 use phalcom_semantic::documentation::DocumentationOwnerId;
+use phalcom_semantic::metadata::stable_identity::artifact_scope::ArtifactIdentityScope;
 use phalcom_semantic::metadata::stable_identity::{StableIdentityContext, to_stable_module_with_context};
 use phalcom_semantic::static_value::StaticExportContext;
 use phalcom_semantic::types::store::artifact::TypeExportContext;
@@ -307,6 +308,12 @@ pub fn project_documentation_section(
             .get(&to_stable_module_with_context(mod_id, identity_context))
             .is_some_and(|names| names.contains(name))
     };
+    // The projection converts owners through the context-free `to_stable_*` helpers, which
+    // need the package's identity authority installed for this thread.
+    let _identity = ArtifactIdentityScope::enter(
+        identity_context.projects,
+        identity_context.publishing_override().map(|(project, identity)| (project, identity.clone())),
+    );
     let api_surface = phalcom_semantic::api_surface::build_api_surface(&image.snapshot, &owned_modules, retention, &is_exported);
     let total_symbols = api_surface.total_eligible;
     let coverage = DocumentationCoverageV1 {

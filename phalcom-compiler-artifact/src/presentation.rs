@@ -1818,13 +1818,20 @@ impl PresentationSectionV1 {
             reference.write(&mut out)?;
         }
 
-        out.write_u32(u32::try_from(self.symbols.len()).map_err(|_| ValidationError::ReferentialIntegrity("symbols count overflow".into()))?);
-        for symbol in &self.symbols {
+        // Symbols and signatures are keyed by id; member order inside a symbol is presentation
+        // order and the reference table's order is fixed by the indices its users carry, so both
+        // stay as the producer built them.
+        let mut symbols: Vec<&PortableApiSymbol> = self.symbols.iter().collect();
+        symbols.sort_by(|a, b| a.id.cmp(&b.id));
+        out.write_u32(u32::try_from(symbols.len()).map_err(|_| ValidationError::ReferentialIntegrity("symbols count overflow".into()))?);
+        for symbol in symbols {
             symbol.write(&mut out)?;
         }
 
-        out.write_u32(u32::try_from(self.signatures.len()).map_err(|_| ValidationError::ReferentialIntegrity("signatures count overflow".into()))?);
-        for signature in &self.signatures {
+        let mut signatures: Vec<&PortableApiSignature> = self.signatures.iter().collect();
+        signatures.sort_by(|a, b| a.id.cmp(&b.id));
+        out.write_u32(u32::try_from(signatures.len()).map_err(|_| ValidationError::ReferentialIntegrity("signatures count overflow".into()))?);
+        for signature in signatures {
             signature.write(&mut out)?;
         }
 

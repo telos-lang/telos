@@ -45,6 +45,11 @@ impl<'a> StableIdentityContext<'a> {
         }
     }
 
+    /// The project this context exports under an override identity, if any.
+    pub fn publishing_override(&self) -> Option<(ResolvedProjectId, &'a StableProjectRef)> {
+        self.publishing
+    }
+
     /// Enables logical-source query fingerprints while preserving a publishing override.
     pub fn for_query_fingerprints(&self) -> Self {
         Self {

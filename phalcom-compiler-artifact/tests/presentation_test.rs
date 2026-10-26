@@ -734,8 +734,13 @@ fn at_pres_3_encode_decode_encode_byte_identical_round_trip() {
     assert_eq!(decoded.coverage.documented_symbols, 4);
     assert_eq!(decoded.coverage.total_symbols, 8);
     assert_eq!(decoded.references, section.references);
-    assert_eq!(decoded.symbols, section.symbols);
-    assert_eq!(decoded.signatures, section.signatures);
+    // Symbols and signatures are written in id order.
+    let mut symbols = section.symbols.clone();
+    symbols.sort_by(|a, b| a.id.cmp(&b.id));
+    let mut signatures = section.signatures.clone();
+    signatures.sort_by(|a, b| a.id.cmp(&b.id));
+    assert_eq!(decoded.symbols, symbols);
+    assert_eq!(decoded.signatures, signatures);
     assert_eq!(decoded.relationships, section.relationships);
     assert_eq!(decoded.records.len(), 4);
 }
