@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { parseBundle, parseCollection } from "../src/schema/api-docs.ts";
+import { parseBundle, parseCollection, parseDocumentationInput } from "../src/schema/api-docs.ts";
 
 const load = (name: string) => JSON.parse(readFileSync(new URL(`../fixtures/${name}/api-docs.json`, import.meta.url), "utf8"));
 
@@ -30,4 +30,11 @@ test("collection requires a present default package and unique identities", () =
   assert.equal(parseCollection({ schema: 1, defaultPackage: small.package, packages: [small] }).packages.length, 1);
   assert.throws(() => parseCollection({ schema: 1, defaultPackage: { name: "absent", version: "1" }, packages: [small] }), /default package absent@1 is not in the collection/);
   assert.throws(() => parseCollection({ schema: 1, defaultPackage: small.package, packages: [small, small] }), /duplicate package/);
+});
+
+test("collection input selects its declared default package", () => {
+  const small = load("small");
+  const result = parseDocumentationInput({ schema: 1, defaultPackage: small.package, packages: [small] });
+  assert.equal(result.bundle.package.name, small.package.name);
+  assert.ok(result.collection);
 });

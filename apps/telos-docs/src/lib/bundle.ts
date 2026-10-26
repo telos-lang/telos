@@ -1,8 +1,14 @@
 import raw from "@bundle";
-import { type ApiSymbol, type ApiModule, parseBundle } from "~/schema/api-docs";
+import { type ApiSymbol, type ApiModule, parseDocumentationInput } from "~/schema/api-docs";
 
 /** The validated bundle; a bad or mismatched schema fails the build here. */
-export const bundle = parseBundle(raw);
+const input = parseDocumentationInput(raw);
+
+/** The package shown by legacy root routes. Package-scoped routes will select peers from `collection`. */
+export const bundle = input.bundle;
+
+/** All resolved packages when Archon supplied a collection input. */
+export const collection = input.collection;
 
 const ROOT = "~root";
 

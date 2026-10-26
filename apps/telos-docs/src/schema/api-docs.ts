@@ -123,3 +123,14 @@ export function parseCollection(input: unknown): DocumentationCollection {
   if (!identities.has(defaultIdentity)) throw new Error(`default package ${defaultIdentity} is not in the collection`);
   return collection;
 }
+
+/** Accepts either the legacy single-package input or a renderer-owned collection. */
+export function parseDocumentationInput(input: unknown): { collection?: DocumentationCollection; bundle: ApiDocBundle } {
+  if (typeof input === "object" && input !== null && "packages" in input) {
+    const collection = parseCollection(input);
+    const identity = `${collection.defaultPackage.name}@${collection.defaultPackage.version}`;
+    const bundle = collection.packages.find((candidate) => `${candidate.package.name}@${candidate.package.version}` === identity)!;
+    return { collection, bundle };
+  }
+  return { bundle: parseBundle(input) };
+}
