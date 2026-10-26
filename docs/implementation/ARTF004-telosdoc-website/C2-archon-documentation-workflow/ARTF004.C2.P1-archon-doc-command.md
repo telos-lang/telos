@@ -31,6 +31,12 @@ authority and output boundaries in the approved command contract.
 5. Record the remaining collection/dependency, watch/reload, and installed
    renderer packaging work as the next plan rather than claiming it here.
 
+## Collection amendment
+
+The React application owns `DocumentationCollection` schema 1. It contains a
+default resolved package identity and unique `ApiDocBundle` entries; Archon
+will produce this document only after package/version-scoped routes consume it.
+
 ## Acceptance
 
 - `archon doc` equals `archon doc build`.

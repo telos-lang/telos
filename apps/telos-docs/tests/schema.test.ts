@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { parseBundle } from "../src/schema/api-docs.ts";
+import { parseBundle, parseCollection } from "../src/schema/api-docs.ts";
 
 const load = (name: string) => JSON.parse(readFileSync(new URL(`../fixtures/${name}/api-docs.json`, import.meta.url), "utf8"));
 
@@ -23,4 +23,11 @@ test("duplicate anchors are rejected", () => {
   const bundle = load("comprehensive");
   bundle.symbols[0].members[1].anchor = bundle.symbols[0].members[0].anchor;
   assert.throws(() => parseBundle(bundle), /duplicate anchor/);
+});
+
+test("collection requires a present default package and unique identities", () => {
+  const small = load("small");
+  assert.equal(parseCollection({ schema: 1, defaultPackage: small.package, packages: [small] }).packages.length, 1);
+  assert.throws(() => parseCollection({ schema: 1, defaultPackage: { name: "absent", version: "1" }, packages: [small] }), /default package absent@1 is not in the collection/);
+  assert.throws(() => parseCollection({ schema: 1, defaultPackage: small.package, packages: [small, small] }), /duplicate package/);
 });

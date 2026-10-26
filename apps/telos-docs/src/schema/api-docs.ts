@@ -70,6 +70,18 @@ export type ApiSymbol = z.infer<typeof symbolSchema>;
 export type ApiModule = z.infer<typeof moduleSchema>;
 export type ApiDocBundle = z.infer<typeof apiDocBundleSchema>;
 
+/** Version of the multi-package renderer input owned by the documentation app. */
+export const COLLECTION_SCHEMA = 1;
+
+/** A resolved package bundle in a documentation collection. */
+export const documentationCollectionSchema = z.object({
+  schema: z.literal(COLLECTION_SCHEMA),
+  defaultPackage: z.object({ name: z.string().min(1), version: z.string().min(1) }),
+  packages: z.array(apiDocBundleSchema).min(1),
+});
+
+export type DocumentationCollection = z.infer<typeof documentationCollectionSchema>;
+
 /** Parses untrusted JSON; fails loudly with the schema versions when they differ. */
 export function parseBundle(input: unknown): ApiDocBundle {
   const version = (input as { schema?: unknown } | null)?.schema;
@@ -95,4 +107,19 @@ export function parseBundle(input: unknown): ApiDocBundle {
     for (const member of symbol.members) check(member.signature, `${symbol.id}#${member.anchor}`);
   }
   return bundle;
+}
+
+/** Parses a resolved package collection and rejects duplicate package identities. */
+export function parseCollection(input: unknown): DocumentationCollection {
+  const collection = documentationCollectionSchema.parse(input);
+  const identities = new Set<string>();
+  for (const bundle of collection.packages) {
+    parseBundle(bundle);
+    const identity = `${bundle.package.name}@${bundle.package.version}`;
+    if (identities.has(identity)) throw new Error(`duplicate package ${identity}`);
+    identities.add(identity);
+  }
+  const defaultIdentity = `${collection.defaultPackage.name}@${collection.defaultPackage.version}`;
+  if (!identities.has(defaultIdentity)) throw new Error(`default package ${defaultIdentity} is not in the collection`);
+  return collection;
 }
