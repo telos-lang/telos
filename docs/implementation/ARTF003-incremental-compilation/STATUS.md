@@ -8,7 +8,7 @@ verification: FOCUSED_TESTED
 # ARTF003 Status
 
 **Baseline:** `main` at `d28420746`.
-**Active Slice:** Slice 3 (Incremental Evidence Graph Format).
+**Active Slice:** Slice 4 (Evidence-Only Persistence Expansion).
 
 ## Checkpoint Ledger
 
@@ -17,7 +17,7 @@ verification: FOCUSED_TESTED
 | S0 | COMPLETE | Baseline instrumentation added: `InvalidationReason`, `PhaseTimings`, query provider metrics, CLI `--explain` updated; `incremental.rs` 11/11 pass, cold/warm Universe verified |
 | S1 | COMPLETE | `manifest.rs` authoritative `PRODUCER_INPUTS` (17 crates), `ProducerImpact` bitflags, `telos-doc` in SEMANTIC, `phalcom-native-surface` in SEMANTIC \| LOWERING, `build.rs` derived from manifest, `family_for_crate` returns `Result`; PROD-01..PROD-08 all pass |
 | S2 | COMPLETE | 128-bit `QueryFingerprint`; every `Input/ProductFingerprint` finish site uses `finish128` (no 64-bit widening left in `phalcom-semantic`); `IdentityDigest`/`PortableIdentity` on declaration shells, binder headers, generic signatures, inherent body contexts; `fingerprints.rs` + `checker_dependencies` + `declaration_authority` 80/80; semantic lib tests compile (420/421, see Known failures); `telos-producer-fingerprint` 8/8; `phalcom-core --test incremental` 11/11 |
-| S3 | PENDING | — |
+| S3 | COMPLETE | `phalcom-semantic::incremental::format`: `StableQueryKeyV1` (portable kind + stable owner key), `IncrementalQueryEvidenceV1`, `IncrementalDependencyEdgeV1`, `IncrementalQueryGraphV1` with a deterministic `TELOSIQG` v1 codec, canonical-order and decode-budget validation, and `capture_incremental_graph`. `.telos/query-graphs/<digest>` content-addressed store; `GenerationManifest` v2 `incremental_graph_digest` (v1 still decodes); `PriorBuild.incremental_graph` loaded with silent fallback. IG-01..IG-05 (semantic) 5/5; IG-04/06/07 engine test plus manifest compat 2/2; `phalcom-core --test incremental` 12/12 |
 | S4 | PENDING | — |
 | S5 | PENDING | — |
 | S6 | PENDING | — |
@@ -50,3 +50,12 @@ verification: FOCUSED_TESTED
 | `product_stability::{diagnostic_aggregate_matches_cold_after_repair_and_unrelated_edit, unrelated_edit_retains_unaffected_module_diagnostics}` | Diagnostic aggregate drift. |
 | `workspace_indexing::{alias_dual_relation, imported_binding, production_module_session_import_products_preserve_dual_identity}` | Source-index and editor reference indexing; unrelated to incremental compilation. |
 | lib `artifact::compatibility_tests::package_artifact_import_registers_trusted_receipt_in_retained_workspace_graph` | `phalcom_modules::package_project_id` mismatch; `phalcom-modules` is untouched by ARTF003. |
+
+## S3 Closeout Notes
+
+- IG-02 and IG-03 exposed two real portability defects, both fixed:
+  - The `CallableBody` input hashed the process-local `TypeStoreId`, so two processes never agreed on it. It is removed, and the owner generic signature now hashes through `PortableIdentity`.
+  - Removing a declaration or callable left stale `Ready` states for `ConstructorInitialization`, `DataDeclaration`, `EnumDeclaration`, `EnumRequirements`, `AssociatedSurface`, `StaticDefinition`, `SourceFormalAttachment`, and the callable-summary kinds. They now retire with their owner.
+- Advisory (`AdvisoryModule`, `AdvisoryCallable`) evidence is excluded from the graph. It is editor lint output, and it still leaves residue after removal.
+- Capture requires a `ProjectUniverse` that knows every resolved project, because stable identity panics on unknown resolved projects. The production compiler closure does not capture a graph yet: wiring real capture and consumption is S4.
+- Test hygiene: the `phalcom-core --test incremental` `uic_*` tests rewrite `artifacts/universe.telosc` in place. Restore it with `git checkout -- artifacts/universe.telosc` before committing (hard invariant until S13).

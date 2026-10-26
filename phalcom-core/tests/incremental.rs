@@ -587,3 +587,78 @@ fn uic_08_strict_consumer_fails_with_ensure_command() {
         "error message must contain the ensure command hint: {err2}"
     );
 }
+
+/// ARTF003 S3 (IG-04, IG-06, IG-07): the evidence graph is stored beside the
+/// artifact, is offered to the next build only when it validates, and never
+/// changes artifact bytes.
+#[test]
+fn ig_evidence_graph_is_advisory_and_artifact_neutral() {
+    use phalcom_core::incremental::CompiledArtifact;
+    use phalcom_semantic::incremental::IncrementalQueryGraphV1;
+
+    let graph = IncrementalQueryGraphV1::new(PRODUCER.semantic.0, []);
+    let graph_bytes = graph.encode();
+    fn request_for<'a>(pkg_root: &'a Path, state_dir: &'a Path, projection: &'a Path) -> BuildRequest<'a> {
+        BuildRequest {
+            package_root: pkg_root, package_name: "my_package".into(), package_namespace: None,
+            package_version: "0.1.0".into(), profile: "debug".into(), state_dir,
+            projection: Some(projection), dependencies: &[], force_cold: false, producer_override: None,
+        }
+    }
+    let builder = IncrementalBuilder::new();
+
+    // IG-07: identical inputs with and without a graph produce identical artifacts.
+    let plain_temp = tempfile::tempdir().unwrap();
+    let (plain_root, plain_state, plain_projection) = setup_test_package(plain_temp.path());
+    let plain = builder
+        .build_with_incremental_compiler(&request_for(&plain_root, &plain_state, &plain_projection), |req, staging, _| {
+            Ok(CompiledArtifact { bytes: dummy_compiler(req, staging)?, ..CompiledArtifact::default() })
+        })
+        .unwrap();
+    let temp = tempfile::tempdir().unwrap();
+    let (pkg_root, state_dir, projection) = setup_test_package(temp.path());
+    let request = request_for(&pkg_root, &state_dir, &projection);
+    let with_graph = builder
+        .build_with_incremental_compiler(&request, |req, staging, _| {
+            Ok(CompiledArtifact { bytes: dummy_compiler(req, staging)?, incremental_graph: Some(graph_bytes.clone()), ..CompiledArtifact::default() })
+        })
+        .unwrap();
+    assert_eq!(with_graph.artifact_digest, plain.artifact_digest, "IG-07: graph must not alter artifact bytes");
+    let state = PackageStateDir::open(&state_dir).unwrap();
+    let digest = state.read_manifest(&with_graph.generation).unwrap().incremental_graph_digest.expect("manifest records the graph");
+    assert!(state.query_graph_path(&digest).exists());
+    assert!(PackageStateDir::open(&plain_state).unwrap().read_manifest(&plain.generation).unwrap().incremental_graph_digest.is_none());
+
+    // A valid graph is offered to the next build.
+    fs::write(pkg_root.join("main.ph"), "class Main { static edited() {} }\n").unwrap();
+    let next = builder
+        .build_with_incremental_compiler(&request, |req, staging, prior| {
+            assert_eq!(prior.expect("compatible prior").incremental_graph, Some(&graph), "valid graph is offered");
+            Ok(CompiledArtifact { bytes: dummy_compiler(req, staging)?, incremental_graph: Some(graph_bytes.clone()), ..CompiledArtifact::default() })
+        })
+        .unwrap();
+
+    // IG-04: a corrupted graph object is withheld; the build still succeeds.
+    let digest = state.read_manifest(&next.generation).unwrap().incremental_graph_digest.unwrap();
+    fs::write(state.query_graph_path(&digest), b"corrupt").unwrap();
+    fs::write(pkg_root.join("main.ph"), "class Main { static again() {} }\n").unwrap();
+    let after_corruption = builder
+        .build_with_incremental_compiler(&request, |req, staging, prior| {
+            assert!(prior.expect("artifact prior remains usable").incremental_graph.is_none(), "IG-04: corrupt graph withheld");
+            Ok(CompiledArtifact { bytes: dummy_compiler(req, staging)?, incremental_graph: Some(graph_bytes.clone()), ..CompiledArtifact::default() })
+        })
+        .unwrap();
+    assert_eq!(after_corruption.disposition, Disposition::Incremental);
+
+    // IG-06: a missing graph object is withheld; the build still succeeds.
+    let digest = state.read_manifest(&after_corruption.generation).unwrap().incremental_graph_digest.unwrap();
+    fs::remove_file(state.query_graph_path(&digest)).unwrap();
+    fs::write(pkg_root.join("main.ph"), "class Main { static last() {} }\n").unwrap();
+    let after_missing = builder
+        .build_with_incremental_compiler(&request, |req, staging, prior| {
+            assert!(prior.expect("artifact prior remains usable").incremental_graph.is_none(), "IG-06: missing graph withheld");
+            Ok(CompiledArtifact { bytes: dummy_compiler(req, staging)?, ..CompiledArtifact::default() })
+        })
+        .unwrap();
+    assert_eq!(after_missing.disposition, Disposition::Incremental);
+}

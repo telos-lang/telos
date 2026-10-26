@@ -2076,13 +2076,15 @@ pub fn callable_body_input_fingerprint_with_owner_generics(
     store: &TypeStore,
     owner_generic_signature: Option<&GenericSignature>,
 ) -> InputFingerprint {
+    // No store identity: the process-local `TypeStoreId` would make the
+    // input differ across processes, and within one database the store only
+    // changes together with a rollback of that database.
     let mut hasher = StableHasher::new();
     callable.hash(&mut hasher);
-    store.id().hash(&mut hasher);
     match owner_generic_signature {
         Some(signature) => {
             1u8.hash(&mut hasher);
-            hash_generic_signature(signature, &mut hasher);
+            hash_generic_signature_portable(signature, &PortableIdentity::new(store), &mut hasher);
         }
         None => 0u8.hash(&mut hasher),
     }

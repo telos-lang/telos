@@ -1606,6 +1606,14 @@ impl SemanticWorkspaceSession {
             self.db.retire_query(&QueryKey::TraitHeader(declaration.clone()));
             self.db.retire_query(&QueryKey::TraitSurface(declaration.clone()));
             self.db.retire_query(&QueryKey::HierarchyEdge(declaration.clone()));
+            // Every other declaration-owned product must retire with its
+            // owner, or stale Ready evidence outlives the declaration.
+            self.db.retire_query(&QueryKey::ConstructorInitialization(declaration.clone()));
+            self.db.retire_query(&QueryKey::DataDeclaration(declaration.clone()));
+            self.db.retire_query(&QueryKey::EnumDeclaration(declaration.clone()));
+            self.db.retire_query(&QueryKey::EnumRequirements(declaration.clone()));
+            self.db.retire_query(&QueryKey::AssociatedSurface(declaration.clone()));
+            self.db.retire_query(&QueryKey::StaticDefinition(declaration.clone()));
         }
         for callable in &contribution_delta.callable_signatures_removed {
             self.db.retire_query(&QueryKey::CallableDefinition(callable.clone()));
@@ -1615,9 +1623,15 @@ impl SemanticWorkspaceSession {
         for field in &contribution_delta.field_signatures_removed {
             self.db.retire_query(&QueryKey::FieldSignature(field.clone()));
         }
-        for callable in &contribution_delta.callable_bodies_removed {
+        for callable in contribution_delta.callable_bodies_removed.iter().chain(&contribution_delta.callable_signatures_removed) {
             self.db.retire_query(&QueryKey::CallableBody(callable.clone()));
             self.db.retire_query(&QueryKey::AdvisoryCallable(callable.clone()));
+            self.db.retire_query(&QueryKey::SourceFormalAttachment(callable.clone()));
+            self.db.retire_query(&QueryKey::CallableEffects(callable.clone()));
+            self.db.retire_query(&QueryKey::CallableControl(callable.clone()));
+            self.db.retire_query(&QueryKey::CallableTermination(callable.clone()));
+            self.db.retire_query(&QueryKey::CallableContracts(callable.clone()));
+            self.db.retire_query(&QueryKey::VerificationConditions(callable.clone()));
         }
         for callable in &removed_callable_bodies {
             self.db.retire_query(&QueryKey::CallableBody(callable.clone()));

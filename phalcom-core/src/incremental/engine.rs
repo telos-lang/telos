@@ -225,6 +225,9 @@ pub struct PriorBuild<'a> {
     pub manifest: &'a GenerationManifest,
     pub bytes: &'a [u8],
     pub disposition: Disposition,
+    /// Prior incremental evidence graph, when the manifest named one and it
+    /// loaded and validated for the current semantic producer.
+    pub incremental_graph: Option<&'a phalcom_semantic::incremental::IncrementalQueryGraphV1>,
 }
 
 /// Candidate compilation and the work performed to produce it.
@@ -237,6 +240,10 @@ pub struct CompiledArtifact {
     pub source_digest: Option<ArtifactDigest>,
     /// Set only when reconstructing the prior failed and a cold build succeeded.
     pub warm_start_rejection: Option<String>,
+    /// Encoded incremental evidence graph for this generation, if the
+    /// compiler captured one. It is stored beside the artifact and never
+    /// changes the artifact bytes.
+    pub incremental_graph: Option<Vec<u8>>,
 }
 
 /// Incremental build coordinator.
@@ -421,6 +428,15 @@ impl IncrementalBuilder {
             ColdCause::SourceChanged
         };
         let mut disposition = Disposition::Cold(cold_cause);
+        // The evidence graph is advisory: any load failure leaves it absent.
+        let prior_graph = previous_manifest
+            .as_ref()
+            .and_then(|manifest| manifest.incremental_graph_digest.as_ref())
+            .and_then(|digest| {
+                state
+                    .load_query_graph(digest, &producer_fps.semantic.0, phalcom_semantic::incremental::IncrementalGraphBudget::default())
+                    .ok()
+            });
         let prior = previous_manifest.as_ref().zip(previous_bytes.as_deref()).and_then(|(manifest, bytes)| {
             if !supports_warm_start || request.force_cold
                 || manifest.producer_fingerprints.frontend != producer_fps.frontend
@@ -444,7 +460,7 @@ impl IncrementalBuilder {
             } else {
                 Disposition::Reassembled
             };
-            Some(PriorBuild { manifest, bytes, disposition: disposition.clone() })
+            Some(PriorBuild { manifest, bytes, disposition: disposition.clone(), incremental_graph: prior_graph.as_ref() })
         });
 
         // 6. Create staging/<txn>/
@@ -457,6 +473,7 @@ impl IncrementalBuilder {
             disposition = Disposition::Cold(ColdCause::WarmStartRejected(reason));
         }
         let candidate_bytes = compiled.bytes;
+        let candidate_graph = compiled.incremental_graph;
         let artifact_source_digest = compiled.source_digest.unwrap_or(source_digest);
         check_failpoint(FailPoint::AfterBuild)?;
 
@@ -496,6 +513,7 @@ impl IncrementalBuilder {
 
         // 10. Publish artifact to objects/<ab>/<artifact-digest>
         state.publish_object(&artifact_digest, &candidate_bytes)?;
+        let incremental_graph_digest = candidate_graph.as_deref().map(|bytes| state.publish_query_graph(bytes)).transpose()?;
 
         // Create and write generation manifest
         let manifest = GenerationManifest {
@@ -519,6 +537,7 @@ impl IncrementalBuilder {
                 })
                 .collect(),
             objects: vec![artifact_digest],
+            incremental_graph_digest,
         };
         state.write_manifest(&manifest)?;
         check_failpoint(FailPoint::BeforeCommit)?;

@@ -9,4 +9,4 @@ pub use engine::{
     IncrementalBuilder, PhaseTimings, ResolvedDependencyArtifact, set_failpoint,
 };
 pub use manifest::{GenerationManifest, MANIFEST_MAGIC, MANIFEST_SCHEMA_VERSION, ManifestError};
-pub use state::{PackageStateDir, SourceStatEntry, SourceStatIndex, STATE_SCHEMA_VERSION, StateDirError, StateLockGuard};
+pub use state::{PackageStateDir, QUERY_GRAPH_DIGEST_DOMAIN, STATE_SCHEMA_VERSION, SourceStatEntry, SourceStatIndex, StateDirError, StateLockGuard};

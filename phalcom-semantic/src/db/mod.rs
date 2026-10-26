@@ -591,6 +591,19 @@ impl SemanticDb {
         None
     }
 
+    /// Ready local query states with their recorded dependency edges, in key
+    /// order. Canonical (immutable) queries are not included.
+    pub fn ready_query_evidence(&self) -> impl Iterator<Item = (&QueryKey, InputFingerprint, ProductFingerprint, &[DependencyEdge])> + '_ {
+        self.query_states.iter().filter_map(|(key, state)| match state {
+            QueryState::Ready {
+                input_fingerprint,
+                product_fingerprint,
+                ..
+            } => Some((key, *input_fingerprint, *product_fingerprint, self.index.dependencies_of(key).unwrap_or(&[]))),
+            _ => None,
+        })
+    }
+
     /// Checks if a query is reusable for the current revision.
     ///
     /// Reusable requires matching input fingerprint and all dependency edges

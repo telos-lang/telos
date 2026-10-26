@@ -2,6 +2,7 @@
 
 use super::manifest::{GenerationManifest, ManifestError};
 use phalcom_compiler_artifact::digest::ArtifactDigest;
+use phalcom_semantic::incremental::{IncrementalGraphBudget, IncrementalQueryGraphV1};
 use std::collections::BTreeMap;
 use std::fs::{self, File, OpenOptions};
 use std::io::Write as _;
@@ -10,6 +11,9 @@ use thiserror::Error;
 
 /// Schema version for the package state directory layout.
 pub const STATE_SCHEMA_VERSION: u32 = 1;
+
+/// Digest domain for content-addressed incremental evidence graphs.
+pub const QUERY_GRAPH_DIGEST_DOMAIN: &str = "telos.incremental.query-graph.v1";
 
 /// Errors arising from package state directory management.
 #[derive(Debug, Error)]
@@ -469,6 +473,48 @@ impl PackageStateDir {
 
         fs::rename(temp_path, &dest)?;
         Ok(dest)
+    }
+
+    /// Returns the content-addressed evidence graph path `query-graphs/<digest>`.
+    pub fn query_graph_path(&self, digest: &ArtifactDigest) -> PathBuf {
+        self.root.join("query-graphs").join(digest_to_hex(digest))
+    }
+
+    /// Atomically publishes encoded evidence graph bytes and returns their digest.
+    pub fn publish_query_graph(&self, bytes: &[u8]) -> Result<ArtifactDigest, StateDirError> {
+        let digest = ArtifactDigest::digest_domain(QUERY_GRAPH_DIGEST_DOMAIN, bytes);
+        let dest = self.query_graph_path(&digest);
+        if fs::read(&dest).is_ok_and(|stored| ArtifactDigest::digest_domain(QUERY_GRAPH_DIGEST_DOMAIN, &stored) == digest) {
+            return Ok(digest);
+        }
+        let parent = dest.parent().unwrap();
+        fs::create_dir_all(parent)?;
+        let temp_path = parent.join(format!(".tmp.{}.{}", digest_to_hex(&digest), std::process::id()));
+        let mut file = OpenOptions::new().create(true).write(true).truncate(true).open(&temp_path)?;
+        file.write_all(bytes)?;
+        file.sync_all()?;
+        drop(file);
+        fs::rename(temp_path, &dest)?;
+        Ok(digest)
+    }
+
+    /// Loads and validates the evidence graph a manifest names.
+    ///
+    /// Every failure is reported as a reason string rather than an error: the
+    /// graph is advisory, so a missing, corrupt, foreign-producer, or
+    /// over-budget graph only means the build proceeds without it.
+    pub fn load_query_graph(
+        &self,
+        digest: &ArtifactDigest,
+        producer: &[u8; 32],
+        budget: IncrementalGraphBudget,
+    ) -> Result<IncrementalQueryGraphV1, String> {
+        let path = self.query_graph_path(digest);
+        let bytes = fs::read(&path).map_err(|error| format!("incremental graph {} unreadable: {error}", path.display()))?;
+        if ArtifactDigest::digest_domain(QUERY_GRAPH_DIGEST_DOMAIN, &bytes) != *digest {
+            return Err(format!("incremental graph {} does not match its digest", path.display()));
+        }
+        IncrementalQueryGraphV1::decode(&bytes, producer, budget).map_err(|error| format!("incremental graph {} rejected: {error}", path.display()))
     }
 
     /// Updates `index/<profile>` mapping profile to current build key.

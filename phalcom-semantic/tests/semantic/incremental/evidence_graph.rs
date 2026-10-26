@@ -1,0 +1,137 @@
+//! ARTF003 S3: incremental evidence graph format (IG-01 through IG-05).
+
+use super::support::single_module_input;
+use phalcom_modules::identity::{ModuleComponent, ModuleId, ModulePath, ResolvedProjectId};
+use phalcom_modules::project::ProjectUniverse;
+use phalcom_semantic::SemanticWorkspaceSession;
+use phalcom_semantic::incremental::{
+    INCREMENTAL_GRAPH_SCHEMA_V1, IncrementalGraphBudget, IncrementalGraphError, IncrementalQueryGraphV1, capture_incremental_graph,
+};
+
+const PRODUCER: [u8; 32] = [0x7e; 32];
+
+const SOURCE: &str = r#"
+class Api {
+  @class value() -> Int { 1 }
+}
+
+class Consumer {
+  @class read() -> Int {
+    Api.value()
+  }
+}
+"#;
+
+/// Loads a real package project so stable identity can name it portably.
+fn project() -> (tempfile::TempDir, ProjectUniverse, ResolvedProjectId) {
+    let temp = tempfile::TempDir::new().expect("project root");
+    let root = temp.path().join("graph-package");
+    std::fs::create_dir_all(root.join("src")).expect("source root");
+    std::fs::write(
+        root.join("Archon.toml"),
+        "[package]\nname = \"graph-package\"\nnamespace = \"graph_package\"\nversion = \"1.0.0\"\n[lib]\n",
+    )
+    .expect("manifest");
+    std::fs::write(root.join("src/package.ph"), "").expect("package source");
+    std::fs::write(root.join("src/main.ph"), "").expect("module source");
+    let mut projects = ProjectUniverse::new();
+    let id = projects.load_root(root.join("Archon.toml")).expect("load project");
+    (temp, projects, id)
+}
+
+fn graph_after(prelude: Option<&str>, source: &str) -> IncrementalQueryGraphV1 {
+    let (_temp, projects, project) = project();
+    graph_in(&projects, project, prelude, source)
+}
+
+fn graph_in(projects: &ProjectUniverse, project: ResolvedProjectId, prelude: Option<&str>, source: &str) -> IncrementalQueryGraphV1 {
+    let module = ModuleId::resolved(project, ModulePath::from_components(vec![ModuleComponent::from_identifier("main").unwrap()]));
+    let mut session = SemanticWorkspaceSession::new();
+    let mut generation = 1;
+    if let Some(prelude) = prelude {
+        session.update(single_module_input(module.clone(), prelude, generation)).expect("prelude update");
+        generation += 1;
+    }
+    session.update(single_module_input(module, source, generation)).expect("source update");
+    capture_incremental_graph(session.db(), projects, PRODUCER)
+}
+
+#[test]
+fn ig_01_graph_round_trips() {
+    let graph = graph_after(None, SOURCE);
+    assert!(
+        graph.nodes.iter().any(|node| !node.dependencies.is_empty()),
+        "a checked program must record evidence with dependency edges"
+    );
+    let decoded = IncrementalQueryGraphV1::decode(&graph.encode(), &PRODUCER, IncrementalGraphBudget::default()).expect("decode");
+    assert_eq!(decoded, graph);
+    for node in graph.nodes.iter() {
+        assert_eq!(graph.get(&node.key), Some(node));
+    }
+}
+
+#[test]
+fn ig_02_encoding_is_deterministic() {
+    let (_temp, projects, project) = project();
+    let first = graph_in(&projects, project, None, SOURCE);
+    let second = graph_in(&projects, project, None, SOURCE);
+    assert_eq!(first.encode(), first.encode());
+    let differing = first.nodes.iter().filter(|node| second.get(&node.key) != Some(node)).map(|node| {
+        let other = second.get(&node.key);
+        format!("{:?} {} input_eq={} product_eq={} deps={:?} vs {:?}", node.key.kind, node.key.owner.rsplit("\"path\"").next().unwrap_or(""),
+            other.is_some_and(|o| o.input_fingerprint == node.input_fingerprint), other.is_some_and(|o| o.product_fingerprint == node.product_fingerprint),
+            node.dependencies.len(), other.map(|o| o.dependencies.len()))
+    }).collect::<Vec<_>>();
+    assert_eq!(differing, Vec::<String>::new(), "evidence differing between independent sessions");
+    assert_eq!(first.encode(), second.encode(), "independent sessions over the same source must agree");
+}
+
+#[test]
+fn ig_03_graph_bytes_are_allocation_order_independent() {
+    // The prelude allocates unrelated types first, shifting every arena slot
+    // the final program uses.
+    let prelude = r#"
+class Noise {
+  @class a() -> String { "a" }
+  @class b() -> Float { 1.5 }
+}
+"#;
+    let (_temp, projects, project) = project();
+    let direct = graph_in(&projects, project, None, SOURCE);
+    let shifted = graph_in(&projects, project, Some(prelude), SOURCE);
+    let only_in = |left: &IncrementalQueryGraphV1, right: &IncrementalQueryGraphV1| {
+        left.nodes.iter().filter(|node| right.get(&node.key) != Some(node)).map(|node| format!("{:?} {}", node.key.kind, node.key.owner)).collect::<Vec<_>>()
+    };
+    assert_eq!(only_in(&shifted, &direct), Vec::<String>::new(), "evidence differing after prelude");
+    assert_eq!(only_in(&direct, &shifted), Vec::<String>::new(), "evidence missing after prelude");
+    assert_eq!(direct.encode(), shifted.encode());
+}
+
+#[test]
+fn ig_04_corrupted_graph_is_rejected() {
+    let bytes = graph_after(None, SOURCE).encode();
+    let budget = IncrementalGraphBudget::default();
+    for cut in [0, 7, 12, bytes.len() / 2, bytes.len() - 1] {
+        assert!(IncrementalQueryGraphV1::decode(&bytes[..cut], &PRODUCER, budget).is_err(), "truncation at {cut} must be rejected");
+    }
+    let mut bad_magic = bytes.clone();
+    bad_magic[0] ^= 0xff;
+    assert!(matches!(IncrementalQueryGraphV1::decode(&bad_magic, &PRODUCER, budget), Err(IncrementalGraphError::InvalidMagic)));
+    let mut trailing = bytes.clone();
+    trailing.push(0);
+    assert!(matches!(IncrementalQueryGraphV1::decode(&trailing, &PRODUCER, budget), Err(IncrementalGraphError::TrailingBytes(1))));
+    assert!(matches!(
+        IncrementalQueryGraphV1::decode(&bytes, &[0; 32], budget),
+        Err(IncrementalGraphError::ProducerMismatch)
+    ));
+    let tight = IncrementalGraphBudget { max_nodes: 1, ..budget };
+    assert!(matches!(IncrementalQueryGraphV1::decode(&bytes, &PRODUCER, tight), Err(IncrementalGraphError::BudgetExceeded { .. })));
+}
+
+#[test]
+fn ig_05_unknown_schema_is_rejected() {
+    let mut bytes = graph_after(None, SOURCE).encode();
+    bytes[8..12].copy_from_slice(&(INCREMENTAL_GRAPH_SCHEMA_V1 + 1).to_le_bytes());
+    let result = IncrementalQueryGraphV1::decode(&bytes, &PRODUCER, IncrementalGraphBudget::default());
+    assert!(matches!(result, Err(IncrementalGraphError::UnsupportedSchema { .. })), "{result:?}");
+}

@@ -200,6 +200,7 @@ fn cold_universe_candidate(limits: &ValidationLimits, rejection: Option<String>)
         },
         warm_start_rejection: rejection,
         source_digest: None,
+        incremental_graph: None,
     })
 }
 
@@ -238,6 +239,7 @@ fn compile_universe_candidate(prior: Option<&PriorBuild<'_>>, limits: &Validatio
                 ..BuildStats::default()
             },
             warm_start_rejection: None,
+            incremental_graph: None,
             source_digest: None,
         });
     }
@@ -299,7 +301,7 @@ fn compile_universe_candidate(prior: Option<&PriorBuild<'_>>, limits: &Validatio
     load_universe_telosc_from_bytes(&built.bytes, limits).map_err(|error| format!("Universe candidate validation failed: {error}"))?;
     stats.phase_timings.validate_ns += t_val.elapsed().as_nanos() as u64;
 
-    Ok(CompiledArtifact { bytes: built.bytes, stats, source_digest: None, warm_start_rejection: None })
+    Ok(CompiledArtifact { bytes: built.bytes, stats, source_digest: None, warm_start_rejection: None, incremental_graph: None })
 }
 
 fn query_kind_counts<'a>(keys: impl IntoIterator<Item = &'a phalcom_semantic::db::QueryKey>) -> BTreeMap<phalcom_semantic::db::QueryKind, usize> {
@@ -471,11 +473,12 @@ mod incremental_regressions {
             package_version: "0.1.0".into(), profile: "debug".into(), build_key: ArtifactDigest::ZERO,
             artifact_digest: ArtifactDigest::digest(&cold.bytes), source_digest: universe_source_digest(),
             module_fingerprints: sources, producer_fingerprints: PRODUCER, dependencies: Vec::new(), objects: Vec::new(),
+            incremental_graph_digest: None,
         };
         let cold_view = TeloscContainerView::parse(&cold.bytes, &limits).unwrap();
         for disposition in [Disposition::Reassembled, Disposition::Relowered, Disposition::Incremental] {
             let started = std::time::Instant::now();
-            let prior = PriorBuild { manifest: &manifest, bytes: &cold.bytes, disposition: disposition.clone() };
+            let prior = PriorBuild { manifest: &manifest, bytes: &cold.bytes, disposition: disposition.clone(), incremental_graph: None };
             let warmed = compile_universe_candidate(Some(&prior), &limits)
                 .unwrap_or_else(|error| panic!("{disposition:?}: {error}"));
             eprintln!("{disposition:?}: {:?}", started.elapsed());
