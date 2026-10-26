@@ -10,14 +10,19 @@
 #![warn(missing_docs)]
 
 pub mod error;
+pub mod generate;
 pub mod html;
 pub mod label;
 pub mod limits;
+pub mod links;
 pub mod markdown;
+mod model;
+mod page;
 pub mod path;
 pub mod placement;
 pub mod route;
 
 pub use error::SiteError;
+pub use generate::{CompilerDiagnostic, PackageLabel, SiteDiagnostic, SiteFiles, SiteInput, generate};
 pub use limits::SiteLimits;
 pub use path::SitePath;

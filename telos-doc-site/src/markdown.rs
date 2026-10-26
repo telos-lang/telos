@@ -110,7 +110,7 @@ pub(crate) fn classify_url(url: &str) -> UrlClass {
     }
 }
 
-fn code_class(info: &str) -> Option<String> {
+pub(crate) fn code_class(info: &str) -> Option<String> {
     let word = info.split_whitespace().next()?;
     let valid = !word.is_empty() && word.len() <= 32 && word.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'_' | b'+' | b'-'));
     valid.then(|| format!("language-{word}"))
