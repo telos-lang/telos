@@ -1380,14 +1380,14 @@ fn resolve_query_key_v3(
     })
 }
 
-fn stable_module_owner<'a>(owner: &'a PortableQueryOwnerKeyV1) -> Result<&'a StableModuleRef, CanonicalImageError> {
+fn stable_module_owner(owner: &PortableQueryOwnerKeyV1) -> Result<&StableModuleRef, CanonicalImageError> {
     match owner {
         PortableQueryOwnerKeyV1::Module(module) => Ok(module),
         _ => Err(incomplete("portable query owner is not a module")),
     }
 }
 
-fn stable_declaration_owner<'a>(owner: &'a PortableQueryOwnerKeyV1) -> Result<&'a StableDeclarationRef, CanonicalImageError> {
+fn stable_declaration_owner(owner: &PortableQueryOwnerKeyV1) -> Result<&StableDeclarationRef, CanonicalImageError> {
     match owner {
         PortableQueryOwnerKeyV1::Declaration(declaration) => Ok(declaration),
         _ => Err(incomplete("portable query owner is not a declaration")),

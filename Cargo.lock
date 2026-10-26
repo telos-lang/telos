@@ -96,7 +96,9 @@ dependencies = [
  "phalcom-common",
  "phalcom-compiler-artifact",
  "phalcom-core",
+ "phalcom-diagnostics",
  "phalcom-modules",
+ "phalcom-semantic",
  "semver",
  "serde",
  "serde_json",
@@ -543,6 +545,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cb4cb245038516f5f85277875cdaa4f7d2c9a0fa0468de06ed190163b1581fcf"
 dependencies = [
  "percent-encoding",
+]
+
+[[package]]
+name = "fs2"
+version = "0.4.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9564fc758e15025b46aa6643b1b77d047d1a56a1aea6e01002ac0c7026876213"
+dependencies = [
+ "libc",
+ "winapi",
 ]
 
 [[package]]
@@ -1154,6 +1166,7 @@ version = "0.1.0"
 dependencies = [
  "insta",
  "phalcom-common",
+ "phalcom-type-meta",
  "thiserror",
 ]
 
@@ -1185,6 +1198,7 @@ dependencies = [
  "blake3",
  "clap",
  "criterion",
+ "fs2",
  "getrandom",
  "indexmap",
  "jiff",
@@ -1883,8 +1897,10 @@ dependencies = [
  "clap",
  "phalcom-compiler-artifact",
  "phalcom-core",
+ "phalcom-diagnostics",
  "phalcom-modules",
  "phalcom-repl",
+ "phalcom-semantic",
  "serde_json",
  "telos-doc-site",
  "tempfile",

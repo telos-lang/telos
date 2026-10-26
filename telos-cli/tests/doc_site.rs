@@ -123,10 +123,18 @@ fn site_is_generated_from_source_and_from_a_source_free_artifact() {
             "no machine-local path leaks into the site"
         );
     }
-    assert_eq!(telos(&["doc", "check-site", path(&from_source)]), 0, "the generated site passes its manifest and link check");
+    assert_eq!(
+        telos(&["doc", "check-site", path(&from_source)]),
+        0,
+        "the generated site passes its manifest and link check"
+    );
     std::fs::write(from_source.join("index.html"), "tampered").expect("tamper generated page");
     assert_eq!(telos(&["doc", "check-site", path(&from_source)]), 1, "a manifest digest mismatch is reported");
-    assert_eq!(run(&["doc", "--format", "site", "--output", path(&from_source), "source"]), 0, "regeneration repairs the owned page");
+    assert_eq!(
+        run(&["doc", "--format", "site", "--output", path(&from_source), "source"]),
+        0,
+        "regeneration repairs the owned page"
+    );
 
     // `--check` alone evaluates diagnostics and writes nothing.
     let unwritten = scratch.path().join("never");
@@ -204,7 +212,18 @@ fn bundle_is_projected_from_source_and_web_needs_an_output_directory() {
     ] {
         std::fs::write(source.join(file), text).unwrap();
     }
-    let input = ["--package-root", path(&source), "--name", "counting", "--version", "0.1.0", "--entry", "main", "--universe", path(universe_path())];
+    let input = [
+        "--package-root",
+        path(&source),
+        "--name",
+        "counting",
+        "--version",
+        "0.1.0",
+        "--entry",
+        "main",
+        "--universe",
+        path(universe_path()),
+    ];
     let run = |prefix: &[&str]| {
         let mut args = prefix.to_vec();
         args.extend(input);
@@ -216,7 +235,18 @@ fn bundle_is_projected_from_source_and_web_needs_an_output_directory() {
     let bundle: serde_json::Value = serde_json::from_slice(&std::fs::read(out.join("api-docs.json")).unwrap()).unwrap();
     assert_eq!(bundle["schema"], 1);
     assert_eq!(bundle["package"]["name"], "counting");
-    let counter = bundle["symbols"].as_array().unwrap().iter().find(|s| s["id"] == "counter.Counter").expect("Counter symbol");
+    let counter = bundle["symbols"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["id"] == "counter.Counter")
+        .expect("Counter symbol");
     assert_eq!(counter["summary"], "A counter that starts at a fixed value.");
-    assert!(counter["members"].as_array().unwrap().iter().any(|m| m["name"].as_str().is_some_and(|n| n.contains("value"))));
+    assert!(
+        counter["members"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|m| m["name"].as_str().is_some_and(|n| n.contains("value")))
+    );
 }

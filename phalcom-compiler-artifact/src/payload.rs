@@ -133,10 +133,10 @@ impl CompilerArtifactPayload {
 
         let validate_module = |module: &StableModuleRef| -> Result<(), ArtifactError> {
             validate_project(&module.project)?;
-            if self.module_world.modules.iter().any(|row| row.identity.project == module.project) {
-                if !self.module_world.modules.iter().any(|m| m.identity == *module) {
-                    return Err(ValidationError::ReferentialIntegrity(format!("missing internal module owner: {module:?}")).into());
-                }
+            if self.module_world.modules.iter().any(|row| row.identity.project == module.project)
+                && !self.module_world.modules.iter().any(|m| m.identity == *module)
+            {
+                return Err(ValidationError::ReferentialIntegrity(format!("missing internal module owner: {module:?}")).into());
             }
             Ok(())
         };

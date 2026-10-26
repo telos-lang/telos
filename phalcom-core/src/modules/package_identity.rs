@@ -14,7 +14,7 @@ pub(super) fn package_source_digest<'a>(owner: ResolvedProjectId, sources: impl 
         .into_iter()
         .filter(|(module, _)| module.project == ProjectIdentity::Resolved(owner))
         .collect::<Vec<_>>();
-    owned.sort_unstable_by(|(left, _), (right, _)| left.cmp(right));
+    owned.sort_unstable_by_key(|(left, _)| *left);
 
     let mut writer = BinaryWriter::digest(DOMAIN_PACKAGE_SOURCE);
     writer.write_u32(u32::try_from(owned.len()).expect("package module count fits the artifact wire format"));

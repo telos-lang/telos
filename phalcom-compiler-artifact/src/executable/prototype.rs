@@ -193,7 +193,7 @@ fn count(reader: &mut BinaryReader<'_>, cap: usize, minimum_item_bytes: usize, i
     if n > cap {
         return Err(CodecError::LimitExceeded { item, count: n, limit: cap }.into());
     }
-    if n.checked_mul(minimum_item_bytes).map_or(true, |bytes| bytes > reader.remaining()) {
+    if n.checked_mul(minimum_item_bytes).is_none_or(|bytes| bytes > reader.remaining()) {
         return Err(CodecError::UnexpectedEof.into());
     }
     Ok(n)

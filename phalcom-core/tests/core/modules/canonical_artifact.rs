@@ -212,7 +212,7 @@ fn build_and_load_universe_telosc_compiles_source_free_inline_user_entry() {
         .callable_analyses
         .iter()
         .filter(|(_, analysis)| !analysis.internal_incidents.is_empty())
-        .map(|(callable, analysis)| (callable.clone(), analysis.internal_incidents.clone(), analysis.status.clone()))
+        .map(|(callable, analysis)| (callable.clone(), analysis.internal_incidents.clone(), analysis.status))
         .collect::<Vec<_>>();
     assert!(internal_incidents.is_empty(), "canonical callable internal incidents: {internal_incidents:#?}");
     let callable_authority_counts = [
@@ -678,7 +678,7 @@ fn build_and_load_universe_telosc_compiles_source_free_inline_user_entry() {
                         set.members
                             .iter()
                             .filter(|member| &member.callable == callable)
-                            .map(|member| (member.signature_template.native_id.clone(), member.is_requirement, member.source_member))
+                            .map(|member| (member.signature_template.native_id, member.is_requirement, member.source_member))
                             .collect::<Vec<_>>()
                     })
                     .unwrap_or_default();
@@ -746,11 +746,11 @@ fn build_and_load_universe_telosc_compiles_source_free_inline_user_entry() {
 
     let snapshot = loaded.formal_image.snapshot();
     assert!(!snapshot.field_signatures.is_empty(), "field signatures must be restored");
-    assert!(snapshot.trait_headers.len() > 0, "trait headers must be restored");
+    assert!(!snapshot.trait_headers.is_empty(), "trait headers must be restored");
     assert!(snapshot.trait_surfaces.iter().next().is_some(), "trait surfaces must be restored");
     let sample_surface = snapshot.trait_surfaces.iter().find(|(_, s)| !s.members.is_empty()).map(|(_, s)| s);
     assert!(sample_surface.is_some(), "trait surface members must be populated");
-    assert!(snapshot.constructor_initializations.len() > 0, "constructor initializations must be restored");
+    assert!(!snapshot.constructor_initializations.is_empty(), "constructor initializations must be restored");
     assert!(snapshot.conformance_index.iter().next().is_some(), "conformance index must be restored");
     let (_, sample_head) = snapshot.conformance_index.iter().next().unwrap();
     assert!(sample_head.authorized, "conformance head must preserve authorized flag");
@@ -1039,14 +1039,13 @@ fn fresh_process_target_runner() {
         0,
         "package capture must begin without canonical source bootstrap"
     );
-    let package_image = phalcom_core::modules::PackageCompilerImage::capture_from_universe(
-        &slotmap_path,
-        &loaded,
-        &limits,
-    )
-    .expect("capture SlotMap package image in fresh process against loaded artifact");
+    let package_image = phalcom_core::modules::PackageCompilerImage::capture_from_universe(&slotmap_path, &loaded, &limits)
+        .expect("capture SlotMap package image in fresh process against loaded artifact");
     let package_owned_modules = package_image.scope.owned_modules().expect("package capture has an explicit owner scope");
-    assert_eq!(package_owned_modules, &expected_slotmap_modules, "package scope must contain every SlotMap module");
+    assert_eq!(
+        package_owned_modules, &expected_slotmap_modules,
+        "package scope must contain every SlotMap module"
+    );
     assert_eq!(
         package_image.modules.interfaces().keys().cloned().collect::<BTreeSet<_>>(),
         expected_slotmap_modules,
@@ -1202,10 +1201,7 @@ fn source_backed_and_artifact_backed_compiler_program_parity() {
     report_user_universe_runtime_requirements("source slot_map", &src_slotmap);
     report_user_universe_runtime_requirements("artifact slot_map", &art_slotmap);
     let slotmap_parity = compare_compiled_programs(&src_slotmap, &art_slotmap);
-    assert!(
-        slotmap_parity.is_empty(),
-        "SlotMap parity: {slotmap_parity:#?}"
-    );
+    assert!(slotmap_parity.is_empty(), "SlotMap parity: {slotmap_parity:#?}");
 
     // 2. Real package: packages/slotmap/tests/runtime (8 modules)
     let slotmap_tests_pkg = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -1484,10 +1480,20 @@ fn artifact_backed_trait_requirement_resolves_imported_alias() {
     let error = loaded
         .compile_user_entry(EntrySelection::Inline(TRAIT_RESOLUTION_FAILURE_SOURCE.into()))
         .expect_err("invalid trait argument must fail");
-    let ProgramCompileError::Semantic(diagnostics) = error else { panic!("expected semantic diagnostics: {error:?}") };
+    let ProgramCompileError::Semantic(diagnostics) = error else {
+        panic!("expected semantic diagnostics: {error:?}")
+    };
     let diagnostics = entry_local_diagnostics(&diagnostics);
-    let codes = diagnostics.by_module.values().flat_map(|rows| rows.iter().map(|diagnostic| diagnostic.code)).collect::<Vec<_>>();
-    assert_eq!(codes, vec![DiagnosticCode::GenericConstraintUnsatisfied], "imported Unit alias must resolve in the trait contract");
+    let codes = diagnostics
+        .by_module
+        .values()
+        .flat_map(|rows| rows.iter().map(|diagnostic| diagnostic.code))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        codes,
+        vec![DiagnosticCode::GenericConstraintUnsatisfied],
+        "imported Unit alias must resolve in the trait contract"
+    );
     assert_eq!(bootstrap_count(), before, "artifact trait compilation must not build a source baseline");
 }
 

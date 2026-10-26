@@ -67,7 +67,9 @@ class Probe {
     );
 
     assert!(
-        snapshot.all_diagnostics().any(|diagnostic| matches!(diagnostic.code, DiagnosticCode::CallShapeMismatch)),
+        snapshot
+            .all_diagnostics()
+            .any(|diagnostic| matches!(diagnostic.code, DiagnosticCode::CallShapeMismatch)),
         "callable labels and arity must remain exact; diagnostics: {:#?}",
         snapshot.diagnostics
     );

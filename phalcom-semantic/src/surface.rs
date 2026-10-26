@@ -198,14 +198,14 @@ impl MemberSurface {
             })
         }
 
-        fn clone_string(value: &String, allocations: &mut AllocationBudget) -> Result<String, AllocationError> {
+        fn clone_string(value: &str, allocations: &mut AllocationBudget) -> Result<String, AllocationError> {
             allocations.string(value)
         }
 
         Ok(Self {
             fields: clone_map(
                 &self.fields,
-                clone_string,
+                |value, allocations| clone_string(value.as_str(), allocations),
                 |knowledge, allocations| knowledge.clone_with_allocation_budget(allocations),
                 allocations,
             )?,
@@ -217,11 +217,16 @@ impl MemberSurface {
             )?,
             fields_by_name: clone_map(
                 &self.fields_by_name,
-                clone_string,
+                |value, allocations| clone_string(value.as_str(), allocations),
                 |field, allocations| field.clone_with_allocation_budget(allocations),
                 allocations,
             )?,
-            field_visibility: clone_map(&self.field_visibility, clone_string, |visibility, _| Ok(*visibility), allocations)?,
+            field_visibility: clone_map(
+                &self.field_visibility,
+                |value, allocations| clone_string(value.as_str(), allocations),
+                |visibility, _| Ok(*visibility),
+                allocations,
+            )?,
             callables: clone_map(
                 &self.callables,
                 |callable, allocations| callable.clone_with_allocation_budget(allocations),
@@ -230,19 +235,19 @@ impl MemberSurface {
             )?,
             callable_signatures: clone_map(
                 &self.callable_signatures,
-                |selector, allocations| clone_selector_with_allocation_budget(selector, allocations),
+                clone_selector_with_allocation_budget,
                 |signature, allocations| signature.clone_with_allocation_budget(allocations),
                 allocations,
             )?,
             callables_by_selector: clone_map(
                 &self.callables_by_selector,
-                |selector, allocations| clone_selector_with_allocation_budget(selector, allocations),
+                clone_selector_with_allocation_budget,
                 |callable, allocations| callable.clone_with_allocation_budget(allocations),
                 allocations,
             )?,
             callable_visibility: clone_map(
                 &self.callable_visibility,
-                |selector, allocations| clone_selector_with_allocation_budget(selector, allocations),
+                clone_selector_with_allocation_budget,
                 |visibility, _| Ok(*visibility),
                 allocations,
             )?,
@@ -376,7 +381,6 @@ impl FrozenMemberSurfaceBuilder {
         self.fields.push((name, knowledge));
 
         let field_key = field_id.clone_with_allocation_budget(allocations)?;
-        let field_value = field_value;
         self.field_ids.push((field_key, field_value));
 
         let name_key = allocations.string(&field_id.name)?;

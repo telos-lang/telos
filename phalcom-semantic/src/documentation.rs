@@ -11,16 +11,13 @@ use phalcom_ast::ast::{Attribute, ClassMember, Program, Statement};
 use phalcom_ast::declaration_documentation_anchor;
 use phalcom_common::range::SourceRange;
 use phalcom_modules::{DeclarationId, ModuleId, ProjectIdentity};
-use telos_doc::{
-    DocCommentKind, DocDiagnostic, DocDiagnosticCode, DocDiagnosticSeverity, DocDirectiveSyntax,
-    form_doc_blocks, parse_documentation,
-};
+use telos_doc::{DocCommentKind, DocDiagnostic, DocDiagnosticCode, DocDiagnosticSeverity, DocDirectiveSyntax, form_doc_blocks, parse_documentation};
 pub use telos_doc::{DocExampleMode, DocExampleSyntax, DocMemberSide, DocReferenceSyntax};
 
 use crate::CallableSignatureTable;
 use crate::identity::{
-    CallableId, CallableParameterId, DataComponentId, FieldId, SemanticTargetId, SourceSiteId,
-    StaticCaseId, StaticDomainDeclarationId, VariantFamilyId, VariantFieldId, VariantId,
+    CallableId, CallableParameterId, DataComponentId, FieldId, SemanticTargetId, SourceSiteId, StaticCaseId, StaticDomainDeclarationId, VariantFamilyId,
+    VariantFieldId, VariantId,
 };
 use crate::source_index::scope::{SourceBindingKind, SourceScopeIndex};
 use crate::traits::AssociatedTypeRequirementId;
@@ -71,14 +68,9 @@ impl TryFrom<&SemanticTargetId> for DocumentationOwnerId {
 /// Provenance of a documentation record.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum DocumentationOrigin {
-    Source {
-        module: ModuleId,
-        range: SourceRange,
-    },
+    Source { module: ModuleId, range: SourceRange },
     Native,
-    Artifact {
-        project: ProjectIdentity,
-    },
+    Artifact { project: ProjectIdentity },
     LegacyModuleMetadata,
 }
 
@@ -225,8 +217,13 @@ impl DocumentationIndex {
             let Some(module_source) = source_index.module(module_id) else {
                 continue;
             };
-            let (records, diagnostics) =
-                build_module_documentation(module_id.clone(), &unit.text, &module_source.structure, callable_signatures, Some(&unit.program));
+            let (records, diagnostics) = build_module_documentation(
+                module_id.clone(),
+                &unit.text,
+                &module_source.structure,
+                callable_signatures,
+                Some(&unit.program),
+            );
             for record in records {
                 index.insert(record);
             }
@@ -315,12 +312,7 @@ pub fn build_module_documentation(
                     diagnostics.extend(parsed.diagnostics);
 
                     for target in targets {
-                        let (resolved_directives, dir_diags) = resolve_directives(
-                            &parsed.document.directives,
-                            &target.owner,
-                            scope_index,
-                            callable_signatures,
-                        );
+                        let (resolved_directives, dir_diags) = resolve_directives(&parsed.document.directives, &target.owner, scope_index, callable_signatures);
                         diagnostics.extend(dir_diags);
 
                         let record = DocumentationRecord {
@@ -359,10 +351,7 @@ struct DocumentableAnchor {
     owner: DocumentationOwnerId,
 }
 
-fn collect_documentable_anchors(
-    scope_index: &SourceScopeIndex,
-    ast_program: Option<&Program>,
-) -> Vec<DocumentableAnchor> {
+fn collect_documentable_anchors(scope_index: &SourceScopeIndex, ast_program: Option<&Program>) -> Vec<DocumentableAnchor> {
     let mut anchors = Vec::new();
 
     // Map ast declaration attributes
@@ -374,25 +363,39 @@ fn collect_documentable_anchors(
                     decl_attrs.insert(c.range.start, &c.attributes);
                     for m in &c.members {
                         match m {
-                            ClassMember::Method(m) => { decl_attrs.insert(m.range.start, &m.attributes); }
-                            ClassMember::Getter(g) => { decl_attrs.insert(g.range.start, &g.attributes); }
-                            ClassMember::Setter(s) => { decl_attrs.insert(s.range.start, &s.attributes); }
-                            ClassMember::Field(f) => { decl_attrs.insert(f.range.start, &f.attributes); }
-                            ClassMember::Index(i) => { decl_attrs.insert(i.range.start, &i.attributes); }
-                            ClassMember::TypeMember(tm) => { decl_attrs.insert(tm.range.start, &tm.attributes); }
+                            ClassMember::Method(m) => {
+                                decl_attrs.insert(m.range.start, &m.attributes);
+                            }
+                            ClassMember::Getter(g) => {
+                                decl_attrs.insert(g.range.start, &g.attributes);
+                            }
+                            ClassMember::Setter(s) => {
+                                decl_attrs.insert(s.range.start, &s.attributes);
+                            }
+                            ClassMember::Field(f) => {
+                                decl_attrs.insert(f.range.start, &f.attributes);
+                            }
+                            ClassMember::Index(i) => {
+                                decl_attrs.insert(i.range.start, &i.attributes);
+                            }
+                            ClassMember::TypeMember(tm) => {
+                                decl_attrs.insert(tm.range.start, &tm.attributes);
+                            }
                             ClassMember::Delegation(_) => {}
                         }
                     }
                 }
-                Statement::Data(d) => { decl_attrs.insert(d.range.start, &d.attributes); }
-                Statement::Trait(t) => { decl_attrs.insert(t.range.start, &t.attributes); }
+                Statement::Data(d) => {
+                    decl_attrs.insert(d.range.start, &d.attributes);
+                }
+                Statement::Trait(t) => {
+                    decl_attrs.insert(t.range.start, &t.attributes);
+                }
                 Statement::Let(l) => {
                     for (site, binding_info) in &scope_index.bindings {
                         if matches!(
                             binding_info.kind,
-                            SourceBindingKind::TopLevelLet
-                                | SourceBindingKind::TopLevelLetMut
-                                | SourceBindingKind::TopLevelConst
+                            SourceBindingKind::TopLevelLet | SourceBindingKind::TopLevelLetMut | SourceBindingKind::TopLevelConst
                         ) && binding_info.declaration_range.start >= l.range.start
                             && binding_info.declaration_range.end <= l.range.end
                         {
@@ -471,11 +474,7 @@ fn collect_documentable_anchors(
     anchors
 }
 
-fn find_attachment_targets<'a>(
-    anchors: &'a [DocumentableAnchor],
-    source: &str,
-    doc_end: usize,
-) -> Vec<&'a DocumentableAnchor> {
+fn find_attachment_targets<'a>(anchors: &'a [DocumentableAnchor], source: &str, doc_end: usize) -> Vec<&'a DocumentableAnchor> {
     let mut targets = Vec::new();
     let mut target_start = None;
     for anchor in anchors {

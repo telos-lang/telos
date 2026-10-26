@@ -223,10 +223,13 @@ fn ordinary_variadic_data_rejects_remainder_syntax_with_user_diagnostic() {
     let parsed = phalcom_ast::parse(&source, 0);
     assert!(parsed.errors.is_empty(), "parse errors: {:?}", parsed.errors);
 
-    let analysis = analyze_single_module(module, source, Arc::new(parsed.program))
-        .expect("remainder misuse is a user diagnostic, not a semantic update failure");
+    let analysis =
+        analyze_single_module(module, source, Arc::new(parsed.program)).expect("remainder misuse is a user diagnostic, not a semantic update failure");
     assert!(
-        analysis.snapshot.all_diagnostics().any(|diagnostic| diagnostic.code == DiagnosticCode::AnnotationUnsupported),
+        analysis
+            .snapshot
+            .all_diagnostics()
+            .any(|diagnostic| diagnostic.code == DiagnosticCode::AnnotationUnsupported),
         "expected AnnotationUnsupported, got {:#?}",
         analysis.snapshot.diagnostics
     );

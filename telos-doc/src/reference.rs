@@ -13,10 +13,7 @@ pub enum DocMemberSide {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum DocReferenceSyntax {
     /// A bare type, module, or declaration name: `[`String`]`, `[`collections.Vector`]`.
-    LexicalDeclaration {
-        path: Box<str>,
-        range: SourceRange,
-    },
+    LexicalDeclaration { path: Box<str>, range: SourceRange },
     /// A member reference: `[`Object#methodFor(_)`]`, `[`Number::new(_)`]`, `[`#at(_)`]`.
     Member {
         owner: Option<Box<str>>,
@@ -25,11 +22,7 @@ pub enum DocReferenceSyntax {
         range: SourceRange,
     },
     /// An external Markdown URL link: `[label](https://...)`.
-    ExternalUrl {
-        label: Box<str>,
-        url: Box<str>,
-        range: SourceRange,
-    },
+    ExternalUrl { label: Box<str>, url: Box<str>, range: SourceRange },
 }
 
 impl DocReferenceSyntax {
@@ -72,9 +65,17 @@ pub enum ReferenceTarget {
 pub fn parse_reference_target(raw: &str) -> ReferenceTarget {
     let clean = raw.trim_matches(|c| c == '[' || c == ']' || c == '`');
     if let Some((owner, selector)) = clean.split_once('#') {
-        ReferenceTarget::Member { owner: (!owner.is_empty()).then(|| owner.into()), side: DocMemberSide::Instance, selector: selector.into() }
+        ReferenceTarget::Member {
+            owner: (!owner.is_empty()).then(|| owner.into()),
+            side: DocMemberSide::Instance,
+            selector: selector.into(),
+        }
     } else if let Some((owner, selector)) = clean.split_once("::") {
-        ReferenceTarget::Member { owner: (!owner.is_empty()).then(|| owner.into()), side: DocMemberSide::Class, selector: selector.into() }
+        ReferenceTarget::Member {
+            owner: (!owner.is_empty()).then(|| owner.into()),
+            side: DocMemberSide::Class,
+            selector: selector.into(),
+        }
     } else {
         ReferenceTarget::LexicalDeclaration { path: clean.into() }
     }

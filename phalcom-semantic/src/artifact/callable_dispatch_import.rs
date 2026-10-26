@@ -24,6 +24,10 @@ pub struct ImportedConditionalCallCapability {
 }
 
 #[derive(Clone, Debug)]
+#[allow(
+    dead_code,
+    reason = "ARTF001 T4 atomically publishes relocated callable dispatch evidence into the semantic snapshot"
+)]
 pub struct ImportedCallableConditionalDispatchOwner {
     pub callable: CallableId,
     pub body: BodyId,

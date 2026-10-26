@@ -443,10 +443,10 @@ impl SemanticSnapshot {
             && has_callable_body_facts
             && !self.callable_signatures.is_empty()
             && !self.callable_definitions.is_empty()
-            && self.constructor_initializations.len() > 0
+            && !self.constructor_initializations.is_empty()
             && !self.field_signatures.is_empty()
-            && self.trait_surfaces.len() > 0
-            && self.trait_headers.len() > 0
+            && !self.trait_surfaces.is_empty()
+            && !self.trait_headers.is_empty()
             && !self.declarations.is_empty()
             && !self.hierarchy.is_empty()
             && !self.dispatch.surfaces().is_empty()

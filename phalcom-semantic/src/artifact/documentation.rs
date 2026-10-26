@@ -11,8 +11,8 @@ use std::collections::BTreeSet;
 use phalcom_common::range::SourceRange;
 use phalcom_common::selector::Selector;
 use phalcom_compiler_artifact::presentation::{
-    PortableDocDirectiveV1, PortableDocExampleModeV1, PortableDocExampleV1, PortableDocMemberSideV1, PortableDocReferenceV1,
-    PortableDocumentationOwnerV1, PortableDocumentationRecordV1,
+    PortableDocDirectiveV1, PortableDocExampleModeV1, PortableDocExampleV1, PortableDocMemberSideV1, PortableDocReferenceV1, PortableDocumentationOwnerV1,
+    PortableDocumentationRecordV1,
 };
 use phalcom_modules::ModuleId;
 use phalcom_type_meta::identity::{StableAssociatedStaticDomainDeclarationRef, StableStaticDomainDeclarationRef, StableTypeMemberRef};
@@ -99,12 +99,10 @@ fn static_domain_declaration(domain: &StaticDomainDeclarationId) -> &crate::iden
 fn domain_to_stable(domain: &StaticDomainDeclarationId, context: &StableIdentityContext<'_>) -> StableStaticDomainDeclarationRef {
     match domain {
         StaticDomainDeclarationId::Nominal(declaration) => StableStaticDomainDeclarationRef::Nominal(to_stable_declaration_with_context(declaration, context)),
-        StaticDomainDeclarationId::Associated(associated) => {
-            StableStaticDomainDeclarationRef::Associated(StableAssociatedStaticDomainDeclarationRef {
-                owner: to_stable_declaration_with_context(&associated.owner, context),
-                name: associated.name.clone(),
-            })
-        }
+        StaticDomainDeclarationId::Associated(associated) => StableStaticDomainDeclarationRef::Associated(StableAssociatedStaticDomainDeclarationRef {
+            owner: to_stable_declaration_with_context(&associated.owner, context),
+            name: associated.name.clone(),
+        }),
     }
 }
 
@@ -134,9 +132,7 @@ fn canonical_selector(text: &str) -> Result<Selector, String> {
 pub fn to_portable_owner(owner: &DocumentationOwnerId, context: &StableIdentityContext<'_>) -> Option<PortableDocumentationOwnerV1> {
     Some(match owner {
         DocumentationOwnerId::Module(module) => PortableDocumentationOwnerV1::Module(to_stable_module_with_context(module, context)),
-        DocumentationOwnerId::Declaration(declaration) => {
-            PortableDocumentationOwnerV1::Declaration(to_stable_declaration_with_context(declaration, context))
-        }
+        DocumentationOwnerId::Declaration(declaration) => PortableDocumentationOwnerV1::Declaration(to_stable_declaration_with_context(declaration, context)),
         DocumentationOwnerId::Callable(callable) => PortableDocumentationOwnerV1::Callable(to_stable_callable_with_context(callable, context)),
         DocumentationOwnerId::Field(field) => PortableDocumentationOwnerV1::Field(to_stable_field_with_context(field, context)),
         DocumentationOwnerId::Variant(variant) => PortableDocumentationOwnerV1::Variant(to_stable_variant_with_context(variant, context)),
@@ -197,9 +193,10 @@ pub fn from_portable_owner(owner: &PortableDocumentationOwnerV1) -> Result<Optio
         PortableDocumentationOwnerV1::StaticCase(domain, selector) => {
             DocumentationOwnerId::StaticCase(StaticCaseId::with_selector(domain_from_stable(domain)?, canonical_selector(selector)?))
         }
-        PortableDocumentationOwnerV1::AssociatedType(requirement) => {
-            DocumentationOwnerId::AssociatedType(AssociatedTypeRequirementId::new(from_stable_declaration(&requirement.owner)?, requirement.index))
-        }
+        PortableDocumentationOwnerV1::AssociatedType(requirement) => DocumentationOwnerId::AssociatedType(AssociatedTypeRequirementId::new(
+            from_stable_declaration(&requirement.owner)?,
+            requirement.index,
+        )),
         PortableDocumentationOwnerV1::TypeMember(member) => DocumentationOwnerId::TypeMember(TypeMemberDeclarationId::new(
             from_stable_declaration(&member.owner)?,
             if member.selector.as_ref() == SUBSCRIPT_SELECTOR {

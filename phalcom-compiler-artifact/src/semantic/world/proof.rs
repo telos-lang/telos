@@ -335,10 +335,9 @@ impl ProofValidator<'_> {
             .transpose()
     }
     fn variant(&self, variant: &StableVariantRef) -> Result<(), ArtifactError> {
-        if self
-            .world
-            .is_some_and(|world| !world.structural.is_upstream(&variant.owner) && !world.structural.variant_contracts().iter().any(|row| &row.variant == variant))
-        {
+        if self.world.is_some_and(|world| {
+            !world.structural.is_upstream(&variant.owner) && !world.structural.variant_contracts().iter().any(|row| &row.variant == variant)
+        }) {
             return Err(invalid("callable proof variant owner is absent"));
         }
         Ok(())
@@ -389,7 +388,7 @@ impl ProofValidator<'_> {
     }
     fn reason(&self, reason: &CallableBlockReasonV1) -> Result<(), ArtifactError> {
         self.world
-            .map_or(Ok(()), |world| validate_callable_block_reason(reason, &world.type_graph, self.limits))
+            .map_or(Ok(()), |world| validate_callable_block_reason(reason, world.type_graph, self.limits))
     }
     fn knowledge(&mut self, knowledge: &TypeKnowledgeV1) -> Result<(), ArtifactError> {
         if let TypeKnowledgeV1::Known { ty, provenance, .. } = knowledge {
@@ -630,10 +629,10 @@ impl ProofValidator<'_> {
                         if let Some(world) = self.world {
                             if !world.structural.is_upstream(&field.variant.owner)
                                 && !world
-                                .structural
-                                .variant_contracts()
-                                .iter()
-                                .any(|variant| variant.variant == field.variant && (field.field as usize) < variant.fields.len())
+                                    .structural
+                                    .variant_contracts()
+                                    .iter()
+                                    .any(|variant| variant.variant == field.variant && (field.field as usize) < variant.fields.len())
                             {
                                 return Err(invalid("callable field pattern is absent from its variant"));
                             }

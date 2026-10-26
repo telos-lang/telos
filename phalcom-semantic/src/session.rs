@@ -207,7 +207,10 @@ fn immutable_module_static_bindings(
     for snapshot in authority.snapshots() {
         for (module, index) in snapshot.module_static_bindings.iter() {
             let previous = bindings.insert(module.clone(), Arc::clone(index));
-            assert!(previous.is_none(), "immutable semantic generations overlap module static-binding ownership: {module}");
+            assert!(
+                previous.is_none(),
+                "immutable semantic generations overlap module static-binding ownership: {module}"
+            );
         }
     }
     bindings
@@ -891,15 +894,11 @@ impl SemanticWorkspaceSession {
             return Err(ResumeRejected("prior source owners do not cover the semantic world".into()));
         }
         let provider = phalcom_modules::UniverseSourceProvider::new();
-        let baseline = crate::canonical_baseline::CanonicalUniverseSemanticBaseline::build_with_store(
-            provider,
-            image.snapshot().store.fork_from_baseline(),
-        );
+        let baseline = crate::canonical_baseline::CanonicalUniverseSemanticBaseline::build_with_store(provider, image.snapshot().store.fork_from_baseline());
         let mut session = Self::from_baseline(&baseline, workspace);
         session.static_values = image.snapshot().static_values.clone();
         for (key, _) in image.query_image().entries() {
-            if crate::canonical_image::canonical_query_persistence(key.kind())
-                != crate::canonical_image::CanonicalQueryPersistence::EligibleStructural
+            if crate::canonical_image::canonical_query_persistence(key.kind()) != crate::canonical_image::CanonicalQueryPersistence::EligibleStructural
                 || matches!(key, QueryKey::ParsedModule(_))
             {
                 return Err(ResumeRejected(format!("query is not persistable: {key:?}")));
@@ -936,7 +935,13 @@ impl SemanticWorkspaceSession {
             .filter(|(module, _)| module.project.is_universe())
             .map(|(module, diagnostics)| (module.clone(), diagnostics.to_vec()))
             .collect();
-        let alias_forms = Arc::new(snapshot.type_aliases.iter().map(|(declaration, alias)| (declaration.clone(), alias.form)).collect());
+        let alias_forms = Arc::new(
+            snapshot
+                .type_aliases
+                .iter()
+                .map(|(declaration, alias)| (declaration.clone(), alias.form))
+                .collect(),
+        );
         let snapshot = snapshot.clone();
         let external_modules: Arc<dyn phalcom_modules::ExternalModuleAuthority> = image.modules().clone();
         Self {
@@ -1005,12 +1010,7 @@ impl SemanticWorkspaceSession {
     pub fn from_external_artifact_base(workspace: WorkspaceId, seed: Arc<ExternalSemanticSessionSeed>) -> Self {
         let provider = phalcom_modules::UniverseSourceProvider::new();
         let external_modules: Arc<dyn phalcom_modules::ExternalModuleAuthority> = seed.modules().clone();
-        let alias_forms = Arc::new(
-            seed.type_aliases
-                .iter()
-                .map(|(declaration, alias)| (declaration.clone(), alias.form))
-                .collect(),
-        );
+        let alias_forms = Arc::new(seed.type_aliases.iter().map(|(declaration, alias)| (declaration.clone(), alias.form)).collect());
         Self {
             workspace,
             module_session: WorkspaceModuleSession::with_external_modules(Arc::clone(&external_modules)),
@@ -1481,8 +1481,9 @@ impl SemanticWorkspaceSession {
         let mut invalidated_keys = BTreeSet::new();
         let mut callable_dispositions = BTreeMap::new();
         let previous_snapshot = self.last_snapshot.clone();
-        let previous_snapshot_is_immutable_base =
-            previous_snapshot.as_ref().is_some_and(|snapshot| snapshot_is_immutable_authority(&self.db, snapshot));
+        let previous_snapshot_is_immutable_base = previous_snapshot
+            .as_ref()
+            .is_some_and(|snapshot| snapshot_is_immutable_authority(&self.db, snapshot));
         let previous_field_lifecycle_fingerprints = self.field_lifecycle_fingerprints.clone();
         let previous_module_diagnostics = self.module_diagnostics.clone();
         let current_module_diagnostics = input.diagnostics.clone();
@@ -1623,7 +1624,11 @@ impl SemanticWorkspaceSession {
         for field in &contribution_delta.field_signatures_removed {
             self.db.retire_query(&QueryKey::FieldSignature(field.clone()));
         }
-        for callable in contribution_delta.callable_bodies_removed.iter().chain(&contribution_delta.callable_signatures_removed) {
+        for callable in contribution_delta
+            .callable_bodies_removed
+            .iter()
+            .chain(&contribution_delta.callable_signatures_removed)
+        {
             self.db.retire_query(&QueryKey::CallableBody(callable.clone()));
             self.db.retire_query(&QueryKey::AdvisoryCallable(callable.clone()));
             self.db.retire_query(&QueryKey::SourceFormalAttachment(callable.clone()));
@@ -2865,15 +2870,16 @@ impl SemanticWorkspaceSession {
         // checking any alias or source type-member signature. Checked member
         // products are added to the resolver independently as the signature
         // dependency scheduler makes them available.
-        let mut associated_surfaces_table = previous_snapshot
-            .as_ref()
-            .map_or_else(|| self.base_associated_surfaces.clone(), |snapshot| {
+        let mut associated_surfaces_table = previous_snapshot.as_ref().map_or_else(
+            || self.base_associated_surfaces.clone(),
+            |snapshot| {
                 if previous_snapshot_is_immutable_base {
                     AssociatedFamilyTable::with_parent(snapshot.associated_surfaces.clone())
                 } else {
                     (*snapshot.associated_surfaces).clone()
                 }
-            });
+            },
+        );
         let mut type_member_declarations_table = previous_snapshot.as_ref().map_or_else(
             || {
                 self.base_type_member_declarations
@@ -2927,10 +2933,12 @@ impl SemanticWorkspaceSession {
         resolver.update_associated_type_members(&associated_surfaces_table, &type_member_declarations_table);
         // Case identity is structural source authority. Publish it before the
         // alias/header/member signature scheduler reads any annotation.
-        let mut static_case_catalogs = self
-            .external_seed
-            .as_ref()
-            .map_or_else(BTreeMap::new, |seed| seed.static_case_catalogs.iter().map(|(id, product)| (id.clone(), Arc::clone(product))).collect());
+        let mut static_case_catalogs = self.external_seed.as_ref().map_or_else(BTreeMap::new, |seed| {
+            seed.static_case_catalogs
+                .iter()
+                .map(|(id, product)| (id.clone(), Arc::clone(product)))
+                .collect()
+        });
         for (module_id, shard) in &self.semantic_structure_shards {
             let mut candidates = BTreeMap::<crate::identity::StaticDomainDeclarationId, Vec<&phalcom_ast::ast::AlgebraicDef>>::new();
             for statement in &shard.source.program.statements {
@@ -3013,55 +3021,50 @@ impl SemanticWorkspaceSession {
         }
         resolver.update_static_case_signatures(&static_case_signatures_table);
         let mut blocked_declarations = BTreeSet::new();
-        let mut type_aliases = previous_snapshot
-            .as_ref()
-            .map_or_else(
-                || {
-                    self.external_seed
-                        .as_ref()
-                        .map_or_else(TypeAliasTable::new, |seed| TypeAliasTable::with_parent(Arc::clone(&seed.type_aliases)))
-                },
-                |snapshot| {
-                    if previous_snapshot_is_immutable_base {
-                        TypeAliasTable::with_parent(snapshot.type_aliases.clone())
-                    } else {
-                        (*snapshot.type_aliases).clone()
-                    }
-                },
-            );
-        let mut static_definitions_table = previous_snapshot
-            .as_ref()
-            .map_or_else(
-                || {
-                    self.external_seed
-                        .as_ref()
-                        .map_or_else(StaticDefinitionTable::new, |seed| StaticDefinitionTable::with_parent(Arc::clone(&seed.static_definitions)))
-                },
-                |snapshot| {
-                    if previous_snapshot_is_immutable_base {
-                        StaticDefinitionTable::with_parent(snapshot.static_definitions.clone())
-                    } else {
-                        (*snapshot.static_definitions).clone()
-                    }
-                },
-            );
-        let mut static_constants_table = previous_snapshot
-            .as_ref()
-            .map_or_else(
-                || {
-                    self.external_seed.as_ref().map_or_else(
-                        crate::static_constant::StaticConstantTable::new,
-                        |seed| crate::static_constant::StaticConstantTable::with_parent(Arc::clone(&seed.static_constants)),
-                    )
-                },
-                |snapshot| {
-                    if previous_snapshot_is_immutable_base {
-                        crate::static_constant::StaticConstantTable::with_parent(snapshot.static_constants.clone())
-                    } else {
-                        (*snapshot.static_constants).clone()
-                    }
-                },
-            );
+        let mut type_aliases = previous_snapshot.as_ref().map_or_else(
+            || {
+                self.external_seed
+                    .as_ref()
+                    .map_or_else(TypeAliasTable::new, |seed| TypeAliasTable::with_parent(Arc::clone(&seed.type_aliases)))
+            },
+            |snapshot| {
+                if previous_snapshot_is_immutable_base {
+                    TypeAliasTable::with_parent(snapshot.type_aliases.clone())
+                } else {
+                    (*snapshot.type_aliases).clone()
+                }
+            },
+        );
+        let mut static_definitions_table = previous_snapshot.as_ref().map_or_else(
+            || {
+                self.external_seed.as_ref().map_or_else(StaticDefinitionTable::new, |seed| {
+                    StaticDefinitionTable::with_parent(Arc::clone(&seed.static_definitions))
+                })
+            },
+            |snapshot| {
+                if previous_snapshot_is_immutable_base {
+                    StaticDefinitionTable::with_parent(snapshot.static_definitions.clone())
+                } else {
+                    (*snapshot.static_definitions).clone()
+                }
+            },
+        );
+        let mut static_constants_table = previous_snapshot.as_ref().map_or_else(
+            || {
+                self.external_seed
+                    .as_ref()
+                    .map_or_else(crate::static_constant::StaticConstantTable::new, |seed| {
+                        crate::static_constant::StaticConstantTable::with_parent(Arc::clone(&seed.static_constants))
+                    })
+            },
+            |snapshot| {
+                if previous_snapshot_is_immutable_base {
+                    crate::static_constant::StaticConstantTable::with_parent(snapshot.static_constants.clone())
+                } else {
+                    (*snapshot.static_constants).clone()
+                }
+            },
+        );
         for module in &structural_recomputed_modules {
             static_constants_table.remove_module(module);
         }
@@ -3097,10 +3100,7 @@ impl SemanticWorkspaceSession {
             alias_sources
                 .iter()
                 .filter(|(declaration, (module_id, _))| {
-                    !current_modules.contains(module_id)
-                        && static_definitions_table
-                            .get(declaration)
-                            .is_some_and(|product| !product.diagnostics.is_empty())
+                    !current_modules.contains(module_id) && static_definitions_table.get(declaration).is_some_and(|product| !product.diagnostics.is_empty())
                 })
                 .map(|(declaration, _)| declaration.clone())
                 .collect::<Vec<_>>(),
@@ -4192,10 +4192,9 @@ impl SemanticWorkspaceSession {
                 }
             })
             .unwrap_or_else(|| {
-                self.external_seed.as_ref().map_or_else(
-                    crate::traits::TraitHeaderTable::default,
-                    |seed| crate::traits::TraitHeaderTable::with_parent(Arc::clone(&seed.trait_headers)),
-                )
+                self.external_seed.as_ref().map_or_else(crate::traits::TraitHeaderTable::default, |seed| {
+                    crate::traits::TraitHeaderTable::with_parent(Arc::clone(&seed.trait_headers))
+                })
             });
         // Trait headers are source-owned formal products. A structural
         // replacement or module removal retires every prior trait contract
@@ -4281,9 +4280,9 @@ impl SemanticWorkspaceSession {
                 }
             })
             .unwrap_or_else(|| {
-                self.external_seed
-                    .as_ref()
-                    .map_or_else(TraitSurfaceTable::default, |seed| TraitSurfaceTable::with_parent(Arc::clone(&seed.trait_surfaces)))
+                self.external_seed.as_ref().map_or_else(TraitSurfaceTable::default, |seed| {
+                    TraitSurfaceTable::with_parent(Arc::clone(&seed.trait_surfaces))
+                })
             });
         // Recomputed modules must not retain deleted trait surfaces. Retaining
         // one would allow its default-member signatures to be reintroduced
@@ -4618,57 +4617,54 @@ impl SemanticWorkspaceSession {
         }
 
         // 6. Materialize compatibility dispatch/signature tables from DB-owned formal products.
-        let mut dispatch = previous_snapshot
-            .as_ref()
-            .map_or_else(|| self.base_dispatch.clone(), |snapshot| {
+        let mut dispatch = previous_snapshot.as_ref().map_or_else(
+            || self.base_dispatch.clone(),
+            |snapshot| {
                 if previous_snapshot_is_immutable_base {
                     SurfaceDispatchResolver::with_parent(snapshot.dispatch.clone())
                 } else {
                     (*snapshot.dispatch).clone()
                 }
-            });
-        let mut callable_signatures = previous_snapshot
-            .as_ref()
-            .map_or_else(|| self.base_callable_signatures.clone(), |snapshot| {
+            },
+        );
+        let mut callable_signatures = previous_snapshot.as_ref().map_or_else(
+            || self.base_callable_signatures.clone(),
+            |snapshot| {
                 if previous_snapshot_is_immutable_base {
                     CallableSignatureTable::with_parent(snapshot.callable_signatures.clone())
                 } else {
                     (*snapshot.callable_signatures).clone()
                 }
-            });
-        let mut callable_definitions = previous_snapshot
-            .as_ref()
-            .map_or_else(
-                || {
-                    self.external_seed.as_ref().map_or_else(
-                        crate::parent_map::ParentMap::default,
-                        |seed| crate::parent_map::ParentMap::with_parent(Arc::clone(&seed.callable_definitions)),
-                    )
-                },
-                |snapshot| {
-                    if previous_snapshot_is_immutable_base {
-                        crate::parent_map::ParentMap::with_parent(snapshot.callable_definitions.clone())
-                    } else {
-                        (*snapshot.callable_definitions).clone()
-                    }
-                },
-            );
-        let mut field_signatures = previous_snapshot
-            .as_ref()
-            .map_or_else(
-                || {
-                    self.external_seed
-                        .as_ref()
-                        .map_or_else(FieldSignatureTable::new, |seed| FieldSignatureTable::with_parent(Arc::clone(&seed.field_signatures)))
-                },
-                |snapshot| {
-                    if previous_snapshot_is_immutable_base {
-                        FieldSignatureTable::with_parent(snapshot.field_signatures.clone())
-                    } else {
-                        (*snapshot.field_signatures).clone()
-                    }
-                },
-            );
+            },
+        );
+        let mut callable_definitions = previous_snapshot.as_ref().map_or_else(
+            || {
+                self.external_seed.as_ref().map_or_else(crate::parent_map::ParentMap::default, |seed| {
+                    crate::parent_map::ParentMap::with_parent(Arc::clone(&seed.callable_definitions))
+                })
+            },
+            |snapshot| {
+                if previous_snapshot_is_immutable_base {
+                    crate::parent_map::ParentMap::with_parent(snapshot.callable_definitions.clone())
+                } else {
+                    (*snapshot.callable_definitions).clone()
+                }
+            },
+        );
+        let mut field_signatures = previous_snapshot.as_ref().map_or_else(
+            || {
+                self.external_seed.as_ref().map_or_else(FieldSignatureTable::new, |seed| {
+                    FieldSignatureTable::with_parent(Arc::clone(&seed.field_signatures))
+                })
+            },
+            |snapshot| {
+                if previous_snapshot_is_immutable_base {
+                    FieldSignatureTable::with_parent(snapshot.field_signatures.clone())
+                } else {
+                    (*snapshot.field_signatures).clone()
+                }
+            },
+        );
         // Rebuilt witnesses usually keep their identity, so discard only their
         // own state. Retiring would cascade through every client and destroy
         // reusable evidence; clients instead fail dependency validation if a
@@ -5112,10 +5108,9 @@ impl SemanticWorkspaceSession {
         // attribute expansion owns these identities.
         let mut constructor_initializations = previous_snapshot.as_ref().map_or_else(
             || {
-                self.external_seed.as_ref().map_or_else(
-                    ConstructorInitializationTable::default,
-                    |seed| ConstructorInitializationTable::with_parent(Arc::clone(&seed.constructor_initializations)),
-                )
+                self.external_seed.as_ref().map_or_else(ConstructorInitializationTable::default, |seed| {
+                    ConstructorInitializationTable::with_parent(Arc::clone(&seed.constructor_initializations))
+                })
             },
             |snapshot| {
                 if previous_snapshot_is_immutable_base {
@@ -5355,33 +5350,36 @@ impl SemanticWorkspaceSession {
             }
         }
         // 6b. Compile and publish data declarations, enum declarations, associated surfaces, and closed-enum requirements.
-        let mut data_semantics = previous_snapshot
-            .as_ref()
-            .map_or_else(|| self.base_data_semantics.clone(), |snapshot| {
+        let mut data_semantics = previous_snapshot.as_ref().map_or_else(
+            || self.base_data_semantics.clone(),
+            |snapshot| {
                 if previous_snapshot_is_immutable_base {
                     DataSemanticTable::with_parent(snapshot.data_semantics.clone())
                 } else {
                     (*snapshot.data_semantics).clone()
                 }
-            });
-        let mut enum_semantics = previous_snapshot
-            .as_ref()
-            .map_or_else(|| self.base_enum_semantics.clone(), |snapshot| {
+            },
+        );
+        let mut enum_semantics = previous_snapshot.as_ref().map_or_else(
+            || self.base_enum_semantics.clone(),
+            |snapshot| {
                 if previous_snapshot_is_immutable_base {
                     EnumSemanticTable::with_parent(snapshot.enum_semantics.clone())
                 } else {
                     (*snapshot.enum_semantics).clone()
                 }
-            });
-        let mut enum_requirements_table = previous_snapshot
-            .as_ref()
-            .map_or_else(|| self.base_enum_requirements.clone(), |snapshot| {
+            },
+        );
+        let mut enum_requirements_table = previous_snapshot.as_ref().map_or_else(
+            || self.base_enum_requirements.clone(),
+            |snapshot| {
                 if previous_snapshot_is_immutable_base {
                     EnumRequirementTable::with_parent(snapshot.enum_requirements.clone())
                 } else {
                     (*snapshot.enum_requirements).clone()
                 }
-            });
+            },
+        );
         let mut associated_static_domains_table = previous_snapshot.as_ref().map_or_else(
             || {
                 self.external_seed
@@ -5519,10 +5517,9 @@ impl SemanticWorkspaceSession {
                 }
             })
             .unwrap_or_else(|| {
-                self.external_seed.as_ref().map_or_else(
-                    crate::impls::ConformanceIndex::default,
-                    |seed| crate::impls::ConformanceIndex::with_parent(Arc::clone(&seed.conformance_index)),
-                )
+                self.external_seed.as_ref().map_or_else(crate::impls::ConformanceIndex::default, |seed| {
+                    crate::impls::ConformanceIndex::with_parent(Arc::clone(&seed.conformance_index))
+                })
             });
         let mut conformance_witness_plans = previous_snapshot
             .as_ref()
@@ -5534,10 +5531,9 @@ impl SemanticWorkspaceSession {
                 }
             })
             .unwrap_or_else(|| {
-                self.external_seed.as_ref().map_or_else(
-                    crate::impls::ConformanceWitnessPlans::default,
-                    |seed| crate::impls::ConformanceWitnessPlans::with_parent(Arc::clone(&seed.conformance_witness_plans)),
-                )
+                self.external_seed.as_ref().map_or_else(crate::impls::ConformanceWitnessPlans::default, |seed| {
+                    crate::impls::ConformanceWitnessPlans::with_parent(Arc::clone(&seed.conformance_witness_plans))
+                })
             });
         let previous_conformance_plan_fingerprints = conformance_witness_plans
             .iter()
@@ -5558,10 +5554,11 @@ impl SemanticWorkspaceSession {
                 }
             })
             .unwrap_or_else(|| {
-                self.external_seed.as_ref().map_or_else(
-                    crate::derived_conformance::DerivedConformanceRuleIndex::default,
-                    |seed| crate::derived_conformance::DerivedConformanceRuleIndex::with_parent(Arc::clone(&seed.derived_conformance_rules)),
-                )
+                self.external_seed
+                    .as_ref()
+                    .map_or_else(crate::derived_conformance::DerivedConformanceRuleIndex::default, |seed| {
+                        crate::derived_conformance::DerivedConformanceRuleIndex::with_parent(Arc::clone(&seed.derived_conformance_rules))
+                    })
             });
         for module in structural_work_modules.iter().chain(removed_modules.iter()) {
             conformance_index.remove_source(module);
@@ -6947,7 +6944,7 @@ impl SemanticWorkspaceSession {
                     }
                     let previous_computation_revision = self.db.query_state(&query_key).and_then(|state| state.revision());
                     let formal_inputs = FormalQueryInputs {
-            static_values: &self.static_values,
+                        static_values: &self.static_values,
                         sources: &retained_sources,
                         source_resolution_input,
                         linked_component_product,
@@ -7105,7 +7102,7 @@ impl SemanticWorkspaceSession {
                                 let query_key = QueryKey::CallableBody(callable_id.clone());
 
                                 let formal_inputs = FormalQueryInputs {
-            static_values: &self.static_values,
+                                    static_values: &self.static_values,
                                     sources: &retained_sources,
                                     source_resolution_input,
                                     linked_component_product,
@@ -7284,7 +7281,7 @@ impl SemanticWorkspaceSession {
                                 };
                                 let query_key = QueryKey::CallableBody(callable.clone());
                                 let formal_inputs = FormalQueryInputs {
-            static_values: &self.static_values,
+                                    static_values: &self.static_values,
                                     sources: &retained_sources,
                                     source_resolution_input,
                                     linked_component_product,
@@ -7523,7 +7520,7 @@ impl SemanticWorkspaceSession {
                                 let query_key = QueryKey::CallableBody(callable_id.clone());
 
                                 let formal_inputs = FormalQueryInputs {
-            static_values: &self.static_values,
+                                    static_values: &self.static_values,
                                     sources: &retained_sources,
                                     source_resolution_input,
                                     linked_component_product,
@@ -7652,7 +7649,7 @@ impl SemanticWorkspaceSession {
             let callable_signature_snapshot = callable_signatures.clone();
             let is_constructor = callable_signatures.get_for_body(&callable).is_some_and(|signature| signature.is_constructor());
             let formal_inputs = FormalQueryInputs {
-            static_values: &self.static_values,
+                static_values: &self.static_values,
                 sources: &retained_sources,
                 source_resolution_input,
                 linked_component_product,
@@ -7757,7 +7754,7 @@ impl SemanticWorkspaceSession {
                 callable_signatures: Some(&reanalysis_signature_snapshot),
             };
             let reanalysis_formal_inputs = FormalQueryInputs {
-            static_values: &self.static_values,
+                static_values: &self.static_values,
                 sources: &retained_sources,
                 source_resolution_input,
                 linked_component_product,
@@ -7918,7 +7915,7 @@ impl SemanticWorkspaceSession {
                 callable_signatures: Some(&reanalysis_signature_snapshot),
             };
             let formal_inputs = FormalQueryInputs {
-            static_values: &self.static_values,
+                static_values: &self.static_values,
                 sources: &retained_sources,
                 source_resolution_input,
                 linked_component_product,
@@ -8390,8 +8387,10 @@ impl SemanticWorkspaceSession {
             sources: &input.sources,
             universe_source_provider: &self.universe_source_provider,
             include_workspace_source_semantics: self.product_request.source_semantics != SourceSemanticLevel::None,
-            include_canonical_source_semantics: self.product_request.source_semantics == SourceSemanticLevel::Full && self.db.immutable_query_authority().is_none(),
-            include_canonical_presentation_sources: self.product_request.presentation == PresentationLevel::Full && self.db.immutable_query_authority().is_none(),
+            include_canonical_source_semantics: self.product_request.source_semantics == SourceSemanticLevel::Full
+                && self.db.immutable_query_authority().is_none(),
+            include_canonical_presentation_sources: self.product_request.presentation == PresentationLevel::Full
+                && self.db.immutable_query_authority().is_none(),
             callable_analyses: &callable_analyses,
             callable_signatures: &callable_signatures,
             import_products: &input.import_products,
@@ -8704,7 +8703,8 @@ impl SemanticWorkspaceSession {
             };
             let definition = &definition_product.definition;
             let module_binding_fingerprint = module_bindings.product_fingerprint(&self.store);
-            let input_fingerprint = crate::db::fingerprint::checked_static_body_source_input_fingerprint(definition, Some(module_binding_fingerprint), &self.store);
+            let input_fingerprint =
+                crate::db::fingerprint::checked_static_body_source_input_fingerprint(definition, Some(module_binding_fingerprint), &self.store);
             let body_id = crate::static_definition::StaticBodyId(definition_id.clone());
             let checked_body = if let Some(cached) = crate::db::query::cached_checked_static_body(&mut self.db, &body_id, input_fingerprint) {
                 cached
@@ -8742,7 +8742,15 @@ impl SemanticWorkspaceSession {
                     module_bindings,
                     &static_intrinsics,
                 ));
-                match crate::db::query::query_checked_static_body(&mut self.db, checked, &FormalQueryInputs { static_values: &self.static_values, ..static_body_formal_inputs }, Arc::make_mut(&mut self.store)) {
+                match crate::db::query::query_checked_static_body(
+                    &mut self.db,
+                    checked,
+                    &FormalQueryInputs {
+                        static_values: &self.static_values,
+                        ..static_body_formal_inputs
+                    },
+                    Arc::make_mut(&mut self.store),
+                ) {
                     QueryOutcome::Ready(product) => product,
                     QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
                     QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
@@ -8759,18 +8767,32 @@ impl SemanticWorkspaceSession {
                     .canonical_program
                     .as_ref()
                     .filter(|program| {
-                        program.input_fingerprint == checked_body.input_fingerprint && program.module_binding_fingerprint == checked_body.module_binding_fingerprint
+                        program.input_fingerprint == checked_body.input_fingerprint
+                            && program.module_binding_fingerprint == checked_body.module_binding_fingerprint
                     })
                     .cloned();
                 match reusable {
                     Some(program) => Some(program),
-                    None => match crate::static_definition::CanonicalStaticProgram::from_checked_body(&checked_body, Arc::make_mut(&mut self.static_values), &self.store) {
+                    None => match crate::static_definition::CanonicalStaticProgram::from_checked_body(
+                        &checked_body,
+                        Arc::make_mut(&mut self.static_values),
+                        &self.store,
+                    ) {
                         Ok(program) => Some(Arc::new(program)),
                         // A body already blocked by a user-facing error has no executable
                         // form. Its published diagnostic is the outcome, not the lowering failure.
-                        Err(_) if checked_body.diagnostics.iter().any(|diagnostic| diagnostic.severity == crate::diagnostic::DiagnosticSeverity::Error) => None,
+                        Err(_)
+                            if checked_body
+                                .diagnostics
+                                .iter()
+                                .any(|diagnostic| diagnostic.severity == crate::diagnostic::DiagnosticSeverity::Error) =>
+                        {
+                            None
+                        }
                         Err(error) => {
-                            return Err(QueryOutcome::Failed(format!("failed to publish canonical static program for {definition_id:?}: {error:?}")));
+                            return Err(QueryOutcome::Failed(format!(
+                                "failed to publish canonical static program for {definition_id:?}: {error:?}"
+                            )));
                         }
                     },
                 }
@@ -8839,7 +8861,8 @@ impl SemanticWorkspaceSession {
                                     knowledge.ty()
                                 });
                             let annotation = binding.annotation.as_ref();
-                            let input_fingerprint = crate::db::fingerprint::static_constant_input_fingerprint(&id, initializer, annotation, expected_type, &self.store);
+                            let input_fingerprint =
+                                crate::db::fingerprint::static_constant_input_fingerprint(&id, initializer, annotation, expected_type, &self.store);
                             constant_declarations.insert(
                                 id.clone(),
                                 ConstantDeclInfo {
@@ -9138,7 +9161,10 @@ impl SemanticWorkspaceSession {
                         &mut self.db,
                         product,
                         &self.static_values,
-                        &FormalQueryInputs { static_values: &self.static_values, ..static_body_formal_inputs },
+                        &FormalQueryInputs {
+                            static_values: &self.static_values,
+                            ..static_body_formal_inputs
+                        },
                         Arc::make_mut(&mut self.store),
                     ) {
                         QueryOutcome::Ready(p) => p,
@@ -9383,7 +9409,10 @@ impl SemanticWorkspaceSession {
                         &mut self.db,
                         product,
                         &self.static_values,
-                        &FormalQueryInputs { static_values: &self.static_values, ..static_body_formal_inputs },
+                        &FormalQueryInputs {
+                            static_values: &self.static_values,
+                            ..static_body_formal_inputs
+                        },
                         Arc::make_mut(&mut self.store),
                     ) {
                         QueryOutcome::Ready(p) => p,
@@ -9541,11 +9570,7 @@ impl SemanticWorkspaceSession {
         snapshot_obj = snapshot_obj.with_trait_dispatch_index(Arc::new(trait_dispatch_index));
         snapshot_obj = snapshot_obj.with_presentation_sources(Arc::new(presentation_sources));
         let documentation_index = if self.product_request.presentation == PresentationLevel::Full {
-            let index = crate::documentation::DocumentationIndex::build_from_sources(
-                &retained_sources,
-                &source_index,
-                &snapshot_obj.callable_signatures,
-            );
+            let index = crate::documentation::DocumentationIndex::build_from_sources(&retained_sources, &source_index, &snapshot_obj.callable_signatures);
             Arc::new(index)
         } else {
             Arc::new(crate::documentation::DocumentationIndex::new())

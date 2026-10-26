@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 #[derive(Clone, Debug)]
 enum BinaryWriterSink {
     Buffer(Vec<u8>),
-    Digest(ArtifactHasher),
+    Digest(Box<ArtifactHasher>),
 }
 
 /// Streaming little-endian serializer.
@@ -60,7 +60,7 @@ impl BinaryWriter {
     /// under the supplied artifact domain.
     pub fn digest(domain: &str) -> Self {
         Self {
-            sink: BinaryWriterSink::Digest(ArtifactHasher::new_domain(domain)),
+            sink: BinaryWriterSink::Digest(Box::new(ArtifactHasher::new_domain(domain))),
             len: 0,
             project_inventory: None,
         }
@@ -174,7 +174,7 @@ impl BinaryWriter {
 
     pub fn into_digest(self) -> ArtifactDigest {
         match self.sink {
-            BinaryWriterSink::Digest(hasher) => hasher.finalize(),
+            BinaryWriterSink::Digest(hasher) => (*hasher).finalize(),
             BinaryWriterSink::Buffer(_) => panic!("buffer BinaryWriter has no streaming digest"),
         }
     }

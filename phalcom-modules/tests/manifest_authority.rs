@@ -110,7 +110,11 @@ fn copied_universe_manifest_elsewhere_stays_ordinary_and_is_rejected() {
     let directory = std::env::temp_dir().join(format!("phalcom-manifest-authority-{}", std::process::id()));
     std::fs::create_dir_all(&directory).expect("temporary package directory");
     let manifest = directory.join("Archon.toml");
-    std::fs::write(&manifest, "[package]\nname = \"universe\"\nnamespace = \"universe\"\nversion = \"0.1.0\"\n\n[lib]\n").expect("write spoof manifest");
+    std::fs::write(
+        &manifest,
+        "[package]\nname = \"universe\"\nnamespace = \"universe\"\nversion = \"0.1.0\"\n\n[lib]\n",
+    )
+    .expect("write spoof manifest");
 
     assert_eq!(manifest_authority_for(&manifest), ManifestAuthority::Ordinary);
     let result = Manifest::load_file(&manifest);

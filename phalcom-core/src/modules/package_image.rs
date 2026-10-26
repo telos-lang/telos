@@ -65,7 +65,8 @@ pub struct PackageCompilerImage {
     pub(crate) incremental_graph: Arc<phalcom_semantic::incremental::IncrementalQueryGraphV1>,
     pub(crate) identity_external_projects: Vec<StableProjectRef>,
     base_header: Arc<TeloscHeaderV2>,
-    base: Arc<ComposedArtifactSemanticBase>,
+    /// Keeps the composed external artifact authorities alive with this image.
+    _base: Arc<ComposedArtifactSemanticBase>,
     availability: Arc<phalcom_modules::AvailabilityContract>,
 }
 
@@ -320,10 +321,13 @@ impl PackageCompilerImage {
             runtime_modules,
             entry: entry.clone(),
         };
-        let _publishing_identity = phalcom_semantic::metadata::stable_identity::artifact_scope::ArtifactIdentityScope::enter(
-            projects.as_ref(), Some((project, identity.clone())),
-        );
-        let incremental_graph = Arc::new(phalcom_semantic::incremental::capture_incremental_graph(semantic_session.db(), projects.as_ref(), [0; 32]));
+        let _publishing_identity =
+            phalcom_semantic::metadata::stable_identity::artifact_scope::ArtifactIdentityScope::enter(projects.as_ref(), Some((project, identity.clone())));
+        let incremental_graph = Arc::new(phalcom_semantic::incremental::capture_incremental_graph(
+            semantic_session.db(),
+            projects.as_ref(),
+            [0; 32],
+        ));
         let compiled = ProgramCompiler::project_analyzed_for_package_image(
             &analyzed,
             &ProgramCompilationOptions::default(),
@@ -333,7 +337,8 @@ impl PackageCompilerImage {
         )?;
         drop(_publishing_identity);
         let metadata = compiled
-            .semantic_metadata.clone()
+            .semantic_metadata
+            .clone()
             .ok_or_else(|| PackageCompilerImageError::Metadata("package projection produced no metadata bundle".into()))?;
 
         Ok(Self {
@@ -356,7 +361,7 @@ impl PackageCompilerImage {
             incremental_graph,
             identity_external_projects,
             base_header,
-            base,
+            _base: base,
             availability,
         })
     }
@@ -365,16 +370,12 @@ impl PackageCompilerImage {
         &self.base_header
     }
 
-    pub(crate) fn base(&self) -> &Arc<ComposedArtifactSemanticBase> {
-        &self.base
-    }
-
     pub(crate) fn availability(&self) -> &Arc<phalcom_modules::AvailabilityContract> {
         &self.availability
     }
 }
 
-fn reject_owned_errors(snapshot: &SemanticSnapshot, scope: &ArtifactProjectionScope) -> Result<(), PackageCompilerImageError> {
+fn reject_owned_errors(snapshot: &Arc<SemanticSnapshot>, scope: &ArtifactProjectionScope) -> Result<(), PackageCompilerImageError> {
     let by_module = snapshot
         .diagnostics
         .iter()
@@ -386,7 +387,11 @@ fn reject_owned_errors(snapshot: &SemanticSnapshot, scope: &ArtifactProjectionSc
         .flatten()
         .any(|diagnostic| diagnostic.severity == phalcom_semantic::DiagnosticSeverity::Error);
     if has_errors {
-        return Err(ProgramCompileError::Semantic(ProgramSemanticDiagnostics { by_module, snapshot: None }).into());
+        return Err(ProgramCompileError::Semantic(ProgramSemanticDiagnostics {
+            by_module,
+            snapshot: Some(Arc::clone(snapshot)),
+        })
+        .into());
     }
     Ok(())
 }

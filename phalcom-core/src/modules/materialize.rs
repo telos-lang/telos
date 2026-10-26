@@ -934,12 +934,7 @@ impl VM {
             .ok_or_else(|| RuntimeError::Internal(format!("module {id} not found in registry")))?
             .object;
         let bindings = CompileBindings::from_executable_linked_program(&program.linked, id);
-        let closure = self
-            .compile_closure_as_with_bindings(obj_ref, source, crate::compiler::lib::UnitKind::File, bindings)
-            .inspect_err(|err| {
-                let source_id = self.heap.module(obj_ref).sources.len().saturating_sub(1) as u32;
-                self.compiler_error(err, obj_ref, source_id);
-            })?;
+        let closure = self.compile_closure_as_with_bindings(obj_ref, source, crate::compiler::lib::UnitKind::File, bindings)?;
         self.heap.module_mut(obj_ref).closure = Some(closure);
         Ok(closure)
     }

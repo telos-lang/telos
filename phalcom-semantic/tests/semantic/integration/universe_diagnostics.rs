@@ -78,9 +78,7 @@ class Probe {
     );
 
     assert!(
-        !snapshot
-            .all_diagnostics()
-            .any(|diagnostic| diagnostic.code == DiagnosticCode::ReturnMismatch),
+        !snapshot.all_diagnostics().any(|diagnostic| diagnostic.code == DiagnosticCode::ReturnMismatch),
         "non-fallthrough while true must not be checked as an implicit Unit return; diagnostics: {:#?}",
         snapshot.diagnostics
     );
@@ -101,9 +99,7 @@ class Probe {
     );
 
     assert!(
-        snapshot
-            .all_diagnostics()
-            .any(|diagnostic| diagnostic.code == DiagnosticCode::ReturnMismatch),
+        snapshot.all_diagnostics().any(|diagnostic| diagnostic.code == DiagnosticCode::ReturnMismatch),
         "a reachable break makes the loop complete normally, so the Unit tail must still be rejected; diagnostics: {:#?}",
         snapshot.diagnostics
     );
@@ -362,7 +358,6 @@ fn universe_scalar_associated_equality_rejects_contradiction_at_target_call() {
         "rejected scalar call must not publish specialization: {call:#?}"
     );
 }
-
 
 #[test]
 fn constructor_kinded_trait_arguments_are_accepted_in_conformance_heads() {

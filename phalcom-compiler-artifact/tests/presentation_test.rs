@@ -8,7 +8,9 @@ use phalcom_compiler_artifact::presentation::{
     PortableDocumentationRecordV1, PresentationSectionV1,
 };
 use phalcom_type_meta::allocation::AllocationBudget;
-use phalcom_type_meta::identity::{StableAssociatedStaticDomainDeclarationRef, StableDeclarationRef, StableModuleRef, StableProjectRef, StableStaticDomainDeclarationRef};
+use phalcom_type_meta::identity::{
+    StableAssociatedStaticDomainDeclarationRef, StableDeclarationRef, StableModuleRef, StableProjectRef, StableStaticDomainDeclarationRef,
+};
 
 fn module(path: &str) -> StableModuleRef {
     StableModuleRef {
@@ -64,7 +66,10 @@ fn decode(bytes: &[u8]) -> Result<PresentationSectionV1, phalcom_compiler_artifa
 
 fn sample_records() -> Vec<PortableDocumentationRecordV1> {
     vec![
-        record(PortableDocumentationOwnerV1::VariantFamily(declaration("m", "Shape"), "Circle".into()), "family"),
+        record(
+            PortableDocumentationOwnerV1::VariantFamily(declaration("m", "Shape"), "Circle".into()),
+            "family",
+        ),
         record(
             PortableDocumentationOwnerV1::StaticCase(
                 StableStaticDomainDeclarationRef::Associated(StableAssociatedStaticDomainDeclarationRef {
@@ -117,8 +122,12 @@ fn encoding_is_independent_of_record_input_order() {
     let mut reversed = forward.clone();
     reversed.reverse();
     let coverage = DocumentationCoverageV1::default();
-    let a = PresentationSectionV1::new(DocumentationRetentionV1::Public, coverage, forward).encode().unwrap();
-    let b = PresentationSectionV1::new(DocumentationRetentionV1::Public, coverage, reversed).encode().unwrap();
+    let a = PresentationSectionV1::new(DocumentationRetentionV1::Public, coverage, forward)
+        .encode()
+        .unwrap();
+    let b = PresentationSectionV1::new(DocumentationRetentionV1::Public, coverage, reversed)
+        .encode()
+        .unwrap();
     assert_eq!(a, b);
     let decoded = decode(&a).unwrap();
     let owners: Vec<_> = decoded.records.iter().map(|r| r.owner.clone()).collect();

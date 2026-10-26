@@ -1,9 +1,9 @@
 //! Query and invalidation execution metrics.
 
-use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Mutex;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::db::QueryKind;
 
@@ -123,7 +123,12 @@ impl QueryMetrics {
     /// provider whose result is then found reusable, so it measures work done
     /// before reuse (the ARTF003 S6 gate).
     pub fn record_provider_execution(&self, kind: QueryKind) {
-        *self.provider_executions.lock().unwrap_or_else(std::sync::PoisonError::into_inner).entry(kind).or_default() += 1;
+        *self
+            .provider_executions
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .entry(kind)
+            .or_default() += 1;
     }
 
     /// Snapshots provider body executions per query kind.

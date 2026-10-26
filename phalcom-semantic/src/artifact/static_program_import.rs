@@ -14,7 +14,7 @@ use crate::identity::{DataConstructorId, DeclarationId, VariantId};
 use crate::static_definition::{StaticApplicationId, StaticBodyId, StaticDefinitionSignature, StaticParameter};
 use crate::static_domain::StaticValueDomain;
 use crate::static_value::StaticValueRef;
-use crate::types::id::{TypeId, TypeParameterId};
+use crate::types::id::TypeId;
 use crate::types::parameter::GenericParameterMode;
 use phalcom_common::range::SourceRange;
 use phalcom_compiler_artifact::semantic::operational::{OperationalOpV1, OperationalTargetV1, StaticBinaryOpV1, StaticUnaryOpV1};

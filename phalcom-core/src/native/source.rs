@@ -345,8 +345,7 @@ impl NativeSourceIndex {
     }
 
     fn index_unit(&mut self, parsed: Arc<ParsedModuleUnit>) -> Result<(), String> {
-        let is_doc = parsed.program.preamble.metadata.iter().any(|attribute| attribute.name == "documentation")
-            || parsed.text.trim_start().starts_with("//!");
+        let is_doc = parsed.program.preamble.metadata.iter().any(|attribute| attribute.name == "documentation") || parsed.text.trim_start().starts_with("//!");
         self.census.modules.push(UniverseModuleRow {
             module: parsed.id.clone(),
             kind: parsed.kind,
@@ -964,10 +963,12 @@ mod tests {
                 .collect::<Vec<_>>(),
         ));
 
-        assert!(index
-            .initialization_order_from_roots(std::slice::from_ref(&module))
-            .expect_err("raw source import order cannot order a cycle")
-            .contains("initialization cycle"));
+        assert!(
+            index
+                .initialization_order_from_roots(std::slice::from_ref(&module))
+                .expect_err("raw source import order cannot order a cycle")
+                .contains("initialization cycle")
+        );
         let reachable = index
             .reachable_units_from_roots(std::slice::from_ref(&module))
             .expect("source closure traversal terminates across import cycles");

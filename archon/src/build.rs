@@ -84,7 +84,7 @@ pub enum BuildError {
         /// Package being compiled.
         package: String,
         /// Compiler failure.
-        error: PlanExecutionError,
+        error: Box<PlanExecutionError>,
     },
     /// An output could not be written.
     #[error("cannot write {path}: {error}")]
@@ -492,7 +492,7 @@ impl<'a> Builder<'a> {
         ))?;
         let compile = |error| BuildError::Compile {
             package: package.clone(),
-            error,
+            error: Box::new(error),
         };
         let state = self.graph.nodes[position].root_dir.join(".telos");
         build_package_artifact_incremental(
@@ -578,7 +578,7 @@ impl<'a> Builder<'a> {
         self.build_libraries(needed.clone(), PackageOrigin::Workspace)?;
         let compile = |error| BuildError::Compile {
             package: package.clone(),
-            error,
+            error: Box::new(error),
         };
         if request.action == BuildAction::Check {
             let plan = ValidatedBuildPlan::new(self.overlay_plan(BuildAction::Check, &request.target, OutputRequest::CheckOnly)?)?;
@@ -633,7 +633,10 @@ impl<'a> Builder<'a> {
         let artifact = match request.action {
             BuildAction::Check => {
                 let plan = ValidatedBuildPlan::new(self.plan(root, BuildAction::Check, &request.target, OutputRequest::CheckOnly, PackageOrigin::Workspace))?;
-                check_package(&plan, &self.toolchain.universe, &self.toolchain.limits).map_err(|error| BuildError::Compile { package, error })?;
+                check_package(&plan, &self.toolchain.universe, &self.toolchain.limits).map_err(|error| BuildError::Compile {
+                    package,
+                    error: Box::new(error),
+                })?;
                 None
             }
             action => {
@@ -658,7 +661,10 @@ impl<'a> Builder<'a> {
         let root = self.graph.root();
         let package = self.graph.nodes[root].manifest.package.name.to_string();
         let plan = ValidatedBuildPlan::new(self.plan(root, BuildAction::Check, target, OutputRequest::CheckOnly, PackageOrigin::Workspace))?;
-        document_package(&plan, &self.toolchain.universe, &self.toolchain.limits).map_err(|error| BuildError::Compile { package, error })
+        document_package(&plan, &self.toolchain.universe, &self.toolchain.limits).map_err(|error| BuildError::Compile {
+            package,
+            error: Box::new(error),
+        })
     }
 
     /// Extracts documentation for every package in the resolved production graph.
@@ -670,10 +676,16 @@ impl<'a> Builder<'a> {
             let target = crate::target::select_build_target(&node.manifest, None)?;
             let package = node.manifest.package.name.to_string();
             let version = node.manifest.package.version.to_string();
-            let origin = if position == self.graph.root() { PackageOrigin::Workspace } else { PackageOrigin::Path };
+            let origin = if position == self.graph.root() {
+                PackageOrigin::Workspace
+            } else {
+                PackageOrigin::Path
+            };
             let plan = ValidatedBuildPlan::new(self.plan(position, BuildAction::Check, &target, OutputRequest::CheckOnly, origin))?;
-            let documentation = document_package(&plan, &self.toolchain.universe, &self.toolchain.limits)
-                .map_err(|error| BuildError::Compile { package: package.clone(), error })?;
+            let documentation = document_package(&plan, &self.toolchain.universe, &self.toolchain.limits).map_err(|error| BuildError::Compile {
+                package: package.clone(),
+                error: Box::new(error),
+            })?;
             documents.push((package, version, documentation));
         }
         Ok(documents)

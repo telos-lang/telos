@@ -43,6 +43,7 @@ impl ImportedConditionalInherentAuthority {
         self.sets.iter().map(|set| set.members.len()).sum()
     }
 
+    #[allow(dead_code, reason = "ARTF001 T4 publishes relocated conditional-inherent authority with the semantic snapshot")]
     pub(crate) fn set(&self, target: &InherentImplTarget) -> Option<&ImportedConditionalInherentSet> {
         self.sets.binary_search_by(|set| set.target.cmp(target)).ok().map(|index| &self.sets[index])
     }

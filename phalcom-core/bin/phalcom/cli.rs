@@ -4,7 +4,6 @@ use clap::{Args, Parser, Subcommand, ValueHint};
 use phalcom_core::compiler::attributes::CompileMode;
 use phalcom_core::diagnostics::style::{ColorMode, RenderConfig};
 use phalcom_core::vm::VM;
-use serde::Serialize;
 use std::sync::Arc;
 use std::{fs, path::PathBuf};
 
@@ -206,22 +205,27 @@ pub fn cmd_artifact(command: ArtifactCommand) -> Result<()> {
             let state_dir = state
                 .or_else(phalcom_core::modules::universe_artifact_store::configured_universe_state_dir)
                 .unwrap_or_else(phalcom_core::modules::universe_artifact_store::configured_universe_state_path);
-            let report = phalcom_core::modules::universe_artifact_store::build_universe_artifact(
-                &state_dir,
-                &output,
-                fresh,
-                explain,
-            ).map_err(|error| anyhow::anyhow!("{error}"))?;
+            let report = phalcom_core::modules::universe_artifact_store::build_universe_artifact(&state_dir, &output, fresh, explain)
+                .map_err(|error| anyhow::anyhow!("{error}"))?;
             eprintln!("universe: {:?} (generation {})", report.disposition, report.generation);
         }
-        ArtifactCommand::Package { project, universe, dependencies, output } => {
+        ArtifactCommand::Package {
+            project,
+            universe,
+            dependencies,
+            output,
+        } => {
             let loaded = load_universe_telosc(&universe, &limits).map_err(|error| anyhow::anyhow!("{error}"))?;
             let dependencies = dependencies.iter().map(std::fs::read).collect::<Result<Vec<_>, _>>()?;
             let built = build_full_package_telosc(&project, &loaded, &dependencies, &limits).map_err(|error| anyhow::anyhow!("{error}"))?;
             write_full_package_telosc(&output, &loaded, &dependencies, &built).map_err(|error| anyhow::anyhow!("{error}"))?;
             eprintln!("wrote {} ({} bytes)", output.display(), built.bytes.len());
         }
-        ArtifactCommand::Run { package, universe, dependencies } => {
+        ArtifactCommand::Run {
+            package,
+            universe,
+            dependencies,
+        } => {
             let loaded = load_universe_telosc(&universe, &limits).map_err(|error| anyhow::anyhow!("{error}"))?;
             let package = load_package_telosc(&package, &loaded, &dependencies, &limits).map_err(|error| anyhow::anyhow!("{error}"))?;
             let mut vm = loaded.new_vm().map_err(|error| anyhow::anyhow!("{error}"))?;
@@ -331,29 +335,24 @@ pub fn cmd_run(cli: Cli) -> Result<()> {
         Err(err) => {
             // Structured diagnostics are formatted here, at the user-facing boundary; never reparse formatted errors.
             if let phalcom_core::modules::compile::ProgramCompileError::ModuleLoad(phalcom_modules::ModuleLoadError::Parse { source, error, .. }) = &err {
-                if let Ok(source_text) = fs::read_to_string(source) {
-                    let path = source.display().to_string();
-                    phalcom_core::diagnostics::print_parse(&source_text, Some(&path), &error.kind.to_string(), error.range.clone());
-                    std::process::exit(65);
-                }
+                let source_text = fs::read_to_string(source).unwrap_or_default();
+                let path = source.display().to_string();
+                print_syntax_error(error, &source_text, Some(&path), false, &cli.render_config());
+                std::process::exit(65);
             }
-            if let Some(p) = &cli.path {
-                if p.is_file() {
-                    if let Ok(source) = fs::read_to_string(p) {
-                        if let Err(parse_err) = phalcom_ast::parse_source(&source, 0) {
-                            let message = parse_err.kind.to_string();
-                            let path_str = fs::canonicalize(p).ok().map(|p| p.display().to_string());
-                            phalcom_core::diagnostics::print_parse(&source, path_str.as_deref(), &message, parse_err.range);
-                            std::process::exit(65);
-                        }
-                    }
-                }
-            } else if let Some(src) = &cli.source {
-                if let Err(parse_err) = phalcom_ast::parse_source(src, 0) {
-                    let message = parse_err.kind.to_string();
-                    phalcom_core::diagnostics::print_parse(src, None, &message, parse_err.range);
-                    std::process::exit(65);
-                }
+            if let phalcom_core::modules::compile::ProgramCompileError::Parse(parse_err) = &err {
+                let source_text = cli
+                    .source
+                    .clone()
+                    .or_else(|| cli.path.as_ref().and_then(|path| fs::read_to_string(path).ok()))
+                    .unwrap_or_default();
+                let path = cli
+                    .path
+                    .as_ref()
+                    .and_then(|path| fs::canonicalize(path).ok())
+                    .map(|path| path.display().to_string());
+                print_syntax_error(parse_err, &source_text, path.as_deref(), false, &cli.render_config());
+                std::process::exit(65);
             }
             if let phalcom_core::modules::compile::ProgramCompileError::Semantic(diags) = &err {
                 if let Some(snapshot) = diags.snapshot.as_deref() {
@@ -365,9 +364,10 @@ pub fn cmd_run(cli: Cli) -> Result<()> {
                         }
                     }
                 } else {
-                    for (module, module_diags) in diags.iter() {
+                    for (_, module_diags) in diags.iter() {
                         for diag in module_diags {
-                            eprintln!("Semantic error in {module} [{}]: {}", diag.code, diag.message);
+                            let sources = std::collections::BTreeMap::new();
+                            print_semantic_fallback_text(diag, &sources, &cli.render_config());
                         }
                     }
                 }
@@ -405,8 +405,34 @@ pub fn cmd_run(cli: Cli) -> Result<()> {
     }
 
     if let Err(err) = run_res {
+        // A materialization compiler error does not retain its module identity.
+        // Use source only when the compiled program has one unambiguous module.
+        let source_module = if program.modules.len() == 1 { program.modules.values().next() } else { None };
+        let source_path = source_module
+            .and_then(|module| module.source.as_ref())
+            .map(|source| source.display_path.display().to_string());
+        let source_text = source_module.and_then(|module| module.source_text.as_deref());
         match err {
-            phalcom_core::error::PhError::Compile(_) | phalcom_core::error::PhError::Parse(_) => {
+            phalcom_core::error::PhError::Compile(error) => {
+                let source = source_text.map(|text| phalcom_core::diagnostics::compiler::DiagnosticSource {
+                    path: source_path.as_deref(),
+                    text,
+                });
+                eprint!(
+                    "{}",
+                    phalcom_core::diagnostics::compiler::render_compiler_diagnostic(&error, source, &cli.render_config())
+                );
+                std::process::exit(65);
+            }
+            phalcom_core::error::PhError::Parse(error) => {
+                let source = source_text.map(|text| phalcom_core::diagnostics::syntax::SyntaxDiagnosticSource {
+                    path: source_path.as_deref(),
+                    text,
+                });
+                eprint!(
+                    "{}",
+                    phalcom_core::diagnostics::syntax::render_syntax_diagnostic(&error, source, &cli.render_config())
+                );
                 std::process::exit(65);
             }
             phalcom_core::error::PhError::Runtime(_) | phalcom_core::error::PhError::ModuleInitialization(_) => {
@@ -440,243 +466,17 @@ pub fn cmd_parse(args: ParseArgs) -> Result<()> {
     Ok(())
 }
 
-#[derive(Serialize)]
-struct SemanticJsonPosition {
-    line: usize,
-    column: usize,
-}
-
-#[derive(Serialize)]
-struct SemanticJsonRange {
-    start: SemanticJsonPosition,
-    end: SemanticJsonPosition,
-}
-
-#[derive(Serialize)]
-struct SemanticJsonLabel {
-    module: String,
-    source: Option<String>,
-    range: SemanticJsonRange,
-    message: String,
-}
-
-#[derive(Serialize)]
-struct SemanticJsonFix {
-    message: String,
-    range: Option<SemanticJsonRange>,
-    replacement: Option<String>,
-}
-
-#[derive(Serialize)]
-struct SemanticJsonDiagnostic {
-    severity: &'static str,
-    code: String,
-    message: String,
-    module: String,
-    source: Option<String>,
-    range: SemanticJsonRange,
-    labels: Vec<SemanticJsonLabel>,
-    notes: Vec<String>,
-    helps: Vec<String>,
-    explanations: Vec<String>,
-    fixes: Vec<SemanticJsonFix>,
-    root_cause: Option<String>,
-}
-
-fn semantic_severity_name(severity: phalcom_semantic::DiagnosticSeverity) -> &'static str {
-    match severity {
-        phalcom_semantic::DiagnosticSeverity::Error => "error",
-        phalcom_semantic::DiagnosticSeverity::Warning => "warning",
-        phalcom_semantic::DiagnosticSeverity::Information => "information",
-        phalcom_semantic::DiagnosticSeverity::Hint => "hint",
-    }
-}
-
-fn semantic_json_range(source: Option<&str>, range: std::ops::Range<usize>) -> SemanticJsonRange {
-    let (start_line, start_col) = source.map_or_else(|| byte_offset_to_line_col("", range.start), |text| byte_offset_to_line_col(text, range.start));
-    let (end_line, end_col) = source.map_or_else(|| byte_offset_to_line_col("", range.end), |text| byte_offset_to_line_col(text, range.end));
-    SemanticJsonRange {
-        start: SemanticJsonPosition {
-            line: start_line,
-            column: start_col,
-        },
-        end: SemanticJsonPosition {
-            line: end_line,
-            column: end_col,
-        },
-    }
-}
-
-fn semantic_source<'a>(
-    sources: &'a std::collections::BTreeMap<phalcom_modules::identity::ModuleId, Arc<phalcom_modules::source::ParsedModuleUnit>>,
-    module: &phalcom_modules::identity::ModuleId,
-) -> (Option<&'a str>, Option<String>) {
-    let Some(unit) = sources.get(module) else {
-        return (None, None);
-    };
-    let path = unit.source.as_ref().map(|source| source.display_path.display().to_string());
-    (Some(unit.text.as_ref()), path)
-}
-
-fn semantic_report_severity(severity: phalcom_semantic::DiagnosticSeverity) -> phalcom_diagnostics::Severity {
-    match severity {
-        phalcom_semantic::DiagnosticSeverity::Error => phalcom_diagnostics::Severity::Error,
-        phalcom_semantic::DiagnosticSeverity::Warning => phalcom_diagnostics::Severity::Warning,
-        phalcom_semantic::DiagnosticSeverity::Information => phalcom_diagnostics::Severity::Information,
-        phalcom_semantic::DiagnosticSeverity::Hint => phalcom_diagnostics::Severity::Hint,
-    }
-}
-
-fn presented_semantic_text(
-    presented: &phalcom_semantic::PresentedDiagnostic,
-    sources: &std::collections::BTreeMap<phalcom_modules::identity::ModuleId, Arc<phalcom_modules::source::ParsedModuleUnit>>,
-    config: &RenderConfig,
-) -> String {
-    let (source, path) = semantic_source(sources, &presented.primary.module);
-    let mut snippet_labels = Vec::new();
-    if source.is_some() {
-        snippet_labels.push(phalcom_diagnostics::Label {
-            span: presented.primary.range,
-            text: presented.headline.as_str(),
-            kind: phalcom_diagnostics::LabelKind::Primary,
-        });
-        for label in presented.labels.iter().filter(|label| label.span.module == presented.primary.module) {
-            snippet_labels.push(phalcom_diagnostics::Label {
-                span: label.span.range,
-                text: label.message.as_str(),
-                kind: phalcom_diagnostics::LabelKind::Secondary,
-            });
-        }
-    }
-    let snippets = source
-        .map(|source| {
-            vec![phalcom_diagnostics::SourceSnippet {
-                file: path,
-                source,
-                labels: snippet_labels,
-            }]
-        })
-        .unwrap_or_default();
-    let mut sections = Vec::new();
-    sections.push(phalcom_diagnostics::ReportSection {
-        kind: phalcom_diagnostics::ReportSectionKind::Explanation,
-        lines: presented.explanation.iter().map(|line| line.text.clone()).collect(),
-    });
-    sections.push(phalcom_diagnostics::ReportSection {
-        kind: phalcom_diagnostics::ReportSectionKind::Guidance,
-        lines: presented.guidance.iter().map(|line| line.text.clone()).collect(),
-    });
-    sections.push(phalcom_diagnostics::ReportSection {
-        kind: phalcom_diagnostics::ReportSectionKind::Context,
-        lines: presented.context.iter().map(|line| line.text.clone()).collect(),
-    });
-    sections.push(phalcom_diagnostics::ReportSection {
-        kind: phalcom_diagnostics::ReportSectionKind::Trace,
-        lines: presented
-            .trace
-            .iter()
-            .map(|node| {
-                format!(
-                    "[e{}] {:?} {:?}/{:?}  {}",
-                    node.reference.explanation.0, node.rule, node.status, node.origin, node.text
-                )
-            })
-            .collect(),
-    });
-    phalcom_diagnostics::format_diagnostic(
-        Some(presented.code.as_str()),
-        semantic_report_severity(presented.severity),
-        &presented.headline,
-        &snippets,
-        &[],
-        &sections,
-        config,
-    )
-}
-
-fn guidance_kind(guidance: &phalcom_semantic::DiagnosticGuidance) -> &'static str {
-    match guidance {
-        phalcom_semantic::DiagnosticGuidance::ChangeAnnotation { .. } => "change_annotation",
-        phalcom_semantic::DiagnosticGuidance::SupplyAssignableValue { .. } => "supply_assignable_value",
-        phalcom_semantic::DiagnosticGuidance::UseCallableShape { .. } => "use_callable_shape",
-        phalcom_semantic::DiagnosticGuidance::EstablishTypeEvidence { .. } => "establish_type_evidence",
-        phalcom_semantic::DiagnosticGuidance::ResolveGenericParameter { .. } => "resolve_generic_parameter",
-    }
-}
-
 fn print_rich_semantic_json(
     diag: &phalcom_semantic::SemanticDiagnostic,
     snapshot: &phalcom_semantic::SemanticSnapshot,
     sources: &std::collections::BTreeMap<phalcom_modules::identity::ModuleId, Arc<phalcom_modules::source::ParsedModuleUnit>>,
     detail: phalcom_semantic::DiagnosticDetail,
 ) {
-    let presenter = phalcom_semantic::DiagnosticPresenter::new(snapshot);
-    let presented = presenter.present(diag, detail);
-    let full = presenter.present(diag, phalcom_semantic::DiagnosticDetail::Trace);
-    let (primary_source, primary_path) = semantic_source(sources, &diag.primary.module);
-    let explanation = presented
-        .explanation
-        .iter()
-        .map(|line| {
-            let metadata = full.trace.iter().find(|node| node.text == line.text);
-            serde_json::json!({
-                "rule": metadata.map(|node| node.rule.as_str()),
-                "status": metadata.map(|node| node.status.as_str()),
-                "origin": metadata.map(|node| node.origin.as_str()),
-                "message": line.text,
-            })
-        })
-        .collect::<Vec<_>>();
-    let guidance = diag
-        .guidance
-        .iter()
-        .zip(presented.guidance.iter())
-        .map(|(guidance, line)| serde_json::json!({ "kind": guidance_kind(guidance), "message": line.text }))
-        .collect::<Vec<_>>();
-    let trace = presented
-        .trace
-        .iter()
-        .map(|node| {
-            serde_json::json!({
-                "rule": node.rule.as_str(),
-                "status": node.status.as_str(),
-                "origin": node.origin.as_str(),
-                "message": node.text,
-            })
-        })
-        .collect::<Vec<_>>();
-    let labels = presented
-        .labels
-        .iter()
-        .map(|label| {
-            let (label_source, label_path) = semantic_source(sources, &label.span.module);
-            serde_json::json!({
-                "module": label.span.module.to_string(),
-                "source": label_path,
-                "range": semantic_json_range(label_source.or(primary_source), label.span.range.start..label.span.range.end),
-                "message": label.message,
-                "role": label.role.as_str(),
-            })
-        })
-        .collect::<Vec<_>>();
-    let value = serde_json::json!({
-        "severity": semantic_severity_name(presented.severity),
-        "code": presented.code.as_str(),
-        "message": presented.headline,
-        "module": presented.primary.module.to_string(),
-        "source": primary_path,
-        "range": semantic_json_range(primary_source, presented.primary.range.start..presented.primary.range.end),
-        "labels": labels,
-        "explanation": explanation,
-        "guidance": guidance,
-        "context": presented.context.iter().map(|line| line.text.clone()).collect::<Vec<_>>(),
-        "trace": trace,
-        "fixes": presented.fixes.iter().map(|fix| fix.message.clone()).collect::<Vec<_>>(),
-    });
-    match serde_json::to_string(&value) {
-        Ok(json) => println!("{json}"),
-        Err(error) => eprintln!("failed to serialize semantic diagnostic: {error}"),
-    }
+    let sources = phalcom_core::diagnostics::semantic::SemanticDiagnosticSources::new(sources);
+    println!(
+        "{}",
+        phalcom_core::diagnostics::semantic::semantic_diagnostic_json(diag, snapshot, &sources, detail)
+    );
 }
 
 fn print_rich_semantic_text(
@@ -686,89 +486,28 @@ fn print_rich_semantic_text(
     detail: phalcom_semantic::DiagnosticDetail,
     config: &RenderConfig,
 ) {
-    let presented = phalcom_semantic::DiagnosticPresenter::new(snapshot).present(diag, detail);
-    eprint!("{}", presented_semantic_text(&presented, sources, config));
-    for label in presented.labels.iter().filter(|label| label.span.module != presented.primary.module) {
-        eprintln!("related [{}] {}: {}", label.span.module, label.span.range.start, label.message);
-    }
+    let sources = phalcom_core::diagnostics::semantic::SemanticDiagnosticSources::new(sources);
+    eprint!(
+        "{}",
+        phalcom_core::diagnostics::semantic::render_semantic_diagnostic(diag, snapshot, &sources, detail, config)
+    );
 }
 
-fn semantic_json_value(
-    diag: &phalcom_semantic::SemanticDiagnostic,
-    sources: &std::collections::BTreeMap<phalcom_modules::identity::ModuleId, Arc<phalcom_modules::source::ParsedModuleUnit>>,
-) -> SemanticJsonDiagnostic {
-    let (primary_source, primary_path) = semantic_source(sources, &diag.primary.module);
-    let labels = diag
-        .labels
-        .iter()
-        .map(|label| {
-            let (label_source, label_path) = semantic_source(sources, &label.span.module);
-            SemanticJsonLabel {
-                module: label.span.module.to_string(),
-                source: label_path,
-                range: semantic_json_range(label_source.or(primary_source), label.range.start..label.range.end),
-                message: label.message.clone(),
-            }
-        })
-        .collect();
-    let fixes = diag
-        .fixes
-        .iter()
-        .map(|fix| {
-            let (range, replacement) = match &fix.replacement {
-                Some((range, text)) => (Some(semantic_json_range(primary_source, range.start..range.end)), Some(text.clone())),
-                None => (None, None),
-            };
-            SemanticJsonFix {
-                message: fix.message.clone(),
-                range,
-                replacement,
-            }
-        })
-        .collect();
-    SemanticJsonDiagnostic {
-        severity: semantic_severity_name(diag.severity),
-        code: diag.code.as_str().to_string(),
-        message: diag.message.clone(),
-        module: diag.primary.module.to_string(),
-        source: primary_path,
-        range: semantic_json_range(primary_source, diag.primary_range.start..diag.primary_range.end),
-        labels,
-        notes: diag.notes.clone(),
-        helps: diag.helps.clone(),
-        explanations: diag.explanations.iter().map(|id| format!("{id:?}")).collect(),
-        fixes,
-        root_cause: diag.root_cause.map(|id| format!("{id:?}")),
-    }
-}
-
-fn print_semantic_json(
+fn print_semantic_fallback_json(
     diag: &phalcom_semantic::SemanticDiagnostic,
     sources: &std::collections::BTreeMap<phalcom_modules::identity::ModuleId, Arc<phalcom_modules::source::ParsedModuleUnit>>,
 ) {
-    let value = semantic_json_value(diag, sources);
-    match serde_json::to_string(&value) {
-        Ok(json) => println!("{json}"),
-        Err(error) => eprintln!("failed to serialize semantic diagnostic: {error}"),
-    }
+    let sources = phalcom_core::diagnostics::semantic::SemanticDiagnosticSources::new(sources);
+    println!("{}", phalcom_core::diagnostics::semantic::semantic_diagnostic_fallback_json(diag, &sources));
 }
 
-fn print_semantic_text(
+fn print_semantic_fallback_text(
     diag: &phalcom_semantic::SemanticDiagnostic,
     sources: &std::collections::BTreeMap<phalcom_modules::identity::ModuleId, Arc<phalcom_modules::source::ParsedModuleUnit>>,
+    config: &RenderConfig,
 ) {
-    let (source, path) = semantic_source(sources, &diag.primary.module);
-    eprintln!("{} [{}]: {}", semantic_severity_name(diag.severity), diag.code, diag.message);
-    eprint!("{}", diag.render(source, path.as_deref()));
-    for label in diag.labels.iter().filter(|label| label.span.module != diag.primary.module) {
-        eprintln!("related [{}] {}: {}", label.span.module, label.range.start, label.message);
-    }
-    for note in &diag.notes {
-        eprintln!("note: {note}");
-    }
-    for help in &diag.helps {
-        eprintln!("help: {help}");
-    }
+    let sources = phalcom_core::diagnostics::semantic::SemanticDiagnosticSources::new(sources);
+    eprint!("{}", phalcom_core::diagnostics::semantic::render_semantic_fallback(diag, &sources, config));
 }
 
 /// Lexes and parses source only (no compile, no run) and reports syntax
@@ -822,36 +561,25 @@ pub fn cmd_check(args: CheckArgs, detail: DiagnosticDetailArg, render_config: Re
                 for (_, module_diags) in diags.iter() {
                     for diag in module_diags {
                         if args.format == "json" {
-                            print_semantic_json(diag, &sources);
+                            print_semantic_fallback_json(diag, &sources);
                         } else {
-                            print_semantic_text(diag, &sources);
+                            print_semantic_fallback_text(diag, &sources, &render_config);
                         }
                     }
                 }
                 std::process::exit(65);
             }
             phalcom_core::modules::compile::ProgramCompileError::ModuleLoad(phalcom_modules::ModuleLoadError::Parse { source, error, .. }) => {
-                let message = error.kind.to_string();
                 let source_text = fs::read_to_string(&source).unwrap_or_default();
                 let path_display = source.display().to_string();
                 if args.format == "json" {
-                    let (start_line, start_col) = byte_offset_to_line_col(&source_text, error.range.start);
-                    let (end_line, end_col) = byte_offset_to_line_col(&source_text, error.range.end);
-                    println!(
-                        "{{\"severity\":\"error\",\"code\":\"SyntaxError\",\"message\":{},\"range\":{{\"start\":{{\"line\":{},\"column\":{}}},\"end\":{{\"line\":{},\"column\":{}}}}}}}",
-                        json_escape(&message),
-                        start_line,
-                        start_col,
-                        end_line,
-                        end_col
-                    );
+                    print_syntax_error(&error, &source_text, Some(&path_display), true, &render_config);
                 } else {
-                    phalcom_core::diagnostics::print_parse(&source_text, Some(&path_display), &message, error.range.clone());
+                    print_syntax_error(&error, &source_text, Some(&path_display), false, &render_config);
                 }
                 std::process::exit(65);
             }
             phalcom_core::modules::compile::ProgramCompileError::Parse(parse_err) => {
-                let message = parse_err.kind.to_string();
                 let source_text = if let Some(ref p) = args.path {
                     fs::read_to_string(p).unwrap_or_default()
                 } else {
@@ -864,18 +592,9 @@ pub fn cmd_check(args: CheckArgs, detail: DiagnosticDetailArg, render_config: Re
                     .map(|p| p.display().to_string())
                     .or_else(|| args.path.as_ref().map(|p| p.display().to_string()));
                 if args.format == "json" {
-                    let (start_line, start_col) = byte_offset_to_line_col(&source_text, parse_err.range.start);
-                    let (end_line, end_col) = byte_offset_to_line_col(&source_text, parse_err.range.end);
-                    println!(
-                        "{{\"severity\":\"error\",\"code\":\"SyntaxError\",\"message\":{},\"range\":{{\"start\":{{\"line\":{},\"column\":{}}},\"end\":{{\"line\":{},\"column\":{}}}}}}}",
-                        json_escape(&message),
-                        start_line,
-                        start_col,
-                        end_line,
-                        end_col
-                    );
+                    print_syntax_error(&parse_err, &source_text, path_display.as_deref(), true, &render_config);
                 } else {
-                    phalcom_core::diagnostics::print_parse(&source_text, path_display.as_deref(), &message, parse_err.range.clone());
+                    print_syntax_error(&parse_err, &source_text, path_display.as_deref(), false, &render_config);
                 }
                 std::process::exit(65);
             }
@@ -887,42 +606,13 @@ pub fn cmd_check(args: CheckArgs, detail: DiagnosticDetailArg, render_config: Re
     }
 }
 
-/// Converts a 0-based UTF-8 byte offset into a 1-based `(line, column)` pair.
-///
-/// Both line and column count from `1`, matching editor conventions (LSP
-/// positions are 0-based instead, but this CLI's only consumer today is the
-/// `--format json` diagnostic above, which a client re-bases as needed).
-fn byte_offset_to_line_col(source: &str, offset: usize) -> (usize, usize) {
-    let mut line = 1;
-    let mut col = 1;
-    for ch in source[..offset.min(source.len())].chars() {
-        if ch == '\n' {
-            line += 1;
-            col = 1;
-        } else {
-            col += 1;
-        }
+fn print_syntax_error(error: &phalcom_ast::error::SyntaxError, source: &str, path: Option<&str>, json: bool, config: &RenderConfig) {
+    if json {
+        println!("{}", phalcom_core::diagnostics::syntax::syntax_diagnostic_json(error, Some(source), path));
+    } else {
+        let source = phalcom_core::diagnostics::syntax::SyntaxDiagnosticSource { path, text: source };
+        eprint!("{}", phalcom_core::diagnostics::syntax::render_syntax_diagnostic(error, Some(source), config));
     }
-    (line, col)
-}
-
-/// Escapes a string as a JSON string literal (quotes included).
-fn json_escape(s: &str) -> String {
-    let mut out = String::with_capacity(s.len() + 2);
-    out.push('"');
-    for ch in s.chars() {
-        match ch {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
-            c => out.push(c),
-        }
-    }
-    out.push('"');
-    out
 }
 
 pub fn cmd_disasm(args: DisasmArgs) -> Result<()> {

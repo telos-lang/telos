@@ -13,9 +13,8 @@ use crate::module_world::{Decode, Wire};
 use phalcom_type_meta::allocation::{AllocationBudget, AllocationError};
 use phalcom_type_meta::generic::StableAssociatedTypeRequirementRef;
 use phalcom_type_meta::identity::{
-    StableCallableRef, StableDataComponentRef, StableDeclarationRef,
-    StableFieldRef, StableModuleRef, StableProjectRef, StableStaticDomainDeclarationRef, StableTypeMemberRef,
-    StableVariantFieldRef, StableVariantRef,
+    StableCallableRef, StableDataComponentRef, StableDeclarationRef, StableFieldRef, StableModuleRef, StableProjectRef, StableStaticDomainDeclarationRef,
+    StableTypeMemberRef, StableVariantFieldRef, StableVariantRef,
 };
 
 /// Schema version of the `PRESENTATION` section payload.
@@ -955,11 +954,7 @@ impl PresentationSectionV1 {
     }
 
     /// Decodes a section, enforcing the byte, record-count, and allocation limits.
-    pub fn decode_with_allocation_budget(
-        bytes: &[u8],
-        limits: &ValidationLimits,
-        allocations: &mut AllocationBudget,
-    ) -> Result<Self, ArtifactError> {
+    pub fn decode_with_allocation_budget(bytes: &[u8], limits: &ValidationLimits, allocations: &mut AllocationBudget) -> Result<Self, ArtifactError> {
         let section_limit = usize::try_from(limits.max_decoded_section_bytes.min(limits.max_presentation_bytes))
             .map_err(|_| ArtifactError::Allocation(AllocationError::Overflow))?;
         let mut section_budget = allocations.child(section_limit);
@@ -974,10 +969,7 @@ impl PresentationSectionV1 {
 
         let schema = input.reader.read_u32()?;
         if schema != PRESENTATION_SCHEMA_V1 {
-            return Err(ValidationError::ReferentialIntegrity(format!(
-                "unsupported presentation section schema {schema}"
-            ))
-            .into());
+            return Err(ValidationError::ReferentialIntegrity(format!("unsupported presentation section schema {schema}")).into());
         }
 
         let retention = DocumentationRetentionV1::from_u8(input.reader.read_u8()?)?;
@@ -1008,11 +1000,9 @@ impl PresentationSectionV1 {
 
         let record_count = input.reader.read_u32()? as usize;
         if record_count > limits.max_documentation_records {
-            return Err(ValidationError::ReferentialIntegrity(format!(
-                "record count {record_count} exceeds limit {}",
-                limits.max_documentation_records
-            ))
-            .into());
+            return Err(
+                ValidationError::ReferentialIntegrity(format!("record count {record_count} exceeds limit {}", limits.max_documentation_records)).into(),
+            );
         }
 
         let mut records = Vec::with_capacity(record_count);

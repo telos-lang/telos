@@ -10,8 +10,8 @@ use std::collections::BTreeMap;
 pub fn universe(args: &UniverseArgs) -> Result<(), CliError> {
     match &args.command {
         UniverseCommand::Ensure(build_args) => {
-            let report = ensure_universe_artifact(&build_args.state, &build_args.output, build_args.explain)
-                .map_err(|error| CliError::artifact(error.to_string()))?;
+            let report =
+                ensure_universe_artifact(&build_args.state, &build_args.output, build_args.explain).map_err(|error| CliError::artifact(error.to_string()))?;
             if build_args.explain {
                 explain(&report);
             }
@@ -61,10 +61,7 @@ fn explain(report: &BuildReport) {
     }
     eprintln!(
         "invalidations: input_changed={} dependency_changed={} no_prior={} incompatible={}",
-        invalidation_reasons.input_changed,
-        invalidation_reasons.dependency_changed,
-        invalidation_reasons.no_prior,
-        invalidation_reasons.incompatible
+        invalidation_reasons.input_changed, invalidation_reasons.dependency_changed, invalidation_reasons.no_prior, invalidation_reasons.incompatible
     );
     eprintln!(
         "phases: parse={:.2}ms link={:.2}ms semantic={:.2}ms freeze={:.2}ms lower={:.2}ms encode={:.2}ms validate={:.2}ms",
@@ -104,5 +101,9 @@ fn render_kinds<K: std::fmt::Debug, V: std::fmt::Display>(counts: &BTreeMap<K, V
 }
 
 fn render_ms_kinds<K: std::fmt::Debug>(times_ns: &BTreeMap<K, u64>) -> String {
-    times_ns.iter().map(|(kind, ns)| format!("{kind:?}={:.2}ms", *ns as f64 / 1_000_000.0)).collect::<Vec<_>>().join(" ")
+    times_ns
+        .iter()
+        .map(|(kind, ns)| format!("{kind:?}={:.2}ms", *ns as f64 / 1_000_000.0))
+        .collect::<Vec<_>>()
+        .join(" ")
 }

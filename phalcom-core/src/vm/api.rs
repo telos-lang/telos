@@ -106,12 +106,7 @@ impl VM {
     /// The ordinary source `Class` opcode does not consult this table unless
     /// an entry was installed here; preallocation is therefore an artifact-only
     /// bootstrap seam, not class reopening or name-based reuse.
-    pub(crate) fn preallocate_artifact_class(
-        &mut self,
-        module: ObjRef,
-        name: &str,
-        superclass: Option<ClassId>,
-    ) -> Result<ClassId, RuntimeError> {
+    pub(crate) fn preallocate_artifact_class(&mut self, module: ObjRef, name: &str, superclass: Option<ClassId>) -> Result<ClassId, RuntimeError> {
         let name_sym = self.interner.intern(name);
         let key = super::ClassKey { module, name: name_sym };
         if self.artifact_preallocated_classes.contains_key(&key) {
@@ -499,8 +494,7 @@ mod artifact_preallocation_tests {
         assert_eq!(vm.classes.get(&key).copied(), Some(class));
 
         assert!(
-            vm.consume_artifact_preallocated_class(module, name, Some(wrong_superclass))
-                .is_err(),
+            vm.consume_artifact_preallocated_class(module, name, Some(wrong_superclass)).is_err(),
             "wrong initializer superclass must not consume preallocation authority"
         );
         assert_eq!(
@@ -516,4 +510,3 @@ mod artifact_preallocation_tests {
         assert_eq!(vm.classes.get(&key).copied(), Some(class));
     }
 }
-

@@ -111,6 +111,7 @@ impl<'a> ModuleQueryFacade<'a> {
     /// Creates a query view over a frozen artifact base with mutable source
     /// overlays. Artifact-owned projects remain immutable; overlay entries
     /// supply products for local source projects.
+    #[allow(clippy::too_many_arguments)] // Each map is a separate authority with its own lookup key.
     pub fn new_with_external_modules_and_overlays(
         universe: &'a ProjectUniverse,
         external_modules: &'a dyn ExternalModuleAuthority,

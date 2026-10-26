@@ -299,7 +299,6 @@ impl TypeResolver for ProjectedRecordKeyResolver<'_> {
     }
 }
 
-
 /// A scoped type resolver overlaying lexical type parameters on top of a parent resolver.
 pub struct ScopedTypeResolver<'a> {
     pub parent: &'a dyn TypeResolver,

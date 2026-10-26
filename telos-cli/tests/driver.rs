@@ -55,16 +55,40 @@ fn path(path: &Path) -> &str {
 #[test]
 fn compile_state_reuses_generation_and_preserves_output_on_failure() {
     let scratch = tempfile::tempdir().expect("scratch");
-    let source = write_package(scratch.path(), "solo", &[("package.ph", "expose .main\n"), ("main.ph", "System.print(\"one\")\n")]);
+    let source = write_package(
+        scratch.path(),
+        "solo",
+        &[("package.ph", "expose .main\n"), ("main.ph", "System.print(\"one\")\n")],
+    );
     let output = scratch.path().join("solo.telosc");
     let state = scratch.path().join("state");
-    let args = ["compile", "--package-root", path(&source), "--name", "solo", "--version", "0.1.0", "--entry", "main",
-        "--universe", path(universe_path()), "--output", path(&output), "--state", path(&state), "--explain"];
+    let args = [
+        "compile",
+        "--package-root",
+        path(&source),
+        "--name",
+        "solo",
+        "--version",
+        "0.1.0",
+        "--entry",
+        "main",
+        "--universe",
+        path(universe_path()),
+        "--output",
+        path(&output),
+        "--state",
+        path(&state),
+        "--explain",
+    ];
     assert_eq!(telos(&args), 0, "initial build");
     let initial = std::fs::read(&output).unwrap();
     let modified = std::fs::metadata(&output).unwrap().modified().unwrap();
     assert_eq!(telos(&args), 0, "unchanged build");
-    assert_eq!(std::fs::metadata(&output).unwrap().modified().unwrap(), modified, "unchanged output must not be rewritten");
+    assert_eq!(
+        std::fs::metadata(&output).unwrap().modified().unwrap(),
+        modified,
+        "unchanged output must not be rewritten"
+    );
     assert!(state.join("SCHEMA").is_file());
     std::fs::write(source.join("main.ph"), "class Broken {\n").unwrap();
     assert_ne!(telos(&args), 0, "invalid source must fail");
@@ -87,7 +111,10 @@ fn compile_check_inspect_verify_and_run_from_explicit_inputs() {
         "keys",
         &[
             ("package.ph", "expose .key\nexpose .main\n"),
-            ("key.ph", "class Key {\n  mut _n: Int\n\n  @constructor\n  call(_ n: Int) {\n    _n = n\n  }\n\n  value -> Int { _n }\n}\n\nexport Key\n"),
+            (
+                "key.ph",
+                "class Key {\n  mut _n: Int\n\n  @constructor\n  call(_ n: Int) {\n    _n = n\n  }\n\n  value -> Int { _n }\n}\n\nexport Key\n",
+            ),
             ("main.ph", "System.print(\"keys loaded\")\n"),
         ],
     );
@@ -104,23 +131,59 @@ fn compile_check_inspect_verify_and_run_from_explicit_inputs() {
 
     // check: semantic analysis only, nothing written.
     assert_eq!(
-        telos(&["check", "--package-root", path(&keys_source), "--name", "keys", "--version", "0.1.0", "--entry", "main", "--universe", path(universe)]),
+        telos(&[
+            "check",
+            "--package-root",
+            path(&keys_source),
+            "--name",
+            "keys",
+            "--version",
+            "0.1.0",
+            "--entry",
+            "main",
+            "--universe",
+            path(universe)
+        ]),
         0
     );
 
     // compile keys, then app over keys.
     assert_eq!(
         telos(&[
-            "compile", "--package-root", path(&keys_source), "--name", "keys", "--version", "0.1.0", "--entry", "main", "--universe", path(universe),
-            "--output", path(&keys_artifact),
+            "compile",
+            "--package-root",
+            path(&keys_source),
+            "--name",
+            "keys",
+            "--version",
+            "0.1.0",
+            "--entry",
+            "main",
+            "--universe",
+            path(universe),
+            "--output",
+            path(&keys_artifact),
         ]),
         0
     );
     let keys_spec = format!("keys@0.1.0={}", path(&keys_artifact));
     assert_eq!(
         telos(&[
-            "compile", "--package-root", path(&app_source), "--name", "app", "--version", "0.1.0", "--entry", "main", "--universe", path(universe),
-            "--dependency", &keys_spec, "--output", path(&app_artifact),
+            "compile",
+            "--package-root",
+            path(&app_source),
+            "--name",
+            "app",
+            "--version",
+            "0.1.0",
+            "--entry",
+            "main",
+            "--universe",
+            path(universe),
+            "--dependency",
+            &keys_spec,
+            "--output",
+            path(&app_artifact),
         ]),
         0
     );
@@ -128,7 +191,14 @@ fn compile_check_inspect_verify_and_run_from_explicit_inputs() {
     // verify: internal validity, then composition over the Universe.
     assert_eq!(telos(&["verify", path(&app_artifact)]), 0);
     assert_eq!(
-        telos(&["verify", path(&app_artifact), "--universe", path(universe), "--with-artifact", path(&keys_artifact)]),
+        telos(&[
+            "verify",
+            path(&app_artifact),
+            "--universe",
+            path(universe),
+            "--with-artifact",
+            path(&keys_artifact)
+        ]),
         0
     );
 
@@ -137,22 +207,51 @@ fn compile_check_inspect_verify_and_run_from_explicit_inputs() {
     assert_eq!(telos(&["inspect", path(&app_artifact), "header", "--format", "json"]), 0);
     let report = telos_cli::inspect::report(&std::fs::read(&app_artifact).expect("read app"), &ValidationLimits::default()).expect("report");
     assert!(report.header.package.contains("app"));
-    assert!(report.sections.iter().any(|section| section.kind == "executable"), "sections: {:?}", report.sections);
+    assert!(
+        report.sections.iter().any(|section| section.kind == "executable"),
+        "sections: {:?}",
+        report.sections
+    );
     assert!(report.render_json(telos_cli::cli::Topic::All).starts_with("{\"header\":"));
 
     // run executes from artifacts alone: remove all package source first.
     std::fs::remove_dir_all(scratch.path().join("app")).expect("remove app source");
     std::fs::remove_dir_all(scratch.path().join("keys")).expect("remove keys source");
-    assert_eq!(telos(&["run", path(&app_artifact), "--universe", path(universe), "--with-artifact", path(&keys_artifact)]), 0);
+    assert_eq!(
+        telos(&[
+            "run",
+            path(&app_artifact),
+            "--universe",
+            path(universe),
+            "--with-artifact",
+            path(&keys_artifact)
+        ]),
+        0
+    );
 }
 
 #[test]
 fn authority_and_usage_failures_have_distinct_statuses() {
     let universe = universe_path();
     let scratch = tempfile::tempdir().expect("scratch");
-    let source = write_package(scratch.path(), "solo", &[("package.ph", "expose .main\n"), ("main.ph", "System.print(\"solo\")\n")]);
+    let source = write_package(
+        scratch.path(),
+        "solo",
+        &[("package.ph", "expose .main\n"), ("main.ph", "System.print(\"solo\")\n")],
+    );
     let artifact = scratch.path().join("solo.telosc");
-    let common = ["--package-root", path(&source), "--name", "solo", "--version", "0.1.0", "--entry", "main", "--universe", path(universe)];
+    let common = [
+        "--package-root",
+        path(&source),
+        "--name",
+        "solo",
+        "--version",
+        "0.1.0",
+        "--entry",
+        "main",
+        "--universe",
+        path(universe),
+    ];
 
     // Usage: no subcommand arguments, and options the driver does not own.
     assert_eq!(telos(&["compile"]), 2);
@@ -171,15 +270,47 @@ fn authority_and_usage_failures_have_distinct_statuses() {
     compile.extend(["--output", path(&artifact)]);
     assert_eq!(telos(&compile), 0);
     let bad_spec = format!("solo@0.1.0={}#{}", path(&artifact), "11".repeat(32));
-    let other = write_package(scratch.path(), "other", &[("package.ph", "expose .main\n"), ("main.ph", "System.print(\"other\")\n")]);
+    let other = write_package(
+        scratch.path(),
+        "other",
+        &[("package.ph", "expose .main\n"), ("main.ph", "System.print(\"other\")\n")],
+    );
     assert_eq!(
-        telos(&["check", "--package-root", path(&other), "--name", "other", "--version", "0.1.0", "--entry", "main", "--universe", path(universe), "--dependency", &bad_spec]),
+        telos(&[
+            "check",
+            "--package-root",
+            path(&other),
+            "--name",
+            "other",
+            "--version",
+            "0.1.0",
+            "--entry",
+            "main",
+            "--universe",
+            path(universe),
+            "--dependency",
+            &bad_spec
+        ]),
         4
     );
 
     // A malformed spec is a usage error; a missing file is an I/O error.
     assert_eq!(
-        telos(&["check", "--package-root", path(&other), "--name", "other", "--version", "0.1.0", "--entry", "main", "--universe", path(universe), "--dependency", "nonsense"]),
+        telos(&[
+            "check",
+            "--package-root",
+            path(&other),
+            "--name",
+            "other",
+            "--version",
+            "0.1.0",
+            "--entry",
+            "main",
+            "--universe",
+            path(universe),
+            "--dependency",
+            "nonsense"
+        ]),
         2
     );
     assert_eq!(telos(&["verify", path(&scratch.path().join("absent.telosc"))]), 6);
@@ -206,9 +337,24 @@ fn doc_renders_from_artifact_without_source_and_from_source_with_checks() {
     let source = write_package(
         scratch.path(),
         "counting",
-        &[("package.ph", "expose .counter\nexpose .main\n"), ("counter.ph", DOCUMENTED_COUNTER), ("main.ph", "System.print(\"counting\")\n")],
+        &[
+            ("package.ph", "expose .counter\nexpose .main\n"),
+            ("counter.ph", DOCUMENTED_COUNTER),
+            ("main.ph", "System.print(\"counting\")\n"),
+        ],
     );
-    let input = ["--package-root", path(&source), "--name", "counting", "--version", "0.1.0", "--entry", "main", "--universe", path(universe)];
+    let input = [
+        "--package-root",
+        path(&source),
+        "--name",
+        "counting",
+        "--version",
+        "0.1.0",
+        "--entry",
+        "main",
+        "--universe",
+        path(universe),
+    ];
     fn with<'a>(prefix: &[&'a str], input: &[&'a str]) -> Vec<&'a str> {
         let mut args = prefix.to_vec();
         args.extend(input);
@@ -221,21 +367,34 @@ fn doc_renders_from_artifact_without_source_and_from_source_with_checks() {
     assert_eq!(run(with_input(&["doc", "--check", "source"])), 0);
     let rendered = scratch.path().join("rendered");
     for (format, extension) in [("human", "txt"), ("markdown", "md"), ("json", "json"), ("html", "html")] {
-        assert_eq!(run(with_input(&["doc", "--format", format, "--output", path(&rendered), "source"])), 0, "doc --format {format}");
+        assert_eq!(
+            run(with_input(&["doc", "--format", format, "--output", path(&rendered), "source"])),
+            0,
+            "doc --format {format}"
+        );
         let text = std::fs::read_to_string(rendered.join(format!("documentation.{extension}"))).expect("rendered documentation");
         assert!(text.contains("A counter that starts at a fixed value."), "{format}: {text}");
         assert!(text.contains("The initial count."), "{format}: {text}");
     }
     let json: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(rendered.join("documentation.json")).unwrap()).expect("valid JSON");
     assert_eq!(json["retention"], "all");
-    assert!(json["entries"].as_array().unwrap().iter().any(|entry| entry["kind"] == "module" && entry["summary"] == "Counting helpers."));
+    assert!(
+        json["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|entry| entry["kind"] == "module" && entry["summary"] == "Counting helpers.")
+    );
 
     // Compile retains public documentation by default; it reads back with no source on disk.
     let artifact = scratch.path().join("counting.telosc");
     assert_eq!(run(with_input(&["compile", "--output", path(&artifact)])), 0);
     std::fs::remove_dir_all(scratch.path().join("counting")).expect("remove package source");
     let markdown = scratch.path().join("counting.md");
-    assert_eq!(telos(&["doc", "--format", "markdown", "--output", path(&markdown), "artifact", path(&artifact)]), 0);
+    assert_eq!(
+        telos(&["doc", "--format", "markdown", "--output", path(&markdown), "artifact", path(&artifact)]),
+        0
+    );
     let text = std::fs::read_to_string(&markdown).expect("markdown documentation");
     assert!(text.contains("A counter that starts at a fixed value."), "{text}");
     assert!(text.contains("**@returns** The current count."), "{text}");
@@ -246,9 +405,24 @@ fn doc_renders_from_artifact_without_source_and_from_source_with_checks() {
     let source = write_package(
         scratch.path(),
         "counting",
-        &[("package.ph", "expose .counter\nexpose .main\n"), ("counter.ph", DOCUMENTED_COUNTER), ("main.ph", "System.print(\"counting\")\n")],
+        &[
+            ("package.ph", "expose .counter\nexpose .main\n"),
+            ("counter.ph", DOCUMENTED_COUNTER),
+            ("main.ph", "System.print(\"counting\")\n"),
+        ],
     );
-    let input = ["--package-root", path(&source), "--name", "counting", "--version", "0.1.0", "--entry", "main", "--universe", path(universe)];
+    let input = [
+        "--package-root",
+        path(&source),
+        "--name",
+        "counting",
+        "--version",
+        "0.1.0",
+        "--entry",
+        "main",
+        "--universe",
+        path(universe),
+    ];
     let mut compile = vec!["compile", "--documentation", "none", "--output", path(&bare)];
     compile.extend(input);
     assert_eq!(telos(&compile), 0);
@@ -260,15 +434,39 @@ fn doc_check_reports_dangling_unknown_parameter_and_unclosed_fence() {
     let universe = universe_path();
     let scratch = tempfile::tempdir().expect("scratch");
     let broken = "/// Detached from everything below.\n\nclass Plain {\n  /// Adds one.\n  ///\n  /// @param missing Not a parameter.\n  bump(_ n: Int) -> Int { n + 1 }\n\n  /// Shows a fence.\n  ///\n  /// ```phalcom\n  /// let x = 1\n  shown -> Int { 1 }\n}\n\nexport Plain\n";
-    let source = write_package(scratch.path(), "broken", &[("package.ph", "expose .plain\nexpose .main\n"), ("plain.ph", broken), ("main.ph", "System.print(\"broken\")\n")]);
-    let input = ["--package-root", path(&source), "--name", "broken", "--version", "0.1.0", "--entry", "main", "--universe", path(universe)];
+    let source = write_package(
+        scratch.path(),
+        "broken",
+        &[
+            ("package.ph", "expose .plain\nexpose .main\n"),
+            ("plain.ph", broken),
+            ("main.ph", "System.print(\"broken\")\n"),
+        ],
+    );
+    let input = [
+        "--package-root",
+        path(&source),
+        "--name",
+        "broken",
+        "--version",
+        "0.1.0",
+        "--entry",
+        "main",
+        "--universe",
+        path(universe),
+    ];
 
     let report = scratch.path().join("report.json");
     let mut args = vec!["doc", "--check", "--format", "json", "--output", path(&report), "source"];
     args.extend(input);
     assert_eq!(telos(&args), 1, "documentation diagnostics exit with status 1");
     let json: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&report).unwrap()).expect("valid JSON");
-    let codes = json["diagnostics"].as_array().unwrap().iter().map(|d| d["code"].as_str().unwrap().to_owned()).collect::<Vec<_>>();
+    let codes = json["diagnostics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|d| d["code"].as_str().unwrap().to_owned())
+        .collect::<Vec<_>>();
     for expected in ["telosdoc.dangling", "telosdoc.unknown_parameter", "telosdoc.unclosed_fence"] {
         assert!(codes.iter().any(|code| code == expected), "missing {expected} in {codes:?}");
     }

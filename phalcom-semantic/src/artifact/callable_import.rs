@@ -74,7 +74,7 @@ pub(crate) fn reconstruct_callable_authority(
         signatures.push((signature.callable.clone(), allocations.arc(signature).map_err(ArtifactError::Allocation)?));
     }
     signatures.sort_by(|left, right| left.0.cmp(&right.0));
-    if signatures.windows(2).any(|pair| &pair[0].0 == &pair[1].0) {
+    if signatures.windows(2).any(|pair| pair[0].0 == pair[1].0) {
         return Err(referential("duplicate callable signature after stable-owner relocation"));
     }
     let mut definitions = allocations
@@ -97,7 +97,7 @@ pub(crate) fn reconstruct_callable_authority(
         definitions.push((definition.callable.clone(), allocations.arc(definition).map_err(ArtifactError::Allocation)?));
     }
     definitions.sort_by(|left, right| left.0.cmp(&right.0));
-    if definitions.windows(2).any(|pair| &pair[0].0 == &pair[1].0) {
+    if definitions.windows(2).any(|pair| pair[0].0 == pair[1].0) {
         return Err(referential("duplicate callable definition after stable-owner relocation"));
     }
 

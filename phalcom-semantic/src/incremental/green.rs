@@ -286,7 +286,10 @@ mod tests {
                 .into_iter()
                 .map(|dependency| {
                     let observed_fingerprint = self.nodes[&dependency].1;
-                    IncrementalDependencyEdgeV1 { dependency, observed_fingerprint }
+                    IncrementalDependencyEdgeV1 {
+                        dependency,
+                        observed_fingerprint,
+                    }
                 })
                 .collect();
             Some(ExecutedQuery {
@@ -408,7 +411,11 @@ mod tests {
                     key: key(name),
                     input_fingerprint: input,
                     product_fingerprint: product,
-                    dependencies: vec![IncrementalDependencyEdgeV1 { dependency: key(deps), observed_fingerprint: world.nodes[&key(deps)].1 }].into_boxed_slice(),
+                    dependencies: vec![IncrementalDependencyEdgeV1 {
+                        dependency: key(deps),
+                        observed_fingerprint: world.nodes[&key(deps)].1,
+                    }]
+                    .into_boxed_slice(),
                     value: None,
                 });
             }

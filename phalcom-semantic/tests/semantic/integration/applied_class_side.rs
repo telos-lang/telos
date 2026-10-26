@@ -75,15 +75,27 @@ class Probe {
     }
 
     fixture.assert_type(
-        fixture.binding(run, "int_instances").current.ty().expect("mutable local keeps its inferred contract as assumed knowledge"),
+        fixture
+            .binding(run, "int_instances")
+            .current
+            .ty()
+            .expect("mutable local keeps its inferred contract as assumed knowledge"),
         int_instances.clone(),
     );
     fixture.assert_type(
-        fixture.binding(run, "string_instances").current.ty().expect("mutable local keeps its inferred contract as assumed knowledge"),
+        fixture
+            .binding(run, "string_instances")
+            .current
+            .ty()
+            .expect("mutable local keeps its inferred contract as assumed knowledge"),
         string_instances.clone(),
     );
     fixture.assert_type(
-        fixture.binding(run, "inferred").current.ty().expect("mutable local keeps its inferred contract as assumed knowledge"),
+        fixture
+            .binding(run, "inferred")
+            .current
+            .ty()
+            .expect("mutable local keeps its inferred contract as assumed knowledge"),
         boxed_int.clone(),
     );
     fixture.assert_type(fixture.binding(run, "explicit").current.ty().expect("final constructor result"), boxed_int);

@@ -23,12 +23,14 @@ use phalcom_type_meta::allocation::AllocationBudget;
 /// P7 retained a source-member ordinal used by witness construction even
 /// though current-main's public TraitSurfaceMember no longer stores it.
 #[derive(Clone, Debug)]
+#[allow(dead_code, reason = "ARTF001 T4 publishes relocated trait member identity with the semantic snapshot")]
 pub struct ImportedTraitMember {
     pub member: TraitSurfaceMember,
     pub source_member_index: usize,
 }
 
 #[derive(Clone, Debug)]
+#[allow(dead_code, reason = "ARTF001 T4 publishes relocated trait surface contracts with the semantic snapshot")]
 pub struct ImportedTraitSurface {
     pub declaration: DeclarationId,
     pub generic_signature: Option<GenericSignature>,

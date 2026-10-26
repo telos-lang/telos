@@ -13,9 +13,9 @@
 //! names its fields exhaustively, so a new semantic field or variant stops
 //! compiling until this digest accounts for it.
 
+use phalcom_type_meta::stable_hash::StableHasher;
 use std::cell::RefCell;
 use std::collections::HashMap;
-use phalcom_type_meta::stable_hash::StableHasher;
 use std::hash::{Hash, Hasher};
 
 use crate::db::ProductFingerprint;
@@ -39,9 +39,9 @@ use crate::types::id::{AlgebraicStaticConstructorId, KindId, RecordRowId, Scoped
 use crate::static_domain::StaticValueDomain;
 use crate::types::constraint::TypeConstraint;
 use crate::types::kind::KindData;
-use crate::types::rigid::{LocalConstraint, LocalType};
 use crate::types::outcome::{BlockReason, BudgetReport, DynamicBoundaryObligation};
 use crate::types::parameter::{GenericBinderHeader, GenericConstraint, GenericSignature, TypeParameterData, TypeTerm};
+use crate::types::rigid::{LocalConstraint, LocalType};
 use crate::types::row::{AnonymousRecordRemainder, RecordRowData, RecordRowField, RecordRowTail};
 use crate::types::store::{
     AlgebraicStaticConstructorData, AlgebraicStaticTerm, AnonymousTupleRemainder, CallableParameterType, CallableType, PackType, StaticArgument,
@@ -896,6 +896,7 @@ impl<'store> PortableIdentity<'store> {
     }
 
     /// Digests a generic binder header, ensuring all parameters and kinds are hashed portably.
+    #[expect(dead_code, reason = "reserved for stable identity encoding of generic binder headers")]
     pub(crate) fn generic_binder_header(&self, header: &GenericBinderHeader) -> u64 {
         let GenericBinderHeader {
             owner,

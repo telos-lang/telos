@@ -1133,11 +1133,7 @@ impl ModuleLinker {
             }
         }
 
-        runtime_availability_witnesses.sort_by(|left, right| {
-            left.requirement
-                .canonical_cmp(&right.requirement)
-                .then_with(|| left.proof.cmp(&right.proof))
-        });
+        runtime_availability_witnesses.sort_by(|left, right| left.requirement.canonical_cmp(&right.requirement).then_with(|| left.proof.cmp(&right.proof)));
         runtime_availability_witnesses.dedup();
 
         for (module, linked) in &mut modules {

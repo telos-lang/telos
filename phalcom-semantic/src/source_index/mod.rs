@@ -4,8 +4,8 @@
 //! and their attachment to canonical semantic products. It intentionally does
 //! not depend on LSP identity or protocol types.
 
-use std::collections::BTreeMap;
 use phalcom_type_meta::stable_hash::StableHasher;
+use std::collections::BTreeMap;
 use std::hash::Hash;
 use std::sync::Arc;
 
@@ -1074,7 +1074,7 @@ impl SourceSemanticIndex {
 
     /// Whether the index has no modules.
     pub fn is_empty(&self) -> bool {
-        self.modules.as_ref().map_or(true, |m| m.is_empty())
+        self.modules.as_ref().is_none_or(|m| m.is_empty())
     }
 
     /// Returns module shard owning one snapshot-local source site.

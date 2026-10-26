@@ -28,8 +28,7 @@ class Counter {
     let parsed = parse(source, 0);
     assert!(parsed.errors.is_empty(), "parser errors: {:?}", parsed.errors);
     let module_id = ModuleId::universe_root();
-    let analysis = analyze_single_module(module_id.clone(), Arc::from(source), Arc::new(parsed.program))
-        .expect("analysis succeeds");
+    let analysis = analyze_single_module(module_id.clone(), Arc::from(source), Arc::new(parsed.program)).expect("analysis succeeds");
 
     let snapshot = analysis.snapshot;
     let doc_index = snapshot.documentation();
@@ -71,8 +70,7 @@ class DetachedExample {}
     let parsed = parse(source, 0);
     assert!(parsed.errors.is_empty(), "parser errors: {:?}", parsed.errors);
     let module_id = ModuleId::universe_root();
-    let analysis = analyze_single_module(module_id.clone(), Arc::from(source), Arc::new(parsed.program))
-        .expect("analysis succeeds");
+    let analysis = analyze_single_module(module_id.clone(), Arc::from(source), Arc::new(parsed.program)).expect("analysis succeeds");
 
     let snapshot = analysis.snapshot;
     let diags = snapshot.documentation().diagnostics_for_module(&module_id);
@@ -95,8 +93,7 @@ fn unknown_parameter_produces_diagnostic() {
     let parsed = parse(source, 0);
     assert!(parsed.errors.is_empty(), "parser errors: {:?}", parsed.errors);
     let module_id = ModuleId::universe_root();
-    let analysis = analyze_single_module(module_id.clone(), Arc::from(source), Arc::new(parsed.program))
-        .expect("analysis succeeds");
+    let analysis = analyze_single_module(module_id.clone(), Arc::from(source), Arc::new(parsed.program)).expect("analysis succeeds");
 
     let snapshot = analysis.snapshot;
     let diags = snapshot.documentation().diagnostics_for_module(&module_id);
@@ -128,8 +125,7 @@ data Outcome<T, E> {
     let parsed = parse(source, 0);
     assert!(parsed.errors.is_empty(), "parser errors: {:?}", parsed.errors);
     let module_id = ModuleId::universe_root();
-    let analysis = analyze_single_module(module_id.clone(), Arc::from(source), Arc::new(parsed.program))
-        .expect("analysis succeeds");
+    let analysis = analyze_single_module(module_id.clone(), Arc::from(source), Arc::new(parsed.program)).expect("analysis succeeds");
 
     let snapshot = analysis.snapshot;
     let doc_index = snapshot.documentation();
@@ -241,15 +237,26 @@ data Outcome<T, E> {
 
     // Declaration order, one anchor per variant. Anchors carry the full selector, so overloads cannot collide.
     let anchors: Vec<&str> = outcome.members.iter().map(|member| member.anchor.as_ref()).collect();
-    assert_eq!(anchors, ["Success(_):variant", "Failure(_):variant", "Pending:variant", "Request(method,path):variant"]);
-    assert!(outcome.members.iter().all(|member| member.kind == PortableApiSymbolKind::Variant && member.side.is_none()));
+    assert_eq!(
+        anchors,
+        ["Success(_):variant", "Failure(_):variant", "Pending:variant", "Request(method,path):variant"]
+    );
+    assert!(
+        outcome
+            .members
+            .iter()
+            .all(|member| member.kind == PortableApiSymbolKind::Variant && member.side.is_none())
+    );
 
     let signatures: Vec<String> = outcome
         .members
         .iter()
         .map(|member| signature_text(member.signature_id.as_deref().expect("variant has a signature")))
         .collect();
-    assert_eq!(signatures, ["Success(_: T)", "Failure(_: E)", "Pending", "Request { method: Int, path: String }"]);
+    assert_eq!(
+        signatures,
+        ["Success(_: T)", "Failure(_: E)", "Pending", "Request { method: Int, path: String }"]
+    );
 
     // Documentation attaches per variant; the undocumented variant is still listed.
     assert_eq!(outcome.members[0].summary.as_deref(), Some("Successful computation."));
@@ -282,11 +289,16 @@ class Derived is Base {}
     let surface = build_api_surface(&snapshot, &[module_id], DocumentationRetentionV1::All, &|_, _| true);
 
     let signature = |id: &str| {
-        surface.signatures.iter().find(|s| s.id.as_ref() == id).expect("signature present").tokens.clone()
+        surface
+            .signatures
+            .iter()
+            .find(|s| s.id.as_ref() == id)
+            .expect("signature present")
+            .tokens
+            .clone()
     };
-    let text = |tokens: &[phalcom_compiler_artifact::presentation::PortableApiSignatureToken]| -> String {
-        tokens.iter().map(|token| token.text.as_ref()).collect()
-    };
+    let text =
+        |tokens: &[phalcom_compiler_artifact::presentation::PortableApiSignatureToken]| -> String { tokens.iter().map(|token| token.text.as_ref()).collect() };
 
     // `class Derived is Base`: both names are linked to their declarations.
     let derived = surface.symbols.iter().find(|s| s.name.as_ref() == "Derived").expect("Derived symbol");

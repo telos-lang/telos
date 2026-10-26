@@ -1,8 +1,12 @@
+use crate::artifact::{
+    CompilerArtifactImage, ImportedOperationalNode, decode_and_validate_artifact, encode_artifact, import_compiler_image,
+    import_compiler_image_bytes_with_project_catalog,
+};
 use phalcom_compiler_artifact::ArtifactError;
 use phalcom_compiler_artifact::digest::ArtifactDigest;
 use phalcom_compiler_artifact::header::{
-    MODULE_SEMANTIC_ABI_V2, QUERY_FINGERPRINT_ABI_CURRENT, SEMANTIC_ARTIFACT_ABI_V3, TELOSC_CONTAINER_SCHEMA_V2, TELOSC_MIN_READER_SCHEMA_V2, TeloscCapabilities,
-    TeloscHeaderV2,
+    MODULE_SEMANTIC_ABI_V2, QUERY_FINGERPRINT_ABI_CURRENT, SEMANTIC_ARTIFACT_ABI_V3, TELOSC_CONTAINER_SCHEMA_V2, TELOSC_MIN_READER_SCHEMA_V2,
+    TeloscCapabilities, TeloscHeaderV2,
 };
 use phalcom_compiler_artifact::identity::TeloscPackageIdentity;
 use phalcom_compiler_artifact::limits::ValidationLimits;
@@ -35,10 +39,6 @@ use phalcom_compiler_artifact::semantic::world::{
     SelectorKindV1, SemanticDenotationV1, SemanticWorldV4, StaticCaseDomainV1, StaticCaseHeaderV1, StaticCaseShapeV1, StaticConstantOutcomeV1,
     StaticConstantRecordV1, StaticConstantSymbolV1, StaticDefinitionRecordV1, StaticDefinitionSignatureV1, StaticDomainCaseCatalogRecordV1,
     StaticValueDomainV1, TraitSurfaceRecordV1, TypeKnowledgeV1, TypeMemberDeclarationRecordV1, TypeMemberDomainV1, TypeMemberImplementationV1, WitnessPlanV1,
-};
-use crate::artifact::{
-    CompilerArtifactImage, ImportedOperationalNode, decode_and_validate_artifact, encode_artifact, import_compiler_image,
-    import_compiler_image_bytes_with_project_catalog,
 };
 use phalcom_type_meta::allocation::{AllocationBudget, AllocationError};
 use phalcom_type_meta::fingerprint::Fingerprint128;
@@ -367,9 +367,7 @@ fn sample_package_module_world_with_core(
     let root = phalcom_modules::ModuleId::resolved(project, phalcom_modules::ModulePath::root());
     let core = phalcom_modules::ModuleId::resolved(
         project,
-        phalcom_modules::ModulePath::from_components(vec![
-            phalcom_modules::ModuleComponent::from_identifier("core").expect("valid module component"),
-        ]),
+        phalcom_modules::ModulePath::from_components(vec![phalcom_modules::ModuleComponent::from_identifier("core").expect("valid module component")]),
     );
     let root_interface = phalcom_modules::UnlinkedModuleInterface {
         id: root.clone(),
@@ -437,10 +435,8 @@ fn sample_package_module_world_with_core(
     ));
     let world = phalcom_modules::canonical_products::CanonicalExternalModuleWorld::from_parts(linked.clone(), interfaces, topology)
         .expect("build resolved package module world");
-    let executable = phalcom_modules::ExecutableLinkedProgram::from_conservative_link(linked.as_ref().clone())
-        .expect("finalize empty package executable link");
-    let external = phalcom_modules::ExternalModuleAuthoritySet::from_worlds(universe, vec![])
-        .expect("empty external authority");
+    let executable = phalcom_modules::ExecutableLinkedProgram::from_conservative_link(linked.as_ref().clone()).expect("finalize empty package executable link");
+    let external = phalcom_modules::ExternalModuleAuthoritySet::from_worlds(universe, vec![]).expect("empty external authority");
     let stable_project = stable_package.clone();
     let projected = phalcom_modules::compiler_artifact::project_package_module_world_v5(
         &world,
@@ -960,10 +956,7 @@ fn p7_type_member_product_imports_as_current_main_ready_query() {
         phalcom_modules::ModuleComponent::from_identifier("core").expect("valid module component"),
     ]));
     let owner = crate::identity::DeclarationId::new(module, "TypeOwner".into());
-    let id = crate::types::type_member::TypeMemberDeclarationId::new(
-        owner,
-        crate::types::type_member::TypeMemberSelector::Named("Element".into()),
-    );
+    let id = crate::types::type_member::TypeMemberDeclarationId::new(owner, crate::types::type_member::TypeMemberSelector::Named("Element".into()));
 
     let mut db = crate::db::SemanticDb::new();
     imported
@@ -1944,10 +1937,7 @@ fn p7_callable_binding_state_reconstructs_without_claiming_full_callable_analysi
         expression.binding_read_safety,
         Some(crate::checker::flow::BindingReadSafety::ProvenInitialized)
     ));
-    assert!(matches!(
-        expression.denotation,
-        Some(crate::types::denotation::SemanticDenotation::TypeForm(_))
-    ));
+    assert!(matches!(expression.denotation, Some(crate::types::denotation::SemanticDenotation::TypeForm(_))));
     assert!(expression.deferred.call_specialization);
     let specialization = imported
         .callable_specialization_authority

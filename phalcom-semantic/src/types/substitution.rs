@@ -500,73 +500,6 @@ impl TypeSubstitution {
     }
 }
 
-#[cfg(test)]
-mod analysis_map_tests {
-    use super::TypeSubstitution;
-    use crate::types::id::{TypeId, TypeParameterId};
-    use phalcom_type_meta::allocation::AllocationBudget;
-    use std::collections::HashMap;
-
-    #[test]
-    fn source_and_frozen_substitutions_have_equal_ordered_reads() {
-        let source = TypeSubstitution::from_bindings(HashMap::from([(TypeParameterId(9), TypeId(90)), (TypeParameterId(2), TypeId(20))]));
-        let mut allocations = AllocationBudget::new(1024);
-        let mut entries = allocations.vector(2).expect("entry buffer is charged");
-        entries.push((TypeParameterId(2), TypeId(20)));
-        entries.push((TypeParameterId(9), TypeId(90)));
-        let frozen = TypeSubstitution::from_budgeted_entries(entries, &mut allocations).expect("canonical frozen substitution");
-
-        assert_eq!(source, frozen);
-        assert_eq!(frozen.get(TypeParameterId(2)), Some(TypeId(20)));
-        assert_eq!(
-            frozen.bindings().iter().map(|(parameter, ty)| (*parameter, *ty)).collect::<Vec<_>>(),
-            [(TypeParameterId(2), TypeId(20)), (TypeParameterId(9), TypeId(90))]
-        );
-    }
-
-    #[test]
-    fn frozen_substitution_rejects_mutation_and_clone_shares_semantics() {
-        let mut allocations = AllocationBudget::new(1024);
-        let mut entries = allocations.vector(1).expect("entry buffer is charged");
-        entries.push((TypeParameterId(3), TypeId(30)));
-        let mut frozen = TypeSubstitution::from_budgeted_entries(entries, &mut allocations).expect("canonical frozen substitution");
-        let clone = frozen.clone();
-
-        assert!(frozen.bind_source(TypeParameterId(4), TypeId(40)).is_err());
-        assert_eq!(frozen, clone);
-    }
-
-    #[test]
-    fn frozen_substitution_obeys_exact_budget_and_failed_child_rollback() {
-        let make_entries = |budget: &mut AllocationBudget| {
-            let mut entries = budget.vector(2).expect("entry buffer fits");
-            entries.push((TypeParameterId(1), TypeId(10)));
-            entries.push((TypeParameterId(4), TypeId(40)));
-            entries
-        };
-
-        let mut measured = AllocationBudget::new(4096);
-        TypeSubstitution::from_budgeted_entries(make_entries(&mut measured), &mut measured).expect("measurement import succeeds");
-        let exact_budget = measured.requested();
-
-        let mut exact = AllocationBudget::new(exact_budget);
-        TypeSubstitution::from_budgeted_entries(make_entries(&mut exact), &mut exact).expect("exact budget succeeds");
-        assert_eq!(exact.requested(), exact_budget);
-
-        let mut short = AllocationBudget::new(exact_budget - 1);
-        let error = TypeSubstitution::from_budgeted_entries(make_entries(&mut short), &mut short).unwrap_err();
-        assert!(matches!(error, super::AnalysisMapBuildError::Allocation(_)));
-
-        let parent = AllocationBudget::new(4096);
-        let before = parent.requested();
-        let mut child = parent.child(exact_budget - 1);
-        let error = TypeSubstitution::from_budgeted_entries(make_entries(&mut child), &mut child).unwrap_err();
-        assert!(matches!(error, super::AnalysisMapBuildError::Allocation(_)));
-        drop(child);
-        assert_eq!(parent.requested(), before, "failed uncommitted child leaves parent ledger unchanged");
-    }
-}
-
 /// Builds a substitution from declaration generic signature and applied type arguments.
 pub fn substitution_for_applied(declarations: &DeclarationTypeTable, store: &TypeStore, mut applied: TypeId) -> Option<TypeSubstitution> {
     while let TypeData::ExactCase { enum_type, .. } = store.get(applied) {
@@ -904,5 +837,73 @@ pub fn specialize_self_type(store: &mut TypeStore, declarations: &DeclarationTyp
         | TypeData::Nominal { .. }
         | TypeData::StaticDomainForm { .. }
         | TypeData::ClassObject { .. } => ty,
+    }
+}
+
+#[cfg(test)]
+mod analysis_map_tests {
+    use super::TypeSubstitution;
+    use crate::types::id::{TypeId, TypeParameterId};
+    use phalcom_type_meta::allocation::AllocationBudget;
+    use std::collections::HashMap;
+
+    #[test]
+    fn source_and_frozen_substitutions_have_equal_ordered_reads() {
+        let source = TypeSubstitution::from_bindings(HashMap::from([(TypeParameterId(9), TypeId(90)), (TypeParameterId(2), TypeId(20))]));
+        let mut allocations = AllocationBudget::new(1024);
+        let mut entries = allocations.vector(2).expect("entry buffer is charged");
+        entries.push((TypeParameterId(2), TypeId(20)));
+        entries.push((TypeParameterId(9), TypeId(90)));
+        let frozen = TypeSubstitution::from_budgeted_entries(entries, &mut allocations).expect("canonical frozen substitution");
+
+        assert_eq!(source, frozen);
+        assert_eq!(frozen.get(TypeParameterId(2)), Some(TypeId(20)));
+        assert_eq!(
+            frozen.bindings().iter().map(|(parameter, ty)| (*parameter, *ty)).collect::<Vec<_>>(),
+            [(TypeParameterId(2), TypeId(20)), (TypeParameterId(9), TypeId(90))]
+        );
+    }
+
+    #[test]
+    fn frozen_substitution_rejects_mutation_and_clone_shares_semantics() {
+        let mut allocations = AllocationBudget::new(1024);
+        let mut entries = allocations.vector(1).expect("entry buffer is charged");
+        entries.push((TypeParameterId(3), TypeId(30)));
+        let mut frozen = TypeSubstitution::from_budgeted_entries(entries, &mut allocations).expect("canonical frozen substitution");
+        let clone = frozen.clone();
+
+        assert!(frozen.bind_source(TypeParameterId(4), TypeId(40)).is_err());
+        assert_eq!(frozen, clone);
+    }
+
+    #[test]
+    fn frozen_substitution_obeys_exact_budget_and_failed_child_rollback() {
+        let make_entries = |budget: &mut AllocationBudget| {
+            let mut entries = budget.vector(2).expect("entry buffer fits");
+            entries.push((TypeParameterId(1), TypeId(10)));
+            entries.push((TypeParameterId(4), TypeId(40)));
+            entries
+        };
+
+        let mut measured = AllocationBudget::new(4096);
+        TypeSubstitution::from_budgeted_entries(make_entries(&mut measured), &mut measured).expect("measurement import succeeds");
+        let exact_budget = measured.requested();
+
+        let mut exact = AllocationBudget::new(exact_budget);
+        TypeSubstitution::from_budgeted_entries(make_entries(&mut exact), &mut exact).expect("exact budget succeeds");
+        assert_eq!(exact.requested(), exact_budget);
+
+        let mut short = AllocationBudget::new(exact_budget - 1);
+        let error = TypeSubstitution::from_budgeted_entries(make_entries(&mut short), &mut short).unwrap_err();
+        assert!(matches!(error, super::AnalysisMapBuildError::Allocation(_)));
+
+        let parent = AllocationBudget::new(4096);
+        let before = parent.requested();
+        {
+            let mut child = parent.child(exact_budget - 1);
+            let error = TypeSubstitution::from_budgeted_entries(make_entries(&mut child), &mut child).unwrap_err();
+            assert!(matches!(error, super::AnalysisMapBuildError::Allocation(_)));
+        }
+        assert_eq!(parent.requested(), before, "failed uncommitted child leaves parent ledger unchanged");
     }
 }

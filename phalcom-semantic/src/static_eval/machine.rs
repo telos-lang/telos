@@ -474,15 +474,17 @@ fn canonical_definition_layout_error(
         }
         for (parameter_index, (parameter, argument)) in application.signature.parameters.iter().zip(&application.arguments).enumerate() {
             let index_matches = usize::try_from(parameter.index).ok() == Some(parameter_index);
-            let category_matches = match (parameter.domain, argument) {
+            let category_matches = matches!(
+                (parameter.domain, argument),
                 (
                     StaticValueDomain::Kind(_),
                     crate::static_definition::CanonicalStaticApplicationArgument::KindedTerm { .. }
-                    | crate::static_definition::CanonicalStaticApplicationArgument::KindedExpression { .. },
+                        | crate::static_definition::CanonicalStaticApplicationArgument::KindedExpression { .. }
+                ) | (
+                    StaticValueDomain::ValueType(_),
+                    crate::static_definition::CanonicalStaticApplicationArgument::Value { .. }
                 )
-                | (StaticValueDomain::ValueType(_), crate::static_definition::CanonicalStaticApplicationArgument::Value { .. }) => true,
-                _ => false,
-            };
+            );
             if !index_matches || !category_matches {
                 return Some(StaticEvalError::UnsupportedExpression);
             }
@@ -5060,7 +5062,7 @@ impl<'a> StaticEvaluator<'a> {
     ) -> Result<(), Stop> {
         let definitions = self.definitions.ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
         let target = &application.target;
-        let product = definitions.get(&target).ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+        let product = definitions.get(target).ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
         let program = product
             .canonical_program
             .as_deref()

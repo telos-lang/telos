@@ -143,11 +143,7 @@ impl<'a> StableOwnerCatalog<'a> {
 
     /// Resolve a query callable against exact artifact owner authority while
     /// charging its native identity and selector allocations to the caller.
-    pub(crate) fn callable_with_allocation_budget(
-        &self,
-        stable: &StableCallableRef,
-        allocations: &mut AllocationBudget,
-    ) -> Result<CallableId, ArtifactError> {
+    pub(crate) fn callable_with_allocation_budget(&self, stable: &StableCallableRef, allocations: &mut AllocationBudget) -> Result<CallableId, ArtifactError> {
         let owner = match &stable.owner {
             StableCallableOwnerRef::Declaration(declaration) => {
                 CallableOwnerId::Declaration(self.declaration_with_allocation_budget(declaration, allocations)?)
@@ -158,9 +154,7 @@ impl<'a> StableOwnerCatalog<'a> {
                 CallableOwnerId::Variant(VariantId::new(declaration, selector))
             }
             StableCallableOwnerRef::Conformance(implementation) => {
-                let module = self.module_parts_with_allocation_budget(
-                    &implementation.module.project, &implementation.module.path, allocations,
-                )?;
+                let module = self.module_parts_with_allocation_budget(&implementation.module.project, &implementation.module.path, allocations)?;
                 CallableOwnerId::Conformance(ImplId::new(module, ImplLocalId(implementation.local_id)))
             }
         };
@@ -240,10 +234,7 @@ pub(crate) mod ambient {
         Some(resolve(&catalog).map_err(|error| error.to_string()))
     }
 
-    fn scoped<T>(
-        catalog: impl FnOnce(&StableOwnerCatalog<'_>) -> Result<T, ArtifactError>,
-        universe: impl FnOnce() -> Result<T, String>,
-    ) -> Result<T, String> {
+    fn scoped<T>(catalog: impl FnOnce(&StableOwnerCatalog<'_>) -> Result<T, ArtifactError>, universe: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
         match with_catalog(catalog) {
             Some(Ok(value)) => Ok(value),
             Some(Err(error)) => universe().map_err(|_| error),
@@ -252,8 +243,12 @@ pub(crate) mod ambient {
     }
 
     /// Resolves a stable module through the ambient catalog, else Universe.
+    #[allow(dead_code, reason = "used by the unbudgeted artifact import adapter")]
     pub(crate) fn scoped_stable_module(stable: &StableModuleRef) -> Result<ModuleId, String> {
-        scoped(|catalog| catalog.module(stable), || crate::metadata::stable_identity::from_stable_module(stable))
+        scoped(
+            |catalog| catalog.module(stable),
+            || crate::metadata::stable_identity::from_stable_module(stable),
+        )
     }
 
     /// Resolves a stable project through the ambient catalog, else Universe.
@@ -277,21 +272,34 @@ pub(crate) mod ambient {
 
     /// Resolves a stable declaration through the ambient catalog, else Universe.
     pub(crate) fn scoped_stable_declaration(stable: &StableDeclarationRef) -> Result<DeclarationId, String> {
-        scoped(|catalog| catalog.declaration(stable), || crate::metadata::stable_identity::from_stable_declaration(stable))
+        scoped(
+            |catalog| catalog.declaration(stable),
+            || crate::metadata::stable_identity::from_stable_declaration(stable),
+        )
     }
 
     /// Resolves a stable variant through the ambient catalog, else Universe.
+    #[allow(dead_code, reason = "used by the unbudgeted artifact import adapter")]
     pub(crate) fn scoped_stable_variant(stable: &StableVariantRef) -> Result<VariantId, String> {
-        scoped(|catalog| catalog.variant(stable), || crate::metadata::stable_identity::from_stable_variant(stable))
+        scoped(
+            |catalog| catalog.variant(stable),
+            || crate::metadata::stable_identity::from_stable_variant(stable),
+        )
     }
 
     /// Resolves a stable implementation through the ambient catalog, else Universe.
     pub(crate) fn scoped_stable_impl(stable: &StableImplRef) -> Result<ImplId, String> {
-        scoped(|catalog| catalog.implementation(stable), || crate::metadata::stable_identity::from_stable_impl(stable))
+        scoped(
+            |catalog| catalog.implementation(stable),
+            || crate::metadata::stable_identity::from_stable_impl(stable),
+        )
     }
 
     /// Resolves a stable callable through the ambient catalog, else Universe.
     pub(crate) fn scoped_stable_callable(stable: &StableCallableRef) -> Result<CallableId, String> {
-        scoped(|catalog| catalog.callable(stable), || crate::metadata::stable_identity::from_stable_callable(stable))
+        scoped(
+            |catalog| catalog.callable(stable),
+            || crate::metadata::stable_identity::from_stable_callable(stable),
+        )
     }
 }

@@ -3581,7 +3581,7 @@ fn validate_static_definition_signature(
             if signature
                 .generic_signature
                 .as_ref()
-                .map_or(true, |generic| generic.parameters.get(kinded_count) != Some(&type_parameter))
+                .is_none_or(|generic| generic.parameters.get(kinded_count) != Some(&type_parameter))
             {
                 return Err(invalid("static definition generic signature parameter order disagrees with its signature"));
             }
@@ -3627,7 +3627,7 @@ fn validate_static_definitions(
         {
             return Err(invalid("static definition owner fields disagree"));
         }
-        validate_static_definition_signature(&definition.signature, &definition.id, &world.type_graph, limits)?;
+        validate_static_definition_signature(&definition.signature, &definition.id, world.type_graph, limits)?;
         let program = &definition.canonical_program;
         crate::semantic::operational::validate_op(&program.root, program.parameter_count, program.local_count, &program.applications, 0, limits)?;
         if program.applications.len() > limits.max_semantic_entries_per_family
@@ -3665,7 +3665,7 @@ fn validate_static_definitions(
                 return Err(invalid("canonical static application row is malformed"));
             }
             crate::semantic::aggregates::validate_owner(&application.target, limits)?;
-            validate_static_definition_signature(&application.signature, &application.target, &world.type_graph, limits)?;
+            validate_static_definition_signature(&application.signature, &application.target, world.type_graph, limits)?;
             let target = world
                 .static_definitions
                 .binary_search_by(|candidate| candidate.id.cmp(&application.target))
@@ -3737,7 +3737,7 @@ fn validate_static_definitions(
             return Err(invalid("static definition alias projection lacks structural alias authority"));
         }
         for diagnostic in &definition.diagnostics {
-            validate_witness_diagnostic(diagnostic, &world.callable_signatures, &world.type_graph, limits)?;
+            validate_witness_diagnostic(diagnostic, world.callable_signatures, world.type_graph, limits)?;
         }
     }
     Ok(())
@@ -3857,7 +3857,7 @@ fn validate_static_constants(world: &SemanticWorldValidationView<'_>, limits: &V
             }
         }
         for diagnostic in &constant.diagnostics {
-            validate_witness_diagnostic(diagnostic, &world.callable_signatures, &world.type_graph, limits)?;
+            validate_witness_diagnostic(diagnostic, world.callable_signatures, world.type_graph, limits)?;
         }
     }
     for constant in world.static_constants {
@@ -4753,6 +4753,12 @@ fn validate_witness_plan(
         }
     }
 
+    let selection_context = WitnessSelectionValidationContext {
+        witness_impl: &witness.impl_id,
+        callable_signatures,
+        type_graph,
+        limits,
+    };
     for entry in &witness.requirements {
         let identity = &entry.requirement;
         if identity.owner != trait_surface.declaration
@@ -4764,7 +4770,7 @@ fn validate_witness_plan(
             return Err(invalid("witness requirement selection identity is invalid"));
         }
         let member = find_member(identity).ok_or_else(|| invalid("witness selection is absent from the imported trait surface"))?;
-        validate_witness_selection(&entry.selection, identity, member, &witness.impl_id, callable_signatures, type_graph, limits, 0)?;
+        validate_witness_selection(&entry.selection, identity, member, &selection_context, 0)?;
     }
 
     let associated_plan = &witness.associated_type_plan;
@@ -4970,6 +4976,12 @@ fn validate_derived_conformance_rule(
         }
         validate_callable_signature(&view.signature, limits)?;
     }
+    let selection_context = WitnessSelectionValidationContext {
+        witness_impl: &rule.impl_id,
+        callable_signatures,
+        type_graph,
+        limits,
+    };
     for entry in &rule.requirements {
         let identity = &entry.requirement;
         if identity.owner != trait_surface.declaration
@@ -4981,7 +4993,7 @@ fn validate_derived_conformance_rule(
             return Err(invalid("derived rule requirement selection identity is invalid"));
         }
         let member = find_member(identity).ok_or_else(|| invalid("derived rule selection is absent from its trait surface"))?;
-        validate_witness_selection(&entry.selection, identity, member, &rule.impl_id, callable_signatures, type_graph, limits, 0)?;
+        validate_witness_selection(&entry.selection, identity, member, &selection_context, 0)?;
     }
 
     let associated = &rule.associated_type_plan;
@@ -5027,27 +5039,34 @@ fn is_canonical_requirement_selector(selector: &str) -> bool {
     phalcom_common::selector::is_canonical_exact_selector(selector)
 }
 
+struct WitnessSelectionValidationContext<'a> {
+    witness_impl: &'a StableImplRef,
+    callable_signatures: &'a [CallableSignatureRecordV1],
+    type_graph: &'a TypeGraphV1,
+    limits: &'a ValidationLimits,
+}
+
 fn validate_witness_selection(
     selection: &CallableRequirementSelectionV1,
     requirement: &CallableRequirementIdentityV1,
     member: &TraitSurfaceMemberV1,
-    witness_impl: &StableImplRef,
-    callable_signatures: &[CallableSignatureRecordV1],
-    type_graph: &TypeGraphV1,
-    limits: &ValidationLimits,
+    context: &WitnessSelectionValidationContext<'_>,
     depth: usize,
 ) -> Result<(), ArtifactError> {
-    if depth > limits.max_recursion_depth {
+    if depth > context.limits.max_recursion_depth {
         return Err(invalid("witness selection fallback exceeds its depth limit"));
     }
     let callable_valid = |callable: &StableCallableRef| {
         callable.selector == requirement.selector
             && callable.side == member.callable.side
-            && callable_signatures.binary_search_by(|signature| signature.callable.cmp(callable)).is_ok()
+            && context
+                .callable_signatures
+                .binary_search_by(|signature| signature.callable.cmp(callable))
+                .is_ok()
     };
     match selection {
         CallableRequirementSelectionV1::ConformanceCallable { callable } => {
-            if !matches!(&callable.owner, StableCallableOwnerRef::Conformance(owner) if owner == witness_impl) || !callable_valid(callable) {
+            if !matches!(&callable.owner, StableCallableOwnerRef::Conformance(owner) if owner == context.witness_impl) || !callable_valid(callable) {
                 return Err(invalid("conformance witness selection references a callable owned by another implementation"));
             }
         }
@@ -5067,7 +5086,7 @@ fn validate_witness_selection(
                 return Err(invalid("witness inherent applicability belongs to another implementation"));
             }
             if let CallableRequirementSelectionV1::InherentCallable { applicability: Some(row), .. } = selection {
-                validate_witness_specialization(row, type_graph, limits)?;
+                validate_witness_specialization(row, context.type_graph, context.limits)?;
             }
         }
         CallableRequirementSelectionV1::TraitDefault { callable } => {
@@ -5076,8 +5095,8 @@ fn validate_witness_selection(
             }
         }
         CallableRequirementSelectionV1::DataComponent { index, specialized_type, .. } => {
-            if usize::try_from(specialized_type.0).map_or(true, |index| index >= type_graph.types.len())
-                || *index >= limits.max_semantic_entries_per_family as u32
+            if usize::try_from(specialized_type.0).map_or(true, |index| index >= context.type_graph.types.len())
+                || *index >= context.limits.max_semantic_entries_per_family as u32
             {
                 return Err(invalid("witness data-component selection has an invalid type or index"));
             }
@@ -5087,29 +5106,30 @@ fn validate_witness_selection(
                 || candidate.callable.side != member.callable.side
                 || candidate.signature.callable != candidate.callable
                 || candidate.owner != candidate.signature.owner
-                || callable_signatures
+                || context
+                    .callable_signatures
                     .binary_search_by(|signature| signature.callable.cmp(&candidate.callable))
                     .is_err()
             {
                 return Err(invalid("conditional inherent witness candidate is malformed"));
             }
-            validate_callable_signature(&candidate.signature, limits)?;
+            validate_callable_signature(&candidate.signature, context.limits)?;
             if let Some(applicability) = &candidate.applicability {
-                validate_witness_specialization(applicability, type_graph, limits)?;
+                validate_witness_specialization(applicability, context.type_graph, context.limits)?;
             }
             if let Some(domain) = &candidate.conditional_domain {
                 if candidate.conditional_impl.as_ref() != Some(&domain.impl_id)
-                    || usize::try_from(domain.head_type.0).map_or(true, |index| index >= type_graph.types.len())
-                    || domain.constraints.len() > limits.max_semantic_entries_per_family
+                    || usize::try_from(domain.head_type.0).map_or(true, |index| index >= context.type_graph.types.len())
+                    || domain.constraints.len() > context.limits.max_semantic_entries_per_family
                 {
                     return Err(invalid("conditional inherent witness domain is inconsistent"));
                 }
             }
             if let CallableConformanceCompletenessV1::Blocked { reason } = pending {
-                validate_callable_block_reason(reason, type_graph, limits)?;
+                validate_callable_block_reason(reason, context.type_graph, context.limits)?;
             }
             if let Some(fallback) = fallback {
-                validate_witness_selection(fallback, requirement, member, witness_impl, callable_signatures, type_graph, limits, depth + 1)?;
+                validate_witness_selection(fallback, requirement, member, context, depth + 1)?;
             }
         }
     }
@@ -5762,7 +5782,7 @@ fn validate_conditional_inherent_set(
             || member.signature.callable != member.callable
             || match &set.target {
                 InherentImplTargetV1::Declaration { declaration } => &member.signature.owner != declaration,
-                InherentImplTargetV1::ExactEnumCase { variant } => &member.signature.owner != &variant.owner,
+                InherentImplTargetV1::ExactEnumCase { variant } => member.signature.owner != variant.owner,
             }
             || member.signature.side
                 != match member.callable.side {

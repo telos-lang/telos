@@ -89,11 +89,7 @@ pub fn render_signature_help(
             d.directives.iter().find_map(|dir| match dir {
                 phalcom_semantic::documentation::ResolvedDocDirective::Param(p) => {
                     if p.authored_name.as_ref() == parameter.name.as_ref() {
-                        if p.description.is_empty() {
-                            None
-                        } else {
-                            Some(p.description.to_string())
-                        }
+                        if p.description.is_empty() { None } else { Some(p.description.to_string()) }
                     } else {
                         None
                     }
@@ -140,7 +136,9 @@ pub fn render_signature_help(
         }
     }
     if matches!(presentation.return_type, phalcom_semantic::FormalPresentation::Unknown)
-        && let Some(fact) = advisory.map(|summary| &summary.return_fact).filter(|fact| !matches!(fact.shape, phalcom_semantic::ValueShape::Unknown))
+        && let Some(fact) = advisory
+            .map(|summary| &summary.return_fact)
+            .filter(|fact| !matches!(fact.shape, phalcom_semantic::ValueShape::Unknown))
     {
         doc_parts.push(format!("Observed return: {}", phalcom_semantic::AdvisoryPresenter::present_shape(&fact.shape)));
     }

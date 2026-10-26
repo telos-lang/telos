@@ -77,14 +77,12 @@ pub struct ExecutableTraitInvocationSpec {
 
 impl ExecutableTraitInvocationSpec {
     pub(crate) fn from_semantic(spec: &TraitInvocationSpec) -> Self {
-        fn target(
-            selection: &phalcom_semantic::impls::RequirementSelectionTemplate,
-        ) -> ExecutableTraitSelectionTarget {
+        fn target(selection: &phalcom_semantic::impls::RequirementSelectionTemplate) -> ExecutableTraitSelectionTarget {
             use phalcom_semantic::impls::RequirementSelectionTemplate as S;
             match selection {
-                S::ConformanceCallable { callable }
-                | S::InherentCallable { callable, .. }
-                | S::TraitDefault { callable } => ExecutableTraitSelectionTarget::Callable(callable.clone()),
+                S::ConformanceCallable { callable } | S::InherentCallable { callable, .. } | S::TraitDefault { callable } => {
+                    ExecutableTraitSelectionTarget::Callable(callable.clone())
+                }
                 S::ConditionalInherent { candidate, .. } => ExecutableTraitSelectionTarget::Callable(candidate.callable.clone()),
                 S::DataComponent { component, .. } => ExecutableTraitSelectionTarget::DataComponent(component.clone()),
             }
@@ -118,10 +116,7 @@ impl ExecutableTraitInvocationSpec {
         }
     }
 
-    pub fn requirement_target(
-        &self,
-        requirement: &phalcom_semantic::traits::TraitRequirementId,
-    ) -> Option<&ExecutableTraitSelectionTarget> {
+    pub fn requirement_target(&self, requirement: &phalcom_semantic::traits::TraitRequirementId) -> Option<&ExecutableTraitSelectionTarget> {
         self.requirement_targets
             .binary_search_by(|(candidate, _)| candidate.cmp(requirement))
             .ok()

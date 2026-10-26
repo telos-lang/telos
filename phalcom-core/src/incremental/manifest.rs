@@ -150,11 +150,7 @@ impl GenerationManifest {
 
         let package_name = read_string(&mut reader)?;
         let has_namespace = reader.read_bool()?;
-        let package_namespace = if has_namespace {
-            Some(read_string(&mut reader)?)
-        } else {
-            None
-        };
+        let package_namespace = if has_namespace { Some(read_string(&mut reader)?) } else { None };
         let package_version = read_string(&mut reader)?;
         let profile = read_string(&mut reader)?;
 

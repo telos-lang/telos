@@ -25,7 +25,8 @@ const SUM_MESSAGE_EDITED: &str = "Float sum is outside the finite binary64 range
 const LOG_ADD_EXP_ANCHOR: &str = "  /// Computes stable log-add-exp";
 const IDENTITY_METHOD: &str = "  /// Returns the additive identity of stable reductions.\n  @class\n  identity -> Float { return 0.0 }\n\n";
 const EXPOSE_ANCHOR: &str = "expose .complex\n";
-const FIXTURE_MODULE: &str = "//! Fixture module for the S4 edit matrix.\n\n/// Reports a fixture failure.\nclass NumericalFixtureError is Error {}\n\nexport NumericalFixtureError\n";
+const FIXTURE_MODULE: &str =
+    "//! Fixture module for the S4 edit matrix.\n\n/// Reports a fixture failure.\nclass NumericalFixtureError is Error {}\n\nexport NumericalFixtureError\n";
 
 /// The result of one `telos universe build` invocation.
 struct Built {
@@ -37,14 +38,25 @@ struct Built {
 impl Built {
     /// First explain line, e.g. `universe: Incremental (generation ...)`.
     fn disposition(&self) -> &str {
-        self.explain.lines().find(|line| line.starts_with("universe: ")).expect("explain reports a disposition")
+        self.explain
+            .lines()
+            .find(|line| line.starts_with("universe: "))
+            .expect("explain reports a disposition")
     }
 
     /// Total of a `queries <label>: <total> ...` explain line.
     fn queries(&self, label: &str) -> usize {
         let prefix = format!("queries {label}: ");
-        let line = self.explain.lines().find(|line| line.starts_with(&prefix)).unwrap_or_else(|| panic!("explain lacks `{prefix}`"));
-        line[prefix.len()..].split_whitespace().next().and_then(|total| total.parse().ok()).expect("numeric query total")
+        let line = self
+            .explain
+            .lines()
+            .find(|line| line.starts_with(&prefix))
+            .unwrap_or_else(|| panic!("explain lacks `{prefix}`"));
+        line[prefix.len()..]
+            .split_whitespace()
+            .next()
+            .and_then(|total| total.parse().ok())
+            .expect("numeric query total")
     }
 }
 
@@ -62,7 +74,10 @@ fn copy_tree(from: &Path, to: &Path) {
 }
 
 fn checkout_universe_root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../packages/universe/src").canonicalize().expect("checkout Universe source")
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../packages/universe/src")
+        .canonicalize()
+        .expect("checkout Universe source")
 }
 
 /// Runs `telos universe build` over `root`, writing artifact and state under `work`.
@@ -84,7 +99,10 @@ fn build(root: &Path, work: &Path, label: &str, fresh: bool) -> Built {
     let explain = String::from_utf8_lossy(&result.stderr).into_owned();
     assert!(result.status.success(), "{label} build failed:\n{explain}");
     eprintln!("[{label}] {:?}\n{explain}", started.elapsed());
-    Built { bytes: std::fs::read(&output).expect("read artifact"), explain }
+    Built {
+        bytes: std::fs::read(&output).expect("read artifact"),
+        explain,
+    }
 }
 
 fn edit(root: &Path, file: &str, change: impl FnOnce(String) -> String) {
@@ -102,7 +120,10 @@ fn replace_once(text: String, from: &str, to: &str) -> String {
 fn step(root: &Path, work: &Path, label: &str) -> Built {
     let warm = build(root, work, "incremental", false);
     let cold = build(root, work, &format!("cold-{label}"), true);
-    assert!(warm.bytes == cold.bytes, "{label}: incremental artifact differs from a cold build of the same tree");
+    assert!(
+        warm.bytes == cold.bytes,
+        "{label}: incremental artifact differs from a cold build of the same tree"
+    );
     warm
 }
 
@@ -131,14 +152,21 @@ fn universe_edit_matrix_matches_cold_builds() {
     assert!(body.queries("recomputed") > 0, "the edited body must be recomputed");
 
     // Public interface edit: a new method on an existing class.
-    edit(&root, REDUCTION, |text| replace_once(text, LOG_ADD_EXP_ANCHOR, &format!("{IDENTITY_METHOD}{LOG_ADD_EXP_ANCHOR}")));
+    edit(&root, REDUCTION, |text| {
+        replace_once(text, LOG_ADD_EXP_ANCHOR, &format!("{IDENTITY_METHOD}{LOG_ADD_EXP_ANCHOR}"))
+    });
     let interface = step(&root, work, "interface");
     assert!(interface.disposition().starts_with("universe: Incremental"), "{}", interface.disposition());
-    assert!(interface.queries("recomputed") >= body.queries("recomputed"), "an interface edit does at least a body edit's work");
+    assert!(
+        interface.queries("recomputed") >= body.queries("recomputed"),
+        "an interface edit does at least a body edit's work"
+    );
 
     // Module addition.
     std::fs::write(root.join("math/extra.ph"), FIXTURE_MODULE).expect("write fixture module");
-    edit(&root, MATH_PACKAGE, |text| replace_once(text, EXPOSE_ANCHOR, &format!("{EXPOSE_ANCHOR}expose .extra\n")));
+    edit(&root, MATH_PACKAGE, |text| {
+        replace_once(text, EXPOSE_ANCHOR, &format!("{EXPOSE_ANCHOR}expose .extra\n"))
+    });
     let added = step(&root, work, "add");
     assert!(added.disposition().starts_with("universe: Incremental"), "{}", added.disposition());
 

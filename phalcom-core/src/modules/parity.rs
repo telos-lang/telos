@@ -48,10 +48,7 @@ impl RuntimeTypeParity {
 
     fn remap_program_local(&self, ty: RuntimeTypeRef, pool: MetadataPoolId) -> Option<RuntimeTypeRef> {
         match ty {
-            RuntimeTypeRef::Base {
-                pool: MetadataPoolId(0),
-                node,
-            } => Some(RuntimeTypeRef::Base { pool, node }),
+            RuntimeTypeRef::Base { pool: MetadataPoolId(0), node } => Some(RuntimeTypeRef::Base { pool, node }),
             // Compiled lowering recipes are persisted against the program's
             // metadata bundle and therefore must not contain VM-local overlay
             // handles or references to any pre-existing runtime pool.
@@ -78,11 +75,7 @@ impl RuntimeTypeParity {
     }
 }
 
-fn data_construction_equivalent(
-    source: &DataConstructionLoweringSpec,
-    artifact: &DataConstructionLoweringSpec,
-    types: Option<&RuntimeTypeParity>,
-) -> bool {
+fn data_construction_equivalent(source: &DataConstructionLoweringSpec, artifact: &DataConstructionLoweringSpec, types: Option<&RuntimeTypeParity>) -> bool {
     source.constructor == artifact.constructor
         && source.exact_type == artifact.exact_type
         && source.layout == artifact.layout
@@ -94,11 +87,7 @@ fn data_construction_equivalent(
         }
 }
 
-fn invocation_target_equivalent(
-    source: &ExecutableInvocationTarget,
-    artifact: &ExecutableInvocationTarget,
-    types: Option<&RuntimeTypeParity>,
-) -> bool {
+fn invocation_target_equivalent(source: &ExecutableInvocationTarget, artifact: &ExecutableInvocationTarget, types: Option<&RuntimeTypeParity>) -> bool {
     match (source, artifact) {
         (
             ExecutableInvocationTarget::DataConstructor {
@@ -109,19 +98,12 @@ fn invocation_target_equivalent(
                 constructor: artifact_constructor,
                 construction: artifact_construction,
             },
-        ) => {
-            source_constructor == artifact_constructor
-                && data_construction_equivalent(source_construction, artifact_construction, types)
-        }
+        ) => source_constructor == artifact_constructor && data_construction_equivalent(source_construction, artifact_construction, types),
         _ => source == artifact,
     }
 }
 
-fn family_target_equivalent(
-    source: &ExecutableFamilyTarget,
-    artifact: &ExecutableFamilyTarget,
-    types: Option<&RuntimeTypeParity>,
-) -> bool {
+fn family_target_equivalent(source: &ExecutableFamilyTarget, artifact: &ExecutableFamilyTarget, types: Option<&RuntimeTypeParity>) -> bool {
     match (source, artifact) {
         (
             ExecutableFamilyTarget::DataConstructor {
@@ -132,23 +114,15 @@ fn family_target_equivalent(
                 constructor: artifact_constructor,
                 construction: artifact_construction,
             },
-        ) => {
-            source_constructor == artifact_constructor
-                && data_construction_equivalent(source_construction, artifact_construction, types)
+        ) => source_constructor == artifact_constructor && data_construction_equivalent(source_construction, artifact_construction, types),
+        (ExecutableFamilyTarget::Behavioral { target: source }, ExecutableFamilyTarget::Behavioral { target: artifact }) => {
+            invocation_target_equivalent(source, artifact, types)
         }
-        (
-            ExecutableFamilyTarget::Behavioral { target: source },
-            ExecutableFamilyTarget::Behavioral { target: artifact },
-        ) => invocation_target_equivalent(source, artifact, types),
         _ => source == artifact,
     }
 }
 
-fn family_descriptor_equivalent(
-    source: &ExecutableFamilyDescriptor,
-    artifact: &ExecutableFamilyDescriptor,
-    types: Option<&RuntimeTypeParity>,
-) -> bool {
+fn family_descriptor_equivalent(source: &ExecutableFamilyDescriptor, artifact: &ExecutableFamilyDescriptor, types: Option<&RuntimeTypeParity>) -> bool {
     source.entries.len() == artifact.entries.len()
         && source.entries.iter().zip(artifact.entries.iter()).all(|(source, artifact)| {
             source.operation == artifact.operation
@@ -157,11 +131,7 @@ fn family_descriptor_equivalent(
         })
 }
 
-fn family_candidate_equivalent(
-    source: &ExecutableFamilyCandidate,
-    artifact: &ExecutableFamilyCandidate,
-    types: Option<&RuntimeTypeParity>,
-) -> bool {
+fn family_candidate_equivalent(source: &ExecutableFamilyCandidate, artifact: &ExecutableFamilyCandidate, types: Option<&RuntimeTypeParity>) -> bool {
     source.operation == artifact.operation
         && match (&source.target, &artifact.target) {
             (Some(source), Some(artifact)) => invocation_target_equivalent(source, artifact, types),
@@ -170,11 +140,7 @@ fn family_candidate_equivalent(
         }
 }
 
-fn associated_lowering_equivalent(
-    source: &AssociatedLoweringSpec,
-    artifact: &AssociatedLoweringSpec,
-    types: Option<&RuntimeTypeParity>,
-) -> bool {
+fn associated_lowering_equivalent(source: &AssociatedLoweringSpec, artifact: &AssociatedLoweringSpec, types: Option<&RuntimeTypeParity>) -> bool {
     match (source, artifact) {
         (
             AssociatedLoweringSpec::ConstructData {
@@ -202,10 +168,9 @@ fn associated_lowering_equivalent(
                 arity: artifact_arity,
             },
         ) => source_arity == artifact_arity && invocation_target_equivalent(source_target, artifact_target, types),
-        (
-            AssociatedLoweringSpec::MakeResolvedBoundMethod { target: source },
-            AssociatedLoweringSpec::MakeResolvedBoundMethod { target: artifact },
-        ) => invocation_target_equivalent(source, artifact, types),
+        (AssociatedLoweringSpec::MakeResolvedBoundMethod { target: source }, AssociatedLoweringSpec::MakeResolvedBoundMethod { target: artifact }) => {
+            invocation_target_equivalent(source, artifact, types)
+        }
         (
             AssociatedLoweringSpec::MakeDataConstructorThunk {
                 constructor: source_constructor,
@@ -222,14 +187,10 @@ fn associated_lowering_equivalent(
                 && source_operation == artifact_operation
                 && data_construction_equivalent(source_construction, artifact_construction, types)
         }
-        (
-            AssociatedLoweringSpec::MakeAssociatedFamily { descriptor: source },
-            AssociatedLoweringSpec::MakeAssociatedFamily { descriptor: artifact },
-        ) => family_descriptor_equivalent(source, artifact, types),
-        (
-            AssociatedLoweringSpec::DynamicInvoke { candidates: source },
-            AssociatedLoweringSpec::DynamicInvoke { candidates: artifact },
-        ) => {
+        (AssociatedLoweringSpec::MakeAssociatedFamily { descriptor: source }, AssociatedLoweringSpec::MakeAssociatedFamily { descriptor: artifact }) => {
+            family_descriptor_equivalent(source, artifact, types)
+        }
+        (AssociatedLoweringSpec::DynamicInvoke { candidates: source }, AssociatedLoweringSpec::DynamicInvoke { candidates: artifact }) => {
             source.len() == artifact.len()
                 && source
                     .iter()

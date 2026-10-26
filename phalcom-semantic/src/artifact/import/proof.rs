@@ -11,6 +11,7 @@ pub(in crate::artifact) struct ImportedCallableProofs {
     pub sites: Arc<FrozenPatternSiteResolutionIndex>,
 }
 
+#[allow(dead_code, reason = "legacy V1 proof payload importer retained for artifact compatibility")]
 pub(in crate::artifact) fn import_callable_proofs(
     record: &wire::CallableAnalysisRecordV1,
     body: crate::identity::BodyId,
@@ -466,7 +467,11 @@ mod tests {
         let limits = ValidationLimits::default();
         let store = TypeStore::new();
         let artifact_identity_projects_1 = phalcom_modules::ProjectUniverse::new();
-        let types = crate::types::store::artifact::TypeExportContext::new_full(&store, crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_1)).unwrap();
+        let types = crate::types::store::artifact::TypeExportContext::new_full(
+            &store,
+            crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_1),
+        )
+        .unwrap();
         let graph = types.project_graph(&store, &limits).unwrap();
         let (_, relocation) = TypeStore::import_type_graph(&graph, &limits).unwrap();
         let keys = [

@@ -381,12 +381,7 @@ fn superclass_source<'a>(unit: &'a ParsedModuleUnit, class_def: &ClassDef) -> Op
 }
 
 #[inline]
-fn validate_reuse_timed(
-    db: &mut SemanticDb,
-    key: &QueryKey,
-    input_fingerprint: InputFingerprint,
-    start: Instant,
-) -> bool {
+fn validate_reuse_timed(db: &mut SemanticDb, key: &QueryKey, input_fingerprint: InputFingerprint, start: Instant) -> bool {
     let elapsed = start.elapsed().as_nanos() as u64;
     db.record_time_before_reuse(key.kind(), elapsed);
     db.validate_reuse(key, input_fingerprint)
@@ -884,7 +879,13 @@ pub fn query_hierarchy_edge(
         QueryOutcome::Blocked(reason) => return QueryOutcome::Blocked(reason),
         QueryOutcome::Failed(failure) => return QueryOutcome::Failed(failure),
     }
-    let form = if class_def.is_some() { 0 } else if enum_definition_for(&unit, &class_decl).is_some() { 1 } else { 2 };
+    let form = if class_def.is_some() {
+        0
+    } else if enum_definition_for(&unit, &class_decl).is_some() {
+        1
+    } else {
+        2
+    };
     let input_fingerprint = crate::db::fingerprint::hierarchy_edge_direct_input_fingerprint(
         &class_decl,
         form,
@@ -1016,11 +1017,7 @@ pub fn query_bootstrap_hierarchy_edge(
 }
 
 /// Evaluates or retrieves canonical declaration type metadata for one declaration.
-pub fn query_declaration_shell(
-    db: &mut SemanticDb,
-    shell: Arc<TypeDeclarationShell>,
-    store: &TypeStore,
-) -> QueryOutcome<Arc<TypeDeclarationShell>> {
+pub fn query_declaration_shell(db: &mut SemanticDb, shell: Arc<TypeDeclarationShell>, store: &TypeStore) -> QueryOutcome<Arc<TypeDeclarationShell>> {
     let query_start = Instant::now();
     let key = QueryKey::DeclarationShell(shell.declaration().clone());
     let input_fingerprint = crate::db::fingerprint::declaration_shell_input_fingerprint(shell.as_ref(), store);
@@ -1113,7 +1110,11 @@ pub fn query_bootstrap_declaration_surface(
 
 /// Publishes one canonical trait header product. Trait headers are semantic
 /// contract metadata and deliberately have no nominal declaration-shell edge.
-pub fn query_bootstrap_trait_header(db: &mut SemanticDb, header: Arc<crate::traits::TraitHeader>, store: &TypeStore) -> QueryOutcome<Arc<crate::traits::TraitHeader>> {
+pub fn query_bootstrap_trait_header(
+    db: &mut SemanticDb,
+    header: Arc<crate::traits::TraitHeader>,
+    store: &TypeStore,
+) -> QueryOutcome<Arc<crate::traits::TraitHeader>> {
     let query_start = Instant::now();
     let key = QueryKey::TraitHeader(header.declaration.clone());
     let input_fingerprint = crate::db::fingerprint::trait_header_input_fingerprint(&header, store);
@@ -1428,7 +1429,11 @@ pub fn query_checked_static_body(
         }
     }
     let dependencies = recorder.finish();
-    let product_fingerprint = match crate::db::fingerprint::checked_static_body_product_fingerprint(&product, store, inputs.static_values, &inputs.linked.universe) { Ok(fingerprint) => fingerprint, Err(error) => return query_failure(db, key, error), };
+    let product_fingerprint =
+        match crate::db::fingerprint::checked_static_body_product_fingerprint(&product, store, inputs.static_values, &inputs.linked.universe) {
+            Ok(fingerprint) => fingerprint,
+            Err(error) => return query_failure(db, key, error),
+        };
     if let Err(error) = publish_current_product(
         db,
         key.clone(),
@@ -1584,19 +1589,21 @@ pub fn query_static_definition(
     let query_start = Instant::now();
     let key = QueryKey::StaticDefinition(product.definition.id.clone());
     let input_fingerprint = crate::db::fingerprint::static_definition_input_fingerprint(&product, store);
-    if validate_reuse_timed(db, &key, input_fingerprint, query_start) {
-        if let Some(cached) = db.product(&key).and_then(|value| value.as_static_definition())
-            && static_definition_outcome_matches(cached, &product, store, values, projects)
-        {
-            db.metrics().record_hit();
-            return QueryOutcome::Ready(cached.clone());
-        }
+    if validate_reuse_timed(db, &key, input_fingerprint, query_start)
+        && let Some(cached) = db.product(&key).and_then(|value| value.as_static_definition())
+        && static_definition_outcome_matches(cached, &product, store, values, projects)
+    {
+        db.metrics().record_hit();
+        return QueryOutcome::Ready(cached.clone());
     }
     if db.query_state(&key).is_some() {
         db.discard_for_recompute(&key);
     }
     db.metrics().record_miss();
-    let product_fingerprint = match crate::db::fingerprint::static_definition_product_fingerprint(&product, store, values, projects) { Ok(fingerprint) => fingerprint, Err(error) => return query_failure(db, key, error), };
+    let product_fingerprint = match crate::db::fingerprint::static_definition_product_fingerprint(&product, store, values, projects) {
+        Ok(fingerprint) => fingerprint,
+        Err(error) => return query_failure(db, key, error),
+    };
     if let Err(error) = publish_current_product(
         db,
         key.clone(),
@@ -1625,11 +1632,13 @@ fn static_definition_outcome_matches(
     values: &crate::static_value::StaticValueStore,
     projects: &phalcom_modules::ProjectUniverse,
 ) -> bool {
-    let Ok(cached_fingerprint) = crate::db::fingerprint::static_definition_product_fingerprint(cached, store, values, projects) else { return false };
-    let Ok(fresh_fingerprint) = crate::db::fingerprint::static_definition_product_fingerprint(fresh, store, values, projects) else { return false };
-    cached_fingerprint == fresh_fingerprint
-        && cached.alias_info == fresh.alias_info
-        && cached.diagnostics == fresh.diagnostics
+    let Ok(cached_fingerprint) = crate::db::fingerprint::static_definition_product_fingerprint(cached, store, values, projects) else {
+        return false;
+    };
+    let Ok(fresh_fingerprint) = crate::db::fingerprint::static_definition_product_fingerprint(fresh, store, values, projects) else {
+        return false;
+    };
+    cached_fingerprint == fresh_fingerprint && cached.alias_info == fresh.alias_info && cached.diagnostics == fresh.diagnostics
 }
 
 /// Publishes a type-alias static definition formed with owner-relative
@@ -1681,7 +1690,11 @@ pub fn query_static_definition_with_record_key_projections(
         }
     }
 
-    let input_fingerprint = crate::db::fingerprint::signature_projection_input_fingerprint(crate::db::fingerprint::static_definition_input_fingerprint(&product, store), Some(projections), store);
+    let input_fingerprint = crate::db::fingerprint::signature_projection_input_fingerprint(
+        crate::db::fingerprint::static_definition_input_fingerprint(&product, store),
+        Some(projections),
+        store,
+    );
     if validate_reuse_timed(db, &key, input_fingerprint, query_start)
         && let Some(cached) = db.product(&key).and_then(|value| value.as_static_definition())
     {
@@ -1715,7 +1728,10 @@ pub fn query_static_definition_with_record_key_projections(
             return query_failure(db, key, error);
         }
     }
-    let product_fingerprint = match crate::db::fingerprint::static_definition_product_fingerprint(&product, store, values, projects) { Ok(fingerprint) => fingerprint, Err(error) => return query_failure(db, key, error), };
+    let product_fingerprint = match crate::db::fingerprint::static_definition_product_fingerprint(&product, store, values, projects) {
+        Ok(fingerprint) => fingerprint,
+        Err(error) => return query_failure(db, key, error),
+    };
     if let Err(error) = publish_current_product(
         db,
         key.clone(),
@@ -2471,7 +2487,9 @@ fn generic_conformance_input_fingerprint(
     match view.trait_surfaces.get(&key.trait_ref.declaration) {
         Some(surface) => {
             1u8.hash(&mut hasher);
-            crate::db::fingerprint::trait_surface_product_fingerprint(surface, store).raw().hash(&mut hasher);
+            crate::db::fingerprint::trait_surface_product_fingerprint(surface, store)
+                .raw()
+                .hash(&mut hasher);
         }
         None => 0u8.hash(&mut hasher),
     }
@@ -3029,7 +3047,8 @@ pub fn query_callable_signature_with_inputs(
     let input_fingerprint = {
         let source_member = class_definition_for(&unit, callable.declaration_owner()).and_then(|class_def| {
             class_def.members.iter().find(|member| {
-                crate::checker::declaration_signature::callable_id_for_member(callable.declaration_owner(), member).is_some_and(|candidate| candidate == callable)
+                crate::checker::declaration_signature::callable_id_for_member(callable.declaration_owner(), member)
+                    .is_some_and(|candidate| candidate == callable)
             })
         });
         crate::db::fingerprint::signature_projection_input_fingerprint(

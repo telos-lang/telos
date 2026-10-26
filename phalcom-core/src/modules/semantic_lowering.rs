@@ -1011,14 +1011,23 @@ pub fn build_module_lowering_semantics_with_runtime_types_calls_and_conditional_
     conditional_call_environment_recipes: &BTreeMap<(SourceRange, phalcom_semantic::identity::CallableId), Arc<RuntimeCallEnvironmentRecipe>>,
 ) -> Result<ModuleLoweringSemantics, ProjectionError> {
     project_module_lowering_with_source(
-        module, snapshot, projects, runtime_type_roots, runtime_data_type_roots,
-        runtime_call_environment_recipes, conditional_call_environment_recipes,
+        module,
+        snapshot,
+        projects,
+        runtime_type_roots,
+        runtime_data_type_roots,
+        runtime_call_environment_recipes,
+        conditional_call_environment_recipes,
         snapshot.sources.get(module).map(|source| source.program.as_ref()),
     )
 }
 
 /// Projects formal products using the compilation's current syntax input.
 /// Artifact snapshots deliberately do not retain source ASTs.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "Lowering receives canonical products and the current source AST as separate inputs"
+)]
 pub(crate) fn project_module_lowering_with_source(
     module: &ModuleId,
     snapshot: &SemanticSnapshot,
@@ -1541,7 +1550,7 @@ pub(crate) fn project_module_lowering_with_source(
                     family: literal.family,
                     construction: literal.construction,
                     extent: literal.extent,
-                    exact_expansions: literal.exact_expansions.iter().map(|(range, expansion)| (*range, expansion.clone())).collect(),
+                    exact_expansions: literal.exact_expansions.iter().map(|(range, expansion)| (*range, *expansion)).collect(),
                     expected_extent: literal.extent.and_then(|extent| match snapshot.store.get(extent) {
                         TypeData::ConstInt(value) => u32::try_from(value.to_bigint()).ok(),
                         _ => None,
@@ -2642,12 +2651,7 @@ pub fn anonymous_product_type_roots(module: &ModuleId, snapshot: &SemanticSnapsh
         .collect()
 }
 
-
-fn data_constructor_result_type(
-    snapshot: &SemanticSnapshot,
-    constructor: &DataConstructorId,
-    callable_type: TypeId,
-) -> Result<TypeId, ProjectionError> {
+fn data_constructor_result_type(snapshot: &SemanticSnapshot, constructor: &DataConstructorId, callable_type: TypeId) -> Result<TypeId, ProjectionError> {
     match snapshot.store.get(callable_type) {
         TypeData::Callable(call) => Ok(call.return_type),
         _ => snapshot
@@ -2960,7 +2964,15 @@ fn project_associated_resolution(
                         .data_info(&dc.owner)
                         .ok_or_else(|| ProjectionError::MissingDataMetadata(dc.owner.clone()))?;
                     let arity = u8::try_from(dinfo.components.len()).map_err(|_| ProjectionError::ArityOverflow(dinfo.components.len()))?;
-                    let construction = build_data_construction_spec(snapshot, projects, dc, *value_type, arity, None, runtime_data_type_roots.get(value_type).copied())?;
+                    let construction = build_data_construction_spec(
+                        snapshot,
+                        projects,
+                        dc,
+                        *value_type,
+                        arity,
+                        None,
+                        runtime_data_type_roots.get(value_type).copied(),
+                    )?;
                     AssociatedLoweringSpec::ConstructData {
                         constructor: dc.clone(),
                         arity,
@@ -3088,7 +3100,15 @@ fn project_associated_resolution(
                         .ok_or_else(|| ProjectionError::MissingDataMetadata(dc.owner.clone()))?;
                     let arity = u8::try_from(argument_mapping.as_ref().map_or(dinfo.components.len(), |mapping| mapping.len()))
                         .map_err(|_| ProjectionError::ArityOverflow(argument_mapping.as_ref().map_or(dinfo.components.len(), |mapping| mapping.len())))?;
-                    let construction = build_data_construction_spec(snapshot, projects, dc, *result_type, arity, argument_mapping.clone(), runtime_data_type_roots.get(result_type).copied())?;
+                    let construction = build_data_construction_spec(
+                        snapshot,
+                        projects,
+                        dc,
+                        *result_type,
+                        arity,
+                        argument_mapping.clone(),
+                        runtime_data_type_roots.get(result_type).copied(),
+                    )?;
                     AssociatedLoweringSpec::ConstructData {
                         constructor: dc.clone(),
                         arity,
@@ -3121,7 +3141,14 @@ fn project_associated_resolution(
                         rest_mode: executable_rest_mode(snapshot, cid),
                     }),
                     Some(InvocationTargetId::VariantConstructor(vc)) => Some(ExecutableInvocationTarget::VariantConstructor { variant: vc.variant.clone() }),
-                    Some(InvocationTargetId::DataConstructor(dc)) => Some(project_data_constructor_target(snapshot, projects, dc, c.value_type, None, runtime_data_type_roots)?),
+                    Some(InvocationTargetId::DataConstructor(dc)) => Some(project_data_constructor_target(
+                        snapshot,
+                        projects,
+                        dc,
+                        c.value_type,
+                        None,
+                        runtime_data_type_roots,
+                    )?),
                     None => None,
                 };
                 exec_candidates.push(ExecutableFamilyCandidate {
@@ -3556,16 +3583,15 @@ fn project_contextual_realization(
                 .nominal_origin_declaration(*basis_type)
                 .cloned()
                 .ok_or(ProjectionError::MissingContextualRealizationClass(realization.source_expression))?;
-            let basis_construction =
-                build_data_construction_spec(
-                    snapshot,
-                    projects,
-                    &DataConstructorId::new(basis_class),
-                    *basis_type,
-                    0,
-                    Some(Box::new([])),
-                    runtime_data_type_roots.get(basis_type).copied(),
-                )?;
+            let basis_construction = build_data_construction_spec(
+                snapshot,
+                projects,
+                &DataConstructorId::new(basis_class),
+                *basis_type,
+                0,
+                Some(Box::new([])),
+                runtime_data_type_roots.get(basis_type).copied(),
+            )?;
             let (coefficient_receiver, coefficient_one) = match coefficient {
                 RealizationCoefficientSource::One { scalar_type, one } => {
                     let (receiver, invocation) = project_capability(realization.source_expression, *scalar_type, one, generic_evidence, snapshot, projects)?;
@@ -3845,7 +3871,14 @@ fn project_family_application(
             ..
         } => {
             let exec_target = match target {
-                Some(target) => Some(executable_invocation_target(snapshot, projects, target, operation, *callable_type, runtime_data_type_roots)?),
+                Some(target) => Some(executable_invocation_target(
+                    snapshot,
+                    projects,
+                    target,
+                    operation,
+                    *callable_type,
+                    runtime_data_type_roots,
+                )?),
                 None => None,
             };
             let arity = u8::try_from(operation.slots.len()).map_err(|_| ProjectionError::ArityOverflow(operation.slots.len()))?;

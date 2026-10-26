@@ -49,11 +49,11 @@
 //! | `module_static_bindings` | `ModuleId` | filter | yes |
 //! | `store` / `static_values` | — | shared lineage; closed from owned roots only | — |
 //! | `sources`, `presentation_sources`, `source_index`, `advisory`, `diagnostics`, `semantic_graph`, `formal_projection`, `semantic_structure_shards`, `import_phase_products`, `module_products` | — | workspace/session state, not projected here | — |
+use crate::db::QueryKey;
 use crate::identity::{
     AssociatedStaticDomainDeclarationId, CallableId, DeclarationId, FieldId, ImplId, ModuleId, StaticCaseId, StaticDomainDeclarationId, VariantId,
 };
 use crate::metadata::stable_identity::StableIdentityContext;
-use crate::db::QueryKey;
 use crate::snapshot::SemanticSnapshot;
 use crate::static_constant::StaticConstantId;
 use crate::types::type_member::TypeMemberDeclarationId;

@@ -3,13 +3,14 @@ use phalcom_compiler_artifact::semantic::aggregates::{StructuralPrimaryContracts
 use phalcom_compiler_artifact::semantic::static_value::StaticValueGraphV1;
 use phalcom_compiler_artifact::semantic::type_store::TypeGraphV1;
 use phalcom_compiler_artifact::semantic::world::{
-    CallableAnalysisRecordV1, CallableAnalysisRecordV2, CallableAnalysisSourceOwnerV1, CallableAnalysisStatusV1, CallableBindingAuthorityV1, CallableBindingConsistencyV1,
-    CallableBindingRowV1, CallableCallSpecializationV1, CallableCausalInvalidityV1, CallableConformanceEvidenceNodeV1, CallableExactConformanceEvidenceV1,
-    CallableExpressionRowV1, CallableFlowEdgeKindV1, CallableFlowEdgeV1, CallableFlowGraphV1, CallableFlowNodeKindV1, CallableFlowNodeV1,
-    CallableFlowStateSummaryV1, CallableGenericCallConformanceBindingV1, CallableGenericCallConformanceSourceV1, CallableGenericConformanceProofRefV1,
-    CallableInitializationStateV1, CallableTypeEnvironmentV1, ConstructorSuperInitializerV1, EvidenceOriginV1, EvidenceSetV1, EvidenceStatusV1,
-    GenericConformanceKeyV1, ModuleStaticBindingIndexV1, ModuleStaticBindingPhaseV1, ModuleStaticBindingRecordV1, ModuleStaticBindingVisibleNameV1,
-    ModuleExecutionAuthorityV1, ReturnContractValidationV1, SemanticWorldV3, SemanticWorldV4, StaticConstantSymbolV1, TypeKnowledgeV1,
+    CallableAnalysisRecordV1, CallableAnalysisRecordV2, CallableAnalysisSourceOwnerV1, CallableAnalysisStatusV1, CallableBindingAuthorityV1,
+    CallableBindingConsistencyV1, CallableBindingRowV1, CallableCallSpecializationV1, CallableCausalInvalidityV1, CallableConformanceEvidenceNodeV1,
+    CallableExactConformanceEvidenceV1, CallableExpressionRowV1, CallableFlowEdgeKindV1, CallableFlowEdgeV1, CallableFlowGraphV1, CallableFlowNodeKindV1,
+    CallableFlowNodeV1, CallableFlowStateSummaryV1, CallableGenericCallConformanceBindingV1, CallableGenericCallConformanceSourceV1,
+    CallableGenericConformanceProofRefV1, CallableInitializationStateV1, CallableTypeEnvironmentV1, ConstructorSuperInitializerV1, EvidenceOriginV1,
+    EvidenceSetV1, EvidenceStatusV1, GenericConformanceKeyV1, ModuleExecutionAuthorityV1, ModuleStaticBindingIndexV1, ModuleStaticBindingPhaseV1,
+    ModuleStaticBindingRecordV1, ModuleStaticBindingVisibleNameV1, ReturnContractValidationV1, SemanticWorldV3, SemanticWorldV4, StaticConstantSymbolV1,
+    TypeKnowledgeV1,
 };
 use phalcom_type_meta::identity::{
     StableCallableOwnerRef, StableCallableRef, StableDeclarationRef, StableDispatchSide, StableImplRef, StableModuleRef, StableProjectRef,
@@ -294,8 +295,10 @@ fn callable_resolution_family_applications_validate_local_closure_and_nested_lim
     };
     candidates[0].operation.kind = SelectorKindV1::Getter;
     assert!(invalid_shape.validate(&Default::default()).is_err(), "getters cannot carry method slots");
-    let mut limits = phalcom_compiler_artifact::ValidationLimits::default();
-    limits.max_semantic_entries_per_family = 6;
+    let limits = phalcom_compiler_artifact::ValidationLimits {
+        max_semantic_entries_per_family: 6,
+        ..Default::default()
+    };
     assert!(image.validate(&limits).unwrap_err().to_string().contains("nested row budget"));
 }
 
@@ -959,8 +962,10 @@ fn callable_analysis_owner_and_constructor_range_are_validated() {
 fn callable_analysis_owner_local_families_obey_individual_and_cumulative_limits() {
     let mut oversized_expressions = world(CallableAnalysisStatusV1::Complete);
     oversized_expressions.callable_analyses[0].expressions = vec![expression_row(0), expression_row(1)];
-    let mut zero_expression_limit = phalcom_compiler_artifact::ValidationLimits::default();
-    zero_expression_limit.max_semantic_entries_per_family = 1;
+    let zero_expression_limit = phalcom_compiler_artifact::ValidationLimits {
+        max_semantic_entries_per_family: 1,
+        ..Default::default()
+    };
     let error = oversized_expressions
         .validate(&zero_expression_limit)
         .expect_err("dense expression rows must be bounded before ordinal use");
@@ -986,8 +991,10 @@ fn callable_analysis_owner_local_families_obey_individual_and_cumulative_limits(
     analysis.flow_graph.entry = Some(0);
     analysis.flow_graph.exits = vec![1];
 
-    let mut limits = phalcom_compiler_artifact::ValidationLimits::default();
-    limits.max_semantic_entries_per_family = 4;
+    let limits = phalcom_compiler_artifact::ValidationLimits {
+        max_semantic_entries_per_family: 4,
+        ..Default::default()
+    };
     let error = oversized_total
         .validate(&limits)
         .expect_err("nested families must share the callable owner budget");

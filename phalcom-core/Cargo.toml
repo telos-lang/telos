@@ -45,6 +45,10 @@ required-features = ["allocation-diagnostics"]
 name = "incremental"
 path = "tests/incremental.rs"
 
+[[test]]
+name = "diagnostic-transport"
+path = "tests/diagnostic_transport.rs"
+
 
 
 
@@ -89,6 +93,7 @@ opcode-histogram = []
 benchmarks = ["dep:criterion"]
 
 [dependencies]
+fs2 = "0.4.3"
 blake3 = { workspace = true }
 tempfile = "3"
 getrandom = "0.3.3"

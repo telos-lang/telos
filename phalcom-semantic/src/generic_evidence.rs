@@ -425,11 +425,7 @@ impl GenericEvidenceEnvironment {
             }),
             trait_ref,
         };
-        Self::try_from_constraints(
-            &[constraint],
-            TypeParameterOwner::Declaration(surface.declaration.clone()),
-            trait_surfaces,
-        )
+        Self::try_from_constraints(&[constraint], TypeParameterOwner::Declaration(surface.declaration.clone()), trait_surfaces)
     }
 
     /// Composes two evidence environments, returning an error if combined layout capacity is exceeded.
@@ -521,22 +517,13 @@ impl GenericEvidenceEnvironment {
                     origin: right_origin,
                     arguments: right_arguments,
                 },
-            ) if left_arguments.len() == right_arguments.len()
-                && self.are_types_equivalent(store, *left_origin, *right_origin).is_proven() =>
-            {
+            ) if left_arguments.len() == right_arguments.len() && self.are_types_equivalent(store, *left_origin, *right_origin).is_proven() => {
                 let arguments_equivalent = left_arguments.iter().zip(right_arguments.iter()).all(|(left, right)| match (left, right) {
-                    (
-                        crate::types::store::StaticArgument::Term(left),
-                        crate::types::store::StaticArgument::Term(right),
-                    ) => self.are_types_equivalent(store, *left, *right).is_proven(),
-                    (
-                        crate::types::store::StaticArgument::RecordRow(left),
-                        crate::types::store::StaticArgument::RecordRow(right),
-                    ) => left == right,
-                    (
-                        crate::types::store::StaticArgument::DynamicType,
-                        crate::types::store::StaticArgument::DynamicType,
-                    ) => true,
+                    (crate::types::store::StaticArgument::Term(left), crate::types::store::StaticArgument::Term(right)) => {
+                        self.are_types_equivalent(store, *left, *right).is_proven()
+                    }
+                    (crate::types::store::StaticArgument::RecordRow(left), crate::types::store::StaticArgument::RecordRow(right)) => left == right,
+                    (crate::types::store::StaticArgument::DynamicType, crate::types::store::StaticArgument::DynamicType) => true,
                     _ => false,
                 });
                 if arguments_equivalent {
@@ -554,9 +541,7 @@ impl GenericEvidenceEnvironment {
                     variant: right_variant,
                     enum_type: right_enum,
                 },
-            ) if left_variant == right_variant && self.are_types_equivalent(store, *left_enum, *right_enum).is_proven() => {
-                GenericEquivalenceProof::Proven
-            }
+            ) if left_variant == right_variant && self.are_types_equivalent(store, *left_enum, *right_enum).is_proven() => GenericEquivalenceProof::Proven,
             _ => GenericEquivalenceProof::NotProven,
         }
     }
@@ -1549,10 +1534,7 @@ mod refinement_tests {
         let right = store.apply_type_form(constructor, &[b]).expect("Container<B>");
         let environment = environment(&[(a, b)]);
 
-        assert_eq!(
-            environment.are_types_equivalent(&store, left, right),
-            GenericEquivalenceProof::Proven
-        );
+        assert_eq!(environment.are_types_equivalent(&store, left, right), GenericEquivalenceProof::Proven);
     }
 
     #[test]
@@ -1690,18 +1672,7 @@ mod refinement_tests {
             surfaces: &TraitSurfaceTable,
             store: &mut TypeStore,
         ) -> GenericConformanceProof {
-            query_generic_conformance_proof(
-                subject,
-                trait_ref,
-                Some(environment),
-                None,
-                None,
-                Some(surfaces),
-                None,
-                None,
-                None,
-                Some(store),
-            )
+            query_generic_conformance_proof(subject, trait_ref, Some(environment), None, None, Some(surfaces), None, None, None, Some(store))
         }
 
         let mut store = TypeStore::new();

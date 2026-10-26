@@ -1,6 +1,7 @@
 //! Package-local `.telos/` state directory layout, locking, manifest storage, and source stat index.
 
 use super::manifest::{GenerationManifest, ManifestError};
+use fs2::FileExt;
 use phalcom_compiler_artifact::digest::ArtifactDigest;
 use phalcom_semantic::incremental::{IncrementalGraphBudget, IncrementalQueryGraphV1};
 use std::collections::BTreeMap;
@@ -124,21 +125,10 @@ impl SourceStatIndex {
             let digest = ArtifactDigest(bytes[pos..pos + 32].try_into().unwrap());
             pos += 32;
 
-            entries.insert(
-                rel_path,
-                SourceStatEntry {
-                    size,
-                    mtime_ns,
-                    inode,
-                    digest,
-                },
-            );
+            entries.insert(rel_path, SourceStatEntry { size, mtime_ns, inode, digest });
         }
 
-        Ok(Self {
-            index_write_time_ns,
-            entries,
-        })
+        Ok(Self { index_write_time_ns, entries })
     }
 
     /// Persists the index to disk atomically using the racy-mtime protocol.
@@ -160,11 +150,7 @@ impl SourceStatIndex {
             bytes.extend_from_slice(&entry.digest.0);
         }
 
-        let mut file = OpenOptions::new()
-            .create(true)
-            .write(true)
-            .truncate(true)
-            .open(&temp_path)?;
+        let mut file = OpenOptions::new().create(true).write(true).truncate(true).open(&temp_path)?;
         file.write_all(&bytes)?;
         file.sync_all()?;
 
@@ -187,13 +173,7 @@ impl SourceStatIndex {
     }
 
     /// Queries the index for a cached digest, enforcing the racy-mtime rule.
-    pub fn query(
-        &self,
-        rel_path: &str,
-        size: u64,
-        mtime_ns: u64,
-        inode: u64,
-    ) -> Option<ArtifactDigest> {
+    pub fn query(&self, rel_path: &str, size: u64, mtime_ns: u64, inode: u64) -> Option<ArtifactDigest> {
         // Racy timestamp rule: if file mtime is not strictly older than index write time, rehash
         if mtime_ns >= self.index_write_time_ns && self.index_write_time_ns > 0 {
             return None;
@@ -207,23 +187,8 @@ impl SourceStatIndex {
     }
 
     /// Records or updates an entry in the index.
-    pub fn update(
-        &mut self,
-        rel_path: String,
-        size: u64,
-        mtime_ns: u64,
-        inode: u64,
-        digest: ArtifactDigest,
-    ) {
-        self.entries.insert(
-            rel_path,
-            SourceStatEntry {
-                size,
-                mtime_ns,
-                inode,
-                digest,
-            },
-        );
+    pub fn update(&mut self, rel_path: String, size: u64, mtime_ns: u64, inode: u64, digest: ArtifactDigest) {
+        self.entries.insert(rel_path, SourceStatEntry { size, mtime_ns, inode, digest });
     }
 }
 
@@ -258,9 +223,7 @@ impl PackageStateDir {
     /// discarded and rebuilt.
     pub fn open(path: &Path) -> Result<Self, StateDirError> {
         fs::create_dir_all(path)?;
-        let state = Self {
-            root: path.to_path_buf(),
-        };
+        let state = Self { root: path.to_path_buf() };
 
         // Acquire lock during layout verification/reset
         let _lock = state.lock()?;
@@ -297,7 +260,7 @@ impl PackageStateDir {
                 path: lock_path.clone(),
                 error: error.to_string(),
             })?;
-        File::lock(&file).map_err(|error| StateDirError::Lock {
+        file.lock_exclusive().map_err(|error| StateDirError::Lock {
             path: lock_path.clone(),
             error: error.to_string(),
         })?;
@@ -371,10 +334,7 @@ impl PackageStateDir {
         );
         let path = self.root.join("staging").join(txn_id);
         fs::create_dir_all(&path)?;
-        Ok(StagingTxn {
-            path,
-            committed: false,
-        })
+        Ok(StagingTxn { path, committed: false })
     }
 
     /// Reads the current pointer for `profile`, returning the current generation's BuildKey.
@@ -392,11 +352,7 @@ impl PackageStateDir {
         let target_path = current_dir.join(profile);
         let temp_path = current_dir.join(format!("{profile}.tmp.{}", std::process::id()));
 
-        let mut file = OpenOptions::new()
-            .create(true)
-            .write(true)
-            .truncate(true)
-            .open(&temp_path)?;
+        let mut file = OpenOptions::new().create(true).write(true).truncate(true).open(&temp_path)?;
         writeln!(file, "{}", digest_to_hex(build_key))?;
         file.sync_all()?;
         drop(file);
@@ -407,11 +363,7 @@ impl PackageStateDir {
 
     /// Reads the generation manifest for `build_key`.
     pub fn read_manifest(&self, build_key: &ArtifactDigest) -> Result<GenerationManifest, StateDirError> {
-        let manifest_path = self
-            .root
-            .join("generations")
-            .join(digest_to_hex(build_key))
-            .join("manifest");
+        let manifest_path = self.root.join("generations").join(digest_to_hex(build_key)).join("manifest");
         let bytes = fs::read(&manifest_path)?;
         let manifest = GenerationManifest::decode(&bytes)?;
         Ok(manifest)
@@ -425,11 +377,7 @@ impl PackageStateDir {
         let temp_path = gen_dir.join(format!(".manifest.tmp.{}", std::process::id()));
 
         let bytes = manifest.encode();
-        let mut file = OpenOptions::new()
-            .create(true)
-            .write(true)
-            .truncate(true)
-            .open(&temp_path)?;
+        let mut file = OpenOptions::new().create(true).write(true).truncate(true).open(&temp_path)?;
         file.write_all(&bytes)?;
         file.sync_all()?;
         drop(file);
@@ -462,11 +410,7 @@ impl PackageStateDir {
         fs::create_dir_all(parent)?;
         let temp_path = parent.join(format!(".tmp.{}.{}", digest_to_hex(digest), std::process::id()));
 
-        let mut file = OpenOptions::new()
-            .create(true)
-            .write(true)
-            .truncate(true)
-            .open(&temp_path)?;
+        let mut file = OpenOptions::new().create(true).write(true).truncate(true).open(&temp_path)?;
         file.write_all(bytes)?;
         file.sync_all()?;
         drop(file);
@@ -503,12 +447,7 @@ impl PackageStateDir {
     /// Every failure is reported as a reason string rather than an error: the
     /// graph is advisory, so a missing, corrupt, foreign-producer, or
     /// over-budget graph only means the build proceeds without it.
-    pub fn load_query_graph(
-        &self,
-        digest: &ArtifactDigest,
-        producer: &[u8; 32],
-        budget: IncrementalGraphBudget,
-    ) -> Result<IncrementalQueryGraphV1, String> {
+    pub fn load_query_graph(&self, digest: &ArtifactDigest, producer: &[u8; 32], budget: IncrementalGraphBudget) -> Result<IncrementalQueryGraphV1, String> {
         let path = self.query_graph_path(digest);
         let bytes = fs::read(&path).map_err(|error| format!("incremental graph {} unreadable: {error}", path.display()))?;
         if ArtifactDigest::digest_domain(QUERY_GRAPH_DIGEST_DOMAIN, &bytes) != *digest {
@@ -524,11 +463,7 @@ impl PackageStateDir {
         let path = index_dir.join(profile);
         let temp_path = index_dir.join(format!("{profile}.tmp.{}", std::process::id()));
 
-        let mut file = OpenOptions::new()
-            .create(true)
-            .write(true)
-            .truncate(true)
-            .open(&temp_path)?;
+        let mut file = OpenOptions::new().create(true).write(true).truncate(true).open(&temp_path)?;
         writeln!(file, "{}", digest_to_hex(build_key))?;
         file.sync_all()?;
         drop(file);
@@ -560,14 +495,11 @@ impl PackageStateDir {
             for entry in fs::read_dir(&gen_dir)?.flatten() {
                 let name = entry.file_name().to_string_lossy().into_owned();
                 if let Some(digest) = digest_from_hex(&name) {
-                    let mtime = entry
-                        .metadata()
-                        .and_then(|m| m.modified())
-                        .unwrap_or(std::time::SystemTime::UNIX_EPOCH);
+                    let mtime = entry.metadata().and_then(|m| m.modified()).unwrap_or(std::time::SystemTime::UNIX_EPOCH);
                     all_gens.push((mtime, digest, entry.path()));
                 }
             }
-            all_gens.sort_by(|a, b| b.0.cmp(&a.0)); // newest first
+            all_gens.sort_by_key(|generation| std::cmp::Reverse(generation.0)); // newest first
 
             for (i, (_, digest, _)) in all_gens.iter().enumerate() {
                 if i < keep {

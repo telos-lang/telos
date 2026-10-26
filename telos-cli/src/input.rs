@@ -9,14 +9,15 @@ use crate::error::CliError;
 use phalcom_compiler_artifact::container::TeloscContainerView;
 use phalcom_compiler_artifact::digest::ArtifactDigest;
 use phalcom_compiler_artifact::limits::ValidationLimits;
+use phalcom_compiler_artifact::presentation::DocumentationRetentionV1;
 use phalcom_core::compiler::attributes::CompileMode;
 use phalcom_core::modules::canonical_artifact::load_universe_telosc;
-use phalcom_compiler_artifact::presentation::DocumentationRetentionV1;
 use phalcom_core::modules::{PackageBuildOptions, PackageDocumentation, load_package_telosc, load_package_telosc_from_bytes};
 use phalcom_core::toolchain::{
     BuildAction, BuildRequest, DependencyKind, OutputRequest, PackageOrigin, PlanProjectId, ProjectInputAuthority, RequestedTarget, ResolvedArtifactAuthority,
     ResolvedBuildPlan, ResolvedCompilationConfiguration, ResolvedDependencyEdge, ResolvedPackageIdentity, ResolvedProjectNode, ResolvedSourceAuthority,
-    ResolvedToolchainAuthority, ResolvedUniverseArtifact, SelectedTarget, UniverseAuthority, ValidatedBuildPlan, build_package_artifact_incremental, check_package, document_package,
+    ResolvedToolchainAuthority, ResolvedUniverseArtifact, SelectedTarget, UniverseAuthority, ValidatedBuildPlan, build_package_artifact_incremental,
+    check_package, document_package,
 };
 use phalcom_modules::{ModuleComponent, ModulePath};
 use std::path::{Path, PathBuf};
@@ -108,8 +109,16 @@ fn prepare(input: &InputArgs, action: BuildAction, target: RequestedTarget, outp
         None => universe.artifact_digest(),
     };
 
-    let direct = input.dependency.iter().map(|spec| parse_artifact_spec(spec, &limits)).collect::<Result<Vec<_>, _>>()?;
-    let transitive = input.transitive.iter().map(|spec| parse_artifact_spec(spec, &limits)).collect::<Result<Vec<_>, _>>()?;
+    let direct = input
+        .dependency
+        .iter()
+        .map(|spec| parse_artifact_spec(spec, &limits))
+        .collect::<Result<Vec<_>, _>>()?;
+    let transitive = input
+        .transitive
+        .iter()
+        .map(|spec| parse_artifact_spec(spec, &limits))
+        .collect::<Result<Vec<_>, _>>()?;
     let artifacts = direct.iter().chain(&transitive).collect::<Vec<_>>();
 
     let identity = |name: &str, version: &str, origin: PackageOrigin, namespace: Option<&str>| -> Result<ResolvedPackageIdentity, CliError> {
@@ -187,7 +196,9 @@ fn prepare(input: &InputArgs, action: BuildAction, target: RequestedTarget, outp
             action,
             target: SelectedTarget { owner: root_id, target, entry },
         },
-        configuration: ResolvedCompilationConfiguration { compile_mode: CompileMode::Debug },
+        configuration: ResolvedCompilationConfiguration {
+            compile_mode: CompileMode::Debug,
+        },
         outputs,
     };
     Ok(Prepared {
@@ -271,7 +282,8 @@ pub fn verify(args: &VerifyArgs) -> Result<(), CliError> {
             .iter()
             .map(|path| std::fs::read(path).map_err(|error| CliError::io(format!("{}: {error}", path.display()))))
             .collect::<Result<Vec<_>, _>>()?;
-        load_package_telosc_from_bytes(&bytes, &universe, &dependencies, &limits).map_err(|error| CliError::artifact(format!("composition failed: {error}")))?;
+        load_package_telosc_from_bytes(&bytes, &universe, &dependencies, &limits)
+            .map_err(|error| CliError::artifact(format!("composition failed: {error}")))?;
         println!("composes over {} and {} dependency artifact(s)", universe_path.display(), dependencies.len());
     }
     println!("external authorization: not checked (requires resolver evidence)");
@@ -301,10 +313,19 @@ pub fn load_doc_dependency(spec: &str) -> Result<DocDependency, CliError> {
         .header()
         .artifact_digest;
     if actual != parsed.digest {
-        return Err(CliError::artifact(format!("{}: artifact digest does not match the one named for `{}`", parsed.path.display(), parsed.name)));
+        return Err(CliError::artifact(format!(
+            "{}: artifact digest does not match the one named for `{}`",
+            parsed.path.display(),
+            parsed.name
+        )));
     }
     let section = load_artifact_presentation(&bytes, ArtifactPresentationPolicy::Documentation, &limits)
         .map_err(|error| CliError::artifact(format!("{}: {error}", parsed.path.display())))?;
     let namespace = namespace_of(&parsed.name)?.to_string();
-    Ok(DocDependency { name: parsed.name, version: parsed.version, namespace, section })
+    Ok(DocDependency {
+        name: parsed.name,
+        version: parsed.version,
+        namespace,
+        section,
+    })
 }

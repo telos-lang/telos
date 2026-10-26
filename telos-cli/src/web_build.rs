@@ -20,17 +20,25 @@ fn io_error(path: &Path, error: impl std::fmt::Display) -> CliError {
 
 /// A path component that cannot escape the build directory.
 fn safe_component(text: &str) -> String {
-    text.chars().map(|c| if c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_') { c } else { '_' }).collect()
+    text.chars()
+        .map(|c| if c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_') { c } else { '_' })
+        .collect()
 }
 
 fn check_target(dir: &Path) -> Result<(), CliError> {
     if fs::symlink_metadata(dir).is_ok_and(|metadata| metadata.file_type().is_symlink()) {
-        return Err(CliError::usage(format!("{} is a symbolic link; refusing to write a site through it", dir.display())));
+        return Err(CliError::usage(format!(
+            "{} is a symbolic link; refusing to write a site through it",
+            dir.display()
+        )));
     }
     match fs::read_dir(dir) {
         Ok(mut entries) => {
             if entries.next().is_some() && !dir.join(MARKER).is_file() {
-                return Err(CliError::usage(format!("{} is not empty and was not created by `telos doc --format web`", dir.display())));
+                return Err(CliError::usage(format!(
+                    "{} is not empty and was not created by `telos doc --format web`",
+                    dir.display()
+                )));
             }
             Ok(())
         }
@@ -42,7 +50,10 @@ fn check_target(dir: &Path) -> Result<(), CliError> {
 fn copy_tree(from: &Path, to: &Path) -> Result<usize, CliError> {
     fs::create_dir_all(to).map_err(|error| io_error(to, error))?;
     let mut count = 0;
-    let mut entries: Vec<_> = fs::read_dir(from).map_err(|error| io_error(from, error))?.collect::<Result<_, _>>().map_err(|error| io_error(from, error))?;
+    let mut entries: Vec<_> = fs::read_dir(from)
+        .map_err(|error| io_error(from, error))?
+        .collect::<Result<_, _>>()
+        .map_err(|error| io_error(from, error))?;
     entries.sort_by_key(|entry| entry.file_name());
     for entry in entries {
         let target = to.join(entry.file_name());
@@ -60,7 +71,10 @@ fn copy_tree(from: &Path, to: &Path) -> Result<usize, CliError> {
 /// Builds the site and returns the number of files written to `output`.
 pub fn build(app: &Path, output: &Path, package: &PackageLabel, bundle: &str) -> Result<usize, CliError> {
     if !app.join("package.json").is_file() {
-        return Err(CliError::usage(format!("{} is not the telos-docs app (no package.json); pass --web-app", app.display())));
+        return Err(CliError::usage(format!(
+            "{} is not the telos-docs app (no package.json); pass --web-app",
+            app.display()
+        )));
     }
     check_target(output)?;
     let input_dir: PathBuf = output
@@ -79,7 +93,12 @@ pub fn build(app: &Path, output: &Path, package: &PackageLabel, bundle: &str) ->
         .arg("build")
         .env("TELOS_DOCS_BUNDLE", &bundle_abs)
         .status()
-        .map_err(|error| CliError::io(format!("cannot run `pnpm` (is it installed, and did you run `pnpm install` in {}?): {error}", app.display())))?;
+        .map_err(|error| {
+            CliError::io(format!(
+                "cannot run `pnpm` (is it installed, and did you run `pnpm install` in {}?): {error}",
+                app.display()
+            ))
+        })?;
     if !status.success() {
         return Err(CliError::documentation(format!("the telos-docs build failed ({status})")));
     }
@@ -93,8 +112,14 @@ pub fn build(app: &Path, output: &Path, package: &PackageLabel, bundle: &str) ->
     let mut written = copy_tree(&built, output)?;
     let copy = output.join("api-docs.json");
     fs::write(&copy, bundle).map_err(|error| io_error(&copy, error))?;
-    fs::write(output.join(MARKER), format!("{{\"generator\":\"telos-docs\",\"schema\":1,\"package\":{:?},\"version\":{:?}}}\n", package.name, package.version))
-        .map_err(|error| io_error(output, error))?;
+    fs::write(
+        output.join(MARKER),
+        format!(
+            "{{\"generator\":\"telos-docs\",\"schema\":1,\"package\":{:?},\"version\":{:?}}}\n",
+            package.name, package.version
+        ),
+    )
+    .map_err(|error| io_error(output, error))?;
     written += 2;
     Ok(written)
 }

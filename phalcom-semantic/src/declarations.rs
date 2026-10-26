@@ -376,7 +376,7 @@ impl DeclarationTypeTable {
 
     fn store_authoritative(&mut self, info: DeclarationTypeInfo) {
         debug_assert!(
-            self.parent.as_ref().map_or(true, |p| !p.contains(&info.declaration))
+            self.parent.as_ref().is_none_or(|p| !p.contains(&info.declaration))
                 && self.frozen.as_ref().is_none_or(|entries| !entries.contains_key(&info.declaration)),
             "local mutation cannot overwrite canonical parent declaration: {:?}",
             info.declaration
@@ -515,7 +515,7 @@ impl DeclarationTypeTable {
             .or_else(|| self.parent.as_ref().and_then(|p| p.intrinsic_type_owner_declaration(owner)))
     }
 
-    pub fn intrinsic_type_owner_declarations<'a>(&'a self) -> impl Iterator<Item = &'a DeclarationId> {
+    pub fn intrinsic_type_owner_declarations(&self) -> impl Iterator<Item = &DeclarationId> {
         let mut tables = Vec::new();
         let mut curr = Some(self);
         while let Some(table) = curr {
@@ -549,7 +549,7 @@ impl DeclarationTypeTable {
             .or_else(|| self.parent.as_ref().and_then(|p| p.intrinsic_static_domain_kind(declaration)))
     }
 
-    pub fn intrinsic_static_domain_declarations<'a>(&'a self) -> impl Iterator<Item = &'a DeclarationId> {
+    pub fn intrinsic_static_domain_declarations(&self) -> impl Iterator<Item = &DeclarationId> {
         let mut tables = Vec::new();
         let mut curr = Some(self);
         while let Some(t) = curr {
@@ -670,7 +670,7 @@ impl DeclarationTypeTable {
     }
 
     /// Iterates over all declarations across parent authority and local overlay.
-    pub fn iter<'a>(&'a self) -> impl Iterator<Item = (&'a DeclarationId, &'a DeclarationTypeInfo)> {
+    pub fn iter(&self) -> impl Iterator<Item = (&DeclarationId, &DeclarationTypeInfo)> {
         let mut tables = Vec::new();
         let mut curr = Some(self);
         while let Some(t) = curr {

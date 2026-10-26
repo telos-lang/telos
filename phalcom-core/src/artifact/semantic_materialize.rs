@@ -1,34 +1,27 @@
 //! Source-free relocation of validated portable executable semantic side tables.
 
 use crate::chunk::{
-    ConditionalFamilyDescriptor, ConditionalFamilyEntry, ExecutableSemanticPool, ExecutableTraitInvocationSpec,
-    ExecutableTraitSelectionTarget,
+    ConditionalFamilyDescriptor, ConditionalFamilyEntry, ExecutableSemanticPool, ExecutableTraitInvocationSpec, ExecutableTraitSelectionTarget,
 };
 use crate::error::{PhError, PhResult, RuntimeError};
 use crate::modules::semantic_lowering::{
     AnonymousProductConstructionKind, AnonymousProductConstructionLoweringSpec, DataComponentLoweringSpec, DataConstructionLoweringSpec,
-    DataDeclarationLoweringSpec, EnumLoweringSpec, ExecutableFamilyCandidate, ExecutableFamilyCandidateSet, ExecutableFamilyDescriptor,
-    ExecutableFamilyEntry, ExecutableFamilyTarget, ExecutableInvocationTarget, ExecutableRestMode, TraitRequirementInvocationSpec,
-    VariantFieldLoweringSpec, VariantLoweringSpec,
+    DataDeclarationLoweringSpec, EnumLoweringSpec, ExecutableFamilyCandidate, ExecutableFamilyCandidateSet, ExecutableFamilyDescriptor, ExecutableFamilyEntry,
+    ExecutableFamilyTarget, ExecutableInvocationTarget, ExecutableRestMode, TraitRequirementInvocationSpec, VariantFieldLoweringSpec, VariantLoweringSpec,
 };
 use crate::product::{ProductComponentSpec, ProductLayoutSpec, ProductSlotRepr};
 use crate::typing::{
-    RuntimeCallEnvironmentRecipe, RuntimeConformanceSlotRecipe, RuntimeKindRef, RuntimeOverlayKindNode, RuntimeOverlayTypeNode,
-    RuntimeRecordField, RuntimeRecordRow, RuntimeStaticArgument, RuntimeTupleElement, RuntimeCallableParameter,
-    RuntimeOverlayTypeParameter, RuntimeTypeRecipe, RuntimeTypeRef,
+    RuntimeCallEnvironmentRecipe, RuntimeCallableParameter, RuntimeConformanceSlotRecipe, RuntimeKindRef, RuntimeOverlayKindNode, RuntimeOverlayTypeNode,
+    RuntimeOverlayTypeParameter, RuntimeRecordField, RuntimeRecordRow, RuntimeStaticArgument, RuntimeTupleElement, RuntimeTypeRecipe, RuntimeTypeRef,
 };
 use crate::vm::VM;
 use phalcom_common::selector::{Selector, SelectorBase, SelectorKind, SelectorSlot};
-use phalcom_compiler_artifact::executable::constant::{
-    SelectorBaseV1, SelectorKindPatternV1, SelectorKindV1, SelectorPatternV1, SelectorSlotV1,
-};
+use phalcom_compiler_artifact::executable::constant::{SelectorBaseV1, SelectorKindPatternV1, SelectorKindV1, SelectorPatternV1, SelectorSlotV1};
 use phalcom_compiler_artifact::executable::prototype::ConstantId;
 use phalcom_compiler_artifact::executable::semantic as portable;
 use phalcom_semantic::enum_semantics::VariantShape;
 use phalcom_semantic::identity::{DataComponentId, DataConstructorId, VariantFieldId};
-use phalcom_semantic::metadata::stable_identity::{
-    from_stable_callable, from_stable_declaration, from_stable_dispatch_side, from_stable_variant,
-};
+use phalcom_semantic::metadata::stable_identity::{from_stable_callable, from_stable_declaration, from_stable_dispatch_side, from_stable_variant};
 use phalcom_semantic::traits::TraitRequirementId;
 use phalcom_semantic::types::family::{FamilyMemberTypeKind, FamilyOperationShape};
 use phalcom_type_meta::fingerprint::Fingerprint128;
@@ -369,10 +362,7 @@ impl<'a> SemanticPoolRelocator<'a> {
             portable::PortableInvocationTargetV1::VariantConstructor { variant } => ExecutableInvocationTarget::VariantConstructor {
                 variant: from_stable_variant(variant).map_err(internal)?,
             },
-            portable::PortableInvocationTargetV1::DataConstructor {
-                constructor,
-                construction,
-            } => {
+            portable::PortableInvocationTargetV1::DataConstructor { constructor, construction } => {
                 let owner = from_stable_declaration(constructor).map_err(internal)?;
                 let construction = self
                     .data_constructions
@@ -398,10 +388,7 @@ impl<'a> SemanticPoolRelocator<'a> {
             portable::PortableFamilyTargetV1::VariantConstructor { variant } => ExecutableFamilyTarget::VariantConstructor {
                 variant: from_stable_variant(variant).map_err(internal)?,
             },
-            portable::PortableFamilyTargetV1::DataConstructor {
-                constructor,
-                construction,
-            } => {
+            portable::PortableFamilyTargetV1::DataConstructor { constructor, construction } => {
                 let owner = from_stable_declaration(constructor).map_err(internal)?;
                 let construction = self
                     .data_constructions
@@ -421,7 +408,12 @@ impl<'a> SemanticPoolRelocator<'a> {
             .local_constants
             .iter()
             .position(|candidate| *candidate == row.fallback_method)
-            .ok_or_else(|| internal(format!("conditional-family fallback constant {} is not local to its prototype", row.fallback_method.0)))?;
+            .ok_or_else(|| {
+                internal(format!(
+                    "conditional-family fallback constant {} is not local to its prototype",
+                    row.fallback_method.0
+                ))
+            })?;
         let fallback_method = u16::try_from(local).map_err(|_| internal("conditional-family fallback local constant exceeds u16"))?;
         let call_environment_recipe = row
             .call_environment
@@ -497,12 +489,10 @@ impl<'a> SemanticPoolRelocator<'a> {
             portable::PortableTraitSelectionTargetV1::Callable { callable } => {
                 ExecutableTraitSelectionTarget::Callable(from_stable_callable(callable).map_err(internal)?)
             }
-            portable::PortableTraitSelectionTargetV1::DataComponent { component, .. } => {
-                ExecutableTraitSelectionTarget::DataComponent(DataComponentId::new(
-                    from_stable_declaration(&component.owner).map_err(internal)?,
-                    component.index,
-                ))
-            }
+            portable::PortableTraitSelectionTargetV1::DataComponent { component, .. } => ExecutableTraitSelectionTarget::DataComponent(DataComponentId::new(
+                from_stable_declaration(&component.owner).map_err(internal)?,
+                component.index,
+            )),
         })
     }
 
@@ -629,10 +619,7 @@ impl<'a> SemanticPoolRelocator<'a> {
                     .overlay
                     .type_ref(RuntimeOverlayTypeNode::Record(fields.into_boxed_slice()))
             }
-            portable::PortableTypeRecipeV1::Callable {
-                parameters,
-                return_type,
-            } => {
+            portable::PortableTypeRecipeV1::Callable { parameters, return_type } => {
                 let parameters = parameters
                     .into_iter()
                     .map(|parameter| {
@@ -761,7 +748,9 @@ impl<'a> SemanticPoolRelocator<'a> {
                 }
             }
         }
-        Err(internal("validated artifact canonical type digest is absent from the installed typing registry"))
+        Err(internal(
+            "validated artifact canonical type digest is absent from the installed typing registry",
+        ))
     }
 
     fn canonical_kind(&self, digest: &[u8; 32]) -> PhResult<RuntimeKindRef> {
@@ -775,7 +764,9 @@ impl<'a> SemanticPoolRelocator<'a> {
                 }
             }
         }
-        Err(internal("validated artifact canonical kind digest is absent from the installed typing registry"))
+        Err(internal(
+            "validated artifact canonical kind digest is absent from the installed typing registry",
+        ))
     }
 
     fn parameter_type(&self, parameter: &StableTypeParameterRef) -> PhResult<RuntimeTypeRef> {
@@ -789,7 +780,9 @@ impl<'a> SemanticPoolRelocator<'a> {
                 }
             }
         }
-        Err(internal(format!("validated artifact type parameter {parameter:?} has no installed runtime type node")))
+        Err(internal(format!(
+            "validated artifact type parameter {parameter:?} has no installed runtime type node"
+        )))
     }
 }
 

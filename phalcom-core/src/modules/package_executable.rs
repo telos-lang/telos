@@ -18,9 +18,7 @@
 //! references land on generation-zero objects and package references on the
 //! package generation. No package source is read after `build`.
 
-use super::canonical_artifact::{LoadedUniverseArtifact, TeloscArtifactError, TeloscCapabilities};
-use phalcom_compiler_artifact::header::TeloscCapabilities as HeaderCapabilities;
-use phalcom_modules::ExternalModuleAuthority as _;
+use super::canonical_artifact::{LoadedUniverseArtifact, ProgramCompilationFailure, TeloscArtifactError, TeloscCapabilities};
 use super::compile::{CompiledModule, CompiledProgram};
 use super::package_artifact::{BuiltPackageTelosc, PackageBuildOptions, build_package_telosc_with_options};
 use super::package_image::PackageCompilerImage;
@@ -32,9 +30,11 @@ use phalcom_compiler_artifact::container::{TeloscContainerBuilder, TeloscContain
 use phalcom_compiler_artifact::digest::ArtifactDigest;
 use phalcom_compiler_artifact::executable::image::{ExecutableImageLimitsV1, ExecutableImageV1};
 use phalcom_compiler_artifact::executable::staging::StagedExecutableSectionV1;
+use phalcom_compiler_artifact::header::TeloscCapabilities as HeaderCapabilities;
 use phalcom_compiler_artifact::identity::TeloscPackageIdentity;
 use phalcom_compiler_artifact::limits::ValidationLimits;
 use phalcom_compiler_artifact::section::{SectionFlags, SectionKind};
+use phalcom_modules::ExternalModuleAuthority as _;
 use phalcom_modules::{ModuleComponent, ModuleId, ProjectUniverse, ResolvedProjectId, TrustedPackageResolver, ValidatedPackageAuthorityReceipt};
 use phalcom_semantic::metadata::stable_identity::artifact_scope::ArtifactIdentityScope;
 use phalcom_semantic::metadata::stable_identity::to_stable_module;
@@ -44,10 +44,6 @@ use std::collections::BTreeSet;
 use std::io::Write as _;
 use std::path::Path;
 use std::sync::Arc;
-
-fn executable_error(error: impl std::fmt::Display) -> TeloscArtifactError {
-    TeloscArtifactError::Executable(error.to_string())
-}
 
 fn total_budget(limits: &ValidationLimits) -> AllocationBudget {
     AllocationBudget::new(usize::try_from(limits.max_total_allocation_bytes).unwrap_or(usize::MAX))
@@ -88,7 +84,7 @@ pub fn build_full_package_telosc_with_options(
         Arc::clone(universe.availability()),
         limits,
     )
-    .map_err(executable_error)?;
+    .map_err(TeloscArtifactError::PackageCompilerImage)?;
     freeze_full_package(image, prefix, universe, limits, options)
 }
 
@@ -127,9 +123,7 @@ fn capture_resolved_graph(
     let (package_name, package_version, source_root) = (root_spec.name.clone(), root_spec.version.clone(), source_root.clone());
 
     let mut projects = prefix.base.projects().as_ref().clone();
-    let ids = projects
-        .register_resolved_project_graph(&graph.specs)
-        .map_err(|error| executable_error(format!("resolved package graph rejected: {error}")))?;
+    let ids = projects.register_resolved_project_graph(&graph.specs).map_err(TeloscArtifactError::Project)?;
     let project = ids[graph.root];
     let image = PackageCompilerImage::capture_from_resolved_root(
         super::package_image::ResolvedPackageRoot {
@@ -145,7 +139,7 @@ fn capture_resolved_graph(
         Arc::clone(universe.availability()),
         limits,
     )
-    .map_err(executable_error)?;
+    .map_err(TeloscArtifactError::PackageCompilerImage)?;
     Ok((image, prefix))
 }
 
@@ -248,11 +242,15 @@ fn freeze_full_package(
         .cloned()
         .collect::<BTreeSet<_>>();
     let staged = {
-        let mut vm = universe.new_vm().map_err(executable_error)?;
-        prefix.install_into(&mut vm).map_err(executable_error)?;
+        let mut vm = universe.new_vm().map_err(TeloscArtifactError::VmBootstrap)?;
+        prefix.install_into(&mut vm).map_err(TeloscArtifactError::ProgramExecution)?;
         // Publishing scope: package-owned identities export as the exact
         // published package identity; upstream identities stay as published.
-        let _identity = ArtifactIdentityScope::enter_with_aliases(compiled.project_universe.as_ref(), Some((project, compiler.identity.clone())), vec![image.project]);
+        let _identity = ArtifactIdentityScope::enter_with_aliases(
+            compiled.project_universe.as_ref(),
+            Some((project, compiler.identity.clone())),
+            vec![image.project],
+        );
         capture_package_executable(&mut vm, compiled, scope, Arc::clone(&image.snapshot))?
     };
 
@@ -261,19 +259,28 @@ fn freeze_full_package(
     let decoded = Arc::new(ExecutableImageV1::decode(staged.payload(), limits, &executable_limits, &mut budget)?);
     let expected = decoded.modules.iter().map(|module| module.identity.clone()).collect::<BTreeSet<_>>();
     let prefixes = prefix.executable_prefixes(universe, None)?;
-    crate::artifact::validate::validate_package_executable_image(decoded, &expected, &prefixes, &executable_limits).map_err(executable_error)?;
+    crate::artifact::validate::validate_package_executable_image(decoded, &expected, &prefixes, &executable_limits)
+        .map_err(|error| TeloscArtifactError::GeneratedExecutableValidation(error.into()))?;
 
     let view = TeloscContainerView::parse(&compiler.bytes, limits)?;
     let mut header = view.header().clone();
     header.capabilities |= HeaderCapabilities::PORTABLE_EXECUTABLE;
     header.artifact_digest = ArtifactDigest::ZERO;
-    header.section_count = header.section_count.checked_add(1).ok_or(TeloscArtifactError::Capability("section count overflow"))?;
+    header.section_count = header
+        .section_count
+        .checked_add(1)
+        .ok_or(TeloscArtifactError::Capability("section count overflow"))?;
     let mut builder = TeloscContainerBuilder::new(header);
     for entry in view.directory() {
         let payload = view.require_section(entry.kind).map_err(phalcom_compiler_artifact::ArtifactError::from)?;
         builder.add_section(entry.kind, entry.schema_version, entry.flags, payload.to_vec());
     }
-    builder.add_section(SectionKind::Executable, staged.schema_version(), SectionFlags::REQUIRED, staged.payload().to_vec());
+    builder.add_section(
+        SectionKind::Executable,
+        staged.schema_version(),
+        SectionFlags::REQUIRED,
+        staged.payload().to_vec(),
+    );
     let bytes = builder.build()?;
     let parsed = TeloscContainerView::parse(&bytes, limits)?;
     let mut summary = compiler.summary.clone();
@@ -297,7 +304,7 @@ fn capture_package_executable(
     scope: BTreeSet<ModuleId>,
     snapshot: Arc<phalcom_semantic::snapshot::SemanticSnapshot>,
 ) -> Result<StagedExecutableSectionV1, TeloscArtifactError> {
-    vm.materialize_program(compiled).map_err(executable_error)?;
+    vm.materialize_program(compiled).map_err(TeloscArtifactError::ProgramExecution)?;
     let source = PackageCaptureSource {
         program: compiled,
         scope: scope.clone(),
@@ -305,18 +312,36 @@ fn capture_package_executable(
     };
     let mut capture = ExecutableImageCapture::new(&source);
     for id in compiled.initialization_order.iter().filter(|id| scope.contains(*id)) {
-        let text = compiled
+        let module = compiled
             .modules
             .get(id)
-            .and_then(|module| module.source_text.clone())
             .ok_or(TeloscArtifactError::Capability("package module has no source text to compile"))?;
-        let closure = vm.compile_program_module_closure(id, &text, compiled).map_err(executable_error)?;
+        let text = module
+            .source_text
+            .as_ref()
+            .ok_or(TeloscArtifactError::Capability("package module has no source text to compile"))?;
+        let source_path = module.source.as_ref().map(|source| source.display_path.clone());
+        let closure = vm.compile_program_module_closure(id, text, compiled).map_err(|error| match error {
+            crate::error::PhError::Compile(error) => TeloscArtifactError::ProgramCompilation(Box::new(ProgramCompilationFailure {
+                error,
+                module: id.clone(),
+                source_text: Arc::clone(text),
+                source_path,
+            })),
+            crate::error::PhError::Parse(error) => TeloscArtifactError::ProgramCompilation(Box::new(ProgramCompilationFailure {
+                error: crate::compiler::lib::CompilerError::Parse(error),
+                module: id.clone(),
+                source_text: Arc::clone(text),
+                source_path,
+            })),
+            error => TeloscArtifactError::ProgramExecution(error),
+        })?;
         capture.capture_module(vm, &source, id, closure);
         capture.capture_class_layouts(vm, id);
     }
     capture.capture_detached_methods(vm);
-    let image = capture.finish(vm, &source).map_err(executable_error)?;
-    StagedExecutableSectionV1::from_image(&image).map_err(executable_error)
+    let image = capture.finish(vm, &source).map_err(TeloscArtifactError::from)?;
+    StagedExecutableSectionV1::from_image(&image).map_err(TeloscArtifactError::Artifact)
 }
 
 /// Atomically writes a full package artifact after re-validating its bytes
@@ -359,9 +384,9 @@ impl AdmittedPackageSet {
         universe: &'a LoadedUniverseArtifact,
         excluded: Option<ResolvedProjectId>,
     ) -> Result<Vec<&'a ExecutableImageV1>, TeloscArtifactError> {
-        let root = universe
-            .executable()
-            .ok_or(TeloscArtifactError::Capability("package executable requires a Universe artifact with a portable executable"))?;
+        let root = universe.executable().ok_or(TeloscArtifactError::Capability(
+            "package executable requires a Universe artifact with a portable executable",
+        ))?;
         Ok(std::iter::once(root.image())
             .chain(
                 self.packages
@@ -415,7 +440,7 @@ fn admit_package_set(blobs: &[Vec<u8>], universe: &LoadedUniverseArtifact, limit
     // numbered by package identity so fingerprints match their builds.
     let decoded_wires = blobs
         .iter()
-        .map(|bytes| StagedTeloscCompilerWire::decode(bytes, limits, &mut budget).map_err(executable_error))
+        .map(|bytes| StagedTeloscCompilerWire::decode(bytes, limits, &mut budget).map_err(TeloscArtifactError::Staging))
         .collect::<Result<Vec<_>, _>>()?;
     let order = admission_order(&decoded_wires)?;
     let publishing_index = order.iter().position(|index| *index + 1 == blobs.len());
@@ -423,9 +448,13 @@ fn admit_package_set(blobs: &[Vec<u8>], universe: &LoadedUniverseArtifact, limit
     let mut decoded_wires = decoded_wires.into_iter().map(Some).collect::<Vec<_>>();
     let mut wires = Vec::with_capacity(blobs.len());
     let mut claims = Vec::with_capacity(blobs.len());
-    let mut resolver = ArtifactDigestResolver { claims: Vec::with_capacity(blobs.len()) };
+    let mut resolver = ArtifactDigestResolver {
+        claims: Vec::with_capacity(blobs.len()),
+    };
     for index in &order {
-        let wire = decoded_wires[*index].take().ok_or(TeloscArtifactError::Capability("package artifact admitted twice"))?;
+        let wire = decoded_wires[*index]
+            .take()
+            .ok_or(TeloscArtifactError::Capability("package artifact admitted twice"))?;
         let (package, version) = match wire.package_identity() {
             TeloscPackageIdentity::Package { package, version } => (package.to_string(), version.to_string()),
             _ => return Err(TeloscArtifactError::Capability("package artifact must carry a package identity")),
@@ -436,13 +465,20 @@ fn admit_package_set(blobs: &[Vec<u8>], universe: &LoadedUniverseArtifact, limit
             .get(world.entry.0 as usize)
             .ok_or(TeloscArtifactError::Capability("package artifact has no root module"))?;
         let identity = root.identity.project.clone();
-        let scope = world.modules.iter().map(|module| module.identity.clone()).collect::<BTreeSet<StableModuleRef>>();
+        let scope = world
+            .modules
+            .iter()
+            .map(|module| module.identity.clone())
+            .collect::<BTreeSet<StableModuleRef>>();
         let digest = wire.artifact_digest();
         let namespace = ModuleComponent::from_identifier(&package).map_err(|_| TeloscArtifactError::Capability("package name is not a valid namespace"))?;
-        let uri = format!("telos-artifact://{package}@{version}/{}", digest.as_bytes().iter().map(|byte| format!("{byte:02x}")).collect::<String>());
+        let uri = format!(
+            "telos-artifact://{package}@{version}/{}",
+            digest.as_bytes().iter().map(|byte| format!("{byte:02x}")).collect::<String>()
+        );
         let project = projects
             .register_artifact_package(&package, &version, namespace, &uri)
-            .map_err(|error| executable_error(format!("package artifact registration rejected: {error}")))?;
+            .map_err(TeloscArtifactError::Project)?;
         if claims.iter().any(|claim: &Claim| claim.project == project || claim.identity == identity) {
             return Err(TeloscArtifactError::Capability("package artifact set admits one artifact twice"));
         }
@@ -453,12 +489,14 @@ fn admit_package_set(blobs: &[Vec<u8>], universe: &LoadedUniverseArtifact, limit
     for (identity, digest, _) in &resolver.claims {
         projects
             .register_trusted_package_authority(identity, Some(*digest), &resolver)
-            .map_err(|error| executable_error(format!("package authority rejected: {error}")))?;
+            .map_err(TeloscArtifactError::PackageAuthority)?;
     }
 
     // The last blob is the publishing package (the run target, or the
     // nearest dependency of a build); admission order may have moved it.
-    let publishing = publishing_index.and_then(|index| claims.get(index)).map(|claim| (claim.project, claim.identity.clone()));
+    let publishing = publishing_index
+        .and_then(|index| claims.get(index))
+        .map(|claim| (claim.project, claim.identity.clone()));
     let _identity = ArtifactIdentityScope::enter(&projects, publishing);
     let base = StagedTeloscCompilerWire::compose_artifact_semantic_base_over_projects(
         wires,
@@ -468,14 +506,16 @@ fn admit_package_set(blobs: &[Vec<u8>], universe: &LoadedUniverseArtifact, limit
         limits,
         &mut budget,
     )
-    .map_err(executable_error)?;
+    .map_err(TeloscArtifactError::Staging)?;
 
     let mut decoded = Vec::with_capacity(blobs.len());
     for bytes in blobs.iter().copied() {
         let container = TeloscContainerView::parse(bytes, limits)?;
         let metadata = {
             use phalcom_compiler_artifact::metadata::{MetadataPreflightLimits, MetadataSectionV1};
-            let payload = container.require_section(SectionKind::Metadata).map_err(phalcom_compiler_artifact::ArtifactError::from)?;
+            let payload = container
+                .require_section(SectionKind::Metadata)
+                .map_err(phalcom_compiler_artifact::ArtifactError::from)?;
             let section = MetadataSectionV1::decode_with_allocation_budget(payload, limits, &mut budget)?;
             let preflight = MetadataPreflightLimits {
                 max_metadata_bytes: usize::try_from(limits.max_metadata_bytes).unwrap_or(usize::MAX),
@@ -487,27 +527,45 @@ fn admit_package_set(blobs: &[Vec<u8>], universe: &LoadedUniverseArtifact, limit
             Arc::new(section.decode_bundle_with_allocation_budget(&preflight, &phalcom_type_meta::ValidationLimits::default(), &digest, &mut budget)?)
         };
         let executable = if container.header().capabilities.contains(HeaderCapabilities::PORTABLE_EXECUTABLE) {
-            let payload = container.require_section(SectionKind::Executable).map_err(phalcom_compiler_artifact::ArtifactError::from)?;
-            Some(Arc::new(ExecutableImageV1::decode(payload, limits, &ExecutableImageLimitsV1::default(), &mut budget)?))
+            let payload = container
+                .require_section(SectionKind::Executable)
+                .map_err(phalcom_compiler_artifact::ArtifactError::from)?;
+            Some(Arc::new(ExecutableImageV1::decode(
+                payload,
+                limits,
+                &ExecutableImageLimitsV1::default(),
+                &mut budget,
+            )?))
         } else {
             None
         };
         decoded.push((metadata, executable));
     }
 
-    let root = universe
-        .executable()
-        .ok_or(TeloscArtifactError::Capability("package executable requires a Universe artifact with a portable executable"))?;
+    let root = universe.executable().ok_or(TeloscArtifactError::Capability(
+        "package executable requires a Universe artifact with a portable executable",
+    ))?;
     let mut packages = Vec::with_capacity(blobs.len());
     for (index, (claim, (metadata, executable))) in claims.iter().zip(&decoded).enumerate() {
         let executable = match executable {
             Some(image) => {
                 let prefixes = std::iter::once(root.image())
-                    .chain(decoded.iter().enumerate().filter(|(other, _)| *other != index).filter_map(|(_, (_, image))| image.as_deref()))
+                    .chain(
+                        decoded
+                            .iter()
+                            .enumerate()
+                            .filter(|(other, _)| *other != index)
+                            .filter_map(|(_, (_, image))| image.as_deref()),
+                    )
                     .collect::<Vec<_>>();
                 Some(
-                    crate::artifact::validate::validate_package_executable_image(Arc::clone(image), &claim.scope, &prefixes, &ExecutableImageLimitsV1::default())
-                        .map_err(executable_error)?,
+                    crate::artifact::validate::validate_package_executable_image(
+                        Arc::clone(image),
+                        &claim.scope,
+                        &prefixes,
+                        &ExecutableImageLimitsV1::default(),
+                    )
+                    .map_err(|error| TeloscArtifactError::ExecutableValidation(error.into()))?,
                 )
             }
             None => None,
@@ -521,9 +579,13 @@ fn admit_package_set(blobs: &[Vec<u8>], universe: &LoadedUniverseArtifact, limit
     }
 
     let generation_of = |project: ResolvedProjectId| {
-        base.generations()
-            .iter()
-            .position(|generation| generation.modules.interfaces().keys().any(|id| id.project == phalcom_modules::ProjectIdentity::Resolved(project)))
+        base.generations().iter().position(|generation| {
+            generation
+                .modules
+                .interfaces()
+                .keys()
+                .any(|id| id.project == phalcom_modules::ProjectIdentity::Resolved(project))
+        })
     };
     let mut ordered = Vec::with_capacity(packages.len());
     for package in packages {
@@ -586,7 +648,13 @@ fn install_package(base: &Arc<ComposedArtifactSemanticBase>, package: &AdmittedP
     let generation = base
         .generations()
         .iter()
-        .find(|generation| generation.modules.interfaces().keys().any(|id| id.project == phalcom_modules::ProjectIdentity::Resolved(package.project)))
+        .find(|generation| {
+            generation
+                .modules
+                .interfaces()
+                .keys()
+                .any(|id| id.project == phalcom_modules::ProjectIdentity::Resolved(package.project))
+        })
         .ok_or_else(|| crate::error::RuntimeError::Internal("composed base has no package generation".into()))?;
     let linked = generation.modules.linked();
     let program = CompiledProgram {
@@ -648,7 +716,7 @@ pub fn load_package_telosc_from_bytes(
     let set = admit_package_set(&blobs, universe, limits)?;
     let target = {
         let mut budget = total_budget(limits);
-        let wire = StagedTeloscCompilerWire::decode(bytes, limits, &mut budget).map_err(executable_error)?;
+        let wire = StagedTeloscCompilerWire::decode(bytes, limits, &mut budget).map_err(TeloscArtifactError::Staging)?;
         let world = wire.module_world();
         world
             .modules
@@ -664,7 +732,11 @@ pub fn load_package_telosc_from_bytes(
         .find(|package| package.identity == target)
         .map(|package| package.project)
         .ok_or(TeloscArtifactError::Capability("admitted package set lost its target artifact"))?;
-    Ok(LoadedPackageArtifact { identity: target, project, set })
+    Ok(LoadedPackageArtifact {
+        identity: target,
+        project,
+        set,
+    })
 }
 
 impl LoadedPackageArtifact {

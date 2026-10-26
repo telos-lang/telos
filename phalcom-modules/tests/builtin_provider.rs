@@ -242,14 +242,12 @@ fn universe_random_provider_registers_facade_and_source_modules() {
     }
 }
 
-
 #[test]
 fn canonical_universe_sources_parse_interfaces_and_link() {
     let provider = UniverseSourceProvider::new();
     let universe = std::sync::Arc::new(phalcom_modules::ProjectUniverse::new());
     let filesystem = phalcom_modules::FilesystemSourceProvider::new();
-    let mut resolver =
-        phalcom_modules::ModuleResolver::with_universe_source_provider(&universe, &filesystem, provider.clone());
+    let mut resolver = phalcom_modules::ModuleResolver::with_universe_source_provider(&universe, &filesystem, provider.clone());
     let mut interfaces = std::collections::BTreeMap::new();
 
     for node in provider.nodes() {

@@ -68,6 +68,13 @@ type CompilerCallableHover = (
     Option<phalcom_semantic::NativeCallablePresentation>,
 );
 
+type CompilerFieldHover = (
+    String,
+    SelectorSite,
+    Option<std::sync::Arc<phalcom_semantic::documentation::DocumentationRecord>>,
+    Option<phalcom_semantic::advisory::AdvisoryFact>,
+);
+
 type LineIndexCache = Arc<Mutex<BTreeMap<(phalcom_modules::ModuleId, usize, usize), Arc<LineIndex>>>>;
 
 struct DiagnosticPublication {
@@ -459,20 +466,9 @@ impl Backend {
         self.analysis.enqueue_file_update(uri.clone(), revision, text, Arc::new(program.clone()));
     }
 
-    fn cache_source(
-        &self,
-        uri: Url,
-        _revision: phalcom_modules::SourceRevision,
-        text: impl Into<Arc<str>>,
-        program: impl Into<Arc<phalcom_ast::ast::Program>>,
-    ) {
+    fn cache_source(&self, uri: Url, text: impl Into<Arc<str>>) {
         let text = text.into();
-        let program = program.into();
-        let source = CachedSource {
-            line_index: Arc::new(LineIndex::new(&text)),
-            text,
-            program,
-        };
+        let source = CachedSource { text };
         let mut cache = self.closed_sources.write().expect("closed source cache lock poisoned");
         cache.insert(uri, source);
     }
@@ -594,7 +590,9 @@ impl Backend {
                 phalcom_semantic::DispatchSide::Class => hover::MemberKind::StaticMethod,
             },
         });
-        let doc = compiler.documentation.get_arc(&phalcom_semantic::documentation::DocumentationOwnerId::Callable(callable.clone()));
+        let doc = compiler
+            .documentation
+            .get_arc(&phalcom_semantic::documentation::DocumentationOwnerId::Callable(callable.clone()));
         let presenter = phalcom_semantic::TypePresenter::new(&compiler.store);
         let formal = signature.map_or(FormalPresentation::Unknown, |signature| {
             phalcom_semantic::CallablePresentation::from_signature(signature, source, &presenter).return_type
@@ -643,27 +641,22 @@ impl Backend {
         let compiler = request.compiler.as_deref()?;
         compiler.surfaces.get(declaration)?;
         let superclass = compiler.hierarchy.superclass(declaration).cloned();
-        let doc = compiler.documentation.get_arc(&phalcom_semantic::documentation::DocumentationOwnerId::Declaration(declaration.clone()));
+        let doc = compiler
+            .documentation
+            .get_arc(&phalcom_semantic::documentation::DocumentationOwnerId::Declaration(declaration.clone()));
         Some((declaration.clone(), superclass, doc))
     }
 
     /// Builds field-hover inputs from compiler field identity, documentation, and advisory
     /// field products.
-    fn compiler_field_hover(
-        &self,
-        request: &RequestContext,
-        field: &phalcom_semantic::identity::FieldId,
-    ) -> Option<(
-        String,
-        SelectorSite,
-        Option<std::sync::Arc<phalcom_semantic::documentation::DocumentationRecord>>,
-        Option<phalcom_semantic::advisory::AdvisoryFact>,
-    )> {
+    fn compiler_field_hover(&self, request: &RequestContext, field: &phalcom_semantic::identity::FieldId) -> Option<CompilerFieldHover> {
         let compiler = request.compiler.as_deref()?;
         let side = field.side;
         let surface = compiler.surfaces.get(&field.owner)?.surface(side);
         surface.get_field(&field.name)?;
-        let doc = compiler.documentation.get_arc(&phalcom_semantic::documentation::DocumentationOwnerId::Field(field.clone()));
+        let doc = compiler
+            .documentation
+            .get_arc(&phalcom_semantic::documentation::DocumentationOwnerId::Field(field.clone()));
         Some((
             field.name.to_string(),
             SelectorSite {
@@ -1451,7 +1444,7 @@ impl LanguageServer for Backend {
         if let Some((revision, text, program)) = self.documents.with_document(&uri, |doc| {
             let recovered = semantic_recovery_parse(doc.text.as_ref(), &doc.parse);
             let program = recovered.map(|p| p.program).unwrap_or_else(|| doc.parse.program.clone());
-            self.cache_source(uri.clone(), doc.revision, doc.text.clone(), Arc::new(program.clone()));
+            self.cache_source(uri.clone(), doc.text.clone());
             (doc.revision, doc.text.clone(), program)
         }) {
             self.update_semantic_for_source(&uri, revision, text, &program);
@@ -1479,7 +1472,7 @@ impl LanguageServer for Backend {
         if let Some((revision, text, program)) = self.documents.with_document(&uri, |doc| {
             let recovered = semantic_recovery_parse(doc.text.as_ref(), &doc.parse);
             let program = recovered.map(|p| p.program).unwrap_or_else(|| doc.parse.program.clone());
-            self.cache_source(uri.clone(), doc.revision, doc.text.clone(), Arc::new(program.clone()));
+            self.cache_source(uri.clone(), doc.text.clone());
             (doc.revision, doc.text.clone(), program)
         }) {
             self.update_semantic_for_source(&uri, revision, text, &program);

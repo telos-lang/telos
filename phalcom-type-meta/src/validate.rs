@@ -345,8 +345,8 @@ fn validate_static_domain_catalog<'a>(
     Ok(catalog)
 }
 
-fn lookup_static_domain<'a, 'b>(
-    catalog: &'b [(BorrowedStaticDomainDecl<'a>, &'a crate::declaration::StaticDomainDeclarationRecord)],
+fn lookup_static_domain<'a>(
+    catalog: &[(BorrowedStaticDomainDecl<'a>, &'a crate::declaration::StaticDomainDeclarationRecord)],
     decl: BorrowedStaticDomainDecl<'_>,
 ) -> Option<&'a crate::declaration::StaticDomainDeclarationRecord> {
     catalog.binary_search_by(|(k, _)| k.cmp(&decl)).ok().map(|pos| catalog[pos].1)

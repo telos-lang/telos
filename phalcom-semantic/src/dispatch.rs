@@ -471,20 +471,14 @@ impl SurfaceDispatchResolver {
     }
 
     /// Exact inherent-implementation domains retained by this authority.
-    pub(crate) fn inherent_impl_domains(
-        &self,
-    ) -> &crate::parent_map::ParentMap<crate::identity::ImplId, Arc<crate::impls::InherentImplDomain>> {
+    pub(crate) fn inherent_impl_domains(&self) -> &crate::parent_map::ParentMap<crate::identity::ImplId, Arc<crate::impls::InherentImplDomain>> {
         &self.inherent_impl_domains
     }
 
     /// Installs one already-validated inherent implementation domain.
     /// Conditional member registration may subsequently reference the same
     /// domain without duplicating it.
-    pub(crate) fn register_inherent_impl_domain(
-        &mut self,
-        impl_id: crate::identity::ImplId,
-        domain: Arc<crate::impls::InherentImplDomain>,
-    ) {
+    pub(crate) fn register_inherent_impl_domain(&mut self, impl_id: crate::identity::ImplId, domain: Arc<crate::impls::InherentImplDomain>) {
         Arc::make_mut(&mut self.inherent_impl_domains).insert(impl_id, domain);
     }
 

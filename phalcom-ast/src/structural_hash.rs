@@ -2229,103 +2229,6 @@ impl StructuralHash for SelectorKindPattern {
 }
 
 structure!(SelectorPattern { base, kind, prefix, suffix, has_gap ;  });
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use std::hash::{DefaultHasher, Hasher};
-
-    fn fingerprint(value: &(impl StructuralHash + ?Sized)) -> u64 {
-        let mut state = DefaultHasher::new();
-        value.hash_structure(&mut state);
-        state.finish()
-    }
-
-    fn program(source: &str, offset: usize) -> Program {
-        crate::parse_source(source, offset).expect("valid structural hash fixture")
-    }
-
-    fn reference(name: &str, range: SourceRange) -> TypeAnnotation {
-        TypeAnnotation {
-            expr: TypeAnnotationExpr::Reference(StaticSymbolRef {
-                root: name.into(),
-                root_range: range,
-                members: Vec::new(),
-                range,
-            }),
-            range,
-        }
-    }
-
-    #[test]
-    fn structural_hash_ignores_trivia_and_registration_offsets() {
-        let original = program("let item = 42; item.transform(7)", 0);
-        let shifted = program("\n  let item = 42;\n\n item.transform(7)  ", 500);
-        assert_eq!(fingerprint(&original), fingerprint(&shifted));
-        assert_eq!(fingerprint(original.statements.as_slice()), fingerprint(shifted.statements.as_slice()));
-        let left = LexicalBlock {
-            body: original.statements,
-            range: SourceRange::default(),
-        };
-        let right = LexicalBlock {
-            body: shifted.statements,
-            range: SourceRange::new(100, 200),
-        };
-        assert_eq!(fingerprint(&left), fingerprint(&right));
-    }
-
-    #[test]
-    fn structural_hash_distinguishes_literals_selectors_and_binders() {
-        let baseline = fingerprint(&program("let item = 42; item.transform(7)", 0));
-        for source in [
-            "let item = 43; item.transform(7)",
-            "let item = 42; item.other(7)",
-            "let other = 42; item.transform(7)",
-            "let item = 42; item.transform(8)",
-        ] {
-            assert_ne!(baseline, fingerprint(&program(source, 0)), "{source}");
-        }
-    }
-
-    #[test]
-    fn structural_hash_type_and_where_structure_excludes_ranges() {
-        let left = reference("T", SourceRange::default());
-        let right = reference("T", SourceRange::new(100, 200));
-        assert_eq!(fingerprint(&left), fingerprint(&right));
-        assert_ne!(fingerprint(&left), fingerprint(&reference("U", SourceRange::default())));
-        let clause = |subject, range| WhereClauseSyntax {
-            constraints: vec![GenericConstraintSyntax::Equivalent {
-                left: reference(subject, range),
-                right: reference("Int", range),
-                range,
-            }],
-            range,
-        };
-        assert_eq!(
-            fingerprint(&clause("T", SourceRange::default())),
-            fingerprint(&clause("T", SourceRange::new(100, 200)))
-        );
-        assert_ne!(
-            fingerprint(&clause("T", SourceRange::default())),
-            fingerprint(&clause("U", SourceRange::default()))
-        );
-        assert_ne!(fingerprint(&None::<WhereClauseSyntax>), fingerprint(&Some(clause("T", SourceRange::default()))));
-    }
-
-    #[test]
-    fn structural_hash_frames_options_sequences_and_variants() {
-        assert_ne!(
-            fingerprint(&vec!["ab".to_string(), "c".to_string()]),
-            fingerprint(&vec!["a".to_string(), "bc".to_string()])
-        );
-        assert_ne!(fingerprint(&None::<String>), fingerprint(&Some(String::new())));
-        let range = SourceRange::default();
-        assert_ne!(
-            fingerprint(&Expr::Var { value: "x".into(), range }),
-            fingerprint(&Expr::String { value: "x".into(), range })
-        );
-    }
-}
-
 /// Hashes the declaration-level syntax of a member, excluding its body.
 ///
 /// Callable members contribute every field except the body statements; only
@@ -2464,5 +2367,103 @@ pub fn hash_member_signature_structure(member: &ClassMember, state: &mut impl Ha
             4u16.hash_structure(state);
             member.hash_structure(state);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use phalcom_type_meta::stable_hash::StableHasher;
+    use std::hash::Hasher;
+
+    fn fingerprint(value: &(impl StructuralHash + ?Sized)) -> u64 {
+        let mut state = StableHasher::new();
+        value.hash_structure(&mut state);
+        state.finish()
+    }
+
+    fn program(source: &str, offset: usize) -> Program {
+        crate::parse_source(source, offset).expect("valid structural hash fixture")
+    }
+
+    fn reference(name: &str, range: SourceRange) -> TypeAnnotation {
+        TypeAnnotation {
+            expr: TypeAnnotationExpr::Reference(StaticSymbolRef {
+                root: name.into(),
+                root_range: range,
+                members: Vec::new(),
+                range,
+            }),
+            range,
+        }
+    }
+
+    #[test]
+    fn structural_hash_ignores_trivia_and_registration_offsets() {
+        let original = program("let item = 42; item.transform(7)", 0);
+        let shifted = program("\n  let item = 42;\n\n item.transform(7)  ", 500);
+        assert_eq!(fingerprint(&original), fingerprint(&shifted));
+        assert_eq!(fingerprint(original.statements.as_slice()), fingerprint(shifted.statements.as_slice()));
+        let left = LexicalBlock {
+            body: original.statements,
+            range: SourceRange::default(),
+        };
+        let right = LexicalBlock {
+            body: shifted.statements,
+            range: SourceRange::new(100, 200),
+        };
+        assert_eq!(fingerprint(&left), fingerprint(&right));
+    }
+
+    #[test]
+    fn structural_hash_distinguishes_literals_selectors_and_binders() {
+        let baseline = fingerprint(&program("let item = 42; item.transform(7)", 0));
+        for source in [
+            "let item = 43; item.transform(7)",
+            "let item = 42; item.other(7)",
+            "let other = 42; item.transform(7)",
+            "let item = 42; item.transform(8)",
+        ] {
+            assert_ne!(baseline, fingerprint(&program(source, 0)), "{source}");
+        }
+    }
+
+    #[test]
+    fn structural_hash_type_and_where_structure_excludes_ranges() {
+        let left = reference("T", SourceRange::default());
+        let right = reference("T", SourceRange::new(100, 200));
+        assert_eq!(fingerprint(&left), fingerprint(&right));
+        assert_ne!(fingerprint(&left), fingerprint(&reference("U", SourceRange::default())));
+        let clause = |subject, range| WhereClauseSyntax {
+            constraints: vec![GenericConstraintSyntax::Equivalent {
+                left: reference(subject, range),
+                right: reference("Int", range),
+                range,
+            }],
+            range,
+        };
+        assert_eq!(
+            fingerprint(&clause("T", SourceRange::default())),
+            fingerprint(&clause("T", SourceRange::new(100, 200)))
+        );
+        assert_ne!(
+            fingerprint(&clause("T", SourceRange::default())),
+            fingerprint(&clause("U", SourceRange::default()))
+        );
+        assert_ne!(fingerprint(&None::<WhereClauseSyntax>), fingerprint(&Some(clause("T", SourceRange::default()))));
+    }
+
+    #[test]
+    fn structural_hash_frames_options_sequences_and_variants() {
+        assert_ne!(
+            fingerprint(&vec!["ab".to_string(), "c".to_string()]),
+            fingerprint(&vec!["a".to_string(), "bc".to_string()])
+        );
+        assert_ne!(fingerprint(&None::<String>), fingerprint(&Some(String::new())));
+        let range = SourceRange::default();
+        assert_ne!(
+            fingerprint(&Expr::Var { value: "x".into(), range }),
+            fingerprint(&Expr::String { value: "x".into(), range })
+        );
     }
 }

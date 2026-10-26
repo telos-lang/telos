@@ -86,11 +86,7 @@ pub fn initialize_canonical_universe(vm: &mut VM) -> PhResult<ObjRef> {
 
 /// Installs native bindings in their canonical source-owning modules and
 /// exposes direct child packages from the Universe root.
-pub fn install_universe_native_bindings(
-    vm: &mut VM,
-    modules: &HashMap<ModuleId, ObjRef>,
-    universe_root: ObjRef,
-) -> PhResult<()> {
+pub fn install_universe_native_bindings(vm: &mut VM, modules: &HashMap<ModuleId, ObjRef>, universe_root: ObjRef) -> PhResult<()> {
     for binding in phalcom_native_meta::UNIVERSE_BINDINGS {
         let class_id = vm.universe.classes.resolve(binding.key);
         let name_sym = vm.interner.intern(binding.name);

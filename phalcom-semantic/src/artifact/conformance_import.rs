@@ -37,6 +37,7 @@ impl ImportedConformanceAuthority {
             .map(|index| &self.entries[index].1)
     }
 
+    #[allow(dead_code, reason = "ARTF001 T4 publishes relocated conformance heads with the semantic snapshot")]
     pub(crate) fn iter(&self) -> impl Iterator<Item = (&ImplId, &ConformanceContribution)> {
         self.entries.iter().map(|(implementation, contribution)| (implementation, contribution))
     }

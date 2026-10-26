@@ -1,10 +1,8 @@
 //! Verification tests for the incremental state directory and engine (IC-01, IC-11, IC-16..IC-19).
 
 use phalcom_compiler_artifact::digest::ArtifactDigest;
-use phalcom_core::incremental::{
-    BuildError, BuildRequest, ColdCause, Disposition, FailPoint, IncrementalBuilder, PackageStateDir,
-    set_failpoint,
-};
+use phalcom_core::incremental::{BuildError, BuildRequest, ColdCause, Disposition, FailPoint, IncrementalBuilder, PackageStateDir, set_failpoint};
+use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -40,53 +38,127 @@ fn engine_stage_selection_and_corrupt_object_recovery() {
     let (pkg_root, state_dir, projection) = setup_test_package(temp.path());
     let builder = IncrementalBuilder::new();
     let mut request = BuildRequest {
-        package_root: &pkg_root, package_name: "my_package".into(), package_namespace: None,
-        package_version: "0.1.0".into(), profile: "debug".into(), state_dir: &state_dir,
-        projection: Some(&projection), dependencies: &[], force_cold: false, producer_override: None,
+        package_root: &pkg_root,
+        package_name: "my_package".into(),
+        package_namespace: None,
+        package_version: "0.1.0".into(),
+        profile: "debug".into(),
+        state_dir: &state_dir,
+        projection: Some(&projection),
+        dependencies: &[],
+        force_cold: false,
+        producer_override: None,
     };
     let provenance = ArtifactDigest([0x33; 32]);
-    let initial = builder.build_with_incremental_compiler(&request, |req, staging, prior| {
-        assert!(prior.is_none());
-        Ok(CompiledArtifact { bytes: dummy_compiler(req, staging)?, source_digest: Some(provenance), ..CompiledArtifact::default() })
-    }).unwrap();
-    let unchanged = builder.build_with_incremental_compiler(&request, |_, _, _| panic!("unchanged inputs must not compile")).unwrap();
-    assert_eq!(unchanged.disposition, Disposition::Unchanged, "producer provenance can differ from scanner digest");
+    let initial = builder
+        .build_with_incremental_compiler(&request, |req, staging, prior| -> Result<_, String> {
+            assert!(prior.is_none());
+            Ok(CompiledArtifact {
+                bytes: dummy_compiler(req, staging)?,
+                source_digest: Some(provenance),
+                ..CompiledArtifact::default()
+            })
+        })
+        .unwrap();
+    let unchanged = builder
+        .build_with_incremental_compiler(&request, |_, _, _| -> Result<_, String> { panic!("unchanged inputs must not compile") })
+        .unwrap();
+    assert_eq!(
+        unchanged.disposition,
+        Disposition::Unchanged,
+        "producer provenance can differ from scanner digest"
+    );
     assert_eq!(unchanged.generation, initial.generation);
     fs::write(pkg_root.join("main.ph"), "class Main { static edited() {} }\n").unwrap();
-    let failed = builder.build_with_incremental_compiler(&request, |_, _, _| Err("source failure".into()));
+    let failed = builder.build_with_incremental_compiler(&request, |_, _, _| {
+        Err::<phalcom_core::incremental::CompiledArtifact, String>("source failure".into())
+    });
     assert!(matches!(failed, Err(BuildError::Compilation(_))));
-    let incremental = builder.build_with_incremental_compiler(&request, |req, staging, prior| {
-        let prior = prior.expect("source update retains a compatible prior");
-        assert_eq!(prior.disposition, Disposition::Incremental);
-        assert_eq!(prior.manifest.source_digest, provenance);
-        Ok(CompiledArtifact { bytes: dummy_compiler(req, staging)?, ..CompiledArtifact::default() })
-    }).unwrap();
+    let incremental = builder
+        .build_with_incremental_compiler(&request, |req, staging, prior| -> Result<_, String> {
+            let prior = prior.expect("source update retains a compatible prior");
+            assert_eq!(prior.disposition, Disposition::Incremental);
+            assert_eq!(prior.manifest.source_digest, provenance);
+            Ok(CompiledArtifact {
+                bytes: dummy_compiler(req, staging)?,
+                ..CompiledArtifact::default()
+            })
+        })
+        .unwrap();
     assert_eq!(incremental.disposition, Disposition::Incremental);
     assert_eq!(incremental.stats.sources_changed, 1, "failed scans do not consume committed source changes");
     let mut producers = PRODUCER;
     producers.lowering = ArtifactDigest([0x44; 32]);
     request.producer_override = Some(producers);
-    let relowered = builder.build_with_incremental_compiler(&request, |req, staging, prior| {
-        assert_eq!(prior.unwrap().disposition, Disposition::Relowered);
-        Ok(CompiledArtifact { bytes: dummy_compiler(req, staging)?, ..CompiledArtifact::default() })
-    }).unwrap();
+    let relowered = builder
+        .build_with_incremental_compiler(&request, |req, staging, prior| -> Result<_, String> {
+            assert_eq!(prior.unwrap().disposition, Disposition::Relowered);
+            Ok(CompiledArtifact {
+                bytes: dummy_compiler(req, staging)?,
+                ..CompiledArtifact::default()
+            })
+        })
+        .unwrap();
     assert_eq!(relowered.disposition, Disposition::Relowered);
     producers.container = ArtifactDigest([0x55; 32]);
     request.producer_override = Some(producers);
-    let reassembled = builder.build_with_incremental_compiler(&request, |req, staging, prior| {
-        assert_eq!(prior.unwrap().disposition, Disposition::Reassembled);
-        Ok(CompiledArtifact { bytes: dummy_compiler(req, staging)?, ..CompiledArtifact::default() })
-    }).unwrap();
+    let reassembled = builder
+        .build_with_incremental_compiler(&request, |req, staging, prior| -> Result<_, String> {
+            assert_eq!(prior.unwrap().disposition, Disposition::Reassembled);
+            Ok(CompiledArtifact {
+                bytes: dummy_compiler(req, staging)?,
+                ..CompiledArtifact::default()
+            })
+        })
+        .unwrap();
     assert_eq!(reassembled.disposition, Disposition::Reassembled);
     let state = PackageStateDir::open(&state_dir).unwrap();
     let object = state.object_path(&reassembled.artifact_digest);
     fs::write(&object, b"corrupt").unwrap();
-    let recovered = builder.build_with_incremental_compiler(&request, |req, staging, prior| {
-        assert!(prior.is_none(), "corrupt bytes are never offered as reusable products");
-        Ok(CompiledArtifact { bytes: dummy_compiler(req, staging)?, ..CompiledArtifact::default() })
-    }).unwrap();
+    let recovered = builder
+        .build_with_incremental_compiler(&request, |req, staging, prior| -> Result<_, String> {
+            assert!(prior.is_none(), "corrupt bytes are never offered as reusable products");
+            Ok(CompiledArtifact {
+                bytes: dummy_compiler(req, staging)?,
+                ..CompiledArtifact::default()
+            })
+        })
+        .unwrap();
     assert!(matches!(recovered.disposition, Disposition::Cold(ColdCause::WarmStartRejected(_))));
-    assert_eq!(ArtifactDigest::digest(&fs::read(object).unwrap()), recovered.artifact_digest, "same-address corrupt object was replaced");
+    assert_eq!(
+        ArtifactDigest::digest(&fs::read(object).unwrap()),
+        recovered.artifact_digest,
+        "same-address corrupt object was replaced"
+    );
+}
+
+#[test]
+fn incremental_builder_preserves_typed_compilation_errors() {
+    #[derive(Debug, PartialEq)]
+    struct SentinelError(u32);
+
+    impl fmt::Display for SentinelError {
+        fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            write!(f, "sentinel {}", self.0)
+        }
+    }
+
+    let temp = tempfile::tempdir().unwrap();
+    let (pkg_root, state_dir, projection) = setup_test_package(temp.path());
+    let request = BuildRequest {
+        package_root: &pkg_root,
+        package_name: "my_package".into(),
+        package_namespace: None,
+        package_version: "0.1.0".into(),
+        profile: "debug".into(),
+        state_dir: &state_dir,
+        projection: Some(&projection),
+        dependencies: &[],
+        force_cold: false,
+        producer_override: None,
+    };
+    let result = IncrementalBuilder::new().build_with_incremental_compiler(&request, |_, _, _| Err(SentinelError(42)));
+    assert!(matches!(result, Err(BuildError::Compilation(SentinelError(42)))));
 }
 
 /// IC-01: unchanged build -> Unchanged; no write (mtime/inode unchanged).
@@ -110,9 +182,7 @@ fn ic_01_unchanged_build() {
     };
 
     // First build: Cold(no-state)
-    let report1 = builder
-        .build_with_compiler(&request, dummy_compiler)
-        .expect("initial build succeeds");
+    let report1 = builder.build_with_compiler(&request, dummy_compiler).expect("initial build succeeds");
     assert!(matches!(report1.disposition, Disposition::Cold(ColdCause::NoState)));
     assert!(projection.exists());
 
@@ -120,9 +190,7 @@ fn ic_01_unchanged_build() {
     let mtime1 = meta1.modified().unwrap();
 
     // Second build without any edits
-    let report2 = builder
-        .build_with_compiler(&request, dummy_compiler)
-        .expect("second build succeeds");
+    let report2 = builder.build_with_compiler(&request, dummy_compiler).expect("second build succeeds");
     assert_eq!(report2.disposition, Disposition::Unchanged);
     assert_eq!(report1.generation, report2.generation);
     assert_eq!(report1.artifact_digest, report2.artifact_digest);
@@ -153,9 +221,7 @@ fn ic_11_semantic_producer_changed() {
         producer_override: None,
     };
 
-    let report1 = builder
-        .build_with_compiler(&request1, dummy_compiler)
-        .expect("initial build succeeds");
+    let report1 = builder.build_with_compiler(&request1, dummy_compiler).expect("initial build succeeds");
     assert!(matches!(report1.disposition, Disposition::Cold(ColdCause::NoState)));
 
     // Override semantic producer fingerprint
@@ -170,10 +236,7 @@ fn ic_11_semantic_producer_changed() {
     let report2 = builder
         .build_with_compiler(&request2, dummy_compiler)
         .expect("rebuild with changed producer succeeds");
-    assert_eq!(
-        report2.disposition,
-        Disposition::Cold(ColdCause::Producer(ProducerFamily::Semantic))
-    );
+    assert_eq!(report2.disposition, Disposition::Cold(ColdCause::Producer(ProducerFamily::Semantic)));
     assert_ne!(report1.generation, report2.generation);
 }
 
@@ -207,9 +270,7 @@ fn ic_16_crash_before_commit_retains_previous_generation() {
         };
 
         // Initial green build
-        let report1 = builder
-            .build_with_compiler(&request, dummy_compiler)
-            .expect("initial build succeeds");
+        let report1 = builder.build_with_compiler(&request, dummy_compiler).expect("initial build succeeds");
         let initial_proj_bytes = fs::read(&projection).unwrap();
 
         // Inject failpoint and modify a source file
@@ -232,10 +293,7 @@ fn ic_16_crash_before_commit_retains_previous_generation() {
 
         // Verify projection is unchanged
         let proj_bytes = fs::read(&projection).unwrap();
-        assert_eq!(
-            proj_bytes, initial_proj_bytes,
-            "projection must remain unchanged after crash at {failpoint:?}"
-        );
+        assert_eq!(proj_bytes, initial_proj_bytes, "projection must remain unchanged after crash at {failpoint:?}");
 
         // Staging directory must be cleaned up on next open
         let staging_dir = state_dir.join("staging");
@@ -264,9 +322,7 @@ fn ic_17_crash_after_commit_before_projection() {
         producer_override: None,
     };
 
-    let report1 = builder
-        .build_with_compiler(&request, dummy_compiler)
-        .expect("initial build succeeds");
+    let report1 = builder.build_with_compiler(&request, dummy_compiler).expect("initial build succeeds");
 
     // Modify source and inject failpoint before projection
     fs::write(pkg_root.join("main.ph"), "class Main { static modified() {} }\n").unwrap();
@@ -295,18 +351,12 @@ fn ic_17_crash_after_commit_before_projection() {
         Disposition::Unchanged,
         "recovery run must observe current generation is fresh"
     );
-    assert!(
-        !compiler_called,
-        "recovery run must re-project without re-compilation"
-    );
+    assert!(!compiler_called, "recovery run must re-project without re-compilation");
     assert_eq!(report3.generation, current_gen);
 
     // Verify projection now matches the new generation's artifact!
     let proj_bytes = fs::read(&projection).unwrap();
-    assert_eq!(
-        ArtifactDigest::digest(&proj_bytes),
-        report3.artifact_digest
-    );
+    assert_eq!(ArtifactDigest::digest(&proj_bytes), report3.artifact_digest);
 }
 
 /// IC-18: two builders race on one package -> one compiles, other observes Unchanged.
@@ -396,9 +446,7 @@ fn ic_19_schema_bump_discards_old_state() {
         producer_override: None,
     };
 
-    let report1 = builder
-        .build_with_compiler(&request, dummy_compiler)
-        .expect("initial build succeeds");
+    let report1 = builder.build_with_compiler(&request, dummy_compiler).expect("initial build succeeds");
     assert!(matches!(report1.disposition, Disposition::Cold(ColdCause::NoState)));
 
     // Manually corrupt / bump SCHEMA file to an incompatible version
@@ -423,14 +471,9 @@ fn ic_19_schema_bump_discards_old_state() {
 #[test]
 fn uic_01_ensure_twice_no_edit_is_unchanged() {
     let state_dir = phalcom_core::modules::universe_artifact_store::configured_universe_state_path();
-    let output = phalcom_core::modules::universe_artifact_store::configured_universe_artifact_path()
-        .expect("PHALCOM_UNIVERSE_ARTIFACT is set");
+    let output = phalcom_core::modules::universe_artifact_store::configured_universe_artifact_path().expect("PHALCOM_UNIVERSE_ARTIFACT is set");
 
-    let report1 = phalcom_core::modules::universe_artifact_store::ensure_universe_artifact(
-        &state_dir,
-        &output,
-        false,
-    ).expect("first ensure succeeds");
+    let report1 = phalcom_core::modules::universe_artifact_store::ensure_universe_artifact(&state_dir, &output, false).expect("first ensure succeeds");
     assert!(
         matches!(report1.disposition, Disposition::Cold(_) | Disposition::Unchanged),
         "first ensure must be cold or unchanged"
@@ -439,11 +482,7 @@ fn uic_01_ensure_twice_no_edit_is_unchanged() {
     let meta1 = fs::metadata(&output).unwrap();
     let mtime1 = meta1.modified().unwrap();
 
-    let report2 = phalcom_core::modules::universe_artifact_store::ensure_universe_artifact(
-        &state_dir,
-        &output,
-        false,
-    ).expect("second ensure succeeds");
+    let report2 = phalcom_core::modules::universe_artifact_store::ensure_universe_artifact(&state_dir, &output, false).expect("second ensure succeeds");
     assert_eq!(report2.disposition, Disposition::Unchanged);
     assert_eq!(report1.generation, report2.generation);
     assert_eq!(report1.artifact_digest, report2.artifact_digest);
@@ -487,10 +526,12 @@ fn uic_06_concurrent_consumers_stale_artifact() {
                 force_cold: false,
                 producer_override: None,
             };
-            builder.build_with_compiler(&req, |request, staging| {
-                c.fetch_add(1, Ordering::SeqCst);
-                dummy_compiler(request, staging)
-            }).unwrap()
+            builder
+                .build_with_compiler(&req, |request, staging| {
+                    c.fetch_add(1, Ordering::SeqCst);
+                    dummy_compiler(request, staging)
+                })
+                .unwrap()
         }));
     }
 
@@ -529,9 +570,7 @@ fn uic_07_failed_update_publishes_nothing() {
     };
 
     // Initial build succeeds
-    let _report1 = builder
-        .build_with_compiler(&request, dummy_compiler)
-        .expect("initial build succeeds");
+    let _report1 = builder.build_with_compiler(&request, dummy_compiler).expect("initial build succeeds");
     let initial_bytes = fs::read(&projection).unwrap();
 
     let state = PackageStateDir::open(&state_dir).unwrap();
@@ -540,9 +579,7 @@ fn uic_07_failed_update_publishes_nothing() {
     // Now introduce an edit and simulate compilation failure (type error)
     fs::write(pkg_root.join("main.ph"), "class Main { type error syntax }").unwrap();
 
-    let failing_compiler = |_req: &BuildRequest<'_>, _staging: &Path| -> Result<Vec<u8>, String> {
-        Err("type error: invalid type expression".to_string())
-    };
+    let failing_compiler = |_req: &BuildRequest<'_>, _staging: &Path| -> Result<Vec<u8>, String> { Err("type error: invalid type expression".to_string()) };
 
     let result = builder.build_with_compiler(&request, failing_compiler);
     assert!(result.is_err(), "build must fail on compiler error");
@@ -600,9 +637,16 @@ fn ig_evidence_graph_is_advisory_and_artifact_neutral() {
     let graph_bytes = graph.encode();
     fn request_for<'a>(pkg_root: &'a Path, state_dir: &'a Path, projection: &'a Path) -> BuildRequest<'a> {
         BuildRequest {
-            package_root: pkg_root, package_name: "my_package".into(), package_namespace: None,
-            package_version: "0.1.0".into(), profile: "debug".into(), state_dir,
-            projection: Some(projection), dependencies: &[], force_cold: false, producer_override: None,
+            package_root: pkg_root,
+            package_name: "my_package".into(),
+            package_namespace: None,
+            package_version: "0.1.0".into(),
+            profile: "debug".into(),
+            state_dir,
+            projection: Some(projection),
+            dependencies: &[],
+            force_cold: false,
+            producer_override: None,
         }
     }
     let builder = IncrementalBuilder::new();
@@ -611,30 +655,55 @@ fn ig_evidence_graph_is_advisory_and_artifact_neutral() {
     let plain_temp = tempfile::tempdir().unwrap();
     let (plain_root, plain_state, plain_projection) = setup_test_package(plain_temp.path());
     let plain = builder
-        .build_with_incremental_compiler(&request_for(&plain_root, &plain_state, &plain_projection), |req, staging, _| {
-            Ok(CompiledArtifact { bytes: dummy_compiler(req, staging)?, ..CompiledArtifact::default() })
-        })
+        .build_with_incremental_compiler(
+            &request_for(&plain_root, &plain_state, &plain_projection),
+            |req, staging, _| -> Result<_, String> {
+                Ok(CompiledArtifact {
+                    bytes: dummy_compiler(req, staging)?,
+                    ..CompiledArtifact::default()
+                })
+            },
+        )
         .unwrap();
     let temp = tempfile::tempdir().unwrap();
     let (pkg_root, state_dir, projection) = setup_test_package(temp.path());
     let request = request_for(&pkg_root, &state_dir, &projection);
     let with_graph = builder
-        .build_with_incremental_compiler(&request, |req, staging, _| {
-            Ok(CompiledArtifact { bytes: dummy_compiler(req, staging)?, incremental_graph: Some(graph_bytes.clone()), ..CompiledArtifact::default() })
+        .build_with_incremental_compiler(&request, |req, staging, _| -> Result<_, String> {
+            Ok(CompiledArtifact {
+                bytes: dummy_compiler(req, staging)?,
+                incremental_graph: Some(graph_bytes.clone()),
+                ..CompiledArtifact::default()
+            })
         })
         .unwrap();
     assert_eq!(with_graph.artifact_digest, plain.artifact_digest, "IG-07: graph must not alter artifact bytes");
     let state = PackageStateDir::open(&state_dir).unwrap();
-    let digest = state.read_manifest(&with_graph.generation).unwrap().incremental_graph_digest.expect("manifest records the graph");
+    let digest = state
+        .read_manifest(&with_graph.generation)
+        .unwrap()
+        .incremental_graph_digest
+        .expect("manifest records the graph");
     assert!(state.query_graph_path(&digest).exists());
-    assert!(PackageStateDir::open(&plain_state).unwrap().read_manifest(&plain.generation).unwrap().incremental_graph_digest.is_none());
+    assert!(
+        PackageStateDir::open(&plain_state)
+            .unwrap()
+            .read_manifest(&plain.generation)
+            .unwrap()
+            .incremental_graph_digest
+            .is_none()
+    );
 
     // A valid graph is offered to the next build.
     fs::write(pkg_root.join("main.ph"), "class Main { static edited() {} }\n").unwrap();
     let next = builder
-        .build_with_incremental_compiler(&request, |req, staging, prior| {
+        .build_with_incremental_compiler(&request, |req, staging, prior| -> Result<_, String> {
             assert_eq!(prior.expect("compatible prior").incremental_graph, Some(&graph), "valid graph is offered");
-            Ok(CompiledArtifact { bytes: dummy_compiler(req, staging)?, incremental_graph: Some(graph_bytes.clone()), ..CompiledArtifact::default() })
+            Ok(CompiledArtifact {
+                bytes: dummy_compiler(req, staging)?,
+                incremental_graph: Some(graph_bytes.clone()),
+                ..CompiledArtifact::default()
+            })
         })
         .unwrap();
 
@@ -643,9 +712,16 @@ fn ig_evidence_graph_is_advisory_and_artifact_neutral() {
     fs::write(state.query_graph_path(&digest), b"corrupt").unwrap();
     fs::write(pkg_root.join("main.ph"), "class Main { static again() {} }\n").unwrap();
     let after_corruption = builder
-        .build_with_incremental_compiler(&request, |req, staging, prior| {
-            assert!(prior.expect("artifact prior remains usable").incremental_graph.is_none(), "IG-04: corrupt graph withheld");
-            Ok(CompiledArtifact { bytes: dummy_compiler(req, staging)?, incremental_graph: Some(graph_bytes.clone()), ..CompiledArtifact::default() })
+        .build_with_incremental_compiler(&request, |req, staging, prior| -> Result<_, String> {
+            assert!(
+                prior.expect("artifact prior remains usable").incremental_graph.is_none(),
+                "IG-04: corrupt graph withheld"
+            );
+            Ok(CompiledArtifact {
+                bytes: dummy_compiler(req, staging)?,
+                incremental_graph: Some(graph_bytes.clone()),
+                ..CompiledArtifact::default()
+            })
         })
         .unwrap();
     assert_eq!(after_corruption.disposition, Disposition::Incremental);
@@ -655,9 +731,15 @@ fn ig_evidence_graph_is_advisory_and_artifact_neutral() {
     fs::remove_file(state.query_graph_path(&digest)).unwrap();
     fs::write(pkg_root.join("main.ph"), "class Main { static last() {} }\n").unwrap();
     let after_missing = builder
-        .build_with_incremental_compiler(&request, |req, staging, prior| {
-            assert!(prior.expect("artifact prior remains usable").incremental_graph.is_none(), "IG-06: missing graph withheld");
-            Ok(CompiledArtifact { bytes: dummy_compiler(req, staging)?, ..CompiledArtifact::default() })
+        .build_with_incremental_compiler(&request, |req, staging, prior| -> Result<_, String> {
+            assert!(
+                prior.expect("artifact prior remains usable").incremental_graph.is_none(),
+                "IG-06: missing graph withheld"
+            );
+            Ok(CompiledArtifact {
+                bytes: dummy_compiler(req, staging)?,
+                ..CompiledArtifact::default()
+            })
         })
         .unwrap();
     assert_eq!(after_missing.disposition, Disposition::Incremental);

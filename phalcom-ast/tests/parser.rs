@@ -1068,7 +1068,10 @@ fn parse_from_keyword_as_method_selector() {
 fn parse_in_keyword_as_method_selector() {
     let src = "class Q {\n  in(_ unit: Int) -> Int { unit }\n  observe<U>(_ unit: U) -> U { unit }\n}\nQ.new().in(3)\n";
     let program = parse_source(src, 0).expect("`in` must parse as a declared method name and after `.`");
-    let Statement::Expr { expr: Expr::MethodCall(call), .. } = program.statements.last().expect("statement") else {
+    let Statement::Expr {
+        expr: Expr::MethodCall(call), ..
+    } = program.statements.last().expect("statement")
+    else {
         panic!("expected a method call statement, got {:#?}", program.statements.last());
     };
     assert_eq!(call.method, "in");

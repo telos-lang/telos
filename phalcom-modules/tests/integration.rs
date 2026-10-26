@@ -1,7 +1,7 @@
 use phalcom_ast::ast::{ImportPath, ImportRoot, PathSegment};
 use phalcom_modules::{
-    FilesystemSourceProvider, ModuleComponent, ModuleId, ModuleKind, ModulePath, ModuleResolutionError, ModuleResolver, ProjectIdentity, Manifest, World,
-    ProjectUniverse, SourceProvider, discover_owning_project,
+    FilesystemSourceProvider, Manifest, ModuleComponent, ModuleId, ModuleKind, ModulePath, ModuleResolutionError, ModuleResolver, ProjectIdentity,
+    ProjectUniverse, SourceProvider, World, discover_owning_project,
 };
 use std::fs;
 use tempfile::TempDir;

@@ -235,7 +235,7 @@ impl ExplanationValidation<'_, '_, '_> {
                     return Err(invalid("explanation vector limit exceeded"));
                 }
                 for value in type_args {
-                    validate_type_id(*value, &self.world.type_graph)?;
+                    validate_type_id(*value, self.world.type_graph)?;
                 }
             }
             CallableDerivationRuleV1::PolicyEnforcement { code } => {
@@ -250,7 +250,7 @@ impl ExplanationValidation<'_, '_, '_> {
                 self.span(value)?;
             }
             CallableExplanationEvidenceV1::TypeId { value } => {
-                validate_type_id(*value, &self.world.type_graph)?;
+                validate_type_id(*value, self.world.type_graph)?;
             }
             CallableExplanationEvidenceV1::BindingVersion { binding, version: _ } => {
                 self.local(*binding, self.analysis.bindings.len())?;
@@ -318,16 +318,16 @@ impl ExplanationValidation<'_, '_, '_> {
     fn genericconstraintrelation(&self, value: &CallableExplainGenericConstraintRelationV1) -> Result<(), ArtifactError> {
         match value {
             CallableExplainGenericConstraintRelationV1::Equal { value } => {
-                validate_type_id(*value, &self.world.type_graph)?;
+                validate_type_id(*value, self.world.type_graph)?;
             }
             CallableExplainGenericConstraintRelationV1::SubtypeOf { value } => {
-                validate_type_id(*value, &self.world.type_graph)?;
+                validate_type_id(*value, self.world.type_graph)?;
             }
             CallableExplainGenericConstraintRelationV1::SupertypeOf { value } => {
-                validate_type_id(*value, &self.world.type_graph)?;
+                validate_type_id(*value, self.world.type_graph)?;
             }
             CallableExplainGenericConstraintRelationV1::AssignableTo { value } => {
-                validate_type_id(*value, &self.world.type_graph)?;
+                validate_type_id(*value, self.world.type_graph)?;
             }
         }
         Ok(())
@@ -353,11 +353,11 @@ impl ExplanationValidation<'_, '_, '_> {
         match value {
             CallableExplanationStepV1::Literal { expression, ty } => {
                 self.local(*expression, self.analysis.expressions.len())?;
-                validate_type_id(*ty, &self.world.type_graph)?;
+                validate_type_id(*ty, self.world.type_graph)?;
             }
             CallableExplanationStepV1::ExpressionResult { expression, knowledge } => {
                 self.local(*expression, self.analysis.expressions.len())?;
-                validate_dispatch_knowledge(knowledge, &self.world.type_graph, self.limits)?;
+                validate_dispatch_knowledge(knowledge, self.world.type_graph, self.limits)?;
             }
             CallableExplanationStepV1::BindingRead {
                 expression,
@@ -366,14 +366,14 @@ impl ExplanationValidation<'_, '_, '_> {
             } => {
                 self.local(*expression, self.analysis.expressions.len())?;
                 self.local(*binding, self.analysis.bindings.len())?;
-                validate_dispatch_knowledge(knowledge, &self.world.type_graph, self.limits)?;
+                validate_dispatch_knowledge(knowledge, self.world.type_graph, self.limits)?;
             }
             CallableExplanationStepV1::Declared { binding, range, ty } => {
                 if let Some(value) = binding {
                     self.local(*value, self.analysis.bindings.len())?;
                 }
                 self.span(range)?;
-                validate_type_id(*ty, &self.world.type_graph)?;
+                validate_type_id(*ty, self.world.type_graph)?;
             }
             CallableExplanationStepV1::BindingContract {
                 binding,
@@ -382,20 +382,20 @@ impl ExplanationValidation<'_, '_, '_> {
                 consistency,
             } => {
                 self.local(*binding, self.analysis.bindings.len())?;
-                validate_dispatch_knowledge(actual, &self.world.type_graph, self.limits)?;
-                validate_type_id(*contract, &self.world.type_graph)?;
+                validate_dispatch_knowledge(actual, self.world.type_graph, self.limits)?;
+                validate_type_id(*contract, self.world.type_graph)?;
                 self.consistency(consistency)?;
             }
             CallableExplanationStepV1::TypeRequirement { expected, origin, source } => {
-                validate_type_id(*expected, &self.world.type_graph)?;
+                validate_type_id(*expected, self.world.type_graph)?;
                 self.expectationorigin(origin)?;
                 if let Some(value) = source {
                     self.span(&value.range)?;
                 }
             }
             CallableExplanationStepV1::TypeRelation { actual, expected, outcome } => {
-                validate_dispatch_knowledge(actual, &self.world.type_graph, self.limits)?;
-                validate_type_id(*expected, &self.world.type_graph)?;
+                validate_dispatch_knowledge(actual, self.world.type_graph, self.limits)?;
+                validate_type_id(*expected, self.world.type_graph)?;
                 self.relationoutcome(outcome)?;
             }
             CallableExplanationStepV1::CallableSelection {
@@ -405,7 +405,7 @@ impl ExplanationValidation<'_, '_, '_> {
                 specialization_path,
             } => {
                 self.callable(callable)?;
-                validate_type_id(*receiver, &self.world.type_graph)?;
+                validate_type_id(*receiver, self.world.type_graph)?;
                 self.world.validate_declaration_reference(declaring_owner)?;
                 if specialization_path.len() > self.limits.max_semantic_entries_per_family {
                     return Err(invalid("explanation vector limit exceeded"));
@@ -416,7 +416,7 @@ impl ExplanationValidation<'_, '_, '_> {
                 callable: _,
                 outcome,
             } => {
-                validate_type_id(*receiver, &self.world.type_graph)?;
+                validate_type_id(*receiver, self.world.type_graph)?;
                 self.unionarmoutcome(outcome)?;
             }
             CallableExplanationStepV1::CallableKind { callable, kind } => {
@@ -425,12 +425,12 @@ impl ExplanationValidation<'_, '_, '_> {
             }
             CallableExplanationStepV1::CallableReturn { callable, ty } => {
                 self.callable(callable)?;
-                validate_type_id(*ty, &self.world.type_graph)?;
+                validate_type_id(*ty, self.world.type_graph)?;
             }
             CallableExplanationStepV1::SelfTypeSpecialization { self_ty, receiver, resolved } => {
-                validate_type_id(*self_ty, &self.world.type_graph)?;
-                validate_type_id(*receiver, &self.world.type_graph)?;
-                validate_type_id(*resolved, &self.world.type_graph)?;
+                validate_type_id(*self_ty, self.world.type_graph)?;
+                validate_type_id(*receiver, self.world.type_graph)?;
+                validate_type_id(*resolved, self.world.type_graph)?;
             }
             CallableExplanationStepV1::ArgumentCheck {
                 call,
@@ -441,8 +441,8 @@ impl ExplanationValidation<'_, '_, '_> {
             } => {
                 self.local(*call, self.analysis.expressions.len())?;
                 self.local(*argument, self.analysis.expressions.len())?;
-                validate_dispatch_knowledge(actual, &self.world.type_graph, self.limits)?;
-                validate_type_id(*expected, &self.world.type_graph)?;
+                validate_dispatch_knowledge(actual, self.world.type_graph, self.limits)?;
+                validate_type_id(*expected, self.world.type_graph)?;
             }
             CallableExplanationStepV1::CallShape { callable: _, failures } => {
                 if failures.len() > self.limits.max_semantic_entries_per_family {
@@ -455,11 +455,11 @@ impl ExplanationValidation<'_, '_, '_> {
             CallableExplanationStepV1::MethodCall { call, callable, return_ty } => {
                 self.local(*call, self.analysis.expressions.len())?;
                 self.callable(callable)?;
-                validate_type_id(*return_ty, &self.world.type_graph)?;
+                validate_type_id(*return_ty, self.world.type_graph)?;
             }
             CallableExplanationStepV1::UnresolvedCall { call, return_ty } => {
                 self.local(*call, self.analysis.expressions.len())?;
-                validate_type_id(*return_ty, &self.world.type_graph)?;
+                validate_type_id(*return_ty, self.world.type_graph)?;
             }
             CallableExplanationStepV1::GenericConstraint { parameter, origin, relation } => {
                 self.local(parameter.0, self.world.type_graph.parameters.len())?;
@@ -468,7 +468,7 @@ impl ExplanationValidation<'_, '_, '_> {
             }
             CallableExplanationStepV1::GenericSolution { parameter, ty, status } => {
                 self.local(parameter.0, self.world.type_graph.parameters.len())?;
-                validate_type_id(*ty, &self.world.type_graph)?;
+                validate_type_id(*ty, self.world.type_graph)?;
                 self.evidencestatus(status)?;
             }
             CallableExplanationStepV1::GenericConflict { parameter, constraints } => {
@@ -494,13 +494,13 @@ impl ExplanationValidation<'_, '_, '_> {
                     return Err(invalid("explanation vector limit exceeded"));
                 }
                 for value in element_types {
-                    validate_type_id(*value, &self.world.type_graph)?;
+                    validate_type_id(*value, self.world.type_graph)?;
                 }
-                validate_type_id(*result, &self.world.type_graph)?;
+                validate_type_id(*result, self.world.type_graph)?;
             }
             CallableExplanationStepV1::ProductComponent { source, index: _, result } => {
                 self.local(*source, self.analysis.explanations.len())?;
-                validate_dispatch_knowledge(result, &self.world.type_graph, self.limits)?;
+                validate_dispatch_knowledge(result, self.world.type_graph, self.limits)?;
             }
             CallableExplanationStepV1::FlowRefinement {
                 binding,
@@ -510,8 +510,8 @@ impl ExplanationValidation<'_, '_, '_> {
             } => {
                 self.local(*binding, self.analysis.bindings.len())?;
                 self.predicatekind(predicate)?;
-                validate_dispatch_knowledge(prior, &self.world.type_graph, self.limits)?;
-                validate_dispatch_knowledge(refined, &self.world.type_graph, self.limits)?;
+                validate_dispatch_knowledge(prior, self.world.type_graph, self.limits)?;
+                validate_dispatch_knowledge(refined, self.world.type_graph, self.limits)?;
             }
             CallableExplanationStepV1::BranchJoin {
                 binding,
@@ -526,34 +526,34 @@ impl ExplanationValidation<'_, '_, '_> {
                     return Err(invalid("explanation vector limit exceeded"));
                 }
                 for value in branches {
-                    validate_dispatch_knowledge(value, &self.world.type_graph, self.limits)?;
+                    validate_dispatch_knowledge(value, self.world.type_graph, self.limits)?;
                 }
                 if reachable.len() > self.limits.max_semantic_entries_per_family {
                     return Err(invalid("explanation vector limit exceeded"));
                 }
-                validate_dispatch_knowledge(joined, &self.world.type_graph, self.limits)?;
+                validate_dispatch_knowledge(joined, self.world.type_graph, self.limits)?;
             }
             CallableExplanationStepV1::LoopJoin { inputs, joined } => {
                 if inputs.len() > self.limits.max_semantic_entries_per_family {
                     return Err(invalid("explanation vector limit exceeded"));
                 }
                 for value in inputs {
-                    validate_dispatch_knowledge(value, &self.world.type_graph, self.limits)?;
+                    validate_dispatch_knowledge(value, self.world.type_graph, self.limits)?;
                 }
-                validate_dispatch_knowledge(joined, &self.world.type_graph, self.limits)?;
+                validate_dispatch_knowledge(joined, self.world.type_graph, self.limits)?;
             }
             CallableExplanationStepV1::IterationElement {
                 iterable,
                 element,
                 callable: _,
             } => {
-                validate_dispatch_knowledge(iterable, &self.world.type_graph, self.limits)?;
-                validate_dispatch_knowledge(element, &self.world.type_graph, self.limits)?;
+                validate_dispatch_knowledge(iterable, self.world.type_graph, self.limits)?;
+                validate_dispatch_knowledge(element, self.world.type_graph, self.limits)?;
             }
             CallableExplanationStepV1::ReturnCheck { actual, expected } => {
-                validate_dispatch_knowledge(actual, &self.world.type_graph, self.limits)?;
+                validate_dispatch_knowledge(actual, self.world.type_graph, self.limits)?;
                 if let Some(value) = expected {
-                    validate_type_id(*value, &self.world.type_graph)?;
+                    validate_type_id(*value, self.world.type_graph)?;
                 }
             }
             CallableExplanationStepV1::CallableReturnSummary { callable, returns, result } => {
@@ -562,9 +562,9 @@ impl ExplanationValidation<'_, '_, '_> {
                     return Err(invalid("explanation vector limit exceeded"));
                 }
                 for value in returns {
-                    validate_dispatch_knowledge(value, &self.world.type_graph, self.limits)?;
+                    validate_dispatch_knowledge(value, self.world.type_graph, self.limits)?;
                 }
-                validate_dispatch_knowledge(result, &self.world.type_graph, self.limits)?;
+                validate_dispatch_knowledge(result, self.world.type_graph, self.limits)?;
             }
             CallableExplanationStepV1::UnknownBoundary { reason, source } => {
                 if let UnknownReasonV1::UnresolvedName { name } = reason {
@@ -581,11 +581,11 @@ impl ExplanationValidation<'_, '_, '_> {
                 }
             }
             CallableExplanationStepV1::InternalBlocked { reason } => {
-                validate_callable_block_reason(reason, &self.world.type_graph, self.limits)?;
+                validate_callable_block_reason(reason, self.world.type_graph, self.limits)?;
             }
             CallableExplanationStepV1::Subtyping { actual, expected, proven: _ } => {
-                validate_type_id(*actual, &self.world.type_graph)?;
-                validate_type_id(*expected, &self.world.type_graph)?;
+                validate_type_id(*actual, self.world.type_graph)?;
+                validate_type_id(*expected, self.world.type_graph)?;
             }
         }
         Ok(())
@@ -648,17 +648,17 @@ impl ExplanationValidation<'_, '_, '_> {
     fn relationfailure(&self, value: &CallableExplainRelationFailureV1) -> Result<(), ArtifactError> {
         match value {
             CallableExplainRelationFailureV1::TypeMismatch { actual, expected } => {
-                validate_type_id(*actual, &self.world.type_graph)?;
-                validate_type_id(*expected, &self.world.type_graph)?;
+                validate_type_id(*actual, self.world.type_graph)?;
+                validate_type_id(*expected, self.world.type_graph)?;
             }
             CallableExplainRelationFailureV1::IncompatibleNominal { actual: _, expected: _ } => {}
             CallableExplainRelationFailureV1::UnionMemberMismatch { actual, expected } => {
-                validate_type_id(*actual, &self.world.type_graph)?;
-                validate_type_id(*expected, &self.world.type_graph)?;
+                validate_type_id(*actual, self.world.type_graph)?;
+                validate_type_id(*expected, self.world.type_graph)?;
             }
             CallableExplainRelationFailureV1::CycleDetected { sub, sup } => {
-                validate_type_id(*sub, &self.world.type_graph)?;
-                validate_type_id(*sup, &self.world.type_graph)?;
+                validate_type_id(*sub, self.world.type_graph)?;
+                validate_type_id(*sup, self.world.type_graph)?;
             }
             CallableExplainRelationFailureV1::DepthExceeded => {}
             CallableExplainRelationFailureV1::Custom { value } => {
@@ -684,7 +684,7 @@ impl ExplanationValidation<'_, '_, '_> {
                 self.string(reason)?;
             }
             CallableExplainRelationOutcomeV1::Blocked { value } => {
-                validate_callable_block_reason(value, &self.world.type_graph, self.limits)?;
+                validate_callable_block_reason(value, self.world.type_graph, self.limits)?;
             }
             CallableExplainRelationOutcomeV1::Cancelled => {}
             CallableExplainRelationOutcomeV1::BudgetExceeded { value: _ } => {}
@@ -697,13 +697,13 @@ impl ExplanationValidation<'_, '_, '_> {
     fn consistency(&self, value: &CallableBindingConsistencyV1) -> Result<(), ArtifactError> {
         match value {
             CallableBindingConsistencyV1::Refuted { actual, expected, .. } => {
-                validate_type_id(*actual, &self.world.type_graph)?;
-                validate_type_id(*expected, &self.world.type_graph)?;
+                validate_type_id(*actual, self.world.type_graph)?;
+                validate_type_id(*expected, self.world.type_graph)?;
             }
             CallableBindingConsistencyV1::DynamicBoundary { reason } | CallableBindingConsistencyV1::InternalFailure { message: reason } => {
                 self.string(reason)?
             }
-            CallableBindingConsistencyV1::Blocked { reason } => validate_callable_block_reason(reason, &self.world.type_graph, self.limits)?,
+            CallableBindingConsistencyV1::Blocked { reason } => validate_callable_block_reason(reason, self.world.type_graph, self.limits)?,
             CallableBindingConsistencyV1::Assumed {
                 basis:
                     CallableBindingAssumptionBasisV1::MissingValueEvidence {

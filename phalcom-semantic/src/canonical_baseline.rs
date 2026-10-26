@@ -103,7 +103,6 @@ impl CanonicalUniverseSemanticBaseline {
     /// declarations are derived from the current provider rather than the prior.
     #[allow(deprecated)]
     pub(crate) fn build_with_store(provider: phalcom_modules::UniverseSourceProvider, mut store: TypeStore) -> Self {
-
         let mut base_declarations = bootstrap_universe_declarations(&mut store, &crate::core_surface::universe_declaration);
 
         // `Some` and `None` are runtime support classes for the canonical
@@ -731,9 +730,7 @@ impl CanonicalUniverseSemanticBaseline {
                             let selector = crate::types::type_member::TypeMemberSelector::from_syntax(&definition.selector);
                             let member_id = crate::types::type_member::TypeMemberDeclarationId::new(owner.clone(), selector.clone());
                             let base = match &selector {
-                                crate::types::type_member::TypeMemberSelector::Named(name) => {
-                                    phalcom_common::selector::SelectorBase::Named(name.to_string())
-                                }
+                                crate::types::type_member::TypeMemberSelector::Named(name) => phalcom_common::selector::SelectorBase::Named(name.to_string()),
                                 crate::types::type_member::TypeMemberSelector::Subscript => phalcom_common::selector::SelectorBase::Subscript,
                             };
                             let kind = if base_declarations
@@ -787,9 +784,7 @@ impl CanonicalUniverseSemanticBaseline {
                             let selector = crate::types::type_member::TypeMemberSelector::from_syntax(&definition.selector);
                             let member_id = crate::types::type_member::TypeMemberDeclarationId::new(owner.clone(), selector.clone());
                             let base = match &selector {
-                                crate::types::type_member::TypeMemberSelector::Named(name) => {
-                                    phalcom_common::selector::SelectorBase::Named(name.to_string())
-                                }
+                                crate::types::type_member::TypeMemberSelector::Named(name) => phalcom_common::selector::SelectorBase::Named(name.to_string()),
                                 crate::types::type_member::TypeMemberSelector::Subscript => phalcom_common::selector::SelectorBase::Subscript,
                             };
                             let kind = if base_declarations

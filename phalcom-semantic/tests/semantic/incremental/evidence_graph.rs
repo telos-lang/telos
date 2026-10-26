@@ -49,7 +49,9 @@ fn graph_in(projects: &ProjectUniverse, project: ResolvedProjectId, prelude: Opt
     let mut session = SemanticWorkspaceSession::new();
     let mut generation = 1;
     if let Some(prelude) = prelude {
-        session.update(single_module_input(module.clone(), prelude, generation)).expect("prelude update");
+        session
+            .update(single_module_input(module.clone(), prelude, generation))
+            .expect("prelude update");
         generation += 1;
     }
     session.update(single_module_input(module, source, generation)).expect("source update");
@@ -76,12 +78,23 @@ fn ig_02_encoding_is_deterministic() {
     let first = graph_in(&projects, project, None, SOURCE);
     let second = graph_in(&projects, project, None, SOURCE);
     assert_eq!(first.encode(), first.encode());
-    let differing = first.nodes.iter().filter(|node| second.get(&node.key) != Some(node)).map(|node| {
-        let other = second.get(&node.key);
-        format!("{:?} {} input_eq={} product_eq={} deps={:?} vs {:?}", node.key.kind, node.key.owner.rsplit("\"path\"").next().unwrap_or(""),
-            other.is_some_and(|o| o.input_fingerprint == node.input_fingerprint), other.is_some_and(|o| o.product_fingerprint == node.product_fingerprint),
-            node.dependencies.len(), other.map(|o| o.dependencies.len()))
-    }).collect::<Vec<_>>();
+    let differing = first
+        .nodes
+        .iter()
+        .filter(|node| second.get(&node.key) != Some(node))
+        .map(|node| {
+            let other = second.get(&node.key);
+            format!(
+                "{:?} {} input_eq={} product_eq={} deps={:?} vs {:?}",
+                node.key.kind,
+                node.key.owner.rsplit("\"path\"").next().unwrap_or(""),
+                other.is_some_and(|o| o.input_fingerprint == node.input_fingerprint),
+                other.is_some_and(|o| o.product_fingerprint == node.product_fingerprint),
+                node.dependencies.len(),
+                other.map(|o| o.dependencies.len())
+            )
+        })
+        .collect::<Vec<_>>();
     assert_eq!(differing, Vec::<String>::new(), "evidence differing between independent sessions");
     assert_eq!(first.encode(), second.encode(), "independent sessions over the same source must agree");
 }
@@ -100,7 +113,11 @@ class Noise {
     let direct = graph_in(&projects, project, None, SOURCE);
     let shifted = graph_in(&projects, project, Some(prelude), SOURCE);
     let only_in = |left: &IncrementalQueryGraphV1, right: &IncrementalQueryGraphV1| {
-        left.nodes.iter().filter(|node| right.get(&node.key) != Some(node)).map(|node| format!("{:?} {}", node.key.kind, node.key.owner)).collect::<Vec<_>>()
+        left.nodes
+            .iter()
+            .filter(|node| right.get(&node.key) != Some(node))
+            .map(|node| format!("{:?} {}", node.key.kind, node.key.owner))
+            .collect::<Vec<_>>()
     };
     assert_eq!(only_in(&shifted, &direct), Vec::<String>::new(), "evidence differing after prelude");
     assert_eq!(only_in(&direct, &shifted), Vec::<String>::new(), "evidence missing after prelude");
@@ -112,20 +129,32 @@ fn ig_04_corrupted_graph_is_rejected() {
     let bytes = graph_after(None, SOURCE).encode();
     let budget = IncrementalGraphBudget::default();
     for cut in [0, 7, 12, bytes.len() / 2, bytes.len() - 1] {
-        assert!(IncrementalQueryGraphV1::decode(&bytes[..cut], &PRODUCER, budget).is_err(), "truncation at {cut} must be rejected");
+        assert!(
+            IncrementalQueryGraphV1::decode(&bytes[..cut], &PRODUCER, budget).is_err(),
+            "truncation at {cut} must be rejected"
+        );
     }
     let mut bad_magic = bytes.clone();
     bad_magic[0] ^= 0xff;
-    assert!(matches!(IncrementalQueryGraphV1::decode(&bad_magic, &PRODUCER, budget), Err(IncrementalGraphError::InvalidMagic)));
+    assert!(matches!(
+        IncrementalQueryGraphV1::decode(&bad_magic, &PRODUCER, budget),
+        Err(IncrementalGraphError::InvalidMagic)
+    ));
     let mut trailing = bytes.clone();
     trailing.push(0);
-    assert!(matches!(IncrementalQueryGraphV1::decode(&trailing, &PRODUCER, budget), Err(IncrementalGraphError::TrailingBytes(1))));
+    assert!(matches!(
+        IncrementalQueryGraphV1::decode(&trailing, &PRODUCER, budget),
+        Err(IncrementalGraphError::TrailingBytes(1))
+    ));
     assert!(matches!(
         IncrementalQueryGraphV1::decode(&bytes, &[0; 32], budget),
         Err(IncrementalGraphError::ProducerMismatch)
     ));
     let tight = IncrementalGraphBudget { max_nodes: 1, ..budget };
-    assert!(matches!(IncrementalQueryGraphV1::decode(&bytes, &PRODUCER, tight), Err(IncrementalGraphError::BudgetExceeded { .. })));
+    assert!(matches!(
+        IncrementalQueryGraphV1::decode(&bytes, &PRODUCER, tight),
+        Err(IncrementalGraphError::BudgetExceeded { .. })
+    ));
 }
 
 #[test]
@@ -141,13 +170,25 @@ fn ig_05_unknown_schema_is_rejected() {
 fn s4_persistence_policy_table() {
     use phalcom_semantic::db::QueryKind;
     use phalcom_semantic::incremental::{IncrementalQueryPersistence as P, incremental_query_persistence as policy};
-    for kind in [QueryKind::DeclarationShell, QueryKind::DeclarationSurface, QueryKind::CallableSignature, QueryKind::FieldSignature, QueryKind::CallableDefinition, QueryKind::HierarchyEdge] {
+    for kind in [
+        QueryKind::DeclarationShell,
+        QueryKind::DeclarationSurface,
+        QueryKind::CallableSignature,
+        QueryKind::FieldSignature,
+        QueryKind::CallableDefinition,
+        QueryKind::HierarchyEdge,
+    ] {
         assert_eq!(policy(kind), P::ValueAndEvidence, "{kind:?}");
     }
     for kind in [QueryKind::ParsedModule, QueryKind::SourceStructure, QueryKind::SourceFormalAttachment] {
         assert_eq!(policy(kind), P::EvidenceOnly, "{kind:?}");
     }
-    for kind in [QueryKind::CallableBody, QueryKind::ConformanceDispatch, QueryKind::AdvisoryCallable, QueryKind::AdvisoryModule] {
+    for kind in [
+        QueryKind::CallableBody,
+        QueryKind::ConformanceDispatch,
+        QueryKind::AdvisoryCallable,
+        QueryKind::AdvisoryModule,
+    ] {
         assert_eq!(policy(kind), P::SessionOnly, "{kind:?}");
     }
 }
@@ -163,7 +204,13 @@ fn s4_evidence_only_families_persist_without_canonical_roots() {
 
     let graph = graph_after(None, SOURCE);
     let kinds = graph.nodes.iter().map(|node| node.key.kind).collect::<std::collections::BTreeSet<_>>();
-    for kind in [K::ParsedModule, K::SourceStructure, K::SourceFormalAttachment, K::DeclarationShell, K::CallableSignature] {
+    for kind in [
+        K::ParsedModule,
+        K::SourceStructure,
+        K::SourceFormalAttachment,
+        K::DeclarationShell,
+        K::CallableSignature,
+    ] {
         assert!(kinds.contains(&kind), "{kind:?} evidence must persist; captured {kinds:?}");
     }
     for kind in [K::CallableBody, K::ConformanceDispatch, K::AdvisoryCallable, K::AdvisoryModule] {

@@ -1,7 +1,7 @@
 //! Advisory fact metadata and bounded provenance.
 
-use std::cmp::Ordering;
 use phalcom_type_meta::stable_hash::StableHasher;
+use std::cmp::Ordering;
 use std::hash::Hash;
 
 use crate::advisory::{AdvisoryOrigin, ValueShape};

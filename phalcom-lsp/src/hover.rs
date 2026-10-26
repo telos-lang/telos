@@ -360,7 +360,12 @@ pub fn render_doc_record(doc: &DocumentationRecord) -> Vec<String> {
                 }
             }
             ResolvedDocDirective::See(s) => {
-                let targets = s.targets.iter().map(|t| format!("`{}`", format_doc_reference(t))).collect::<Vec<_>>().join(", ");
+                let targets = s
+                    .targets
+                    .iter()
+                    .map(|t| format!("`{}`", format_doc_reference(t)))
+                    .collect::<Vec<_>>()
+                    .join(", ");
                 directive_lines.push(format!("- **@see** {targets}"));
             }
         }
@@ -396,11 +401,7 @@ pub fn render_keyword_hover(word: &str, blurb: &str) -> String {
 }
 
 /// Renders a class declaration/reference and its declaration-identity docs.
-pub fn render_class_hover(
-    class: &DeclarationId,
-    superclass: Option<&DeclarationId>,
-    doc: Option<&DocumentationRecord>,
-) -> String {
+pub fn render_class_hover(class: &DeclarationId, superclass: Option<&DeclarationId>, doc: Option<&DocumentationRecord>) -> String {
     let header = match superclass {
         Some(superclass) => format!("`{}` — class, is {}", class.name, superclass.name),
         None => format!("`{}` — class", class.name),
@@ -481,11 +482,7 @@ fn kind_word(kind: MemberKind) -> &'static str {
 /// Returns `None` if `sites` is empty and `doc` is `None` — the "nothing
 /// to show" case (mirrors `hover.ts`'s `matches.length === 0 && !summary`
 /// guard), so the caller degrades to no hover rather than an empty one.
-pub fn render_selector_hover(
-    selector: &str,
-    sites: &[SelectorSite],
-    doc: Option<&DocumentationRecord>,
-) -> Option<String> {
+pub fn render_selector_hover(selector: &str, sites: &[SelectorSite], doc: Option<&DocumentationRecord>) -> Option<String> {
     render_selector_hover_with_value(selector, sites, doc, None)
 }
 

@@ -23,6 +23,7 @@ use std::sync::Arc;
 
 /// Exact checked P7 authority for one static constant.
 #[derive(Clone, Debug)]
+#[allow(dead_code, reason = "ARTF001 T4 publishes relocated static constant products with the semantic snapshot")]
 pub struct ImportedStaticConstant {
     pub id: StaticConstantId,
     pub declaration_range: SourceRange,
@@ -52,6 +53,7 @@ impl ImportedStaticConstantAuthority {
         self.constants.is_empty()
     }
 
+    #[allow(dead_code, reason = "ARTF001 T4 publishes relocated static constant products with the semantic snapshot")]
     pub(crate) fn get(&self, id: &StaticConstantId) -> Option<&ImportedStaticConstant> {
         self.constants
             .binary_search_by(|candidate| candidate.id.cmp(id))

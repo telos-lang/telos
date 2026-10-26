@@ -1016,16 +1016,12 @@ pub fn import_static_value_graph_into_store_with_allocation_budget(
     limits: &ValidationLimits,
     allocations: &mut AllocationBudget,
 ) -> Result<StaticRelocation, ArtifactError> {
-    type_relocation
-        .verify_store(types)
-        .map_err(|error| referential(error.to_string()))?;
+    type_relocation.verify_store(types).map_err(|error| referential(error.to_string()))?;
     let order = graph.validate_with_allocation_budget(limits, allocations)?;
     let mut candidate = receiver.clone();
     let store_id = candidate.id();
 
-    let mut symbols = allocations
-        .vector::<StaticSymbolId>(graph.symbols.len())
-        .map_err(ArtifactError::Allocation)?;
+    let mut symbols = allocations.vector::<StaticSymbolId>(graph.symbols.len()).map_err(ArtifactError::Allocation)?;
     for spelling in &graph.symbols {
         symbols.push(candidate.intern_symbol_id(spelling));
     }
@@ -1069,12 +1065,8 @@ pub fn import_static_value_graph_into_store_with_allocation_budget(
                     .ok_or_else(|| referential("static symbol identity is out of range"))?;
                 candidate.intern_symbol(spelling)
             }
-            StaticValueV1::Type { ty } => candidate
-                .intern_type(type_relocation.ty(*ty)?, types)
-                .map_err(store_error)?,
-            StaticValueV1::StaticTerm { ty } => candidate
-                .intern_static_term(type_relocation.ty(*ty)?, types)
-                .map_err(store_error)?,
+            StaticValueV1::Type { ty } => candidate.intern_type(type_relocation.ty(*ty)?, types).map_err(store_error)?,
+            StaticValueV1::StaticTerm { ty } => candidate.intern_static_term(type_relocation.ty(*ty)?, types).map_err(store_error)?,
             StaticValueV1::Tuple { id } => {
                 let wire = graph
                     .tuples
@@ -1118,10 +1110,7 @@ pub fn import_static_value_graph_into_store_with_allocation_budget(
                     .ok_or_else(|| referential("static record identity is out of range"))?;
                 let mut fields = allocations.vector(wire.len()).map_err(ArtifactError::Allocation)?;
                 for field in wire {
-                    fields.push((
-                        key_from_wire_budgeted(&field.key, limits, allocations)?,
-                        relocated(&values, field.value)?,
-                    ));
+                    fields.push((key_from_wire_budgeted(&field.key, limits, allocations)?, relocated(&values, field.value)?));
                 }
                 candidate.intern_record(fields).map_err(store_error)?
             }
@@ -1131,9 +1120,7 @@ pub fn import_static_value_graph_into_store_with_allocation_budget(
                     .get(id.0 as usize)
                     .ok_or_else(|| referential("static data identity is out of range"))?;
                 let owner = resolve_declaration(&wire.owner, allocations)?;
-                let info = data
-                    .data_info(&owner)
-                    .ok_or_else(|| referential("static data owner has no loaded contract"))?;
+                let info = data.data_info(&owner).ok_or_else(|| referential("static data owner has no loaded contract"))?;
                 if wire.components.len() != info.components.len() {
                     return Err(referential("static data component count disagrees with loaded contract"));
                 }
@@ -1217,9 +1204,7 @@ pub fn import_static_value_graph_into_store_with_allocation_budget(
         values[artifact_id.0 as usize] = Some(value);
     }
 
-    let mut relocated_values = allocations
-        .vector::<StaticValueRef>(values.len())
-        .map_err(ArtifactError::Allocation)?;
+    let mut relocated_values = allocations.vector::<StaticValueRef>(values.len()).map_err(ArtifactError::Allocation)?;
     for value in values {
         relocated_values.push(value.ok_or_else(|| referential("incomplete shared static-value relocation"))?);
     }
@@ -1277,7 +1262,6 @@ fn store_error(error: StaticValueStoreError) -> ArtifactError {
     ValidationError::ReferentialIntegrity(error.to_string()).into()
 }
 
-
 #[cfg(test)]
 mod shared_static_store_tests {
     use super::*;
@@ -1287,30 +1271,23 @@ mod shared_static_store_tests {
     fn shared_types(limits: &ValidationLimits, allocations: &mut AllocationBudget) -> (TypeStore, TypeRelocation) {
         let source = TypeStore::new();
         let project_identity_projects_1 = phalcom_modules::ProjectUniverse::new();
-        let graph = source.project_artifact(limits, crate::metadata::stable_identity::StableIdentityContext::new(&project_identity_projects_1)).unwrap();
+        let graph = source
+            .project_artifact(
+                limits,
+                crate::metadata::stable_identity::StableIdentityContext::new(&project_identity_projects_1),
+            )
+            .unwrap();
         let mut receiver = TypeStore::new();
-        let relocation = TypeStore::import_type_graph_into_store_with_owner_catalog_and_allocation_budget(
-            &mut receiver,
-            &graph,
-            None,
-            limits,
-            allocations,
-        )
-        .unwrap();
+        let relocation =
+            TypeStore::import_type_graph_into_store_with_owner_catalog_and_allocation_budget(&mut receiver, &graph, None, limits, allocations).unwrap();
         (receiver, relocation)
     }
 
-    fn no_declaration(
-        stable: &StableDeclarationRef,
-        allocations: &mut AllocationBudget,
-    ) -> Result<DeclarationId, ArtifactError> {
+    fn no_declaration(stable: &StableDeclarationRef, allocations: &mut AllocationBudget) -> Result<DeclarationId, ArtifactError> {
         crate::artifact::import::import_stable_declaration_with_allocation_budget(stable, allocations)
     }
 
-    fn no_variant(
-        stable: &StableVariantRef,
-        allocations: &mut AllocationBudget,
-    ) -> Result<VariantId, ArtifactError> {
+    fn no_variant(stable: &StableVariantRef, allocations: &mut AllocationBudget) -> Result<VariantId, ArtifactError> {
         crate::artifact::import::import_stable_variant_with_allocation_budget(stable, allocations)
     }
 
@@ -1379,15 +1356,9 @@ mod shared_static_store_tests {
         let limits = ValidationLimits::default();
         let mut allocations = AllocationBudget::new(16 * 1024 * 1024);
         let (types, type_relocation) = shared_types(&limits, &mut allocations);
-        let missing = crate::metadata::stable_identity::to_stable_declaration(&DeclarationId::new(
-            ModuleId::universe_root(),
-            "MissingStaticDataOwner".into(),
-        ));
+        let missing = crate::metadata::stable_identity::to_stable_declaration(&DeclarationId::new(ModuleId::universe_root(), "MissingStaticDataOwner".into()));
         let graph = StaticValueGraphV1 {
-            values: vec![
-                StaticValueV1::Unit,
-                StaticValueV1::Data { id: ArtifactStaticDataId(0) },
-            ],
+            values: vec![StaticValueV1::Unit, StaticValueV1::Data { id: ArtifactStaticDataId(0) }],
             strings: vec![],
             symbols: vec![],
             tuples: vec![],
@@ -1413,19 +1384,21 @@ mod shared_static_store_tests {
             receiver.pack_count(),
         );
 
-        assert!(import_static_value_graph_into_store_with_allocation_budget(
-            &mut receiver,
-            &graph,
-            &types,
-            &type_relocation,
-            &data,
-            &enums,
-            &no_declaration,
-            &no_variant,
-            &limits,
-            &mut allocations,
-        )
-        .is_err());
+        assert!(
+            import_static_value_graph_into_store_with_allocation_budget(
+                &mut receiver,
+                &graph,
+                &types,
+                &type_relocation,
+                &data,
+                &enums,
+                &no_declaration,
+                &no_variant,
+                &limits,
+                &mut allocations,
+            )
+            .is_err()
+        );
         assert_eq!(
             before,
             (

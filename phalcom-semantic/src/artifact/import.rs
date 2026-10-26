@@ -5,6 +5,9 @@ mod explanation;
 pub(super) mod proof;
 
 use crate::artifact::identity::StableOwnerCatalog;
+use crate::artifact::identity::ambient::{
+    scoped_stable_callable, scoped_stable_declaration, scoped_stable_impl, scoped_stable_module, scoped_stable_project, scoped_stable_variant,
+};
 use crate::data_semantics::{
     DataComponentSemantic, DataConstructorParameter, DataConstructorParameterContribution, DataConstructorSignature, DataConstructorTemplate, DataInfo,
     DataProductContribution, DataProductExpansionSemantic, DataProductShapeTemplate, DataSemanticTable, DataShape,
@@ -21,12 +24,7 @@ use crate::identity::{
     BindingId, CallableId, CallableOwnerId, CallableParameterId, DataComponentId, DataConstructorId, DeclarationId, DiagnosticCauseId, DispatchSide,
     ExplanationId, SourceOwner, SourceSiteId, SourceSiteLocalId, VariantConstructorId, VariantFieldId,
 };
-use crate::artifact::identity::ambient::{
-    scoped_stable_callable, scoped_stable_declaration, scoped_stable_impl, scoped_stable_module, scoped_stable_project, scoped_stable_variant,
-};
-use crate::metadata::stable_identity::{
-    from_stable_dispatch_side,
-};
+use crate::metadata::stable_identity::from_stable_dispatch_side;
 use crate::type_alias::{TypeAliasInfo, TypeAliasTable};
 use crate::types::case_environment::CaseTypeEnvironment;
 use crate::types::evidence::{DynamicReason, UnknownReason};
@@ -244,9 +242,6 @@ fn record_callable_import_allocation_diagnostic_stage(
 #[cfg(not(feature = "allocation-diagnostics"))]
 #[inline(always)]
 fn record_import_allocation_diagnostic_stage(_index: usize, _allocations: &AllocationBudget) {}
-
-#[cfg(test)]
-use crate::identity::VariantId;
 
 fn referential(message: impl Into<String>) -> ArtifactError {
     ValidationError::ReferentialIntegrity(message.into()).into()
@@ -1607,8 +1602,7 @@ fn import_structural_primary_contracts_with_owner_catalog(
 
 use crate::artifact::validate::{compute_witness_layout_fingerprint, validate_pending_static_references};
 use crate::static_value::{
-    StaticRelocation, StaticValueStore, import_static_value_graph_into_store_with_allocation_budget,
-    import_static_value_graph_with_allocation_budget,
+    StaticRelocation, StaticValueStore, import_static_value_graph_into_store_with_allocation_budget, import_static_value_graph_with_allocation_budget,
 };
 use phalcom_compiler_artifact::semantic::type_store::TypeMemberSelectorV1;
 use phalcom_compiler_artifact::semantic::world::{
@@ -1617,6 +1611,7 @@ use phalcom_compiler_artifact::semantic::world::{
 };
 use phalcom_type_meta::identity::StableDeclarationRef;
 
+#[expect(dead_code, reason = "unbudgeted adapter retained alongside the budgeted artifact importer")]
 pub(crate) fn import_type_member_selector(selector: &TypeMemberSelectorV1) -> crate::types::type_member::TypeMemberSelector {
     match selector {
         TypeMemberSelectorV1::Named { name } => crate::types::type_member::TypeMemberSelector::Named(name.clone().into_boxed_str()),
@@ -1624,6 +1619,7 @@ pub(crate) fn import_type_member_selector(selector: &TypeMemberSelectorV1) -> cr
     }
 }
 
+#[expect(dead_code, reason = "unbudgeted adapter retained alongside the budgeted artifact importer")]
 fn import_associated_selector(selector: &TypeMemberSelectorV1) -> phalcom_common::selector::SelectorBase {
     match selector {
         TypeMemberSelectorV1::Named { name } => phalcom_common::selector::SelectorBase::Named(name.clone()),
@@ -2603,7 +2599,7 @@ pub(crate) fn import_callable_expression_dispatch_authority(
                         &mut importer,
                     )?);
                 }
-                Ok::<_, ArtifactError>(importer.allocations.boxed_slice(imported).map_err(allocation_error)?)
+                importer.allocations.boxed_slice(imported).map_err(allocation_error)
             })
             .transpose()?;
         record_callable_import_allocation_diagnostic_stage(19, importer.allocations, &mut diagnostic_previous_observed, &mut diagnostic_previous_ledger);
@@ -2826,6 +2822,7 @@ fn import_unknown_reason_with_allocation_budget(reason: &UnknownReasonV1, alloca
     })
 }
 
+#[expect(dead_code, reason = "unbudgeted adapter retained alongside the budgeted artifact importer")]
 fn import_source_span(source: &phalcom_compiler_artifact::semantic::world::EnumRequirementSourceV1) -> Result<SemanticSourceSpan, ArtifactError> {
     let module = scoped_stable_module(&source.module).map_err(referential)?;
     if source.range.start > source.range.end {
@@ -2973,6 +2970,7 @@ fn import_callable_requirement_identity_with_allocation_budget(
     Ok(crate::traits::TraitRequirementId { owner, selector, side })
 }
 
+#[expect(dead_code, reason = "unbudgeted adapter retained alongside the budgeted artifact importer")]
 fn import_callable_associated_type_requirement_identity(
     identity: &phalcom_compiler_artifact::semantic::world::CallableAssociatedTypeRequirementIdentityV1,
 ) -> Result<crate::traits::AssociatedTypeRequirementId, ArtifactError> {
@@ -3471,25 +3469,25 @@ fn matches_native_type_expr(spec: &phalcom_native_meta::TypeExprSpec, wire: &pha
 
 fn matches_native_effects(spec: phalcom_native_meta::EffectSpec, wire: &phalcom_compiler_artifact::semantic::world::EffectSpecV1) -> bool {
     use phalcom_compiler_artifact::semantic::world::{EffectSpecV1, NativeEffectV1};
-    match (spec, wire) {
-        (phalcom_native_meta::EffectSpec::Unknown, EffectSpecV1::Unknown) => true,
-        (phalcom_native_meta::EffectSpec::Pure, EffectSpecV1::Pure) => true,
-        (phalcom_native_meta::EffectSpec::Known(effects), EffectSpecV1::Known { effects: wire_effects }) => {
-            if effects.len() != wire_effects.len() {
-                return false;
-            }
-            effects.iter().zip(wire_effects.iter()).all(|(e, w)| match (e, w) {
-                (phalcom_native_meta::NativeEffect::Mutation, NativeEffectV1::Mutation) => true,
-                (phalcom_native_meta::NativeEffect::Io, NativeEffectV1::Io) => true,
-                (phalcom_native_meta::NativeEffect::Scheduling, NativeEffectV1::Scheduling) => true,
-                (phalcom_native_meta::NativeEffect::Reflection, NativeEffectV1::Reflection) => true,
-                (phalcom_native_meta::NativeEffect::Nondeterminism, NativeEffectV1::Nondeterminism) => true,
-                (phalcom_native_meta::NativeEffect::Blocking, NativeEffectV1::Blocking) => true,
-                _ => false,
-            })
-        }
-        _ => false,
-    }
+    matches!(
+        (spec, wire),
+        (phalcom_native_meta::EffectSpec::Unknown, EffectSpecV1::Unknown) | (phalcom_native_meta::EffectSpec::Pure, EffectSpecV1::Pure)
+    ) || matches!(
+        (spec, wire),
+        (phalcom_native_meta::EffectSpec::Known(effects), EffectSpecV1::Known { effects: wire_effects })
+            if effects.len() == wire_effects.len()
+                && effects.iter().zip(wire_effects.iter()).all(|(e, w)| {
+                    matches!(
+                        (e, w),
+                        (phalcom_native_meta::NativeEffect::Mutation, NativeEffectV1::Mutation)
+                            | (phalcom_native_meta::NativeEffect::Io, NativeEffectV1::Io)
+                            | (phalcom_native_meta::NativeEffect::Scheduling, NativeEffectV1::Scheduling)
+                            | (phalcom_native_meta::NativeEffect::Reflection, NativeEffectV1::Reflection)
+                            | (phalcom_native_meta::NativeEffect::Nondeterminism, NativeEffectV1::Nondeterminism)
+                            | (phalcom_native_meta::NativeEffect::Blocking, NativeEffectV1::Blocking)
+                    )
+                })
+    )
 }
 
 fn matches_native_raises(spec: phalcom_native_meta::RaisesSpec, wire: &phalcom_compiler_artifact::semantic::world::RaisesSpecV1) -> bool {
@@ -4070,6 +4068,7 @@ fn import_associated_family_kind(kind: &AssociatedFamilyKindV1) -> crate::associ
     }
 }
 
+#[expect(dead_code, reason = "unbudgeted adapter retained alongside the budgeted artifact importer")]
 fn import_associated_static_domain_declaration(
     declaration: &phalcom_type_meta::identity::StableAssociatedStaticDomainDeclarationRef,
 ) -> Result<crate::identity::AssociatedStaticDomainDeclarationId, ArtifactError> {
@@ -4104,6 +4103,7 @@ fn import_static_case_domain_with_allocation_budget(
     })
 }
 
+#[expect(dead_code, reason = "unbudgeted adapter retained alongside the budgeted artifact importer")]
 pub(crate) fn import_static_case_domain(
     domain: &phalcom_compiler_artifact::semantic::world::StaticCaseDomainV1,
 ) -> Result<crate::identity::StaticDomainDeclarationId, ArtifactError> {
@@ -4320,6 +4320,7 @@ fn import_static_case_owners(
     Ok((imported_catalogs, imported_signatures))
 }
 
+#[expect(dead_code, reason = "unbudgeted adapter retained alongside the budgeted artifact importer")]
 fn import_associated_member(member: &AssociatedMemberV1) -> Result<crate::associated::AssociatedMemberId, ArtifactError> {
     Ok(match member {
         AssociatedMemberV1::Variant { variant } => crate::associated::AssociatedMemberId::Variant(scoped_stable_variant(variant).map_err(referential)?),
@@ -5473,7 +5474,7 @@ pub(super) fn import_callable_resolution_authority(
                     .map(|mapping| -> Result<_, ArtifactError> {
                         let mut imported = importer.allocations.vector(mapping.len()).map_err(allocation_error)?;
                         imported.extend_from_slice(mapping);
-                        Ok(importer.allocations.boxed_slice(imported).map_err(allocation_error)?)
+                        importer.allocations.boxed_slice(imported).map_err(allocation_error)
                     })
                     .transpose()?;
                 AssociatedResolutionKind::StaticInvoke {
@@ -6714,7 +6715,11 @@ fn validate_and_import_semantic_world_inner(
     let owner_catalog = match (module_world, projects) {
         (Some(module_world), Some(projects)) => Some(StableOwnerCatalog::new(module_world, projects)?),
         (None, None) if !has_intrinsic_projection_rows => None,
-        _ => return Err(referential("module world and project universe are required to resolve artifact semantic owners")),
+        _ => {
+            return Err(referential(
+                "module world and project universe are required to resolve artifact semantic owners",
+            ));
+        }
     };
     // Nested owner families without a catalog parameter resolve through this
     // scope (LD-C4) for the rest of the import transaction.
@@ -6728,13 +6733,15 @@ fn validate_and_import_semantic_world_inner(
     let (mut type_store, type_relocation) = if let Some(receiver) = receiving_type_store.as_deref_mut() {
         let mut candidate = receiver.clone();
         let relocation = TypeStore::import_type_graph_into_store_with_owner_catalog_and_allocation_budget(
-            &mut candidate, &world.type_graph, owner_catalog.as_ref(), limits, allocations,
+            &mut candidate,
+            &world.type_graph,
+            owner_catalog.as_ref(),
+            limits,
+            allocations,
         )?;
         (candidate, relocation)
     } else {
-        TypeStore::import_type_graph_with_owner_catalog_and_allocation_budget(
-            &world.type_graph, owner_catalog.as_ref(), limits, allocations,
-        )?
+        TypeStore::import_type_graph_with_owner_catalog_and_allocation_budget(&world.type_graph, owner_catalog.as_ref(), limits, allocations)?
     };
     record_import_allocation_diagnostic_stage(3, allocations);
 
@@ -7726,10 +7733,10 @@ fn validate_and_import_semantic_world_inner(
         owner_indexes,
         snapshot,
     };
-    if let Some(receiver) = receiving_type_store.as_deref_mut() {
+    if let Some(receiver) = receiving_type_store {
         *receiver = parts.type_store.as_ref().clone();
     }
-    if let Some(receiver) = receiving_static_values.as_deref_mut() {
+    if let Some(receiver) = receiving_static_values {
         *receiver = parts.static_values.as_ref().clone();
     }
     Ok(parts)
@@ -7762,7 +7769,10 @@ mod tests {
 
         let root_callable = crate::identity::CallableId::method(owner(), Selector::getter("artifact_denotation_root").unwrap(), DispatchSide::Class);
         let artifact_identity_projects_1 = phalcom_modules::ProjectUniverse::new();
-        let mut types = TypeExportContext::new(store, crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_1));
+        let mut types = TypeExportContext::new(
+            store,
+            crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_1),
+        );
         let lineage = types.expected_lineage();
         for (index, ty) in type_roots.iter().copied().enumerate() {
             types
@@ -7881,7 +7891,7 @@ mod tests {
             &Some(crate::identity::InvocationTargetId::DataConstructor(DataConstructorId::new(owner.clone())))
         );
 
-        let captured = vec![
+        let captured = [
             CapturedAssociatedMember {
                 operation: FamilyOperationShape::getter(),
                 member: AssociatedMemberId::Variant(variant.clone()),
@@ -8459,6 +8469,9 @@ mod tests {
         );
         assert_eq!(rows[0].formal_range, Some(SourceRange { start: 5, end: 9 }));
 
+        let BindingConsistency::Blocked(crate::types::outcome::BlockReason::UnavailableSemanticOwner(owner)) = &expected.consistency else {
+            unreachable!()
+        };
         let mut status_allocations = AllocationBudget::new(1 << 20);
         let statuses = import_callable_expression_statuses(&record.expressions, &relocation, &mut status_allocations).unwrap();
         let status_required = status_allocations.requested();
@@ -8466,13 +8479,7 @@ mod tests {
             statuses,
             vec![(
                 0,
-                crate::checker::analysis::AnalysisStatus::Blocked(crate::types::outcome::BlockReason::UnavailableSemanticOwner(match &expected.consistency {
-                    BindingConsistency::Blocked(reason) => match reason {
-                        crate::types::outcome::BlockReason::UnavailableSemanticOwner(owner) => owner.clone(),
-                        _ => unreachable!(),
-                    },
-                    _ => unreachable!(),
-                }),)
+                crate::checker::analysis::AnalysisStatus::Blocked(crate::types::outcome::BlockReason::UnavailableSemanticOwner(owner.clone()),)
             )]
         );
         assert!(status_required > 0);
@@ -8586,7 +8593,10 @@ mod tests {
 
         let store = TypeStore::new();
         let artifact_identity_projects_2 = phalcom_modules::ProjectUniverse::new();
-        let types = TypeExportContext::new(&store, crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_2));
+        let types = TypeExportContext::new(
+            &store,
+            crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_2),
+        );
         let relocation = TypeRelocation {
             store_id: store.id(),
             types: Vec::new(),
@@ -9133,7 +9143,10 @@ mod tests {
         }));
 
         let artifact_identity_projects_3 = phalcom_modules::ProjectUniverse::new();
-        let mut export_types = TypeExportContext::new(&store, crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_3));
+        let mut export_types = TypeExportContext::new(
+            &store,
+            crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_3),
+        );
         crate::artifact::roots::register_callable_signature_roots(&mut export_types, &requirements[0].signature).unwrap();
         crate::artifact::roots::register_callable_signature_roots(&mut export_types, &requirements[1].signature).unwrap();
         export_types.close_graph(&store, &ValidationLimits::default()).unwrap();
@@ -9161,7 +9174,10 @@ mod tests {
         assert!(matches!(error, ArtifactError::Allocation(AllocationError::Exhausted)));
 
         let artifact_identity_projects_4 = phalcom_modules::ProjectUniverse::new();
-        let mut restored_types = TypeExportContext::new(&restored_store, crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_4));
+        let mut restored_types = TypeExportContext::new(
+            &restored_store,
+            crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_4),
+        );
         for requirement in restored.requirements.get(&owner).unwrap().iter() {
             crate::artifact::roots::register_callable_signature_roots(&mut restored_types, &requirement.signature).unwrap();
         }
@@ -9191,7 +9207,10 @@ mod tests {
 
         let store = TypeStore::new();
         let artifact_identity_projects_5 = phalcom_modules::ProjectUniverse::new();
-        let types = TypeExportContext::new(&store, crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_5));
+        let types = TypeExportContext::new(
+            &store,
+            crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_5),
+        );
         let portable = crate::artifact::export::export_callable_signature(&signature, &types).unwrap();
         assert!(import_native_metadata(&portable).is_ok());
 
@@ -9395,7 +9414,11 @@ mod tests {
         let mut source_store = TypeStore::new();
         let source_type = source_store.nominal(owner());
         let artifact_identity_projects_6 = phalcom_modules::ProjectUniverse::new();
-        let types = TypeExportContext::new_full(&source_store, crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_6)).unwrap();
+        let types = TypeExportContext::new_full(
+            &source_store,
+            crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_6),
+        )
+        .unwrap();
         let graph = types.project_graph(&source_store, &limits).unwrap();
         let (store, relocation) = TypeStore::import_type_graph(&graph, &limits).unwrap();
         let portable_type = types.ty(source_type).unwrap();
@@ -9594,7 +9617,11 @@ mod tests {
         surfaces.insert(owner.clone(), Arc::new(surface));
 
         let artifact_identity_projects_7 = phalcom_modules::ProjectUniverse::new();
-        let type_export = TypeExportContext::new_full(&store, crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_7)).unwrap();
+        let type_export = TypeExportContext::new_full(
+            &store,
+            crate::metadata::stable_identity::StableIdentityContext::new(&artifact_identity_projects_7),
+        )
+        .unwrap();
         let exported = crate::artifact::export::export_associated_authority(&type_members, &static_domains, &surfaces, &type_export).unwrap();
         let graph = type_export.project_graph(&store, &ValidationLimits::default()).unwrap();
         let (_imported_store, relocation) = TypeStore::import_type_graph(&graph, &ValidationLimits::default()).unwrap();
@@ -9874,8 +9901,8 @@ mod tests {
         let mut world = empty_semantic_world_for_module_world(&module_world);
         let identity_projects = phalcom_modules::ProjectUniverse::new();
         let identity = crate::metadata::stable_identity::StableIdentityContext::new(&identity_projects);
-        world.module_execution_authority.runtime_requirements = crate::artifact::export::export_runtime_dependency_requirements(&native_requirements, &identity)
-            .expect("export native runtime requirements");
+        world.module_execution_authority.runtime_requirements =
+            crate::artifact::export::export_runtime_dependency_requirements(&native_requirements, &identity).expect("export native runtime requirements");
         let encoded = world.encode().expect("encode validated SemanticWorldV4");
         let decoded = phalcom_compiler_artifact::semantic::world::SemanticWorldV4::decode(&encoded, &ValidationLimits::default())
             .expect("decode and validate SemanticWorldV4");

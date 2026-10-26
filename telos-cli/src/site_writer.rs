@@ -129,7 +129,9 @@ fn safe_relative(path: &str) -> bool {
     !path.is_empty()
         && path != MARKER
         && !path.contains('\\')
-        && path.split('/').all(|part| !part.is_empty() && part != "." && part != ".." && !part.ends_with(".telosdoc-tmp"))
+        && path
+            .split('/')
+            .all(|part| !part.is_empty() && part != "." && part != ".." && !part.ends_with(".telosdoc-tmp"))
 }
 
 /// The files the marker in `dir` lists, with their digests (`None` for a schema 1 marker).
@@ -154,7 +156,10 @@ fn read_manifest(dir: &Path) -> Result<Vec<(String, Option<String>)>, CliError> 
         _ => {}
     }
     if let Some((path, _)) = files.iter().find(|(path, _)| !safe_relative(path)) {
-        return Err(CliError::usage(format!("{}: manifest path `{path}` is not a plain relative path", marker.display())));
+        return Err(CliError::usage(format!(
+            "{}: manifest path `{path}` is not a plain relative path",
+            marker.display()
+        )));
     }
     Ok(files)
 }

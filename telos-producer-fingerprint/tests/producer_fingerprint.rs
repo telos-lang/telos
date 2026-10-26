@@ -5,15 +5,11 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use telos_producer_fingerprint::{
-    PRODUCER, ProducerFamily, ProducerImpact, UnclassifiedCrateError, compute_family_digest,
-    family_crates, family_for_crate, impact_for_crate,
+    PRODUCER, ProducerFamily, ProducerImpact, UnclassifiedCrateError, compute_family_digest, family_crates, family_for_crate, impact_for_crate,
 };
 
 fn workspace_root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .unwrap()
-        .to_path_buf()
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).parent().unwrap().to_path_buf()
 }
 
 fn copy_crate_for_mock(ws: &Path, dst_root: &Path, crate_name: &str) {
@@ -40,19 +36,13 @@ fn prod_01_every_production_dependency_classified() {
         .expect("run cargo metadata");
     assert!(output.status.success(), "cargo metadata must succeed");
 
-    let metadata: serde_json::Value =
-        serde_json::from_slice(&output.stdout).expect("parse metadata JSON");
+    let metadata: serde_json::Value = serde_json::from_slice(&output.stdout).expect("parse metadata JSON");
 
     let packages = metadata["packages"].as_array().expect("packages array");
-    let resolve_nodes = metadata["resolve"]["nodes"]
-        .as_array()
-        .expect("resolve nodes");
+    let resolve_nodes = metadata["resolve"]["nodes"].as_array().expect("resolve nodes");
 
     // Find the package node for phalcom-core (the primary producer entry)
-    let core_pkg = packages
-        .iter()
-        .find(|p| p["name"] == "phalcom-core")
-        .expect("phalcom-core package");
+    let core_pkg = packages.iter().find(|p| p["name"] == "phalcom-core").expect("phalcom-core package");
     let core_id = core_pkg["id"].as_str().expect("core package id");
 
     // Traverse the normal (non-dev) dependency closure of phalcom-core
@@ -67,9 +57,7 @@ fn prod_01_every_production_dependency_classified() {
             // In cargo metadata, deps contains dependency kind info
             if let Some(deps) = node["deps"].as_array() {
                 for dep in deps {
-                    let is_normal_dep = dep["dep_kinds"].as_array().map_or(true, |kinds| {
-                        kinds.iter().any(|k| k["kind"].is_null())
-                    });
+                    let is_normal_dep = dep["dep_kinds"].as_array().is_none_or(|kinds| kinds.iter().any(|k| k["kind"].is_null()));
                     if is_normal_dep {
                         if let Some(pkg_id) = dep["pkg"].as_str() {
                             to_visit.push(pkg_id);
@@ -126,10 +114,7 @@ fn prod_01_every_production_dependency_classified() {
 fn prod_02_telos_doc_source_edit_changes_semantic_identity() {
     let ws = workspace_root();
     let semantic_crates = family_crates(ProducerFamily::Semantic);
-    assert!(
-        semantic_crates.contains(&"telos-doc"),
-        "telos-doc must belong to Semantic family"
-    );
+    assert!(semantic_crates.contains(&"telos-doc"), "telos-doc must belong to Semantic family");
 
     let lock = fs::read(ws.join("Cargo.lock")).unwrap_or_default();
     let toolchain = fs::read(ws.join("rust-toolchain.toml")).unwrap_or_default();
@@ -144,18 +129,11 @@ fn prod_02_telos_doc_source_edit_changes_semantic_identity() {
     let initial = compute_family_digest(mock_ws, &semantic_crates, &lock, &toolchain);
 
     // Edit a source file in telos-doc
-    fs::write(
-        mock_ws.join("telos-doc/src/doc_change.rs"),
-        "pub fn new_doc_fn() {}",
-    )
-    .unwrap();
+    fs::write(mock_ws.join("telos-doc/src/doc_change.rs"), "pub fn new_doc_fn() {}").unwrap();
 
     let after_edit = compute_family_digest(mock_ws, &semantic_crates, &lock, &toolchain);
 
-    assert_ne!(
-        initial, after_edit,
-        "editing telos-doc source must change semantic producer identity"
-    );
+    assert_ne!(initial, after_edit, "editing telos-doc source must change semantic producer identity");
 }
 
 /// PROD-03: `phalcom-native-surface` source edit changes semantic and lowering identity.
@@ -180,11 +158,7 @@ fn prod_03_native_surface_edit_changes_semantic_and_lowering() {
     let temp = tempfile::tempdir().expect("tempdir");
     let mock_ws = temp.path();
 
-    let all_crates: BTreeSet<&str> = semantic_crates
-        .iter()
-        .chain(lowering_crates.iter())
-        .copied()
-        .collect();
+    let all_crates: BTreeSet<&str> = semantic_crates.iter().chain(lowering_crates.iter()).copied().collect();
 
     for &crate_name in &all_crates {
         copy_crate_for_mock(&ws, mock_ws, crate_name);
@@ -194,11 +168,7 @@ fn prod_03_native_surface_edit_changes_semantic_and_lowering() {
     let initial_lowering = compute_family_digest(mock_ws, &lowering_crates, &lock, &toolchain);
 
     // Edit a source file in phalcom-native-surface
-    fs::write(
-        mock_ws.join("phalcom-native-surface/src/surface_change.rs"),
-        "pub fn surface_change() {}",
-    )
-    .unwrap();
+    fs::write(mock_ws.join("phalcom-native-surface/src/surface_change.rs"), "pub fn surface_change() {}").unwrap();
 
     let new_semantic = compute_family_digest(mock_ws, &semantic_crates, &lock, &toolchain);
     let new_lowering = compute_family_digest(mock_ws, &lowering_crates, &lock, &toolchain);
@@ -226,11 +196,7 @@ fn prod_04_lowering_only_edit_preserves_semantic_identity() {
     let temp = tempfile::tempdir().expect("tempdir");
     let mock_ws = temp.path();
 
-    let all_crates: BTreeSet<&str> = semantic_crates
-        .iter()
-        .chain(lowering_crates.iter())
-        .copied()
-        .collect();
+    let all_crates: BTreeSet<&str> = semantic_crates.iter().chain(lowering_crates.iter()).copied().collect();
 
     for &crate_name in &all_crates {
         copy_crate_for_mock(&ws, mock_ws, crate_name);
@@ -240,19 +206,12 @@ fn prod_04_lowering_only_edit_preserves_semantic_identity() {
     let initial_lowering = compute_family_digest(mock_ws, &lowering_crates, &lock, &toolchain);
 
     // Edit a lowering-only source file in phalcom-core
-    fs::write(
-        mock_ws.join("phalcom-core/src/lowering_edit.rs"),
-        "pub fn lowering_change() {}",
-    )
-    .unwrap();
+    fs::write(mock_ws.join("phalcom-core/src/lowering_edit.rs"), "pub fn lowering_change() {}").unwrap();
 
     let new_semantic = compute_family_digest(mock_ws, &semantic_crates, &lock, &toolchain);
     let new_lowering = compute_family_digest(mock_ws, &lowering_crates, &lock, &toolchain);
 
-    assert_ne!(
-        initial_lowering, new_lowering,
-        "lowering fingerprint must change when phalcom-core is edited"
-    );
+    assert_ne!(initial_lowering, new_lowering, "lowering fingerprint must change when phalcom-core is edited");
     assert_eq!(
         initial_semantic, new_semantic,
         "semantic fingerprint must NOT change when lowering-only crate is edited"
@@ -289,11 +248,7 @@ fn prod_05_container_only_edit_preserves_semantic_and_lowering() {
     let initial_container = compute_family_digest(mock_ws, &container_crates, &lock, &toolchain);
 
     // Edit a container-only source file in phalcom-compiler-artifact
-    fs::write(
-        mock_ws.join("phalcom-compiler-artifact/src/container_edit.rs"),
-        "pub fn container_change() {}",
-    )
-    .unwrap();
+    fs::write(mock_ws.join("phalcom-compiler-artifact/src/container_edit.rs"), "pub fn container_change() {}").unwrap();
 
     let new_semantic = compute_family_digest(mock_ws, &semantic_crates, &lock, &toolchain);
     let new_lowering = compute_family_digest(mock_ws, &lowering_crates, &lock, &toolchain);
@@ -341,60 +296,32 @@ fn prod_07_identical_source_identical_fingerprints() {
     let lock = fs::read(ws.join("Cargo.lock")).unwrap_or_default();
     let toolchain = fs::read(ws.join("rust-toolchain.toml")).unwrap_or_default();
 
-    let frontend = compute_family_digest(
-        &ws,
-        &family_crates(ProducerFamily::Frontend),
-        &lock,
-        &toolchain,
-    );
+    let frontend = compute_family_digest(&ws, &family_crates(ProducerFamily::Frontend), &lock, &toolchain);
     assert_eq!(
         frontend, PRODUCER.frontend,
         "frontend PRODUCER constant must deterministically match computed digest"
     );
 
-    let semantic = compute_family_digest(
-        &ws,
-        &family_crates(ProducerFamily::Semantic),
-        &lock,
-        &toolchain,
-    );
+    let semantic = compute_family_digest(&ws, &family_crates(ProducerFamily::Semantic), &lock, &toolchain);
     assert_eq!(
         semantic, PRODUCER.semantic,
         "semantic PRODUCER constant must deterministically match computed digest"
     );
 
-    let lowering = compute_family_digest(
-        &ws,
-        &family_crates(ProducerFamily::Lowering),
-        &lock,
-        &toolchain,
-    );
+    let lowering = compute_family_digest(&ws, &family_crates(ProducerFamily::Lowering), &lock, &toolchain);
     assert_eq!(
         lowering, PRODUCER.lowering,
         "lowering PRODUCER constant must deterministically match computed digest"
     );
 
-    let container = compute_family_digest(
-        &ws,
-        &family_crates(ProducerFamily::Container),
-        &lock,
-        &toolchain,
-    );
+    let container = compute_family_digest(&ws, &family_crates(ProducerFamily::Container), &lock, &toolchain);
     assert_eq!(
         container, PRODUCER.container,
         "container PRODUCER constant must deterministically match computed digest"
     );
 
-    let shared = compute_family_digest(
-        &ws,
-        &family_crates(ProducerFamily::Shared),
-        &lock,
-        &toolchain,
-    );
-    assert_eq!(
-        shared, PRODUCER.shared,
-        "shared PRODUCER constant must deterministically match computed digest"
-    );
+    let shared = compute_family_digest(&ws, &family_crates(ProducerFamily::Shared), &lock, &toolchain);
+    assert_eq!(shared, PRODUCER.shared, "shared PRODUCER constant must deterministically match computed digest");
 }
 
 /// PROD-08: Absolute checkout path does not affect identity.
@@ -416,8 +343,5 @@ fn prod_08_absolute_path_invariance() {
     let digest_a = compute_family_digest(temp_a.path(), &frontend_crates, &lock, &toolchain);
     let digest_b = compute_family_digest(temp_b.path(), &frontend_crates, &lock, &toolchain);
 
-    assert_eq!(
-        digest_a, digest_b,
-        "digests computed at different absolute directory paths must be identical"
-    );
+    assert_eq!(digest_a, digest_b, "digests computed at different absolute directory paths must be identical");
 }

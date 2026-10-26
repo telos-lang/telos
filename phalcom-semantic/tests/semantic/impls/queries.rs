@@ -87,7 +87,11 @@ fn impl_callable(owner_name: &str, selector: Selector) -> CallableId {
 }
 
 fn surface_fingerprint(output: &SemanticWorkspaceUpdate, declaration: &DeclarationId) -> u64 {
-    phalcom_semantic::db::fingerprint::declaration_surface_product_fingerprint(output.snapshot.surfaces().get(declaration).expect("declaration surface"), &output.snapshot.store).raw()
+    phalcom_semantic::db::fingerprint::declaration_surface_product_fingerprint(
+        output.snapshot.surfaces().get(declaration).expect("declaration surface"),
+        &output.snapshot.store,
+    )
+    .raw()
 }
 
 #[test]
@@ -2423,8 +2427,10 @@ fn impl_whitespace_and_range_edit_preserves_semantic_surface_fingerprint() {
         .expect("semantic test update should succeed");
     assert!(!first.snapshot.has_errors(), "diagnostics: {:?}", first.snapshot.diagnostics);
     let first_surface = surface_fingerprint(&first, &owner("User"));
-    let first_signature =
-        phalcom_semantic::db::fingerprint::callable_signature_product_fingerprint(first.snapshot.callable_signatures.get(&callable).expect("impl signature"), &first.snapshot.store);
+    let first_signature = phalcom_semantic::db::fingerprint::callable_signature_product_fingerprint(
+        first.snapshot.callable_signatures.get(&callable).expect("impl signature"),
+        &first.snapshot.store,
+    );
 
     let second = session
         .update(single_module_input(
@@ -2436,7 +2442,10 @@ fn impl_whitespace_and_range_edit_preserves_semantic_surface_fingerprint() {
     assert_eq!(first_surface, surface_fingerprint(&second, &owner("User")));
     assert_eq!(
         first_signature,
-        phalcom_semantic::db::fingerprint::callable_signature_product_fingerprint(second.snapshot.callable_signatures.get(&callable).expect("impl signature"), &second.snapshot.store),
+        phalcom_semantic::db::fingerprint::callable_signature_product_fingerprint(
+            second.snapshot.callable_signatures.get(&callable).expect("impl signature"),
+            &second.snapshot.store
+        ),
         "range movement must not change the semantic signature product"
     );
 }

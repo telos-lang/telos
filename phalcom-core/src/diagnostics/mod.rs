@@ -11,8 +11,13 @@
 //!   and the legacy `SOURCE_MAP` until plan.md §7 deletes it.
 
 pub mod caret;
+pub mod compiler;
+pub mod module;
+pub mod semantic;
 pub mod style;
 pub mod suggest;
+pub mod syntax;
+pub mod toolchain;
 pub mod traceback;
 
 use phalcom_common::range::SourceRange;
@@ -92,12 +97,10 @@ pub fn line_col(source: &str, offset: usize) -> (usize, usize) {
     (source.lines().count().max(1), 1)
 }
 
-/// Prints a byte `range` in `source` as a numbered source excerpt with a caret underline.
+/// Compatibility-only stderr sink for embedding hosts that explicitly own output.
 ///
-/// Mechanically migrated onto [`Styler`] (PDR-0014): identical text and layout to the
-/// `color_print`/`ceprintln!` version this replaces, only the emission path changed. The box
-/// look and column-exact caret arithmetic (IS §3.4) are [`caret::Snippet`]'s job — this
-/// function is the legacy renderer plan.md T4 replaces outright.
+/// New callers should use [`caret::Snippet::render`] and emit the returned text themselves.
+#[deprecated(note = "compatibility-only stderr sink; use caret::Snippet::render and emit at the owning frontend")]
 pub fn print_line_information(source: &str, range: Range<usize>) {
     let styler = Styler::new(&active_render_config());
     let (line_number, col_start_1based) = line_col(source, range.start);
@@ -144,7 +147,11 @@ pub fn print_line_information(source: &str, range: Range<usize>) {
     eprintln!("    {}", styler.paint(Role::Rail, "|"));
 }
 
-/// Pretty-prints a parse error given only a byte range into the source string.
+/// Compatibility-only stderr sink for embedding hosts that explicitly own output.
+///
+/// New callers should use `diagnostics::syntax::render_syntax_diagnostic` and emit the result
+/// at their frontend boundary.
+#[deprecated(note = "compatibility-only stderr sink; use diagnostics::syntax::render_syntax_diagnostic")]
 pub fn print_parse(source: &str, path: Option<&str>, msg: &str, range: Range<usize>) {
     let config = active_render_config();
     let styler = Styler::new(&config);
@@ -168,15 +175,11 @@ pub fn print_parse(source: &str, path: Option<&str>, msg: &str, range: Range<usi
     eprint!("{rendered}");
 }
 
-/// Pretty-prints a *compile* error.
+/// Compatibility-only stderr sink for embedding hosts that explicitly own output.
 ///
-/// Span-less by design for now: most [`CompilerError`](crate::compiler::lib::CompilerError)
-/// variants carry no [`SourceRange`], and the
-/// few that do are not threaded together with the source text needed to render
-/// an excerpt. Rendering the message alone is what
-/// [PDR-0008](../../docs/decisions/0008-cell-boundary-diagnostics-and-state-hygiene.md) §1
-/// requires; adding spans is a separate change that has to plumb the source
-/// through first.
+/// New callers should use `diagnostics::compiler::render_compile_failure` and emit the result
+/// at their frontend boundary.
+#[deprecated(note = "compatibility-only stderr sink; use diagnostics::compiler::render_compile_failure")]
 pub fn print_compile(msg: &str) {
     let styler = Styler::new(&active_render_config());
     eprintln!(

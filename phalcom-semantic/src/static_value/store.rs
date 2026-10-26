@@ -36,10 +36,10 @@ impl<K, V> Default for LazyHashMap<K, V> {
 }
 
 impl<K, V> LazyHashMap<K, V> {
-    fn get<Q: ?Sized>(&self, key: &Q) -> Option<&V>
+    fn get<Q>(&self, key: &Q) -> Option<&V>
     where
         K: std::borrow::Borrow<Q> + Hash + Eq,
-        Q: Hash + Eq,
+        Q: ?Sized + Hash + Eq,
     {
         self.0.as_ref().and_then(|map| map.get(key))
     }
@@ -484,7 +484,7 @@ impl StaticValueStore {
     /// Equal store IDs alone do not prove that two independently extended forks
     /// contain the same values at a canonical index.
     pub fn extends_canonical_prefix(&self, prefix: &Self) -> bool {
-        (self.id == prefix.id || self.frozen.as_ref().map_or(false, |f| f.id == prefix.id))
+        (self.id == prefix.id || self.frozen.as_ref().is_some_and(|f| f.id == prefix.id))
             && self.value_count() >= prefix.value_count()
             && (0..prefix.value_count()).all(|i| self.get_value(StaticValueId(i as u32)) == prefix.get_value(StaticValueId(i as u32)))
             && self.string_count() >= prefix.string_count()
@@ -940,25 +940,14 @@ impl StaticValueStore {
     /// Interns a validated pack backing without manufacturing a top-level
     /// StaticValueData::Pack. Artifact relocation needs backing identity before
     /// it can reconstruct one or more wire slices over that backing.
-    pub(crate) fn intern_pack_backing_reconstructed(
-        &mut self,
-        backing: StaticPackBacking,
-    ) -> Result<StaticPackBackingId, StaticValueStoreError> {
-        self.check_children(
-            backing
-                .positionals
-                .iter()
-                .copied()
-                .chain(backing.labeled_values.iter().copied()),
-        )?;
+    pub(crate) fn intern_pack_backing_reconstructed(&mut self, backing: StaticPackBacking) -> Result<StaticPackBackingId, StaticValueStoreError> {
+        self.check_children(backing.positionals.iter().copied().chain(backing.labeled_values.iter().copied()))?;
         if backing.labels.len() != backing.labeled_values.len() {
             return Err(StaticValueStoreError::InvalidPackSliceRange);
         }
         let mut seen = std::collections::HashSet::new();
         for symbol in backing.labels.iter().copied() {
-            let spelling = self
-                .get_symbol(symbol)
-                .ok_or(StaticValueStoreError::UnknownValue(symbol.0))?;
+            let spelling = self.get_symbol(symbol).ok_or(StaticValueStoreError::UnknownValue(symbol.0))?;
             if !seen.insert(spelling) {
                 return Err(StaticValueStoreError::DuplicatePackLabel(spelling.into()));
             }
@@ -978,10 +967,7 @@ impl StaticValueStore {
 
     /// Interns one validated slice descriptor over an already-interned backing
     /// and returns its canonical top-level static reference.
-    pub(crate) fn intern_pack_slice_reconstructed(
-        &mut self,
-        data: StaticPackData,
-    ) -> Result<StaticValueRef, StaticValueStoreError> {
+    pub(crate) fn intern_pack_slice_reconstructed(&mut self, data: StaticPackData) -> Result<StaticValueRef, StaticValueStoreError> {
         let backing = self.get_pack_backing(data.backing)?;
         let positional_end = data
             .positional_start

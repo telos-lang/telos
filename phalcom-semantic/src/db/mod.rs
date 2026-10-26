@@ -166,22 +166,23 @@ impl SemanticDb {
 
     /// Restores validated persisted rows into an ordinary mutable database.
     /// Seeding is neither query computation nor reuse in the next revision.
-    pub(crate) fn from_prior_queries(
-        workspace: WorkspaceId,
-        queries: &crate::canonical_image::CanonicalSemanticQueryImage,
-    ) -> Self {
+    pub(crate) fn from_prior_queries(workspace: WorkspaceId, queries: &crate::canonical_image::CanonicalSemanticQueryImage) -> Self {
         let mut db = Self::with_workspace(workspace);
         db.revision = SemanticRevision::from_raw(0);
         for (key, entry) in queries.entries() {
             db.index_query_key(key);
-            db.index.replace_dependencies_with_leaves(key.clone(), entry.dependencies.iter().cloned(), |_| false);
-            db.query_states.insert(key.clone(), QueryState::Ready {
-                revision: db.revision,
-                validated_revision: db.revision,
-                input_fingerprint: entry.input_fingerprint,
-                product_fingerprint: entry.product_fingerprint,
-                value: entry.product.to_query_value(),
-            });
+            db.index
+                .replace_dependencies_with_leaves(key.clone(), entry.dependencies.iter().cloned(), |_| false);
+            db.query_states.insert(
+                key.clone(),
+                QueryState::Ready {
+                    revision: db.revision,
+                    validated_revision: db.revision,
+                    input_fingerprint: entry.input_fingerprint,
+                    product_fingerprint: entry.product_fingerprint,
+                    value: entry.product.to_query_value(),
+                },
+            );
             db.products.insert(key.clone(), entry.product.clone());
             db.last_known_good.insert(key.clone(), entry.product.clone());
         }
@@ -200,10 +201,7 @@ impl SemanticDb {
     /// Creates a local database over a validated multi-artifact immutable query
     /// catalogue. No external query is copied into local state, journals, or
     /// scheduler queues.
-    pub fn with_external_query_catalogue(
-        workspace: WorkspaceId,
-        catalogue: Arc<crate::canonical_image::ExternalSemanticQueryCatalogue>,
-    ) -> Self {
+    pub fn with_external_query_catalogue(workspace: WorkspaceId, catalogue: Arc<crate::canonical_image::ExternalSemanticQueryCatalogue>) -> Self {
         let mut db = Self::with_workspace(workspace);
         db.canonical = Some(crate::canonical_image::ImmutableSemanticQueryAuthority::from_external(catalogue));
         db
@@ -475,13 +473,8 @@ impl SemanticDb {
         if self.query_states.contains_key(key) {
             return self.product(key).map(|_| SemanticProductOrigin::Workspace(self.workspace));
         }
-        self.canonical_entry(key).and_then(|_| {
-            self.canonical
-                .as_ref()?
-                .world_for_query(key)
-                .cloned()
-                .map(SemanticProductOrigin::Canonical)
-        })
+        self.canonical_entry(key)
+            .and_then(|_| self.canonical.as_ref()?.world_for_query(key).cloned().map(SemanticProductOrigin::Canonical))
     }
 
     pub fn query_state(&self, key: &QueryKey) -> Option<&QueryState> {
@@ -583,9 +576,7 @@ impl SemanticDb {
             return Some(InvalidationReason::InputChanged);
         }
 
-        let Some(deps) = self.index.dependencies_of(key) else {
-            return None;
-        };
+        let deps = self.index.dependencies_of(key)?;
         for edge in deps {
             if !self.dependency_matches(edge) {
                 return Some(InvalidationReason::DependencyChanged);

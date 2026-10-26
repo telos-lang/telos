@@ -95,15 +95,17 @@ impl ReplSession {
         self.history.push(src_norm.clone());
         self.next_cell += 1;
 
-        // This pre-parse exists only to classify the cell as expression-or-statement;
-        // `compile_closure_as` parses again and prints its own diagnostic. On the error
-        // path we never reach it, so the diagnostic is printed here instead — without
-        // this, a syntax error produces no output at all and `CellOutcome::Failed`'s
-        // contract is a lie (PDR-0008 §1).
+        // This pre-parse classifies the cell as expression-or-statement;
+        // `compile_closure_as` parses again after classification. The REPL owns
+        // presentation if the pre-parse fails before compilation begins.
         let program = match parse_source(&src_norm, 0) {
             Ok(p) => p,
             Err(e) => {
-                phalcom_core::diagnostics::print_parse(&src_norm, None, &e.kind.to_string(), e.range.clone());
+                let source = phalcom_core::diagnostics::syntax::SyntaxDiagnosticSource { path: None, text: &src_norm };
+                eprint!(
+                    "{}",
+                    phalcom_core::diagnostics::syntax::render_syntax_diagnostic(&e, Some(source), &phalcom_core::diagnostics::active_render_config())
+                );
                 return CellOutcome::Failed;
             }
         };
@@ -122,7 +124,14 @@ impl ReplSession {
             Ok(c) => c,
             Err(err) => {
                 let source_id = (self.vm.heap.module(self.module).sources.len().saturating_sub(1)) as u32;
-                self.vm.compiler_error(&err, self.module, source_id);
+                let module = self.vm.heap.module(self.module);
+                let source = module.source_at(source_id).map(|source| source.as_str());
+                let source = source.map(|text| phalcom_core::diagnostics::compiler::DiagnosticSource {
+                    path: Some(module.path.as_str()),
+                    text,
+                });
+                let rendered = phalcom_core::diagnostics::compiler::render_compile_failure(&err, source, &phalcom_core::diagnostics::active_render_config());
+                eprint!("{rendered}");
                 return CellOutcome::Failed;
             }
         };

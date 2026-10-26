@@ -8,17 +8,29 @@ fn declaration(name: &str) -> DeclarationId {
 }
 
 fn case(store: &mut TypeStore, pad: bool, delta: bool) -> FrozenPatternResolution {
-    if pad { store.nominal_type(declaration("Unrelated")); }
+    if pad {
+        store.nominal_type(declaration("Unrelated"));
+    }
     let ty = store.nominal_type(declaration(if delta { "String" } else { "Int" }));
     let variant = crate::identity::VariantId::new(declaration("Choice"), phalcom_common::selector::Selector::getter("some").unwrap());
     PatternResolution::Variant(ResolvedVariantPattern {
-        owner: Some(variant.owner.clone()), family: None, owner_candidates: Box::new([]),
-        selector: VariantSelectorConstraint::WholeFamily, blocked: None,
+        owner: Some(variant.owner.clone()),
+        family: None,
+        owner_candidates: Box::new([]),
+        selector: VariantSelectorConstraint::WholeFamily,
+        blocked: None,
         candidates: Box::new([ResolvedVariantCandidate {
-            variant: variant.clone(), exact_case: store.unit(), fields: Box::new([]), proof: BranchProofEnvironment::default(),
+            variant: variant.clone(),
+            exact_case: store.unit(),
+            fields: Box::new([]),
+            proof: BranchProofEnvironment::default(),
             case_instantiation: Some(crate::types::CaseInstantiation {
-                variant, scope: ProofScopeOrdinal(0), local_rigids: Default::default(),
-                payload_types: Box::new([LocalType::Canonical(ty)]), result_type: LocalType::Canonical(ty), constraints: Box::new([]),
+                variant,
+                scope: ProofScopeOrdinal(0),
+                local_rigids: Default::default(),
+                payload_types: Box::new([LocalType::Canonical(ty)]),
+                result_type: LocalType::Canonical(ty),
+                constraints: Box::new([]),
             }),
         }]),
     })
@@ -26,8 +38,10 @@ fn case(store: &mut TypeStore, pad: bool, delta: bool) -> FrozenPatternResolutio
 
 #[test]
 fn case_instantiation_hash_uses_semantic_payload_and_selected_case() {
-    let mut a = TypeStore::new(); let mut b = TypeStore::new();
-    let left = case(&mut a, false, false); let right = case(&mut b, true, false);
+    let mut a = TypeStore::new();
+    let mut b = TypeStore::new();
+    let left = case(&mut a, false, false);
+    let right = case(&mut b, true, false);
     let digest = |pattern: &FrozenPatternResolution, store: &TypeStore| {
         let mut hasher = StableHasher::new();
         hash_pattern_resolution(pattern, &PortableIdentity::new(store), &mut hasher);
@@ -45,7 +59,13 @@ fn case_instantiation_hash_uses_semantic_payload_and_selected_case() {
 /// One operational program over `Int`: a constant, a type form, and a typed
 /// sequence. `pad` shifts every `TypeId` and `StaticValueRef` slot;
 /// `value` and `ty_name` are the semantic knobs a negative control turns.
-fn operational_program(types: &mut TypeStore, values: &mut crate::static_value::StaticValueStore, pad: bool, value: i64, ty_name: &str) -> crate::static_definition::CanonicalStaticProgram {
+fn operational_program(
+    types: &mut TypeStore,
+    values: &mut crate::static_value::StaticValueStore,
+    pad: bool,
+    value: i64,
+    ty_name: &str,
+) -> crate::static_definition::CanonicalStaticProgram {
     use crate::static_definition::{CanonicalStaticProgram, OperationalNode as N, StaticBodyId};
     if pad {
         types.nominal_type(declaration("Unrelated"));
@@ -58,7 +78,10 @@ fn operational_program(types: &mut TypeStore, values: &mut crate::static_value::
         owner: StaticBodyId(declaration("answer")),
         parameter_count: 0,
         local_count: 0,
-        root: N::Sequence { result_type: ty, elements: vec![N::Constant(constant), N::TypeForm(ty)] },
+        root: N::Sequence {
+            result_type: ty,
+            elements: vec![N::Constant(constant), N::TypeForm(ty)],
+        },
         applications: Arc::new([]),
         kinded_parameters: Arc::new([]),
         static_constant_reads: Arc::new([]),
@@ -87,13 +110,24 @@ fn canonical_static_program_hash_survives_type_and_value_allocation_shift() {
     };
     assert_ne!(raw(false), raw(true), "fixture must move the raw type and value slots");
     assert_eq!(operational_digest(false, 1, "Int"), operational_digest(true, 1, "Int"));
-    assert_ne!(operational_digest(true, 1, "Int"), operational_digest(true, 2, "Int"), "a changed constant must change the hash");
-    assert_ne!(operational_digest(true, 1, "Int"), operational_digest(true, 1, "String"), "a changed type must change the hash");
+    assert_ne!(
+        operational_digest(true, 1, "Int"),
+        operational_digest(true, 2, "Int"),
+        "a changed constant must change the hash"
+    );
+    assert_ne!(
+        operational_digest(true, 1, "Int"),
+        operational_digest(true, 1, "String"),
+        "a changed type must change the hash"
+    );
 }
 
 fn record_key_checked(value: bool, at: usize) -> Arc<crate::static_constant::CheckedStaticExpression> {
     Arc::new(crate::static_constant::CheckedStaticExpression {
-        root: phalcom_ast::ast::Expr::Boolean { value, range: phalcom_common::range::SourceRange::new(at, at + 4) },
+        root: phalcom_ast::ast::Expr::Boolean {
+            value,
+            range: phalcom_common::range::SourceRange::new(at, at + 4),
+        },
         expressions: Default::default(),
         bindings: Default::default(),
         static_operations: Default::default(),
@@ -117,11 +151,20 @@ fn record_key_checked(value: bool, at: usize) -> Arc<crate::static_constant::Che
 fn projection_digest(value: bool, at: usize, key: &str) -> InputFingerprint {
     use crate::static_key::{ProjectedRecordKeySet, StaticKeyProjection};
     let syntax = phalcom_ast::ast::RecordKeySyntax::Computed {
-        expr: Box::new(phalcom_ast::ast::Expr::Boolean { value, range: phalcom_common::range::SourceRange::new(at, at + 4) }),
+        expr: Box::new(phalcom_ast::ast::Expr::Boolean {
+            value,
+            range: phalcom_common::range::SourceRange::new(at, at + 4),
+        }),
         range: phalcom_common::range::SourceRange::new(at, at + 6),
     };
     let mut set = ProjectedRecordKeySet::new(crate::db::key::QueryKey::DeclarationShell(declaration("Owner")));
-    set.insert(&syntax, 0, record_key_checked(value, at), StaticKeyProjection::Concrete(crate::field_key::FieldKey::symbol(key))).expect("computed key inserts");
+    set.insert(
+        &syntax,
+        0,
+        record_key_checked(value, at),
+        StaticKeyProjection::Concrete(crate::field_key::FieldKey::symbol(key)),
+    )
+    .expect("computed key inserts");
     signature_projection_input_fingerprint(InputFingerprint::new(7), Some(&set), &TypeStore::new())
 }
 
@@ -129,18 +172,39 @@ fn projection_digest(value: bool, at: usize, key: &str) -> InputFingerprint {
 /// moving the key in the source leaves the signature input unchanged.
 #[test]
 fn signature_projection_input_ignores_source_movement_but_tracks_key_semantics() {
-    assert_ne!(format!("{:?}", record_key_checked(true, 10).root), format!("{:?}", record_key_checked(true, 200).root), "fixture must move the raw source range");
+    assert_ne!(
+        format!("{:?}", record_key_checked(true, 10).root),
+        format!("{:?}", record_key_checked(true, 200).root),
+        "fixture must move the raw source range"
+    );
     assert_eq!(projection_digest(true, 10, "a"), projection_digest(true, 200, "a"));
-    assert_ne!(projection_digest(true, 10, "a"), projection_digest(false, 10, "a"), "a changed key expression must change the input");
-    assert_ne!(projection_digest(true, 10, "a"), projection_digest(true, 10, "b"), "a changed projected key must change the input");
+    assert_ne!(
+        projection_digest(true, 10, "a"),
+        projection_digest(false, 10, "a"),
+        "a changed key expression must change the input"
+    );
+    assert_ne!(
+        projection_digest(true, 10, "a"),
+        projection_digest(true, 10, "b"),
+        "a changed projected key must change the input"
+    );
 }
 
 fn guided_diagnostic(store: &mut TypeStore, pad: bool, cause: u32, message: &str, ty_name: &str) -> SemanticDiagnostic {
-    if pad { store.nominal_type(declaration("Unrelated")); }
+    if pad {
+        store.nominal_type(declaration("Unrelated"));
+    }
     let ty = store.nominal_type(declaration(ty_name));
-    let mut diagnostic = SemanticDiagnostic::error_in(ModuleId::universe_root(), crate::diagnostic::DiagnosticCode::AnalysisInternalFailure, message, phalcom_common::range::SourceRange::new(3, 9));
+    let mut diagnostic = SemanticDiagnostic::error_in(
+        ModuleId::universe_root(),
+        crate::diagnostic::DiagnosticCode::AnalysisInternalFailure,
+        message,
+        phalcom_common::range::SourceRange::new(3, 9),
+    );
     diagnostic.root_cause = Some(crate::identity::DiagnosticCauseId(cause));
-    diagnostic.guidance.push(crate::diagnostic::DiagnosticGuidance::SupplyAssignableValue { expected: ty });
+    diagnostic
+        .guidance
+        .push(crate::diagnostic::DiagnosticGuidance::SupplyAssignableValue { expected: ty });
     diagnostic
 }
 
@@ -160,6 +224,14 @@ fn portable_diagnostic_hash_ignores_cause_ids_and_type_slots() {
     let raw = |pad, cause| format!("{:?}", guided_diagnostic(&mut TypeStore::new(), pad, cause, "m", "Int"));
     assert_ne!(raw(false, 1), raw(true, 2), "fixture must move the raw cause id and type slot");
     assert_eq!(diagnostic_digest(false, 1, "m", "Int"), diagnostic_digest(true, 2, "m", "Int"));
-    assert_ne!(diagnostic_digest(true, 2, "m", "Int"), diagnostic_digest(true, 2, "other", "Int"), "a changed message must change the hash");
-    assert_ne!(diagnostic_digest(true, 2, "m", "Int"), diagnostic_digest(true, 2, "m", "String"), "a changed guidance type must change the hash");
+    assert_ne!(
+        diagnostic_digest(true, 2, "m", "Int"),
+        diagnostic_digest(true, 2, "other", "Int"),
+        "a changed message must change the hash"
+    );
+    assert_ne!(
+        diagnostic_digest(true, 2, "m", "Int"),
+        diagnostic_digest(true, 2, "m", "String"),
+        "a changed guidance type must change the hash"
+    );
 }

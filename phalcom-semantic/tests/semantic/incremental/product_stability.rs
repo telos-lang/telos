@@ -650,7 +650,10 @@ fn inferred_cross_module_result_updates_dependents_and_matches_cold_analysis() {
             .clone()
     };
     let signature_fingerprint = |snapshot: &phalcom_semantic::SemanticSnapshot| {
-        phalcom_semantic::db::fingerprint::callable_signature_product_fingerprint(snapshot.callable_signatures.get(&api_callable).expect("Api.value signature"), &snapshot.store)
+        phalcom_semantic::db::fingerprint::callable_signature_product_fingerprint(
+            snapshot.callable_signatures.get(&api_callable).expect("Api.value signature"),
+            &snapshot.store,
+        )
     };
 
     let v1_provider = provider_source("\"one\"", false);
@@ -1333,11 +1336,8 @@ fn s6_body_only_edit_runs_no_hierarchy_or_signature_providers() {
         ModulePath::from_components(vec![ModuleComponent::from_identifier("s6_gate").unwrap()]),
     );
     let mut session = SemanticWorkspaceSession::new();
-    let source = |body: u8| {
-        format!(
-            "class Store {{\n  _value: Int = 0\n  read() -> Int {{ {body} }}\n}}\nclass Unrelated {{\n  @class stable() -> Int {{ 7 }}\n}}\n"
-        )
-    };
+    let source =
+        |body: u8| format!("class Store {{\n  _value: Int = 0\n  read() -> Int {{ {body} }}\n}}\nclass Unrelated {{\n  @class stable() -> Int {{ 7 }}\n}}\n");
     let update1 = session
         .update(input(module.clone(), &source(1), 1))
         .expect("semantic test update should succeed");
@@ -1350,7 +1350,9 @@ fn s6_body_only_edit_runs_no_hierarchy_or_signature_providers() {
     let rev1 = update1.snapshot.id.revision();
     let count = |session: &SemanticWorkspaceSession, kind: QueryKind| session.db().metrics().provider_executions().get(&kind).copied().unwrap_or(0);
     assert!(
-        [QueryKind::HierarchyEdge, QueryKind::CallableSignature, QueryKind::FieldSignature].iter().all(|kind| count(&session, *kind) > 0),
+        [QueryKind::HierarchyEdge, QueryKind::CallableSignature, QueryKind::FieldSignature]
+            .iter()
+            .all(|kind| count(&session, *kind) > 0),
         "cold update runs every gated provider"
     );
     assert_eq!(session.db().query_state(&signature_key).unwrap().revision(), Some(rev1));

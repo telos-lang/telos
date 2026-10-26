@@ -60,6 +60,7 @@ impl ImportedAssociatedAuthority {
             .map(|index| &self.type_members[index].1)
     }
 
+    #[allow(dead_code, reason = "ARTF001 T4 atomically publishes relocated associated authority into the semantic snapshot")]
     pub(crate) fn static_domain(&self, id: &AssociatedStaticDomainDeclarationId) -> Option<&Arc<AssociatedStaticDomainDeclarationProduct>> {
         self.static_domains
             .binary_search_by(|(candidate, _)| candidate.cmp(id))
@@ -124,7 +125,7 @@ pub(crate) fn reconstruct_associated_authority(
 }
 
 fn reject_duplicate_keys<K: Ord, V>(rows: &[(K, V)], message: &'static str) -> Result<(), ArtifactError> {
-    if rows.windows(2).any(|pair| &pair[0].0 == &pair[1].0) {
+    if rows.windows(2).any(|pair| pair[0].0 == pair[1].0) {
         Err(invalid(message))
     } else {
         Ok(())

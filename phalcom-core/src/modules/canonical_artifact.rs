@@ -1,12 +1,18 @@
 //! Deterministic `universe.telosc` builder, atomic writer, and source-free loader (`PERF003.C2.P7.T10/T11/T12`).
 
-use crate::modules::canonical_universe::CanonicalCompilerImageView;
+pub use super::telosc_staging::TeloscStagingError;
+use crate::artifact::capture::ExecutableCaptureError;
+use crate::artifact::validate::{ExecutableValidationError, ExecutableValidationFailure};
+use crate::compiler::lib::CompilerError;
+use crate::error::{PhError, VmBootstrapError};
+use crate::modules::canonical_universe::{CanonicalCompilerImageView, CanonicalUniverseBuildError};
 use crate::modules::compile::{CompiledProgram, EntrySelection, ProgramCompilationOptions, ProgramCompileError, ProgramCompiler};
+use crate::modules::package_image::PackageCompilerImageError;
 use phalcom_compiler_artifact::container::{TeloscContainerBuilder, TeloscContainerView};
-use phalcom_compiler_artifact::executable::image::{ExecutableImageLimitsV1, ExecutableImageV1};
 use phalcom_compiler_artifact::digest::{
     ArtifactDigest, ArtifactHasher, DOMAIN_METADATA, DOMAIN_MODULE_WORLD, DOMAIN_QUERY_IMAGE, DOMAIN_SEMANTIC_WORLD, DOMAIN_SOURCE,
 };
+use phalcom_compiler_artifact::executable::image::{ExecutableImageLimitsV1, ExecutableImageV1};
 use phalcom_compiler_artifact::header::{
     MODULE_SEMANTIC_ABI_V3, QUERY_FINGERPRINT_ABI_CURRENT, SEMANTIC_ARTIFACT_ABI_V3, STABLE_IDENTITY_SCHEMA_V1, TELOSC_CONTAINER_SCHEMA_V2,
     TELOSC_MIN_READER_SCHEMA_V2, TeloscHeaderV2,
@@ -15,12 +21,13 @@ use phalcom_compiler_artifact::identity::TeloscPackageIdentity;
 use phalcom_compiler_artifact::limits::ValidationLimits;
 use phalcom_compiler_artifact::metadata::{METADATA_SECTION_SCHEMA_V1, MetadataPreflightLimits, MetadataSectionError, MetadataSectionV1};
 use phalcom_compiler_artifact::module_world::{
-    AvailabilityAuthorityV1, AvailabilityProductV1, AvailabilityTimingV1, ArtifactModuleId, MODULE_WORLD_SCHEMA_V4, TargetV1,
+    ArtifactModuleId, AvailabilityAuthorityV1, AvailabilityProductV1, AvailabilityTimingV1, MODULE_WORLD_SCHEMA_V4, TargetV1,
 };
 use phalcom_compiler_artifact::module_world_v5::ModuleWorldV5;
 use phalcom_compiler_artifact::query::{QUERY_IMAGE_SCHEMA_V4, QueryImageV4};
 use phalcom_compiler_artifact::section::{SectionFlags, SectionKind};
 use phalcom_compiler_artifact::semantic::world::{SEMANTIC_WORLD_SCHEMA_V4, SemanticWorldV4};
+use phalcom_modules::{ModuleId, PackageAuthorityRegistrationError, ProjectError};
 use phalcom_native_meta::NATIVE_SURFACE_SCHEMA_VERSION;
 use phalcom_semantic::artifact::export::{export_query_image_v4, export_semantic_world_v4_with_runtime_requirements};
 use phalcom_semantic::artifact::import::validate_and_import_semantic_world_with_module_world_and_project_universe_and_allocation_budget;
@@ -34,7 +41,7 @@ use phalcom_type_meta::{SEMANTIC_MODEL_VERSION, SemanticMetadataBundle, TYPE_MET
 use std::cell::Cell;
 use std::fs::File;
 use std::io::{Read, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 #[cfg(feature = "allocation-diagnostics")]
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -172,6 +179,21 @@ pub struct TeloscLoadTimings {
     pub publication: Duration,
 }
 
+/// Typed compiler failure together with the source view retained at package capture.
+#[derive(Debug, thiserror::Error)]
+#[error("module `{module}` could not be compiled: {error}")]
+pub struct ProgramCompilationFailure {
+    /// Original typed compiler error.
+    #[source]
+    pub error: CompilerError,
+    /// Canonical module identity.
+    pub module: ModuleId,
+    /// Source text available to the compiler.
+    pub source_text: Arc<str>,
+    /// Display path captured from the compiled module, when available.
+    pub source_path: Option<PathBuf>,
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum TeloscArtifactError {
     #[error("artifact validation error: {0}")]
@@ -186,25 +208,49 @@ pub enum TeloscArtifactError {
     Capability(&'static str),
     #[error("allocation budget exceeded: limit {limit_bytes} bytes")]
     BudgetExceeded { limit_bytes: usize },
-    #[error("portable executable validation error: {0}")]
-    Executable(String),
+    #[error("package compiler image error: {0}")]
+    PackageCompilerImage(#[from] PackageCompilerImageError),
+    #[error("VM bootstrap error: {0}")]
+    VmBootstrap(#[from] VmBootstrapError),
+    #[error("package compilation or materialization error: {0}")]
+    ProgramExecution(#[from] PhError),
+    /// Compiler failure with the source view available at executable capture.
+    #[error(transparent)]
+    ProgramCompilation(Box<ProgramCompilationFailure>),
+    #[error("executable capture error: {0}")]
+    ExecutableCapture(#[source] Box<ExecutableCaptureError>),
+    #[error("executable validation error: {0}")]
+    ExecutableValidation(#[from] ExecutableValidationFailure),
+    #[error("compiler-generated executable validation error: {0}")]
+    GeneratedExecutableValidation(#[source] ExecutableValidationFailure),
+    #[error("compiler artifact staging error: {0}")]
+    Staging(#[from] TeloscStagingError),
+    #[error("project graph registration error: {0}")]
+    Project(#[from] ProjectError),
+    #[error("package authority registration error: {0}")]
+    PackageAuthority(#[from] PackageAuthorityRegistrationError),
+    #[error("compiler-generated executable invariant failed: {0}")]
+    ExecutableInvariant(&'static str),
+    #[error("canonical Universe construction error: {0}")]
+    CanonicalUniverse(#[from] CanonicalUniverseBuildError),
+}
+
+impl From<ExecutableValidationError> for TeloscArtifactError {
+    fn from(error: ExecutableValidationError) -> Self {
+        Self::ExecutableValidation(error.into())
+    }
+}
+
+impl From<ExecutableCaptureError> for TeloscArtifactError {
+    fn from(error: ExecutableCaptureError) -> Self {
+        Self::ExecutableCapture(Box::new(error))
+    }
 }
 
 fn allocation_error(error: AllocationError, limit_bytes: usize) -> TeloscArtifactError {
     match error {
         AllocationError::Exhausted | AllocationError::Overflow | AllocationError::Failed => TeloscArtifactError::BudgetExceeded { limit_bytes },
         AllocationError::UnaccountedBoundary => TeloscArtifactError::Artifact(phalcom_compiler_artifact::ArtifactError::Allocation(error)),
-    }
-}
-
-impl From<super::telosc_staging::TeloscStagingError> for TeloscArtifactError {
-    fn from(error: super::telosc_staging::TeloscStagingError) -> Self {
-        match error {
-            super::telosc_staging::TeloscStagingError::Artifact(error) => Self::Artifact(error),
-            super::telosc_staging::TeloscStagingError::Capability(message) => Self::Capability(message),
-            super::telosc_staging::TeloscStagingError::Metadata(error) => error.into(),
-            super::telosc_staging::TeloscStagingError::SemanticImage(error) => Self::CanonicalImage(error),
-        }
     }
 }
 
@@ -259,32 +305,27 @@ impl LoadedUniverseArtifact {
     }
 
     pub fn compile_user_entry_with_options(&self, entry: EntrySelection, options: &ProgramCompilationOptions) -> Result<CompiledProgram, ProgramCompileError> {
-        ProgramCompiler::compile_entry_selection_with_options_image_and_availability(
-            entry,
-            self.formal_image.clone(),
-            Arc::clone(&self.availability),
-            options,
-        )
+        ProgramCompiler::compile_entry_selection_with_options_image_and_availability(entry, self.formal_image.clone(), Arc::clone(&self.availability), options)
     }
 }
 
 #[cfg(test)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum LoaderTestBoundary {
-    AfterModuleImport,
-    AfterSemanticImport,
-    AfterQueryImport,
-    AfterMetadataValidation,
+    ModuleImport,
+    SemanticImport,
+    QueryImport,
+    MetadataValidation,
 }
 
 #[cfg(test)]
 impl LoaderTestBoundary {
     const fn error_message(self) -> &'static str {
         match self {
-            Self::AfterModuleImport => "test failure after module import",
-            Self::AfterSemanticImport => "test failure after semantic import",
-            Self::AfterQueryImport => "test failure after query import",
-            Self::AfterMetadataValidation => "test failure after metadata validation",
+            Self::ModuleImport => "test failure after module import",
+            Self::SemanticImport => "test failure after semantic import",
+            Self::QueryImport => "test failure after query import",
+            Self::MetadataValidation => "test failure after metadata validation",
         }
     }
 }
@@ -355,15 +396,9 @@ pub fn build_universe_telosc(view: &CanonicalCompilerImageView<'_>, limits: &Val
     statics
         .close_graph(view.formal.snapshot().static_values.as_ref(), &types, limits)
         .map_err(|e| TeloscArtifactError::CanonicalImage(CanonicalImageError::IncompletePublication(e.to_string())))?;
-    let semantic_world = export_semantic_world_v4_with_runtime_requirements(
-        snapshot,
-        &types,
-        &statics,
-        &module_world,
-        view.linked.runtime_requirements(),
-        limits,
-    )
-    .map_err(|e| TeloscArtifactError::CanonicalImage(CanonicalImageError::IncompletePublication(e.to_string())))?;
+    let semantic_world =
+        export_semantic_world_v4_with_runtime_requirements(snapshot, &types, &statics, &module_world, view.linked.runtime_requirements(), limits)
+            .map_err(|e| TeloscArtifactError::CanonicalImage(CanonicalImageError::IncompletePublication(e.to_string())))?;
     let semantic_world_bytes = semantic_world
         .encode()
         .map_err(|e| TeloscArtifactError::CanonicalImage(CanonicalImageError::IncompletePublication(e.to_string())))?;
@@ -492,7 +527,7 @@ pub fn build_full_universe_telosc(
     // including on a cold build. Source-arena allocation order is not an ABI.
     let loaded = load_universe_telosc_from_bytes(&compiler.bytes, limits)?;
     let published = crate::modules::canonical_universe::build_canonical_universe_program_with_image(Some(loaded.formal_image.clone()))
-        .map_err(|error| TeloscArtifactError::Executable(error.to_string()))?;
+        .map_err(TeloscArtifactError::CanonicalUniverse)?;
     relower_full_universe_telosc(&published, &compiler.bytes, limits)
 }
 
@@ -504,17 +539,17 @@ pub(crate) fn relower_full_universe_telosc(
     compiler_bytes: &[u8],
     limits: &ValidationLimits,
 ) -> Result<BuiltUniverseTelosc, TeloscArtifactError> {
-    let view = canonical.compiler_image_view()
+    let view = canonical
+        .compiler_image_view()
         .ok_or(TeloscArtifactError::Capability("canonical Universe product has no compiler image"))?;
     let compiler_view = TeloscContainerView::parse(compiler_bytes, limits)?;
     let metadata_bytes = encode_universe_metadata(view.metadata, limits)?;
-    let staged = crate::artifact::capture::capture_canonical_universe_executable(canonical)
-        .map_err(|error| TeloscArtifactError::Executable(error.to_string()))?;
+    let staged = crate::artifact::capture::capture_canonical_universe_executable(canonical).map_err(TeloscArtifactError::from)?;
     let executable_limits = ExecutableImageLimitsV1::default();
     let mut budget = AllocationBudget::new(usize::try_from(limits.max_total_allocation_bytes).unwrap_or(usize::MAX));
     let image = Arc::new(ExecutableImageV1::decode(staged.payload(), limits, &executable_limits, &mut budget)?);
     crate::artifact::validate::validate_executable_image(image, view.linked.as_program(), view.formal, view.metadata, &executable_limits)
-        .map_err(|error| TeloscArtifactError::Executable(error.to_string()))?;
+        .map_err(|error| TeloscArtifactError::GeneratedExecutableValidation(error.into()))?;
 
     let mut header = compiler_view.header().clone();
     header.capabilities |= phalcom_compiler_artifact::header::TeloscCapabilities::PORTABLE_EXECUTABLE;
@@ -527,12 +562,15 @@ pub(crate) fn relower_full_universe_telosc(
         (SectionKind::SemanticWorld, SEMANTIC_WORLD_SCHEMA_V4),
         (SectionKind::QueryImage, QUERY_IMAGE_SCHEMA_V4),
     ] {
-        let payload = compiler_view
-            .require_section(kind)
-            .map_err(phalcom_compiler_artifact::ArtifactError::from)?;
+        let payload = compiler_view.require_section(kind).map_err(phalcom_compiler_artifact::ArtifactError::from)?;
         builder.add_section(kind, schema, SectionFlags::REQUIRED, payload.to_vec());
     }
-    builder.add_section(SectionKind::Metadata, METADATA_SECTION_SCHEMA_V1, SectionFlags::REQUIRED, metadata_bytes.clone());
+    builder.add_section(
+        SectionKind::Metadata,
+        METADATA_SECTION_SCHEMA_V1,
+        SectionFlags::REQUIRED,
+        metadata_bytes.clone(),
+    );
     builder.add_section(
         SectionKind::Executable,
         staged.schema_version(),
@@ -544,9 +582,18 @@ pub(crate) fn relower_full_universe_telosc(
     Ok(BuiltUniverseTelosc {
         summary: TeloscBuildSummary {
             capabilities: TeloscCapabilities::full_v1(),
-            module_world_bytes: compiler_view.require_section(SectionKind::ModuleWorld).map_err(phalcom_compiler_artifact::ArtifactError::from)?.len(),
-            semantic_world_bytes: compiler_view.require_section(SectionKind::SemanticWorld).map_err(phalcom_compiler_artifact::ArtifactError::from)?.len(),
-            query_image_bytes: compiler_view.require_section(SectionKind::QueryImage).map_err(phalcom_compiler_artifact::ArtifactError::from)?.len(),
+            module_world_bytes: compiler_view
+                .require_section(SectionKind::ModuleWorld)
+                .map_err(phalcom_compiler_artifact::ArtifactError::from)?
+                .len(),
+            semantic_world_bytes: compiler_view
+                .require_section(SectionKind::SemanticWorld)
+                .map_err(phalcom_compiler_artifact::ArtifactError::from)?
+                .len(),
+            query_image_bytes: compiler_view
+                .require_section(SectionKind::QueryImage)
+                .map_err(phalcom_compiler_artifact::ArtifactError::from)?
+                .len(),
             metadata_bytes: metadata_bytes.len(),
             executable_bytes: staged.payload().len(),
             artifact_digest: *parsed.header().artifact_digest.as_bytes(),
@@ -679,15 +726,13 @@ fn load_universe_telosc_from_bytes_with_timings_and_budget(
 
     let module_world_v4 = ModuleWorldV5::decode_any_with_allocation_budget(module_world_sec, limits, allocations)?;
     record_loader_allocation_diagnostic_stage(1, allocations);
-    let modules =
-        phalcom_modules::compiler_artifact::load_module_world_with_allocation_budget(&module_world_v4, limits, allocations)?;
+    let modules = phalcom_modules::compiler_artifact::load_module_world_with_allocation_budget(&module_world_v4, limits, allocations)?;
     record_loader_allocation_diagnostic_stage(2, allocations);
     #[cfg(test)]
-    maybe_fail_after(LoaderTestBoundary::AfterModuleImport)?;
+    maybe_fail_after(LoaderTestBoundary::ModuleImport)?;
 
     let semantic_world_v4 = SemanticWorldV4::decode_with_allocation_budget(semantic_world_sec, limits, allocations)?;
-    module_world_v4
-        .validate_execution_authority(&semantic_world_v4.module_execution_authority)?;
+    module_world_v4.validate_execution_authority(&semantic_world_v4.module_execution_authority)?;
     record_loader_allocation_diagnostic_stage(3, allocations);
     let query_v4 = QueryImageV4::decode_with_allocation_budget(query_image_sec, limits, allocations)?;
     record_loader_allocation_diagnostic_stage(4, allocations);
@@ -707,7 +752,7 @@ fn load_universe_telosc_from_bytes_with_timings_and_budget(
     )?;
     record_loader_allocation_diagnostic_stage(8, allocations);
     #[cfg(test)]
-    maybe_fail_after(LoaderTestBoundary::AfterSemanticImport)?;
+    maybe_fail_after(LoaderTestBoundary::SemanticImport)?;
 
     let meta_v1 = MetadataSectionV1::decode_with_allocation_budget(metadata_sec, limits, allocations)?;
     record_loader_allocation_diagnostic_stage(9, allocations);
@@ -739,7 +784,7 @@ fn load_universe_telosc_from_bytes_with_timings_and_budget(
     let (query_image, fingerprints) = reconstruct_query_image_v4_with_allocation_budget(query_v4, &parts.snapshot, &world_id, &modules, limits, allocations)?;
     record_loader_allocation_diagnostic_stage(11, allocations);
     #[cfg(test)]
-    maybe_fail_after(LoaderTestBoundary::AfterQueryImport)?;
+    maybe_fail_after(LoaderTestBoundary::QueryImport)?;
 
     let preflight_limits = MetadataPreflightLimits {
         max_metadata_bytes: limits.max_metadata_bytes as usize,
@@ -754,7 +799,7 @@ fn load_universe_telosc_from_bytes_with_timings_and_budget(
     let availability = import_bootstrap_availability_contract_with_budget(&module_world_v4, &modules, allocations)?;
     record_loader_allocation_diagnostic_stage(12, allocations);
     #[cfg(test)]
-    maybe_fail_after(LoaderTestBoundary::AfterMetadataValidation)?;
+    maybe_fail_after(LoaderTestBoundary::MetadataValidation)?;
 
     let modules = allocations.arc(modules).map_err(|error| allocation_error(error, transaction_limit))?;
     let formal_image = CanonicalUniverseFormalImage::from_loaded_artifact(world_id, modules, parts.snapshot, query_image, fingerprints, allocations)?;
@@ -766,13 +811,11 @@ fn load_universe_telosc_from_bytes_with_timings_and_budget(
     let executable = if let Some(bytes) = executable_sec {
         let executable_limits = ExecutableImageLimitsV1::default();
         let decoded = ExecutableImageV1::decode(bytes, limits, &executable_limits, allocations)?;
-                let image = allocations
-                    .arc(decoded)
-            .map_err(|error| allocation_error(error, transaction_limit))?;
+        let image = allocations.arc(decoded).map_err(|error| allocation_error(error, transaction_limit))?;
         validate_executable_bootstrap_schedule(&module_world_v4, &image)?;
         Some(
             crate::artifact::validate::validate_executable_image(image, formal_image.linked(), &formal_image, &metadata_bundle, &executable_limits)
-                .map_err(|error| TeloscArtifactError::Executable(error.to_string()))?,
+                .map_err(|error| TeloscArtifactError::ExecutableValidation(error.into()))?,
         )
     } else {
         None
@@ -799,6 +842,10 @@ fn load_universe_telosc_from_bytes_with_timings_and_budget(
 }
 
 /// Validates metadata section preflight and constructs `Arc<LoadedUniverseArtifact>` (`PERF003.C2.P7.T10/T12`).
+#[allow(
+    clippy::too_many_arguments,
+    reason = "Publication consumes separately validated sections, runtime authority, allocation, and timing state"
+)]
 pub(crate) fn finish_loaded_universe_telosc(
     capabilities: TeloscCapabilities,
     _metadata_section: &MetadataSectionV1,
@@ -861,36 +908,23 @@ fn module_for_native_binding(module_world: &ModuleWorldV5, binding: &phalcom_nat
     module_world
         .modules
         .iter()
-        .position(|row| {
-            row.identity.path.len() == path.len()
-                && row
-                    .identity
-                    .path
-                    .iter()
-                    .zip(path.iter())
-                    .all(|(left, right)| left.as_ref() == *right)
-        })
+        .position(|row| row.identity.path.len() == path.len() && row.identity.path.iter().zip(path.iter()).all(|(left, right)| left.as_ref() == *right))
         .and_then(|index| u32::try_from(index).ok())
         .map(ArtifactModuleId)
 }
 
 fn proof_targets_native_binding(module_world: &ModuleWorldV5, module: ArtifactModuleId, name: &str) -> bool {
-    phalcom_native_meta::UNIVERSE_BINDINGS.iter().any(|binding| {
-        binding.name == name && module_for_native_binding(module_world, binding).is_some_and(|candidate| candidate == module)
-    })
+    phalcom_native_meta::UNIVERSE_BINDINGS
+        .iter()
+        .any(|binding| binding.name == name && module_for_native_binding(module_world, binding).is_some_and(|candidate| candidate == module))
 }
 
 /// Cross-validates the complete reusable V4 contract against independent module
 /// slots, the native binding catalog, metadata roots and the transported
 /// bootstrap schedule. V3 requirement witnesses are intentionally not used as
 /// a source of reusable availability authority.
-fn validate_bootstrap_availability_contract(
-    module_world: &ModuleWorldV5,
-    metadata: &SemanticMetadataBundle,
-) -> Result<(), TeloscArtifactError> {
-    use phalcom_compiler_artifact::module_world::{
-        AvailabilityAuthorityV1 as Authority, AvailabilityProductV1 as Product, AvailabilityTimingV1 as Timing,
-    };
+fn validate_bootstrap_availability_contract(module_world: &ModuleWorldV5, metadata: &SemanticMetadataBundle) -> Result<(), TeloscArtifactError> {
+    use phalcom_compiler_artifact::module_world::{AvailabilityAuthorityV1 as Authority, AvailabilityProductV1 as Product, AvailabilityTimingV1 as Timing};
 
     // Every transported proof must name a product independently justified by
     // one of the canonical authorities.
@@ -916,13 +950,13 @@ fn validate_bootstrap_availability_contract(
             (Authority::FullyInitializedUniverse, Product::SourceInitializedValue, Some(name)) => {
                 module_world.bootstrap_modules.contains(&module) && is_local_global(name)
             }
-            (Authority::FullyInitializedUniverse, Product::MetadataDescriptor, None) => {
-                metadata.module_roots.iter().any(|root| root.module == row.identity)
-            }
+            (Authority::FullyInitializedUniverse, Product::MetadataDescriptor, None) => metadata.module_roots.iter().any(|root| root.module == row.identity),
             _ => false,
         };
         if !justified {
-            return Err(availability_error(format!("bootstrap availability proof has no independent authority: {proof:?}")));
+            return Err(availability_error(format!(
+                "bootstrap availability proof has no independent authority: {proof:?}"
+            )));
         }
     }
 
@@ -934,7 +968,10 @@ fn validate_bootstrap_availability_contract(
             (Product::RuntimeObject, Authority::NativeModuleMaterialization),
         ] {
             if !has_bootstrap_proof(module_world, module, None, product, authority, Timing::BeforeSourceExecution) {
-                return Err(availability_error(format!("bootstrap availability is missing native-floor module proof for {:?}", row.identity)));
+                return Err(availability_error(format!(
+                    "bootstrap availability is missing native-floor module proof for {:?}",
+                    row.identity
+                )));
             }
         }
         for global in &row.globals {
@@ -965,7 +1002,10 @@ fn validate_bootstrap_availability_contract(
             Authority::NativeBindingCatalog,
             Timing::BeforeSourceExecution,
         ) {
-            return Err(availability_error(format!("bootstrap availability is missing native binding proof for {}", binding.name)));
+            return Err(availability_error(format!(
+                "bootstrap availability is missing native binding proof for {}",
+                binding.name
+            )));
         }
     }
 
@@ -984,7 +1024,10 @@ fn validate_bootstrap_availability_contract(
                 Authority::FullyInitializedUniverse,
                 Timing::AfterBootstrap,
             ) {
-                return Err(availability_error(format!("bootstrap availability is missing post-bootstrap module proof for {:?}", row.identity)));
+                return Err(availability_error(format!(
+                    "bootstrap availability is missing post-bootstrap module proof for {:?}",
+                    row.identity
+                )));
             }
         }
         for global in &row.globals {
@@ -1021,7 +1064,10 @@ fn validate_bootstrap_availability_contract(
             Authority::FullyInitializedUniverse,
             Timing::AfterBootstrap,
         ) {
-            return Err(availability_error(format!("bootstrap availability is missing metadata descriptor proof for {:?}", root.module)));
+            return Err(availability_error(format!(
+                "bootstrap availability is missing metadata descriptor proof for {:?}",
+                root.module
+            )));
         }
     }
 
@@ -1075,9 +1121,7 @@ fn import_bootstrap_availability_contract_with_budget(
             TargetV1::Module { module } => RuntimeRequirementTarget::Module(live_module_id_with_budget(module_world, modules, *module, allocations)?),
             TargetV1::Binding { module, name } => RuntimeRequirementTarget::Binding {
                 module: live_module_id_with_budget(module_world, modules, *module, allocations)?,
-                name: allocations
-                    .boxed_str(name)
-                    .map_err(|error| allocation_error(error, transaction_limit))?,
+                name: allocations.boxed_str(name).map_err(|error| allocation_error(error, transaction_limit))?,
             },
         };
         let product = match wire.product {
@@ -1108,35 +1152,29 @@ fn import_bootstrap_availability_contract_with_budget(
     }
 
     let contract = phalcom_modules::AvailabilityContract::from_canonical_proofs(proofs).map_err(availability_error)?;
-    allocations
-        .arc(contract)
-        .map_err(|error| allocation_error(error, transaction_limit))
+    allocations.arc(contract).map_err(|error| allocation_error(error, transaction_limit))
 }
 
-fn validate_executable_bootstrap_schedule(
-    module_world: &ModuleWorldV5,
-    image: &ExecutableImageV1,
-) -> Result<(), TeloscArtifactError> {
+fn validate_executable_bootstrap_schedule(module_world: &ModuleWorldV5, image: &ExecutableImageV1) -> Result<(), TeloscArtifactError> {
     if module_world.bootstrap_modules.len() != image.bootstrap.eager_modules.len() {
-        return Err(TeloscArtifactError::Executable(
-            "executable eager bootstrap schedule length disagrees with ModuleWorldV4".into(),
+        return Err(TeloscArtifactError::ExecutableInvariant(
+            "executable eager bootstrap schedule length disagrees with ModuleWorldV4",
         ));
     }
     for (module, eager) in module_world.bootstrap_modules.iter().zip(image.bootstrap.eager_modules.iter()) {
         let identity = &module_world
             .modules
             .get(module.0 as usize)
-            .ok_or_else(|| TeloscArtifactError::Executable("ModuleWorldV4 bootstrap module is absent".into()))?
+            .ok_or(TeloscArtifactError::ExecutableInvariant("ModuleWorldV4 bootstrap module is absent"))?
             .identity;
         if identity != &eager.module {
-            return Err(TeloscArtifactError::Executable(
-                "executable eager bootstrap schedule identity/order disagrees with ModuleWorldV4".into(),
+            return Err(TeloscArtifactError::ExecutableInvariant(
+                "executable eager bootstrap schedule identity/order disagrees with ModuleWorldV4",
             ));
         }
     }
     Ok(())
 }
-
 
 /// Universe identity and bootstrap capability policy. Shared ABI and section
 /// provenance checks live in the package-neutral transport staging layer.
@@ -1595,10 +1633,10 @@ mod temporary_loaded_publication_allocation_census {
         assert!(control.formal_image.reader().is_ok());
 
         for boundary in [
-            LoaderTestBoundary::AfterModuleImport,
-            LoaderTestBoundary::AfterSemanticImport,
-            LoaderTestBoundary::AfterQueryImport,
-            LoaderTestBoundary::AfterMetadataValidation,
+            LoaderTestBoundary::ModuleImport,
+            LoaderTestBoundary::SemanticImport,
+            LoaderTestBoundary::QueryImport,
+            LoaderTestBoundary::MetadataValidation,
         ] {
             let failure_guard = LoaderTestFailureGuard::after(boundary);
             let failed = load_universe_telosc_from_bytes(&artifact.bytes, &limits);

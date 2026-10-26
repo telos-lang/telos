@@ -16,6 +16,8 @@ path = "src/main.rs"
 clap = { version = "4.5.41", features = ["derive"] }
 thiserror = "2.0.12"
 phalcom-core = { path = "../phalcom-core" }
+phalcom-diagnostics = { path = "../phalcom-diagnostics" }
+phalcom-semantic = { path = "../phalcom-semantic" }
 phalcom-modules = { path = "../phalcom-modules" }
 phalcom-compiler-artifact = { path = "../phalcom-compiler-artifact" }
 phalcom-repl = { path = "../phalcom-repl" }

@@ -261,7 +261,10 @@ fn semantic_world_project_inventory_matches_wire_bytes_and_finds_nested_foreign_
             bindings: vec![],
             coverage: phalcom_compiler_artifact::semantic::world::PhaseEvidenceCoverageV1::Full,
         });
-    world.module_execution_authority.import_phase_products.sort_by(|left, right| left.module.cmp(&right.module));
+    world
+        .module_execution_authority
+        .import_phase_products
+        .sort_by(|left, right| left.module.cmp(&right.module));
 
     let ordinary = world.encode().expect("ordinary semantic world encoding");
     let (with_inventory, projects) = world.encode_with_project_inventory().expect("semantic world encoding with project inventory");
@@ -348,7 +351,10 @@ fn declaration_shell_query_round_trips_nominal_and_alias_product_families() {
         .refresh_portable_structural_fingerprints_v4(&nominal_world)
         .expect("nominal shell portable fingerprints");
     nominal_image
-        .validate_product_references(&phalcom_compiler_artifact::module_world_v5::ModuleWorldV5::from(sample_module_world()), &nominal_world)
+        .validate_product_references(
+            &phalcom_compiler_artifact::module_world_v5::ModuleWorldV5::from(sample_module_world()),
+            &nominal_world,
+        )
         .expect("nominal shell row owner");
     nominal_image
         .validate_portable_structural_fingerprints_v4(&nominal_world)
@@ -362,7 +368,10 @@ fn declaration_shell_query_round_trips_nominal_and_alias_product_families() {
     nominal_wrong_family.supported_roots[0].product.family = PortableQueryProductFamilyV1::TypeAlias;
     assert!(
         nominal_wrong_family
-            .validate_product_references(&phalcom_compiler_artifact::module_world_v5::ModuleWorldV5::from(sample_module_world()), &nominal_world)
+            .validate_product_references(
+                &phalcom_compiler_artifact::module_world_v5::ModuleWorldV5::from(sample_module_world()),
+                &nominal_world
+            )
             .is_err()
     );
 
@@ -387,7 +396,10 @@ fn declaration_shell_query_round_trips_nominal_and_alias_product_families() {
         .refresh_portable_structural_fingerprints_v4(&alias_world)
         .expect("alias shell and dependency portable fingerprints");
     alias_image
-        .validate_product_references(&phalcom_compiler_artifact::module_world_v5::ModuleWorldV5::from(sample_module_world()), &alias_world)
+        .validate_product_references(
+            &phalcom_compiler_artifact::module_world_v5::ModuleWorldV5::from(sample_module_world()),
+            &alias_world,
+        )
         .expect("alias shell row owner");
     alias_image
         .validate_portable_structural_fingerprints_v4(&alias_world)
@@ -417,13 +429,27 @@ fn declaration_shell_query_round_trips_nominal_and_alias_product_families() {
 
     let mut wrong_index = alias_image.clone();
     wrong_index.supported_roots[0].product.row_index = u32::MAX;
-    assert!(wrong_index.validate_product_references(&phalcom_compiler_artifact::module_world_v5::ModuleWorldV5::from(sample_module_world()), &alias_world).is_err());
+    assert!(
+        wrong_index
+            .validate_product_references(
+                &phalcom_compiler_artifact::module_world_v5::ModuleWorldV5::from(sample_module_world()),
+                &alias_world
+            )
+            .is_err()
+    );
     let mut wrong_owner = alias_image;
     wrong_owner.supported_roots[0].key.owner = PortableQueryOwnerKeyV1::Declaration(StableDeclarationRef {
         module: alias_world.structural_contracts.type_aliases[alias_index].declaration.module.clone(),
         path: vec!["Different".into()].into_boxed_slice(),
     });
-    assert!(wrong_owner.validate_product_references(&phalcom_compiler_artifact::module_world_v5::ModuleWorldV5::from(sample_module_world()), &alias_world).is_err());
+    assert!(
+        wrong_owner
+            .validate_product_references(
+                &phalcom_compiler_artifact::module_world_v5::ModuleWorldV5::from(sample_module_world()),
+                &alias_world
+            )
+            .is_err()
+    );
 
     // A valid logical query may not select the nominal table when only an
     // alias row exists for its owner.
@@ -431,7 +457,14 @@ fn declaration_shell_query_round_trips_nominal_and_alias_product_families() {
         alias_world.structural_contracts.type_aliases[alias_index].declaration.clone(),
         PortableQueryProductFamilyV1::NominalDeclarationShell,
     );
-    assert!(wrong_family.validate_product_references(&phalcom_compiler_artifact::module_world_v5::ModuleWorldV5::from(sample_module_world()), &alias_world).is_err());
+    assert!(
+        wrong_family
+            .validate_product_references(
+                &phalcom_compiler_artifact::module_world_v5::ModuleWorldV5::from(sample_module_world()),
+                &alias_world
+            )
+            .is_err()
+    );
 
     let mut ambiguous_world = alias_world;
     let ambiguous_owner = ambiguous_world.structural_contracts.type_aliases[alias_index].declaration.clone();
@@ -441,7 +474,14 @@ fn declaration_shell_query_round_trips_nominal_and_alias_product_families() {
         ambiguous_world.structural_contracts.type_aliases[alias_index].declaration.clone(),
         PortableQueryProductFamilyV1::TypeAlias,
     );
-    assert!(ambiguous_query.validate_product_references(&phalcom_compiler_artifact::module_world_v5::ModuleWorldV5::from(sample_module_world()), &ambiguous_world).is_err());
+    assert!(
+        ambiguous_query
+            .validate_product_references(
+                &phalcom_compiler_artifact::module_world_v5::ModuleWorldV5::from(sample_module_world()),
+                &ambiguous_world
+            )
+            .is_err()
+    );
 }
 
 fn sample_payload() -> CompilerArtifactPayload {
@@ -531,8 +571,8 @@ fn runtime_requirement() -> phalcom_compiler_artifact::semantic::world::RuntimeD
 #[test]
 fn metadata_type_owner_availability_requires_its_persisted_runtime_requirement() {
     use phalcom_compiler_artifact::semantic::world::{
-        RuntimeDependencyReasonV1, RuntimeDependencyRequirementV1, RuntimeRequirementProducerV1, RuntimeRequirementProductV1,
-        RuntimeRequirementProvenanceV1, RuntimeRequirementTargetV1, RuntimeRequirementTimingV1,
+        RuntimeDependencyReasonV1, RuntimeDependencyRequirementV1, RuntimeRequirementProducerV1, RuntimeRequirementProductV1, RuntimeRequirementProvenanceV1,
+        RuntimeRequirementTargetV1, RuntimeRequirementTimingV1,
     };
 
     let modules = sample_module_world();
@@ -577,8 +617,8 @@ fn metadata_type_owner_availability_requires_its_persisted_runtime_requirement()
     );
     let module_bytes = module_world.encode().expect("finalized module world encodes");
     let mut budget = AllocationBudget::new(1024 * 1024);
-    let restored_module = ModuleWorldV3::decode_with_allocation_budget(&module_bytes, &ValidationLimits::default(), &mut budget)
-        .expect("finalized module world round-trips");
+    let restored_module =
+        ModuleWorldV3::decode_with_allocation_budget(&module_bytes, &ValidationLimits::default(), &mut budget).expect("finalized module world round-trips");
     assert_eq!(restored_module, module_world);
     restored_module
         .validate_execution_authority(&restored_semantic.module_execution_authority)
@@ -587,7 +627,10 @@ fn metadata_type_owner_availability_requires_its_persisted_runtime_requirement()
     let mut missing_authority = restored_semantic.module_execution_authority.clone();
     missing_authority.runtime_requirements.clear();
     let error = restored_module.validate_execution_authority(&missing_authority).unwrap_err();
-    assert!(error.to_string().contains("availability witness has no matching runtime requirement"), "{error}");
+    assert!(
+        error.to_string().contains("availability witness has no matching runtime requirement"),
+        "{error}"
+    );
 }
 
 fn assert_v4_validation_matches_projected_v3(world: &SemanticWorldV4, case: &str, expected_valid: bool) {

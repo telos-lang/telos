@@ -181,22 +181,26 @@ impl<'a> EditorSemanticQuery<'a> {
 
     /// Returns documentation for a callable by canonical callable identity.
     pub fn callable_documentation(&self, callable: &CallableId) -> Option<&'a crate::documentation::DocumentationRecord> {
-        self.snapshot.documentation_of(&crate::documentation::DocumentationOwnerId::Callable(callable.clone()))
+        self.snapshot
+            .documentation_of(&crate::documentation::DocumentationOwnerId::Callable(callable.clone()))
     }
 
     /// Returns documentation for a declaration by canonical declaration identity.
     pub fn declaration_documentation(&self, declaration: &DeclarationId) -> Option<&'a crate::documentation::DocumentationRecord> {
-        self.snapshot.documentation_of(&crate::documentation::DocumentationOwnerId::Declaration(declaration.clone()))
+        self.snapshot
+            .documentation_of(&crate::documentation::DocumentationOwnerId::Declaration(declaration.clone()))
     }
 
     /// Returns documentation for a module by canonical module identity.
     pub fn module_documentation(&self, module: &ModuleId) -> Option<&'a crate::documentation::DocumentationRecord> {
-        self.snapshot.documentation_of(&crate::documentation::DocumentationOwnerId::Module(module.clone()))
+        self.snapshot
+            .documentation_of(&crate::documentation::DocumentationOwnerId::Module(module.clone()))
     }
 
     /// Returns documentation for a field by canonical field identity.
     pub fn field_documentation(&self, field: &FieldId) -> Option<&'a crate::documentation::DocumentationRecord> {
-        self.snapshot.documentation_of(&crate::documentation::DocumentationOwnerId::Field(field.clone()))
+        self.snapshot
+            .documentation_of(&crate::documentation::DocumentationOwnerId::Field(field.clone()))
     }
 
     /// Returns documentation for a target by semantic target identity.

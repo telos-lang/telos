@@ -2786,8 +2786,8 @@ pub fn resolve_conformance_evidence_with_surfaces(
         exact_target: target,
         exact_trait_ref: head.exact_trait_ref.clone(),
         impl_environment: environment,
-        requirement_views: requirement_views.into(),
-        requirements: requirements.into(),
+        requirement_views,
+        requirements,
         associated_types,
         trait_header_contract,
         trait_header_conformance_proofs: None,
@@ -2850,7 +2850,7 @@ pub(crate) fn specialize_conformance_target_type(
 ) -> TypeId {
     let mut environment = TypeEnvironment::new();
     for (&parameter, &binding) in impl_bindings {
-        environment.bind_param(parameter, binding);
+        environment.bind_param(parameter, binding).expect("new type environment is mutable");
     }
     bind_target_declaration_parameters(store, declarations, target, &mut environment);
     crate::types::environment::TypeView::new(ty, environment).materialize(store)
@@ -2866,7 +2866,7 @@ fn conformance_environment(
 ) -> TypeEnvironment {
     let mut environment = TypeEnvironment::new();
     for (&parameter, &binding) in impl_bindings {
-        environment.bind_param(parameter, binding);
+        environment.bind_param(parameter, binding).expect("new type environment is mutable");
     }
     if let Some(declarations) = declarations {
         bind_target_declaration_parameters(store, declarations, target, &mut environment);
@@ -2879,10 +2879,10 @@ fn conformance_environment(
                 let substitution = environment.to_substitution();
                 substitution.apply(store, argument)
             };
-            environment.bind_param(parameter, argument);
+            environment.bind_param(parameter, argument).expect("new type environment is mutable");
         }
     }
-    environment.bind_self(target);
+    environment.bind_self(target).expect("new type environment is mutable");
     environment
 }
 
@@ -2902,7 +2902,9 @@ fn bind_target_declaration_parameters(store: &mut TypeStore, declarations: &Decl
     let substitution = environment.to_substitution();
     for (&parameter, argument) in signature.parameters.iter().zip(arguments.iter()) {
         if let Some(argument) = argument.as_type_id() {
-            environment.bind_param(parameter, substitution.apply(store, argument));
+            environment
+                .bind_param(parameter, substitution.apply(store, argument))
+                .expect("new type environment is mutable");
         }
     }
 }
@@ -2949,13 +2951,17 @@ fn specialize_inherent_applicability(
     let bindings = applicability.bindings.iter().map(|(&parameter, &ty)| (parameter, materialize(ty))).collect();
     let mut specialized_environment = TypeEnvironment::new();
     for (&parameter, &ty) in &applicability.environment.bindings {
-        specialized_environment.bind_param(parameter, materialize(ty));
+        specialized_environment
+            .bind_param(parameter, materialize(ty))
+            .expect("new type environment is mutable");
     }
     for (&parameter, &row) in &applicability.environment.row_bindings {
-        specialized_environment.bind_row(parameter, row);
+        specialized_environment.bind_row(parameter, row).expect("new type environment is mutable");
     }
     if let Some(self_binding) = applicability.environment.self_binding {
-        specialized_environment.bind_self(materialize(self_binding));
+        specialized_environment
+            .bind_self(materialize(self_binding))
+            .expect("new type environment is mutable");
     }
     InherentImplSpecialization {
         impl_id: applicability.impl_id.clone(),
@@ -5100,9 +5106,9 @@ pub fn check_impl_domain_applicability(
 
     let mut env = TypeEnvironment::new();
     for (&p, &t) in &bindings {
-        env.bind_param(p, t);
+        env.bind_param(p, t).expect("new type environment is mutable");
     }
-    env.bind_self(owner_view);
+    env.bind_self(owner_view).expect("new type environment is mutable");
 
     ImplApplicabilityResult::Applicable(InherentImplSpecialization {
         impl_id: domain.impl_id.clone(),
@@ -6475,11 +6481,7 @@ pub fn build_inherent_impl_contribution_with_prepared_target_and_record_keys(
                 let native_catalog_owns = syntax.implementation() == phalcom_common::modifier::ImplementationKind::Native
                     && ctx.declarations.intrinsic_runtime_owner(target_owner.declaration()).is_some()
                     && native_anchor_record.is_none();
-                match enum_root_bodyless_member_policy(
-                    syntax.implementation(),
-                    native_anchor_record.is_some(),
-                    native_catalog_owns,
-                ) {
+                match enum_root_bodyless_member_policy(syntax.implementation(), native_anchor_record.is_some(), native_catalog_owns) {
                     EnumRootBodylessMemberPolicy::Requirement => {
                         if is_class_side {
                             diagnostics.push(SemanticDiagnostic::error_in(

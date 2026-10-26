@@ -10,6 +10,7 @@ phalcom-common = { path = "../phalcom-common" }
 
 [dev-dependencies]
 insta = "1"
+phalcom-type-meta = { path = "../phalcom-type-meta" }
 
 [[bin]]
 name = "c4_migrate"

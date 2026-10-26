@@ -2308,9 +2308,7 @@ impl<'a> CheckingContext<'a> {
     }
 
     fn lexical_types_equivalent(&self, actual: TypeId, expected: TypeId) -> bool {
-        self.generic_evidence
-            .are_types_equivalent(self.store, actual, expected)
-            .is_proven()
+        self.generic_evidence.are_types_equivalent(self.store, actual, expected).is_proven()
     }
 
     pub fn apply_assignability(

@@ -8,11 +8,11 @@
 use phalcom_compiler_artifact::container::TeloscContainerView;
 use phalcom_compiler_artifact::limits::ValidationLimits;
 use phalcom_core::compiler::attributes::CompileMode;
+use phalcom_core::modules::build_full_package_telosc;
 use phalcom_core::modules::canonical_artifact::{
     LoadedUniverseArtifact, build_full_universe_telosc, load_universe_telosc, load_universe_telosc_from_bytes, write_full_universe_telosc,
 };
 use phalcom_core::modules::canonical_universe::canonical_universe_program;
-use phalcom_core::modules::build_full_package_telosc;
 use phalcom_core::toolchain::*;
 use phalcom_modules::{ModuleComponent, ModulePath};
 use std::path::{Path, PathBuf};
@@ -45,7 +45,9 @@ fn full_universe(limits: &ValidationLimits, scratch: &Path) -> Arc<LoadedUnivers
 fn package(root: &Path, name: &str, dependencies: &[&str], files: &[(&str, &str)]) -> PathBuf {
     let directory = root.join(name);
     std::fs::create_dir_all(directory.join("src")).expect("create package source root");
-    let mut manifest = format!("[package]\nname = \"{name}\"\nnamespace = \"{name}\"\nversion = \"0.1.0\"\n[lib]\n[[bin]]\nname = \"{name}\"\nentry = \"{name}.main\"\n\n[dependencies]\n");
+    let mut manifest = format!(
+        "[package]\nname = \"{name}\"\nnamespace = \"{name}\"\nversion = \"0.1.0\"\n[lib]\n[[bin]]\nname = \"{name}\"\nentry = \"{name}.main\"\n\n[dependencies]\n"
+    );
     for dependency in dependencies {
         manifest.push_str(&format!("{dependency} = {{ path = \"{}\" }}\n", root.join(dependency).display()));
     }
@@ -81,7 +83,10 @@ impl Fixture {
             &[],
             &[
                 ("package.ph", "expose .key\nexpose .main\n"),
-                ("key.ph", "class Key {\n  mut _n: Int\n\n  @constructor\n  call(_ n: Int) {\n    _n = n\n  }\n\n  value -> Int { _n }\n}\n\nexport Key\n"),
+                (
+                    "key.ph",
+                    "class Key {\n  mut _n: Int\n\n  @constructor\n  call(_ n: Int) {\n    _n = n\n  }\n\n  value -> Int { _n }\n}\n\nexport Key\n",
+                ),
                 ("main.ph", "System.print(\"keys loaded\")\n"),
             ],
         );
@@ -108,7 +113,10 @@ impl Fixture {
     }
 
     fn keys_digest(&self) -> phalcom_compiler_artifact::digest::ArtifactDigest {
-        TeloscContainerView::parse(&self.keys_bytes, &self.limits).expect("parse keys").header().artifact_digest
+        TeloscContainerView::parse(&self.keys_bytes, &self.limits)
+            .expect("parse keys")
+            .header()
+            .artifact_digest
     }
 
     fn plan(&self, keys_digest: phalcom_compiler_artifact::digest::ArtifactDigest, keys_path: PathBuf) -> ResolvedBuildPlan {
@@ -195,19 +203,25 @@ fn package_state_fingerprints_realized_source_entry() {
     let options = phalcom_core::modules::PackageBuildOptions::default();
     let first = ValidatedBuildPlan::new(plan.clone()).unwrap();
     let first = build_package_artifact_incremental(&first, &fixture.universe, &fixture.limits, &options, &state, false).unwrap();
-    let ProjectInputAuthority::Source(source) = &mut plan.projects[0].input else { panic!("source root") };
+    let ProjectInputAuthority::Source(source) = &mut plan.projects[0].input else {
+        panic!("source root")
+    };
     source.entry = ModulePath::from_components(vec![component("other")]);
     let second = ValidatedBuildPlan::new(plan).unwrap();
     let second = build_package_artifact_incremental(&second, &fixture.universe, &fixture.limits, &options, &state, false).unwrap();
-    assert_ne!(second.disposition, Disposition::Unchanged, "the realized entry is a compilation input even for package-wide requests");
+    assert_ne!(
+        second.disposition,
+        Disposition::Unchanged,
+        "the realized entry is a compilation input even for package-wide requests"
+    );
     assert_ne!(second.generation, first.generation);
     assert!(second.stats.executable_modules_rebuilt > 0);
 }
 
 #[test]
 fn package_container_change_reuses_validated_products() {
-    use phalcom_core::incremental::{Disposition, PackageStateDir};
     use phalcom_compiler_artifact::ArtifactDigest;
+    use phalcom_core::incremental::{Disposition, PackageStateDir};
 
     let fixture = Fixture::new();
     let destination = fixture._scratch.path().join("incremental-app.telosc");
@@ -232,7 +246,11 @@ fn package_container_change_reuses_validated_products() {
     assert_eq!(reassembled.stats.executable_modules_rebuilt, 0);
     assert_eq!(reassembled.stats.executable_modules_reused, initial.stats.executable_modules_rebuilt);
     assert_eq!(std::fs::read(&destination).unwrap(), cold);
-    assert_eq!(std::fs::metadata(&destination).unwrap().modified().unwrap(), modified, "identical reassembled bytes preserve the output file");
+    assert_eq!(
+        std::fs::metadata(&destination).unwrap().modified().unwrap(),
+        modified,
+        "identical reassembled bytes preserve the output file"
+    );
     let unchanged = build_package_artifact_incremental(&plan, &fixture.universe, &fixture.limits, &options, &state_path, false).unwrap();
     assert_eq!(unchanged.disposition, Disposition::Unchanged);
 
@@ -243,11 +261,22 @@ fn package_container_change_reuses_validated_products() {
     header.capabilities &= !phalcom_compiler_artifact::header::TeloscCapabilities::PORTABLE_EXECUTABLE;
     header.section_count -= 1;
     let mut container = phalcom_compiler_artifact::container::TeloscContainerBuilder::new(header);
-    for section in view.directory().iter().filter(|section| section.kind != phalcom_compiler_artifact::section::SectionKind::Executable) {
-        container.add_section(section.kind, section.schema_version, section.flags, view.require_section(section.kind).unwrap().to_vec());
+    for section in view
+        .directory()
+        .iter()
+        .filter(|section| section.kind != phalcom_compiler_artifact::section::SectionKind::Executable)
+    {
+        container.add_section(
+            section.kind,
+            section.schema_version,
+            section.flags,
+            view.require_section(section.kind).unwrap().to_vec(),
+        );
     }
     let compiler_only = container.build().unwrap();
-    let loaded = phalcom_core::modules::load_package_telosc_from_bytes(&compiler_only, &fixture.universe, &[fixture.keys_bytes.clone()], &fixture.limits).unwrap();
+    let loaded =
+        phalcom_core::modules::load_package_telosc_from_bytes(&compiler_only, &fixture.universe, std::slice::from_ref(&fixture.keys_bytes), &fixture.limits)
+            .unwrap();
     assert!(!loaded.is_executable());
     let mut manifest = state.read_manifest(&unchanged.generation).unwrap();
     manifest.artifact_digest = ArtifactDigest::digest(&compiler_only);
@@ -255,7 +284,10 @@ fn package_container_change_reuses_validated_products() {
     state.write_manifest(&manifest).unwrap();
     phalcom_core::incremental::set_failpoint(Some(phalcom_core::incremental::FailPoint::BeforeBuild));
     let failed = build_package_artifact_incremental(&plan, &fixture.universe, &fixture.limits, &options, &state_path, false);
-    assert!(matches!(failed, Err(PlanExecutionError::Incremental(phalcom_core::incremental::BuildError::InjectedCrash(_)))));
+    assert!(matches!(
+        failed,
+        Err(PlanExecutionError::Incremental(phalcom_core::incremental::BuildError::InjectedCrash(_)))
+    ));
     assert_eq!(std::fs::read(&destination).unwrap(), cold, "cache rejection must precede output projection");
     let repaired = build_package_artifact_incremental(&plan, &fixture.universe, &fixture.limits, &options, &state_path, false).unwrap();
     assert!(matches!(repaired.disposition, Disposition::Cold(_)));
@@ -265,17 +297,21 @@ fn package_container_change_reuses_validated_products() {
 #[test]
 fn plan_and_manifest_paths_produce_byte_identical_artifacts() {
     let fixture = Fixture::new();
-    let legacy = build_full_package_telosc(&fixture.app_dir, &fixture.universe, &[fixture.keys_bytes.clone()], &fixture.limits)
+    let legacy = build_full_package_telosc(&fixture.app_dir, &fixture.universe, std::slice::from_ref(&fixture.keys_bytes), &fixture.limits)
         .expect("manifest-driven build")
         .bytes;
 
     let plan = ValidatedBuildPlan::new(fixture.plan(fixture.keys_digest(), fixture.keys_path.clone())).expect("valid plan");
-    let planned = freeze_package_artifact(&plan, &fixture.universe, &fixture.limits).expect("plan-driven build").bytes;
+    let planned = freeze_package_artifact(&plan, &fixture.universe, &fixture.limits)
+        .expect("plan-driven build")
+        .bytes;
     assert_eq!(legacy, planned, "the plan path must not change the artifact");
 
     // Without any Archon.toml the plan path still builds: it never reads one.
     std::fs::remove_file(fixture.app_dir.join("Archon.toml")).expect("remove app manifest");
-    let manifestless = freeze_package_artifact(&plan, &fixture.universe, &fixture.limits).expect("build without a manifest").bytes;
+    let manifestless = freeze_package_artifact(&plan, &fixture.universe, &fixture.limits)
+        .expect("build without a manifest")
+        .bytes;
     assert_eq!(legacy, manifestless);
 }
 
@@ -285,7 +321,7 @@ fn corrupt_or_foreign_artifact_authority_fails_without_source_fallback() {
 
     let wrong_digest = ValidatedBuildPlan::new(fixture.plan(phalcom_compiler_artifact::digest::ArtifactDigest([5; 32]), fixture.keys_path.clone()))
         .expect("structurally valid plan");
-    let error = freeze_package_artifact(&wrong_digest, &fixture.universe, &fixture.limits).err().expect("digest mismatch must fail");
+    let error = freeze_package_artifact(&wrong_digest, &fixture.universe, &fixture.limits).expect_err("digest mismatch must fail");
     assert!(matches!(error, PlanExecutionError::ArtifactDigestMismatch { .. }), "{error}");
 
     let mut corrupt = fixture.keys_bytes.clone();
@@ -294,11 +330,15 @@ fn corrupt_or_foreign_artifact_authority_fails_without_source_fallback() {
     let corrupt_path = fixture.keys_path.with_file_name("keys-corrupt.telosc");
     std::fs::write(&corrupt_path, corrupt).expect("write corrupt artifact");
     let corrupt_plan = ValidatedBuildPlan::new(fixture.plan(fixture.keys_digest(), corrupt_path)).expect("structurally valid plan");
-    let error = freeze_package_artifact(&corrupt_plan, &fixture.universe, &fixture.limits).err().expect("corrupt artifact must fail");
-    assert!(matches!(error, PlanExecutionError::Build(_)), "corrupt bytes must fail validation, not fall back to source: {error}");
+    let error = freeze_package_artifact(&corrupt_plan, &fixture.universe, &fixture.limits).expect_err("corrupt artifact must fail");
+    assert!(
+        matches!(error, PlanExecutionError::Build(_)),
+        "corrupt bytes must fail validation, not fall back to source: {error}"
+    );
 
-    let missing = ValidatedBuildPlan::new(fixture.plan(fixture.keys_digest(), fixture.keys_path.with_file_name("absent.telosc"))).expect("structurally valid plan");
-    let error = freeze_package_artifact(&missing, &fixture.universe, &fixture.limits).err().expect("missing artifact must fail");
+    let missing =
+        ValidatedBuildPlan::new(fixture.plan(fixture.keys_digest(), fixture.keys_path.with_file_name("absent.telosc"))).expect("structurally valid plan");
+    let error = freeze_package_artifact(&missing, &fixture.universe, &fixture.limits).expect_err("missing artifact must fail");
     assert!(matches!(error, PlanExecutionError::ArtifactRead { .. }), "{error}");
 }
 
@@ -310,6 +350,6 @@ fn plan_naming_a_different_universe_is_rejected() {
         universe.digest = phalcom_compiler_artifact::digest::ArtifactDigest([8; 32]);
     }
     let plan = ValidatedBuildPlan::new(plan).expect("structurally valid plan");
-    let error = freeze_package_artifact(&plan, &fixture.universe, &fixture.limits).err().expect("universe mismatch must fail");
+    let error = freeze_package_artifact(&plan, &fixture.universe, &fixture.limits).expect_err("universe mismatch must fail");
     assert!(matches!(error, PlanExecutionError::UniverseDigestMismatch), "{error}");
 }

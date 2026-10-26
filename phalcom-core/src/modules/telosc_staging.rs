@@ -6,12 +6,9 @@
 //! Universe loader's allocation census is not affected by this separation.
 
 use phalcom_compiler_artifact::container::TeloscContainerView;
-use phalcom_compiler_artifact::digest::{
-    ArtifactDigest, DOMAIN_METADATA, DOMAIN_MODULE_WORLD, DOMAIN_QUERY_IMAGE, DOMAIN_SEMANTIC_WORLD,
-};
+use phalcom_compiler_artifact::digest::{ArtifactDigest, DOMAIN_METADATA, DOMAIN_MODULE_WORLD, DOMAIN_QUERY_IMAGE, DOMAIN_SEMANTIC_WORLD};
 use phalcom_compiler_artifact::header::{
-    MODULE_SEMANTIC_ABI_V3, QUERY_FINGERPRINT_ABI_CURRENT, SEMANTIC_ARTIFACT_ABI_V3, STABLE_IDENTITY_SCHEMA_V1,
-    TeloscCapabilities, TeloscHeaderV2,
+    MODULE_SEMANTIC_ABI_V3, QUERY_FINGERPRINT_ABI_CURRENT, SEMANTIC_ARTIFACT_ABI_V3, STABLE_IDENTITY_SCHEMA_V1, TeloscCapabilities, TeloscHeaderV2,
 };
 use phalcom_compiler_artifact::section::SectionKind;
 use phalcom_compiler_artifact::{ArtifactError, ValidationError};
@@ -19,7 +16,7 @@ use phalcom_native_meta::NATIVE_SURFACE_SCHEMA_VERSION;
 use phalcom_type_meta::{SEMANTIC_MODEL_VERSION, TYPE_METADATA_SCHEMA_VERSION};
 
 #[derive(Debug, thiserror::Error)]
-pub(crate) enum TeloscStagingError {
+pub enum TeloscStagingError {
     #[error("artifact validation error: {0}")]
     Artifact(#[from] ArtifactError),
     #[error("capability error: {0}")]
@@ -71,12 +68,20 @@ impl<'a> StagedCompilerSections<'a> {
         let metadata = container
             .require_section(SectionKind::Metadata)
             .map_err(|_| TeloscStagingError::Capability("missing METADATA section"))?;
-        let executable = header.capabilities.contains(TeloscCapabilities::PORTABLE_EXECUTABLE)
+        let executable = header
+            .capabilities
+            .contains(TeloscCapabilities::PORTABLE_EXECUTABLE)
             .then(|| container.require_section(SectionKind::Executable))
             .transpose()
             .map_err(|_| TeloscStagingError::Capability("missing EXECUTABLE section"))?;
         validate_section_provenance(header, module_world, semantic_world, query_image, metadata)?;
-        Ok(Self { module_world, semantic_world, query_image, metadata, executable })
+        Ok(Self {
+            module_world,
+            semantic_world,
+            query_image,
+            metadata,
+            executable,
+        })
     }
 }
 
@@ -89,8 +94,16 @@ pub(crate) fn validate_compiler_header_abi(header: &TeloscHeaderV2) -> Result<()
         ("module_semantic_abi", header.module_semantic_abi, MODULE_SEMANTIC_ABI_V3),
         ("semantic_artifact_abi", header.semantic_artifact_abi, SEMANTIC_ARTIFACT_ABI_V3),
         ("query_fingerprint_abi", header.query_fingerprint_abi, QUERY_FINGERPRINT_ABI_CURRENT),
-        ("native_surface_schema_version", header.native_surface_schema_version, NATIVE_SURFACE_SCHEMA_VERSION),
-        ("type_metadata_schema_version", header.type_metadata_schema_version, TYPE_METADATA_SCHEMA_VERSION),
+        (
+            "native_surface_schema_version",
+            header.native_surface_schema_version,
+            NATIVE_SURFACE_SCHEMA_VERSION,
+        ),
+        (
+            "type_metadata_schema_version",
+            header.type_metadata_schema_version,
+            TYPE_METADATA_SCHEMA_VERSION,
+        ),
     ] {
         if found != expected {
             return Err(ArtifactError::from(ValidationError::IncompatibleAbi { kind, found, expected }).into());
@@ -101,7 +114,8 @@ pub(crate) fn validate_compiler_header_abi(header: &TeloscHeaderV2) -> Result<()
         return Err(ArtifactError::from(ValidationError::NativeCatalogFingerprintMismatch {
             found: header.native_catalog_fingerprint,
             expected: expected_catalog,
-        }).into());
+        })
+        .into());
     }
     Ok(())
 }
@@ -116,21 +130,25 @@ pub(crate) fn validate_section_provenance(
     metadata: &[u8],
 ) -> Result<(), TeloscStagingError> {
     if header.source_digest == ArtifactDigest::ZERO {
-        return Err(ArtifactError::from(ValidationError::IncompatibleWorld(
-            "source provenance digest is missing".into(),
-        )).into());
+        return Err(ArtifactError::from(ValidationError::IncompatibleWorld("source provenance digest is missing".into())).into());
     }
     let expected = [
-        ("interface", header.interface_digest, ArtifactDigest::digest_domain(DOMAIN_MODULE_WORLD, module_world)),
-        ("semantic", header.semantic_digest, ArtifactDigest::digest_domain(DOMAIN_SEMANTIC_WORLD, semantic_world)),
+        (
+            "interface",
+            header.interface_digest,
+            ArtifactDigest::digest_domain(DOMAIN_MODULE_WORLD, module_world),
+        ),
+        (
+            "semantic",
+            header.semantic_digest,
+            ArtifactDigest::digest_domain(DOMAIN_SEMANTIC_WORLD, semantic_world),
+        ),
         ("query", header.query_digest, ArtifactDigest::digest_domain(DOMAIN_QUERY_IMAGE, query_image)),
         ("metadata", header.metadata_digest, ArtifactDigest::digest_domain(DOMAIN_METADATA, metadata)),
     ];
     for (name, found, actual) in expected {
         if found != actual {
-            return Err(ArtifactError::from(ValidationError::IncompatibleWorld(
-                format!("{name} provenance digest mismatch"),
-            )).into());
+            return Err(ArtifactError::from(ValidationError::IncompatibleWorld(format!("{name} provenance digest mismatch"))).into());
         }
     }
     Ok(())

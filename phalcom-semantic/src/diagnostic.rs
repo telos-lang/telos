@@ -677,7 +677,7 @@ impl SemanticDiagnostic {
 
     /// Renders this diagnostic to a formatted ANSI snippet if source text is available.
     pub fn render(&self, source_text: Option<&str>, path: Option<&str>) -> String {
-        use phalcom_diagnostics::snippet::{Label, LabelKind, Snippet};
+        use phalcom_diagnostics::snippet::{Label, LabelKind, LabelRole, Snippet};
         use phalcom_diagnostics::style::RenderConfig;
 
         if let Some(src) = source_text {
@@ -693,7 +693,7 @@ impl SemanticDiagnostic {
                 labels.push(Label {
                     span: label.range,
                     text: &label.message,
-                    kind: LabelKind::Secondary,
+                    kind: LabelKind::Secondary(LabelRole::Supporting),
                 });
             }
 

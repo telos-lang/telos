@@ -607,11 +607,7 @@ fn export_target(target: &OperationalTarget, type_context: &TypeExportContext<'_
     }
 }
 
-fn export_op(
-    node: &OperationalNode,
-    static_context: &StaticExportContext,
-    type_context: &TypeExportContext<'_>,
-) -> Result<OperationalOpV1, ArtifactError> {
+fn export_op(node: &OperationalNode, static_context: &StaticExportContext, type_context: &TypeExportContext<'_>) -> Result<OperationalOpV1, ArtifactError> {
     Ok(match node {
         OperationalNode::Constant(val) => OperationalOpV1::Constant {
             value: static_context.value(*val)?,

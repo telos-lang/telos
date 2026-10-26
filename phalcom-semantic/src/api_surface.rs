@@ -12,11 +12,11 @@ use phalcom_compiler_artifact::presentation::{
 use phalcom_modules::ModuleId;
 
 use crate::declaration_type::{DeclaredTypeFact, DeclaredTypeState};
-use crate::signature::CallableParameterSemantic;
 use crate::dispatch::CallableSignature;
 use crate::documentation::DocumentationOwnerId;
 use crate::enum_semantics::{AlgebraicCasePayloadKind, VariantInfo};
 use crate::identity::DispatchSide;
+use crate::signature::CallableParameterSemantic;
 use crate::snapshot::SemanticSnapshot;
 use crate::types::evidence::TypeKnowledge;
 use crate::types::id::KindId;
@@ -184,7 +184,11 @@ fn format_kind_syntax(kind: KindId, store: &TypeStore) -> String {
             match parameters.as_ref() {
                 [single] if !matches!(store.get_kind(*single), KindData::Arrow { .. }) => format!("{} -> {result}", format_kind_syntax(*single, store)),
                 parameters => {
-                    let parameters = parameters.iter().map(|&parameter| format_kind_syntax(parameter, store)).collect::<Vec<_>>().join(", ");
+                    let parameters = parameters
+                        .iter()
+                        .map(|&parameter| format_kind_syntax(parameter, store))
+                        .collect::<Vec<_>>()
+                        .join(", ");
                     format!("({parameters}) -> {result}")
                 }
             }

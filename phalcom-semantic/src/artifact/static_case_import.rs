@@ -34,6 +34,7 @@ impl ImportedStaticCaseAuthority {
         self.signatures.len()
     }
 
+    #[allow(dead_code, reason = "ARTF001 T4 publishes relocated static case catalogs with the semantic snapshot")]
     pub(crate) fn catalog(&self, id: &StaticDomainDeclarationId) -> Option<&Arc<StaticDomainCaseCatalogProduct>> {
         self.catalogs
             .binary_search_by(|(candidate, _)| candidate.cmp(id))
@@ -41,6 +42,7 @@ impl ImportedStaticCaseAuthority {
             .map(|index| &self.catalogs[index].1)
     }
 
+    #[allow(dead_code, reason = "ARTF001 T4 publishes relocated static case signatures with the semantic snapshot")]
     pub(crate) fn signature(&self, id: &StaticCaseId) -> Option<&Arc<StaticCaseSignatureProduct>> {
         self.signatures
             .binary_search_by(|(candidate, _)| candidate.cmp(id))
@@ -186,7 +188,7 @@ fn source_range(start: u64, end: u64) -> Result<SourceRange, ArtifactError> {
 }
 
 fn reject_duplicate_keys<K: Ord, V>(rows: &[(K, V)], message: &'static str) -> Result<(), ArtifactError> {
-    if rows.windows(2).any(|pair| &pair[0].0 == &pair[1].0) {
+    if rows.windows(2).any(|pair| pair[0].0 == pair[1].0) {
         Err(invalid(message))
     } else {
         Ok(())

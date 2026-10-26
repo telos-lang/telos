@@ -166,14 +166,18 @@ fn executable_decode_budget_is_transactional_at_n_and_n_minus_one() {
 #[test]
 fn executable_decode_rejects_tight_dimensions_oversized_strings_and_truncation() {
     let bytes = image().encode().unwrap();
-    let mut caps = ExecutableImageLimitsV1::default();
-    caps.max_modules = 0;
+    let caps = ExecutableImageLimitsV1 {
+        max_modules: 0,
+        ..Default::default()
+    };
     let mut budget = AllocationBudget::new(4 * 1024 * 1024);
     assert!(ExecutableImageV1::decode(&bytes, &ValidationLimits::default(), &caps, &mut budget).is_err());
     assert_eq!(budget.requested(), 0);
 
-    let mut limits = ValidationLimits::default();
-    limits.max_string_bytes = 2;
+    let limits = ValidationLimits {
+        max_string_bytes: 2,
+        ..Default::default()
+    };
     let mut budget = AllocationBudget::new(4 * 1024 * 1024);
     assert!(ExecutableImageV1::decode(&bytes, &limits, &ExecutableImageLimitsV1::default(), &mut budget).is_err());
     assert_eq!(budget.requested(), 0);
@@ -338,8 +342,10 @@ fn prototype_decoder_applies_string_limit_to_owner_identity() {
     prototype.name.clear();
     prototype.source = SourceMapId(0);
     let bytes = prototype.encode().unwrap();
-    let mut common = ValidationLimits::default();
-    common.max_string_bytes = 8;
+    let common = ValidationLimits {
+        max_string_bytes: 8,
+        ..Default::default()
+    };
     let mut budget = AllocationBudget::new(1024 * 1024);
     assert!(PortablePrototypeV1::decode(&bytes, &common, &ExecutablePrototypeLimitsV1::default(), &mut budget).is_err());
     assert_eq!(budget.requested(), 0);

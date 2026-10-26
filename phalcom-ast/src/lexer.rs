@@ -1543,7 +1543,7 @@ impl Iterator for Lexer<'_> {
 /// symbol literals are correctly ignored as string content.
 pub fn scan_comment_trivia(input: &str) -> Result<Vec<CommentTrivia>, LexicalError> {
     let mut lexer = Lexer::with_comment_capture(input);
-    while let Some(item) = lexer.next() {
+    for item in lexer.by_ref() {
         item?;
     }
     Ok(lexer.into_comments().unwrap_or_default())

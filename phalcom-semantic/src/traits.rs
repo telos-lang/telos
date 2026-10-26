@@ -545,6 +545,11 @@ impl TraitSurfaceTable {
         self.local_len() + self.parent_len()
     }
 
+    /// Whether the visible trait surface contains no contracts.
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
     /// Iterates only workspace-owned trait contracts.
     pub fn iter_local(&self) -> impl Iterator<Item = (&DeclarationId, &Arc<TraitSurface>)> {
         self.entries.iter_local()
@@ -1029,6 +1034,11 @@ impl TraitHeaderTable {
     /// Number of visible canonical and workspace trait headers.
     pub fn len(&self) -> usize {
         self.local_len() + self.parent_len()
+    }
+
+    /// Whether the visible trait header table contains no contracts.
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
     }
 
     /// Iterates only workspace-owned trait headers.

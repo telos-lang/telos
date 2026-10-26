@@ -427,8 +427,5 @@ fn map_normalized_offset(lines: &[RawDocLine], offset: usize) -> usize {
 }
 
 fn map_normalized_range(lines: &[RawDocLine], start: usize, end: usize) -> SourceRange {
-    SourceRange::new(
-        map_normalized_offset(lines, start),
-        map_normalized_offset(lines, end),
-    )
+    SourceRange::new(map_normalized_offset(lines, start), map_normalized_offset(lines, end))
 }

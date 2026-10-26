@@ -2,8 +2,8 @@
 //! into a stable, deduplicated, versioned `SemanticMetadataBundle`.
 
 use super::stable_identity::*;
-use crate::data_semantics::DataSemanticTable;
 use crate::artifact::projection::ArtifactProjectionScope;
+use crate::data_semantics::DataSemanticTable;
 use crate::declaration_type::{DeclaredTypeBasis, DeclaredTypeFact, DeclaredTypeState};
 use crate::declarations::DeclarationTypeTable;
 use crate::enum_semantics::EnumSemanticTable;
@@ -241,9 +241,7 @@ impl<'a> MetadataExporter<'a> {
     }
 
     fn owns_module(&self, module: &phalcom_modules::ModuleId) -> bool {
-        self.package_projection
-            .as_ref()
-            .is_none_or(|(scope, _)| scope.owns_module(module))
+        self.package_projection.as_ref().is_none_or(|(scope, _)| scope.owns_module(module))
     }
 
     fn write_stable_parameter_fingerprint(&self, builder: &mut FingerprintBuilder, parameter: &StableTypeParameterRef) {
@@ -332,11 +330,7 @@ impl<'a> MetadataExporter<'a> {
 
     /// Supplies the exact stable identity authority used by artifact publication.
     pub fn with_identity_context(mut self, context: StableIdentityContext<'a>) -> Self {
-        self.identity_context = Some(if self.query_fingerprints {
-            context.for_query_fingerprints()
-        } else {
-            context
-        });
+        self.identity_context = Some(if self.query_fingerprints { context.for_query_fingerprints() } else { context });
         self
     }
 
@@ -491,11 +485,7 @@ impl<'a> MetadataExporter<'a> {
                 ));
             }
         }
-        if self.package_projection.is_none()
-            && self.algebraic_data.is_none()
-            && self.algebraic_enums.is_none()
-            && self.associated_static_domains.is_none()
-        {
+        if self.package_projection.is_none() && self.algebraic_data.is_none() && self.algebraic_enums.is_none() && self.associated_static_domains.is_none() {
             // A detached TypeStore-only exporter has no workspace snapshot or
             // declaration products to consult. In that standalone mode the
             // store is the complete semantic universe. Snapshot-backed export
@@ -1021,10 +1011,14 @@ impl<'a> MetadataExporter<'a> {
             Variance::Contravariant => VarianceRef::Contravariant,
             Variance::Invariant => VarianceRef::Invariant,
         };
-        let source_span = data.source.as_ref().filter(|_| matches!(self.profile, MetadataProfile::ToolingDebug | MetadataProfile::Proof)).map(|s| SourceSpanRef {
-            start: s.range.start as u32,
-            end: s.range.end as u32,
-        });
+        let source_span = data
+            .source
+            .as_ref()
+            .filter(|_| matches!(self.profile, MetadataProfile::ToolingDebug | MetadataProfile::Proof))
+            .map(|s| SourceSpanRef {
+                start: s.range.start as u32,
+                end: s.range.end as u32,
+            });
         let mode = match data.mode {
             GenericParameterMode::Single => GenericParameterModeRef::Single,
             GenericParameterMode::PositionalPack => GenericParameterModeRef::PositionalPack,
@@ -2449,7 +2443,10 @@ impl<'a> MetadataExporter<'a> {
                 GenericConstraint::Equivalent { left, right } => {
                     let l = self.export_type_term(left)?;
                     let r = self.export_type_term(right)?;
-                    constraint_refs.push(GenericConstraintRef::Equivalent { left: l.min(r), right: l.max(r) });
+                    constraint_refs.push(GenericConstraintRef::Equivalent {
+                        left: l.min(r),
+                        right: l.max(r),
+                    });
                 }
                 GenericConstraint::Conforms { subject, trait_ref } => {
                     let subject = self.export_type_term(subject)?;
@@ -2922,16 +2919,33 @@ mod callable_owner_fingerprint_tests {
     #[test]
     fn canonical_runtime_metadata_parameter_sources_follow_profile() {
         let mut store = TypeStore::new();
-        let parameter = store.intern_type_parameter(crate::types::parameter::TypeParameterData::new(
-            TypeParameterOwner::Declaration(crate::identity::DeclarationId::new(crate::identity::ModuleId::universe_root(), "ProfileOwner".into())),
-            0, "T", KindId::TYPE,
-        ).with_source(crate::diagnostic::SemanticSourceSpan::new(
-            crate::identity::ModuleId::universe_root(), phalcom_common::range::SourceRange::new(7, 8),
-        )));
-        for profile in [MetadataProfile::RuntimeMinimal, MetadataProfile::RuntimePublic, MetadataProfile::ToolingDebug, MetadataProfile::Proof] {
+        let parameter = store.intern_type_parameter(
+            crate::types::parameter::TypeParameterData::new(
+                TypeParameterOwner::Declaration(crate::identity::DeclarationId::new(
+                    crate::identity::ModuleId::universe_root(),
+                    "ProfileOwner".into(),
+                )),
+                0,
+                "T",
+                KindId::TYPE,
+            )
+            .with_source(crate::diagnostic::SemanticSourceSpan::new(
+                crate::identity::ModuleId::universe_root(),
+                phalcom_common::range::SourceRange::new(7, 8),
+            )),
+        );
+        for profile in [
+            MetadataProfile::RuntimeMinimal,
+            MetadataProfile::RuntimePublic,
+            MetadataProfile::ToolingDebug,
+            MetadataProfile::Proof,
+        ] {
             let mut exporter = MetadataExporter::new(&store, None, None, None, profile);
             exporter.export_type_parameter(parameter).unwrap();
-            assert_eq!(exporter.parameters[0].source.is_some(), matches!(profile, MetadataProfile::ToolingDebug | MetadataProfile::Proof));
+            assert_eq!(
+                exporter.parameters[0].source.is_some(),
+                matches!(profile, MetadataProfile::ToolingDebug | MetadataProfile::Proof)
+            );
         }
     }
 
@@ -2949,10 +2963,18 @@ mod callable_owner_fingerprint_tests {
                 (a, store.nominal_type(other.clone()))
             };
             let mut constraints = vec![
-                GenericConstraint::Equivalent { left: TypeTerm::Canonical(if reverse { b } else { a }), right: TypeTerm::Canonical(if reverse { a } else { b }) },
-                GenericConstraint::Subtype { lower: TypeTerm::Canonical(a), upper: TypeTerm::Canonical(b) },
+                GenericConstraint::Equivalent {
+                    left: TypeTerm::Canonical(if reverse { b } else { a }),
+                    right: TypeTerm::Canonical(if reverse { a } else { b }),
+                },
+                GenericConstraint::Subtype {
+                    lower: TypeTerm::Canonical(a),
+                    upper: TypeTerm::Canonical(b),
+                },
             ];
-            if reverse { constraints.reverse(); }
+            if reverse {
+                constraints.reverse();
+            }
             let signature = GenericSignature::with_constraints(TypeParameterOwner::Declaration(owner), Box::new([]), constraints.into_boxed_slice());
             let mut exporter = MetadataExporter::new(&store, None, None, None, MetadataProfile::RuntimePublic);
             exporter.export_type_form(a).unwrap();

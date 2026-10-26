@@ -1,7 +1,7 @@
 //! Compile-time and runtime producer fingerprints identifying compiler implementation stages.
 
 pub mod manifest;
-pub use manifest::{ProducerCrateEntry, ProducerImpact, PRODUCER_INPUTS};
+pub use manifest::{PRODUCER_INPUTS, ProducerCrateEntry, ProducerImpact};
 
 use phalcom_compiler_artifact::digest::{ArtifactDigest, ArtifactHasher};
 use serde::{Deserialize, Serialize};
@@ -86,11 +86,7 @@ pub struct UnclassifiedCrateError {
 
 impl std::fmt::Display for UnclassifiedCrateError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(
-            f,
-            "crate '{}' is not classified in compiler PRODUCER_INPUTS manifest",
-            self.crate_name
-        )
+        write!(f, "crate '{}' is not classified in compiler PRODUCER_INPUTS manifest", self.crate_name)
     }
 }
 
@@ -131,47 +127,30 @@ pub fn family_crates(family: ProducerFamily) -> Vec<&'static str> {
     match family {
         ProducerFamily::Frontend => PRODUCER_INPUTS
             .iter()
-            .filter(|e| {
-                e.impact.contains(ProducerImpact::FRONTEND) && e.impact != ProducerImpact::SHARED
-            })
+            .filter(|e| e.impact.contains(ProducerImpact::FRONTEND) && e.impact != ProducerImpact::SHARED)
             .map(|e| e.name)
             .collect(),
         ProducerFamily::Semantic => PRODUCER_INPUTS
             .iter()
-            .filter(|e| {
-                e.impact.contains(ProducerImpact::SEMANTIC) && e.impact != ProducerImpact::SHARED
-            })
+            .filter(|e| e.impact.contains(ProducerImpact::SEMANTIC) && e.impact != ProducerImpact::SHARED)
             .map(|e| e.name)
             .collect(),
         ProducerFamily::Lowering => PRODUCER_INPUTS
             .iter()
-            .filter(|e| {
-                e.impact.contains(ProducerImpact::LOWERING) && e.impact != ProducerImpact::SHARED
-            })
+            .filter(|e| e.impact.contains(ProducerImpact::LOWERING) && e.impact != ProducerImpact::SHARED)
             .map(|e| e.name)
             .collect(),
         ProducerFamily::Container => PRODUCER_INPUTS
             .iter()
-            .filter(|e| {
-                e.impact.contains(ProducerImpact::CONTAINER) && e.impact != ProducerImpact::SHARED
-            })
+            .filter(|e| e.impact.contains(ProducerImpact::CONTAINER) && e.impact != ProducerImpact::SHARED)
             .map(|e| e.name)
             .collect(),
-        ProducerFamily::Shared => PRODUCER_INPUTS
-            .iter()
-            .filter(|e| e.impact == ProducerImpact::SHARED)
-            .map(|e| e.name)
-            .collect(),
+        ProducerFamily::Shared => PRODUCER_INPUTS.iter().filter(|e| e.impact == ProducerImpact::SHARED).map(|e| e.name).collect(),
     }
 }
 
 /// Computes the producer fingerprint for a set of crates rooted at `workspace_root`.
-pub fn compute_family_digest(
-    workspace_root: &Path,
-    crates: &[&str],
-    cargo_lock: &[u8],
-    rust_toolchain: &[u8],
-) -> ArtifactDigest {
+pub fn compute_family_digest(workspace_root: &Path, crates: &[&str], cargo_lock: &[u8], rust_toolchain: &[u8]) -> ArtifactDigest {
     let mut files = BTreeMap::new();
     for crate_name in crates {
         let crate_dir = workspace_root.join(crate_name);
@@ -246,11 +225,7 @@ fn walk_src(root: &Path, current: &Path, crate_name: &str, files: &mut BTreeMap<
             }
             walk_src(root, &path, crate_name, files);
         } else if path.extension().and_then(|ext| ext.to_str()) == Some("rs") {
-            let rel = path
-                .strip_prefix(root)
-                .unwrap_or(&path)
-                .to_string_lossy()
-                .replace('\\', "/");
+            let rel = path.strip_prefix(root).unwrap_or(&path).to_string_lossy().replace('\\', "/");
             if !is_excluded(&rel) {
                 if let Ok(content) = fs::read(&path) {
                     files.insert(format!("{crate_name}/src/{rel}"), content);
