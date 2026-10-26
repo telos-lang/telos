@@ -5,8 +5,10 @@
 //! compiled Universe.
 
 use phalcom_compiler_artifact::presentation::{
-    DocumentationCoverageV1 as Coverage, DocumentationRetentionV1, PortableDocDirectiveV1, PortableDocExampleModeV1, PortableDocExampleV1,
-    PortableDocMemberSideV1, PortableDocReferenceV1, PortableDocumentationOwnerV1, PortableDocumentationRecordV1, PresentationSectionV1,
+    DocumentationCoverageV1 as Coverage, DocumentationRetentionV1, PortableApiMember, PortableApiRelationship, PortableApiRelationshipKind,
+    PortableApiSignature, PortableApiSignatureToken, PortableApiSymbol, PortableApiSymbolKind, PortableApiTokenKind, PortableApiVisibility,
+    PortableDocDirectiveV1, PortableDocExampleModeV1, PortableDocExampleV1, PortableDocMemberSideV1, PortableDocReferenceV1, PortableDocumentationOwnerV1,
+    PortableDocumentationRecordV1, PresentationSectionV1,
 };
 use phalcom_type_meta::identity::{
     StableCallableOwnerRef, StableCallableRef, StableDeclarationRef, StableDispatchSide, StableFieldRef, StableModuleRef, StableProjectRef, StableVariantRef,
@@ -1158,6 +1160,252 @@ fn bundle_is_independent_of_record_order() {
     for seed in 1..=8 {
         assert_eq!(bundle_of(shuffled(counter_records(), seed)), reference, "seed {seed}");
     }
+}
+
+fn class_symbol(name: &str, superclass: Option<&str>, conformances: &[&str]) -> PortableApiSymbol {
+    PortableApiSymbol {
+        id: format!("shapes.{name}").into(),
+        module: vec!["shapes".into()].into_boxed_slice(),
+        name: name.into(),
+        kind: PortableApiSymbolKind::Class,
+        visibility: PortableApiVisibility::Public,
+        documented: false,
+        signature_id: None,
+        summary: None,
+        body_markdown: None,
+        type_params: Vec::new().into_boxed_slice(),
+        members: Vec::new().into_boxed_slice(),
+        superclass: superclass.map(Into::into),
+        conformances: conformances.iter().map(|c| (*c).into()).collect::<Vec<_>>().into_boxed_slice(),
+    }
+}
+
+#[test]
+fn bundle_derives_inverse_subclass_and_conformer_links() {
+    let trait_symbol = PortableApiSymbol {
+        kind: PortableApiSymbolKind::Trait,
+        ..class_symbol("Shape", None, &[])
+    };
+    let symbols = vec![
+        class_symbol("Base", None, &[]),
+        class_symbol("Derived", Some("shapes.Base"), &["shapes.Shape"]),
+        class_symbol("Circle", None, &["shapes.Shape"]),
+        trait_symbol,
+    ];
+    let relationships = vec![
+        PortableApiRelationship {
+            source: "shapes.Derived".into(),
+            target: "shapes.Base".into(),
+            kind: PortableApiRelationshipKind::Inherits,
+        },
+        PortableApiRelationship {
+            source: "shapes.Derived".into(),
+            target: "shapes.Shape".into(),
+            kind: PortableApiRelationshipKind::ConformsTo,
+        },
+        PortableApiRelationship {
+            source: "shapes.Circle".into(),
+            target: "shapes.Shape".into(),
+            kind: PortableApiRelationshipKind::ConformsTo,
+        },
+    ];
+    let section = PresentationSectionV1::with_api_surface(
+        DocumentationRetentionV1::All,
+        Coverage {
+            documented_symbols: 0,
+            total_symbols: 4,
+        },
+        symbols,
+        Vec::new(),
+        relationships,
+        Vec::new(),
+    );
+    let input = SiteInput {
+        package: PackageLabel {
+            name: "shapes".into(),
+            version: "0.1.0".into(),
+        },
+        section: &section,
+        diagnostics: &[],
+        limits: SiteLimits::default(),
+    };
+
+    let bundle: serde_json::Value = serde_json::from_str(&telos_doc_site::generate_bundle(&input).unwrap().json).unwrap();
+    let symbols = bundle["symbols"].as_array().unwrap();
+    let find = |id: &str| symbols.iter().find(|s| s["id"] == id).unwrap().clone();
+
+    assert_eq!(find("shapes.Base")["subclasses"], serde_json::json!(["shapes.Derived"]));
+    assert_eq!(find("shapes.Derived")["subclasses"], serde_json::json!([]));
+    assert_eq!(find("shapes.Shape")["implementedBy"], serde_json::json!(["shapes.Circle", "shapes.Derived"]));
+    assert_eq!(find("shapes.Circle")["implementedBy"], serde_json::json!([]));
+}
+
+#[test]
+fn bundle_projects_rich_compiler_api_surface() {
+    let sym_class = PortableApiSymbol {
+        id: "counter.Counter".into(),
+        module: vec!["counter".into()].into_boxed_slice(),
+        name: "Counter".into(),
+        kind: PortableApiSymbolKind::Class,
+        visibility: PortableApiVisibility::Public,
+        documented: false,
+        signature_id: Some("sig:counter.Counter".into()),
+        summary: None,
+        body_markdown: None,
+        type_params: vec!["T".into()].into_boxed_slice(),
+        members: vec![PortableApiMember {
+            anchor: "count:instance".into(),
+            name: "count".into(),
+            kind: PortableApiSymbolKind::Method,
+            side: Some(PortableDocMemberSideV1::Instance),
+            signature_id: Some("sig:counter.Counter#count:instance".into()),
+            summary: Some("Returns count.".into()),
+            body_markdown: None,
+        }]
+        .into_boxed_slice(),
+        superclass: Some("core.Object".into()),
+        conformances: vec!["core.Comparable".into()].into_boxed_slice(),
+    };
+
+    let sig_class = PortableApiSignature {
+        id: "sig:counter.Counter".into(),
+        tokens: vec![
+            PortableApiSignatureToken {
+                kind: PortableApiTokenKind::Keyword,
+                text: "class".into(),
+                target: None,
+            },
+            PortableApiSignatureToken {
+                kind: PortableApiTokenKind::Text,
+                text: " ".into(),
+                target: None,
+            },
+            PortableApiSignatureToken {
+                kind: PortableApiTokenKind::Identifier,
+                text: "Counter".into(),
+                target: None,
+            },
+            PortableApiSignatureToken {
+                kind: PortableApiTokenKind::Punctuation,
+                text: "<".into(),
+                target: None,
+            },
+            PortableApiSignatureToken {
+                kind: PortableApiTokenKind::TypeParameter,
+                text: "T".into(),
+                target: None,
+            },
+            PortableApiSignatureToken {
+                kind: PortableApiTokenKind::Punctuation,
+                text: ">".into(),
+                target: None,
+            },
+        ]
+        .into_boxed_slice(),
+    };
+
+    let sig_method = PortableApiSignature {
+        id: "sig:counter.Counter#count:instance".into(),
+        tokens: vec![
+            PortableApiSignatureToken {
+                kind: PortableApiTokenKind::Keyword,
+                text: "fn".into(),
+                target: None,
+            },
+            PortableApiSignatureToken {
+                kind: PortableApiTokenKind::Text,
+                text: " ".into(),
+                target: None,
+            },
+            PortableApiSignatureToken {
+                kind: PortableApiTokenKind::Identifier,
+                text: "count".into(),
+                target: None,
+            },
+            PortableApiSignatureToken {
+                kind: PortableApiTokenKind::Punctuation,
+                text: "() -> ".into(),
+                target: None,
+            },
+            PortableApiSignatureToken {
+                kind: PortableApiTokenKind::Type,
+                text: "Int".into(),
+                target: Some("core.Int".into()),
+            },
+        ]
+        .into_boxed_slice(),
+    };
+
+    let rel_inherits = PortableApiRelationship {
+        source: "counter.Counter".into(),
+        target: "core.Object".into(),
+        kind: PortableApiRelationshipKind::Inherits,
+    };
+
+    let rel_conforms = PortableApiRelationship {
+        source: "counter.Counter".into(),
+        target: "core.Comparable".into(),
+        kind: PortableApiRelationshipKind::ConformsTo,
+    };
+
+    let section = PresentationSectionV1::with_api_surface(
+        DocumentationRetentionV1::All,
+        Coverage {
+            documented_symbols: 1,
+            total_symbols: 2,
+        },
+        vec![sym_class],
+        vec![sig_class, sig_method],
+        vec![rel_inherits, rel_conforms],
+        vec![],
+    );
+
+    let input = SiteInput {
+        package: PackageLabel {
+            name: "counting".into(),
+            version: "0.1.0".into(),
+        },
+        section: &section,
+        diagnostics: &[],
+        limits: SiteLimits::default(),
+    };
+
+    let bundle: serde_json::Value = serde_json::from_str(&telos_doc_site::generate_bundle(&input).unwrap().json).unwrap();
+    assert_eq!(bundle["schema"], 1);
+    assert_eq!(bundle["package"]["name"], "counting");
+    assert_eq!(bundle["coverage"]["documented"], 1);
+    assert_eq!(bundle["coverage"]["total"], 2);
+
+    let symbols = bundle["symbols"].as_array().unwrap();
+    let counter = symbols.iter().find(|s| s["id"] == "counter.Counter").unwrap();
+    assert_eq!(counter["kind"], "class");
+    assert_eq!(counter["typeParams"].as_array().unwrap(), &vec![serde_json::json!("T")]);
+    assert_eq!(counter["superclass"], "core.Object");
+    assert_eq!(counter["conformances"].as_array().unwrap(), &vec![serde_json::json!("core.Comparable")]);
+
+    // Check signature tokens
+    let tokens = counter["signature"].as_array().unwrap();
+    assert_eq!(tokens[0]["kind"], "keyword");
+    assert_eq!(tokens[0]["text"], "class");
+    assert_eq!(tokens[4]["kind"], "typeParameter");
+    assert_eq!(tokens[4]["text"], "T");
+
+    // Check members
+    let members = counter["members"].as_array().unwrap();
+    assert_eq!(members.len(), 1);
+    assert_eq!(members[0]["name"], "count");
+    assert_eq!(members[0]["group"], "methods");
+    assert_eq!(members[0]["kind"], "method");
+    let method_tokens = members[0]["signature"].as_array().unwrap();
+    assert_eq!(method_tokens.last().unwrap()["target"], "core.Int");
+
+    // Check relationships
+    let relationships = counter["relationships"].as_array().unwrap();
+    assert_eq!(relationships.len(), 2);
+    assert_eq!(relationships[0]["kind"], "inherits");
+    assert_eq!(relationships[0]["target"], "core.Object");
+    assert_eq!(relationships[1]["kind"], "conformsTo");
+    assert_eq!(relationships[1]["target"], "core.Comparable");
 }
 
 // ---- ARTF004.C1.P2.T3: search UI -------------------------------------------

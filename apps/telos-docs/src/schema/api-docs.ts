@@ -5,17 +5,29 @@ export const SUPPORTED_SCHEMA = 1;
 
 /** One semantic span of a signature. A `target` is a symbol id when the type resolves. */
 export const spanSchema = z.object({
-  kind: z.enum(["keyword", "identifier", "punctuation", "type", "text"]),
+  kind: z.enum([
+    "keyword",
+    "identifier",
+    "punctuation",
+    "type",
+    "typeParameter",
+    "parameter",
+    "constraint",
+    "modifier",
+    "literal",
+    "operator",
+    "text",
+  ]),
   text: z.string(),
   target: z.string().optional(),
 });
 
-export const memberKinds = ["field", "constructor", "method", "operator", "associatedType", "variant", "conformance", "binding", "component", "staticCase", "typeMember"] as const;
+export const memberKinds = ["field", "constructor", "method", "operator", "associatedType", "variant", "conformance", "binding", "component", "staticCase", "typeMember", "property"] as const;
 
 export const memberSchema = z.object({
   /** Stable anchor, unique within the symbol page. */
   anchor: z.string().min(1),
-  group: z.enum(["fields", "constructors", "methods", "operators", "associatedTypes", "variants", "conformances", "bindings", "components", "staticCases", "typeMembers"]),
+  group: z.enum(["fields", "constructors", "methods", "operators", "associatedTypes", "variants", "conformances", "bindings", "components", "staticCases", "typeMembers", "properties"]),
   kind: z.enum(memberKinds),
   side: z.enum(["instance", "class"]).optional(),
   name: z.string().min(1),
@@ -27,13 +39,27 @@ export const memberSchema = z.object({
   deprecated: z.string().optional(),
 });
 
+export const relationshipSchema = z.object({
+  source: z.string(),
+  target: z.string(),
+  kind: z.enum([
+    "contains",
+    "inherits",
+    "conformsTo",
+    "refines",
+    "requires",
+    "implements",
+    "overrides",
+  ]),
+});
+
 export const symbolSchema = z.object({
   id: z.string().min(1),
   /** Module path segments, empty for the root module. */
   module: z.array(z.string()),
   name: z.string().min(1),
-  /** `declaration` is what PRESENTATION records can say: they do not retain the declaration form. */
-  kind: z.enum(["declaration", "class", "trait", "data", "enum", "alias", "function", "constant"]),
+  /** Canonical declaration forms and kinds. */
+  kind: z.enum(["declaration", "class", "trait", "data", "enum", "alias", "function", "constant", "typeAlias", "module", "property", "method"]),
   typeParams: z.array(z.string()).default([]),
   signature: z.array(spanSchema),
   summary: z.string().default(""),
@@ -43,6 +69,11 @@ export const symbolSchema = z.object({
   examples: z.array(z.object({ title: z.string().optional(), code: z.string() })).default([]),
   seeAlso: z.array(z.object({ label: z.string(), target: z.string().optional(), url: z.string().optional() })).default([]),
   source: z.object({ path: z.string(), line: z.number().int().positive() }).optional(),
+  superclass: z.string().optional(),
+  conformances: z.array(z.string()).default([]),
+  subclasses: z.array(z.string()).default([]),
+  implementedBy: z.array(z.string()).default([]),
+  relationships: z.array(relationshipSchema).default([]),
 });
 
 export const moduleSchema = z.object({
@@ -62,10 +93,12 @@ export const apiDocBundleSchema = z.object({
   coverage: z.object({ documented: z.number().int().nonnegative(), total: z.number().int().nonnegative() }),
   modules: z.array(moduleSchema),
   symbols: z.array(symbolSchema),
+  relationships: z.array(relationshipSchema).default([]),
 });
 
 export type Span = z.infer<typeof spanSchema>;
 export type Member = z.infer<typeof memberSchema>;
+export type Relationship = z.infer<typeof relationshipSchema>;
 export type ApiSymbol = z.infer<typeof symbolSchema>;
 export type ApiModule = z.infer<typeof moduleSchema>;
 export type ApiDocBundle = z.infer<typeof apiDocBundleSchema>;
@@ -83,7 +116,7 @@ export const documentationCollectionSchema = z.object({
 export type DocumentationCollection = z.infer<typeof documentationCollectionSchema>;
 
 /** Parses untrusted JSON; fails loudly with the schema versions when they differ. */
-export function parseBundle(input: unknown): ApiDocBundle {
+export function parseBundle(input: unknown, knownIds?: Set<string>): ApiDocBundle {
   const version = (input as { schema?: unknown } | null)?.schema;
   if (version !== SUPPORTED_SCHEMA) {
     throw new Error(`expected ApiDocBundle schema ${SUPPORTED_SCHEMA}, received schema ${String(version)}`);
@@ -100,7 +133,18 @@ export function parseBundle(input: unknown): ApiDocBundle {
     }
   }
   const check = (spans: Span[], where: string) => {
-    for (const span of spans) if (span.target && !ids.has(span.target)) throw new Error(`${where}: unknown link target ${span.target}`);
+    for (const span of spans) {
+      if (span.target && !ids.has(span.target)) {
+        if (knownIds) {
+          if (!knownIds.has(span.target)) {
+            // Degrade gracefully to unlinked text rather than throwing a validation error
+            delete span.target;
+          }
+        } else {
+          throw new Error(`${where}: unknown link target ${span.target}`);
+        }
+      }
+    }
   };
   for (const symbol of bundle.symbols) {
     check(symbol.signature, symbol.id);
@@ -113,8 +157,14 @@ export function parseBundle(input: unknown): ApiDocBundle {
 export function parseCollection(input: unknown): DocumentationCollection {
   const collection = documentationCollectionSchema.parse(input);
   const identities = new Set<string>();
+  const allIds = new Set<string>();
   for (const bundle of collection.packages) {
-    parseBundle(bundle);
+    for (const symbol of bundle.symbols) {
+      allIds.add(symbol.id);
+    }
+  }
+  for (const bundle of collection.packages) {
+    parseBundle(bundle, allIds);
     const identity = `${bundle.package.name}@${bundle.package.version}`;
     if (identities.has(identity)) throw new Error(`duplicate package ${identity}`);
     identities.add(identity);

@@ -7,6 +7,12 @@ const spanClass: Record<Span["kind"], string> = {
   identifier: "text-foreground font-medium",
   punctuation: "text-muted-foreground",
   type: "text-api-type",
+  typeParameter: "text-api-alias italic",
+  parameter: "text-foreground",
+  constraint: "text-api-type font-medium",
+  modifier: "text-api-constant font-medium",
+  literal: "text-api-constant",
+  operator: "text-api-function font-medium",
   text: "",
 };
 

@@ -17,10 +17,10 @@ use phalcom_compiler_artifact::query::QUERY_IMAGE_SCHEMA_V4;
 use phalcom_compiler_artifact::section::{SectionFlags, SectionKind};
 use phalcom_compiler_artifact::semantic::world::SEMANTIC_WORLD_SCHEMA_V4;
 use phalcom_modules::compiler_artifact::project_package_module_world_v5;
-use phalcom_semantic::artifact::export::{export_query_image_v4_scoped, export_semantic_world_v4_scoped};
 use phalcom_semantic::artifact::documentation::{owner_declaration_name, owner_module, project_documentation_records};
+use phalcom_semantic::artifact::export::{export_query_image_v4_scoped, export_semantic_world_v4_scoped};
 use phalcom_semantic::artifact::projection::ArtifactSemanticProjection;
-use phalcom_semantic::documentation::{DocumentationOwnerId, documentable_owners};
+use phalcom_semantic::documentation::DocumentationOwnerId;
 use phalcom_semantic::metadata::stable_identity::{StableIdentityContext, to_stable_module_with_context};
 use phalcom_semantic::static_value::StaticExportContext;
 use phalcom_semantic::types::store::artifact::TypeExportContext;
@@ -287,21 +287,29 @@ pub fn project_documentation_section(
     };
 
     let records = project_documentation_records(&image.documentation, identity_context, &keep);
-    let source_index = image.snapshot.source_index();
-    let total_symbols = image
-        .scope
-        .owned_modules()
-        .into_iter()
-        .flatten()
-        .filter_map(|module| source_index.module(module))
-        .flat_map(|module| documentable_owners(&module.structure))
-        .filter(|owner| keep(owner))
-        .count();
+    let owned_modules: Vec<phalcom_modules::ModuleId> = match image.scope.owned_modules() {
+        Some(set) => set.iter().cloned().collect(),
+        None => image.sources.keys().cloned().collect(),
+    };
+    let is_exported = |mod_id: &phalcom_modules::ModuleId, name: &str| -> bool {
+        exported
+            .get(&to_stable_module_with_context(mod_id, identity_context))
+            .is_some_and(|names| names.contains(name))
+    };
+    let api_surface = phalcom_semantic::api_surface::build_api_surface(&image.snapshot, &owned_modules, retention, &is_exported);
+    let total_symbols = api_surface.total_eligible;
     let coverage = DocumentationCoverageV1 {
         documented_symbols: u32::try_from(records.len()).map_err(|_| incomplete("documentation record count exceeds u32"))?,
         total_symbols: u32::try_from(total_symbols.max(records.len())).map_err(|_| incomplete("documentable symbol count exceeds u32"))?,
     };
-    Ok(Some(PresentationSectionV1::new(retention, coverage, records)))
+    Ok(Some(PresentationSectionV1::with_api_surface(
+        retention,
+        coverage,
+        api_surface.symbols,
+        api_surface.signatures,
+        api_surface.relationships,
+        records,
+    )))
 }
 
 fn build_container(

@@ -39,6 +39,69 @@ function SymbolPage() {
           {symbol.deprecated && <Badge variant="warning">deprecated</Badge>}
         </div>
         <h1 className="mt-2 font-mono text-3xl font-semibold tracking-tight">{symbol.name}</h1>
+        {symbol.superclass && (
+          <div className="mt-1 text-sm text-muted-foreground">
+            Extends:{" "}
+            {symbolsById.has(symbol.superclass) ? (
+              <Link to="/api/$symbol" params={{ symbol: symbol.superclass }} className="font-mono text-primary hover:underline">
+                {symbol.superclass}
+              </Link>
+            ) : (
+              <span className="font-mono text-foreground">{symbol.superclass}</span>
+            )}
+          </div>
+        )}
+        {symbol.conformances && symbol.conformances.length > 0 && (
+          <div className="mt-1 text-sm text-muted-foreground">
+            Conforms to:{" "}
+            {symbol.conformances.map((c, i) => (
+              <span key={c}>
+                {i > 0 && ", "}
+                {symbolsById.has(c) ? (
+                  <Link to="/api/$symbol" params={{ symbol: c }} className="font-mono text-primary hover:underline">
+                    {c}
+                  </Link>
+                ) : (
+                  <span className="font-mono text-foreground">{c}</span>
+                )}
+              </span>
+            ))}
+          </div>
+        )}
+        {symbol.subclasses.length > 0 && (
+          <div className="mt-1 text-sm text-muted-foreground">
+            Subclasses:{" "}
+            {symbol.subclasses.map((c, i) => (
+              <span key={c}>
+                {i > 0 && ", "}
+                {symbolsById.has(c) ? (
+                  <Link to="/api/$symbol" params={{ symbol: c }} className="font-mono text-primary hover:underline">
+                    {c}
+                  </Link>
+                ) : (
+                  <span className="font-mono text-foreground">{c}</span>
+                )}
+              </span>
+            ))}
+          </div>
+        )}
+        {symbol.implementedBy.length > 0 && (
+          <div className="mt-1 text-sm text-muted-foreground">
+            Implemented by:{" "}
+            {symbol.implementedBy.map((c, i) => (
+              <span key={c}>
+                {i > 0 && ", "}
+                {symbolsById.has(c) ? (
+                  <Link to="/api/$symbol" params={{ symbol: c }} className="font-mono text-primary hover:underline">
+                    {c}
+                  </Link>
+                ) : (
+                  <span className="font-mono text-foreground">{c}</span>
+                )}
+              </span>
+            ))}
+          </div>
+        )}
         <div className="mt-3 rounded-lg border bg-muted/50 px-4 py-3"><ApiSignature signature={symbol.signature} /></div>
         <section id="overview" className="mt-5">
           {symbol.deprecated && <p className="mb-3 text-sm text-amber-700 dark:text-amber-300">Deprecated: {symbol.deprecated}</p>}

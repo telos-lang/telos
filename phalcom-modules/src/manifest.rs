@@ -17,6 +17,7 @@
 
 use crate::error::ProjectError;
 use crate::identity::{ModuleComponent, ModulePath};
+use phalcom_common::identity::BUILTIN_UNIVERSE;
 use semver::{Version, VersionReq};
 use serde::Deserialize;
 use std::collections::BTreeMap;
@@ -33,6 +34,17 @@ pub const SOURCE_DIRECTORY: &str = "src";
 
 /// Namespaces that name compiler-owned import roots.
 const RESERVED_NAMESPACES: [&str; 3] = ["core", "universe", "std"];
+
+/// Authority level under which a manifest is parsed and validated.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ManifestAuthority {
+    /// Normal package. Reserved namespaces (`core`, `universe`, `std`) are strictly rejected.
+    #[default]
+    Ordinary,
+    /// Compiler-owned built-in package authorized by compiler/toolchain infrastructure.
+    /// Only matching `BUILTIN_UNIVERSE` identity may claim `namespace = "universe"`.
+    CompilerBuiltin,
+}
 
 /// Why a manifest is not a valid package declaration.
 #[derive(Clone, Debug, Error, PartialEq, Eq)]
@@ -443,14 +455,27 @@ struct RawDependencyTable {
 }
 
 impl Manifest {
-    /// Parses and validates manifest `text`.
+    /// Parses and validates manifest `text` under ordinary package authority.
     ///
     /// # Errors
     ///
     /// Returns the first violated rule, naming the manifest field.
     pub fn parse(text: &str) -> Result<Self, ManifestError> {
+        Self::parse_with_authority(text, ManifestAuthority::Ordinary)
+    }
+
+    /// Parses and validates manifest `text` under the specified [`ManifestAuthority`].
+    ///
+    /// When `authority` is [`ManifestAuthority::CompilerBuiltin`], the canonical
+    /// `universe` package identity matching [`BUILTIN_UNIVERSE`] is authorized
+    /// to claim the reserved `universe` namespace.
+    ///
+    /// # Errors
+    ///
+    /// Returns the first violated rule, naming the manifest field.
+    pub fn parse_with_authority(text: &str, authority: ManifestAuthority) -> Result<Self, ManifestError> {
         let raw: RawManifest = toml::from_str(text).map_err(|error| ManifestError::Syntax(error.message().to_owned()))?;
-        let package = validate_package(raw.package.ok_or(ManifestError::Missing("[package]"))?)?;
+        let package = validate_package(raw.package.ok_or(ManifestError::Missing("[package]"))?, authority)?;
         let lib = raw.lib.map(|lib| validate_lib(lib, &package)).transpose()?;
         let bins = validate_targets("bin", TargetKind::Bin, raw.bin)?;
         let tests = validate_targets("test", TargetKind::Test, raw.test)?;
@@ -525,15 +550,25 @@ impl Manifest {
         })
     }
 
-    /// Reads and validates the manifest at `path`.
+    /// Reads and validates the manifest at `path` under ordinary package authority.
     ///
     /// # Errors
     ///
     /// Fails when the file cannot be read or is not a valid manifest.
     pub fn load_file(path: impl AsRef<Path>) -> Result<Self, ProjectError> {
         let path = path.as_ref();
+        Self::load_file_with_authority(path, manifest_authority_for(path))
+    }
+
+    /// Reads and validates the manifest at `path` under the specified [`ManifestAuthority`].
+    ///
+    /// # Errors
+    ///
+    /// Fails when the file cannot be read or is not a valid manifest.
+    pub fn load_file_with_authority(path: impl AsRef<Path>, authority: ManifestAuthority) -> Result<Self, ProjectError> {
+        let path = path.as_ref();
         let text = std::fs::read_to_string(path).map_err(|error| ProjectError::InvalidProjectManifest(format!("Failed to read {}: {error}", path.display())))?;
-        Self::parse(&text).map_err(|error| ProjectError::InvalidProjectManifest(format!("{}: {error}", path.display())))
+        Self::parse_with_authority(&text, authority).map_err(|error| ProjectError::InvalidProjectManifest(format!("{}: {error}", path.display())))
     }
 
     /// The declared targets of one named kind.
@@ -644,13 +679,30 @@ impl Manifest {
     }
 }
 
-fn validate_package(raw: RawPackage) -> Result<PackageDecl, ManifestError> {
+/// Returns the authority under which the manifest at `path` is validated.
+///
+/// Only the manifest of the compiler's own Universe source root is
+/// [`ManifestAuthority::CompilerBuiltin`]. The root is compiler configuration,
+/// so a copy of the Universe package at any other location stays ordinary and
+/// cannot claim the reserved `universe` namespace.
+pub fn manifest_authority_for(path: &Path) -> ManifestAuthority {
+    let Some(builtin_root) = crate::builtin::universe_source_root().parent().and_then(|package| package.canonicalize().ok()) else {
+        return ManifestAuthority::Ordinary;
+    };
+    match path.canonicalize() {
+        Ok(canonical) if canonical == builtin_root.join(MANIFEST_FILE_NAME) => ManifestAuthority::CompilerBuiltin,
+        _ => ManifestAuthority::Ordinary,
+    }
+}
+
+fn validate_package(raw: RawPackage, authority: ManifestAuthority) -> Result<PackageDecl, ManifestError> {
     let name_text = raw.name.ok_or(ManifestError::Missing("package.name"))?;
     let name = PackageName::parse(&name_text).map_err(|error| invalid("package.name", format!("`{name_text}` is not a valid package name: {error}")))?;
     let namespace_text = raw.namespace.ok_or(ManifestError::Missing("package.namespace"))?;
-    let namespace = validate_namespace("package.namespace", &namespace_text)?;
     let version_text = raw.version.ok_or(ManifestError::Missing("package.version"))?;
     let version = Version::parse(&version_text).map_err(|error| invalid("package.version", format!("`{version_text}` is not a semantic version: {error}")))?;
+    let is_authorized_builtin = authority == ManifestAuthority::CompilerBuiltin && BUILTIN_UNIVERSE.matches(&name_text, &namespace_text, &version_text);
+    let namespace = validate_namespace("package.namespace", &namespace_text, is_authorized_builtin)?;
     Ok(PackageDecl {
         name,
         namespace,
@@ -666,9 +718,9 @@ fn validate_package(raw: RawPackage) -> Result<PackageDecl, ManifestError> {
     })
 }
 
-fn validate_namespace(field: &str, text: &str) -> Result<ModuleComponent, ManifestError> {
+fn validate_namespace(field: &str, text: &str, is_authorized_builtin: bool) -> Result<ModuleComponent, ManifestError> {
     let namespace = ModuleComponent::from_identifier(text).map_err(|error| invalid(field, format!("`{text}` is not a valid namespace: {error}")))?;
-    if RESERVED_NAMESPACES.contains(&namespace.as_str()) {
+    if !is_authorized_builtin && RESERVED_NAMESPACES.contains(&namespace.as_str()) {
         return Err(invalid(field, format!("`{namespace}` is a reserved import root")));
     }
     Ok(namespace)
@@ -700,7 +752,7 @@ fn validate_world(
         DevelopmentKind::Examples => "examples.namespace",
         DevelopmentKind::Benches => "benches.namespace",
     }))?;
-    let namespace = validate_namespace(&namespace_field, &namespace_text)?;
+    let namespace = validate_namespace(&namespace_field, &namespace_text, false)?;
     if namespace == package.namespace {
         return Err(invalid(&namespace_field, "a development world cannot share the production namespace"));
     }

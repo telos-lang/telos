@@ -162,7 +162,8 @@ impl ProjectGraph {
             path: canonical.clone(),
             error: error.to_string(),
         })?;
-        let manifest = Manifest::parse(&text).map_err(|error| BuildError::Manifest {
+        let authority = phalcom_modules::manifest_authority_for(&canonical);
+        let manifest = Manifest::parse_with_authority(&text, authority).map_err(|error| BuildError::Manifest {
             path: canonical.clone(),
             error,
         })?;

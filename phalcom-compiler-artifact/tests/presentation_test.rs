@@ -2,8 +2,10 @@
 
 use phalcom_compiler_artifact::limits::ValidationLimits;
 use phalcom_compiler_artifact::presentation::{
-    DocumentationCoverageV1, DocumentationRetentionV1, PortableDocDirectiveV1, PortableDocExampleModeV1, PortableDocExampleV1, PortableDocMemberSideV1,
-    PortableDocReferenceV1, PortableDocumentationOwnerV1, PortableDocumentationRecordV1, PresentationSectionV1,
+    DocumentationCoverageV1, DocumentationRetentionV1, PortableApiMember, PortableApiRelationship, PortableApiRelationshipKind, PortableApiSignature,
+    PortableApiSignatureToken, PortableApiSymbol, PortableApiSymbolKind, PortableApiTokenKind, PortableApiVisibility, PortableDocDirectiveV1,
+    PortableDocExampleModeV1, PortableDocExampleV1, PortableDocMemberSideV1, PortableDocReferenceV1, PortableDocumentationOwnerV1,
+    PortableDocumentationRecordV1, PresentationSectionV1,
 };
 use phalcom_type_meta::allocation::AllocationBudget;
 use phalcom_type_meta::identity::{StableAssociatedStaticDomainDeclarationRef, StableDeclarationRef, StableModuleRef, StableProjectRef, StableStaticDomainDeclarationRef};
@@ -153,4 +155,98 @@ fn rejects_truncated_input() {
     for cut in [1, 5, bytes.len() / 2, bytes.len() - 1] {
         assert!(decode(&bytes[..cut]).is_err(), "cut {cut} decoded");
     }
+}
+
+#[test]
+fn api_surface_round_trips_symbols_signatures_and_relationships() {
+    let symbols = vec![PortableApiSymbol {
+        id: "collections.Vector".into(),
+        module: Box::new(["collections".into()]),
+        name: "Vector".into(),
+        kind: PortableApiSymbolKind::Class,
+        visibility: PortableApiVisibility::Public,
+        documented: true,
+        signature_id: Some("sig:Vector".into()),
+        summary: Some("A persistent indexed vector.".into()),
+        body_markdown: Some("Vectors provide efficient indexing.".into()),
+        type_params: Box::new(["Element".into()]),
+        members: Box::new([PortableApiMember {
+            anchor: "get".into(),
+            name: "get".into(),
+            kind: PortableApiSymbolKind::Method,
+            side: Some(PortableDocMemberSideV1::Instance),
+            signature_id: Some("sig:Vector#get".into()),
+            summary: Some("Returns element at index.".into()),
+            body_markdown: None,
+        }]),
+        superclass: Some("collections.Sequence".into()),
+        conformances: Box::new(["collections.Collection".into()]),
+    }];
+
+    let signatures = vec![PortableApiSignature {
+        id: "sig:Vector".into(),
+        tokens: Box::new([
+            PortableApiSignatureToken {
+                kind: PortableApiTokenKind::Keyword,
+                text: "class".into(),
+                target: None,
+            },
+            PortableApiSignatureToken {
+                kind: PortableApiTokenKind::Identifier,
+                text: "Vector".into(),
+                target: Some("collections.Vector".into()),
+            },
+            PortableApiSignatureToken {
+                kind: PortableApiTokenKind::Punctuation,
+                text: "<".into(),
+                target: None,
+            },
+            PortableApiSignatureToken {
+                kind: PortableApiTokenKind::TypeParameter,
+                text: "Element".into(),
+                target: None,
+            },
+            PortableApiSignatureToken {
+                kind: PortableApiTokenKind::Punctuation,
+                text: ">".into(),
+                target: None,
+            },
+        ]),
+    }];
+
+    let relationships = vec![
+        PortableApiRelationship {
+            source: "collections.Vector".into(),
+            target: "collections.Sequence".into(),
+            kind: PortableApiRelationshipKind::Inherits,
+        },
+        PortableApiRelationship {
+            source: "collections.Vector".into(),
+            target: "collections.Collection".into(),
+            kind: PortableApiRelationshipKind::ConformsTo,
+        },
+    ];
+
+    let section = PresentationSectionV1::with_api_surface(
+        DocumentationRetentionV1::Public,
+        DocumentationCoverageV1 {
+            documented_symbols: 1,
+            total_symbols: 1,
+        },
+        symbols.clone(),
+        signatures.clone(),
+        relationships.clone(),
+        sample_records(),
+    );
+
+    let bytes = section.encode().expect("encode presentation with api surface");
+    let decoded = decode(&bytes).expect("decode presentation with api surface");
+
+    assert_eq!(decoded.retention, DocumentationRetentionV1::Public);
+    assert_eq!(decoded.coverage.documented_symbols, 1);
+    assert_eq!(decoded.coverage.total_symbols, 1);
+    assert_eq!(decoded.symbols, symbols);
+    assert_eq!(decoded.signatures, signatures);
+    assert_eq!(decoded.relationships, relationships);
+    assert_eq!(decoded.records.len(), 4);
 }

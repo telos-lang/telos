@@ -138,6 +138,17 @@ fn doc_build_generates_the_modern_site_in_package_local_state() {
 }
 
 #[test]
+fn doc_no_universe_omits_the_toolchain_universe() {
+    let scratch = tempfile::tempdir().expect("scratch");
+    let manifest = standalone_app(scratch.path());
+    let toolchain = toolchain_with_docsite(scratch.path());
+    assert_eq!(archon(&["doc", "--no-universe", "--manifest-path", path(&manifest), "--toolchain", path(&toolchain)]), 0);
+    let bundles = scratch.path().join("solo/.telos/doc/bundles");
+    assert!(bundles.join("solo-0.1.0.json").is_file());
+    assert!(!bundles.join("universe-0.1.0.json").exists(), "--no-universe leaves Universe out of the collection");
+}
+
+#[test]
 fn doc_dependencies_emits_a_bundle_for_every_resolved_package() {
     let scratch = tempfile::tempdir().expect("scratch");
     let manifest = app_with_path_dependency(scratch.path());

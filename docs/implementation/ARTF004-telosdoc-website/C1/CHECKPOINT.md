@@ -2,8 +2,8 @@
 id: ARTF004.C1
 program: ARTF004
 kind: checkpoint
-status: IN_PROGRESS
-completion: PARTIAL
+status: COMPLETE
+completion: FULL
 verification: FOCUSED_TESTED
 ---
 
@@ -14,14 +14,16 @@ verification: FOCUSED_TESTED
 Deliver `telos doc --format site`: a deterministic, inert, offline static
 documentation site generated from `PRESENTATION` data, first as a correct
 core (P1), then as a usable documentation site with navigation, search,
-dependency documentation, and incremental regeneration (P2).
+dependency documentation, and incremental regeneration (P2), and upgraded
+to a full compiler-backed semantic API documentation system (P3).
 
 ## Plan ledger
 
 | Plan | Status | Completion | Verification | Objective |
 |---|---|---|---|---|
 | [`ARTF004.C1.P1`](ARTF004.C1.P1-site-generator-core.md) | COMPLETE | IMPLEMENTED | FOCUSED_TESTED | `telos-doc-site` crate, placement and routing, inert Markdown, pages, link resolution, CLI format, safe writer, acceptance. |
-| [`ARTF004.C1.P2`](ARTF004.C1.P2-navigation-search-composition.md) | IN_PROGRESS | PARTIAL | FOCUSED_TESTED | Navigation, search, dependency subtrees and cross-package links, highlighting, accessibility, incremental regeneration. T1 (navigation) done; T2–T8 not started. |
+| [`ARTF004.C1.P2`](ARTF004.C1.P2-navigation-search-composition.md) | SUPERSEDED | PARTIAL | FOCUSED_TESTED | Navigation, search, dependency subtrees and cross-package links. T1–T2 completed; remaining unstarted tasks superseded by P3. |
+| [`ARTF004.C1.P3`](ARTF004.C1.P3-telosdoc-2.0-in-place-upgrade.md) | COMPLETE | IMPLEMENTED | FOCUSED_TESTED | In-place upgrade to compiler-backed semantic API documentation: semantic API surface inventory, typed signatures, inheritance and conformances, built-in Universe manifest authority, and modern React explorer. |
 
 ## P2 progress
 

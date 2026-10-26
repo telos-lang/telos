@@ -87,6 +87,9 @@ pub struct DocArgs {
     /// Include every resolved package in the documentation collection.
     #[arg(long, global = true)]
     pub dependencies: bool,
+    /// Do not automatically include the built-in Universe package in documentation.
+    #[arg(long, global = true)]
+    pub no_universe: bool,
 }
 
 /// Documentation operations.
@@ -339,7 +342,17 @@ fn doc_build(args: &DocArgs) -> Result<PathBuf, ArchonError> {
     let mut builder = session.builder();
     let documents = if args.dependencies { builder.document_all()? } else { vec![(package.clone(), version.clone(), builder.document(&target)?)] };
     let mut bundles = Vec::with_capacity(documents.len());
-    for (name, version, documentation) in documents { bundles.push(bundle_json(name, version, documentation)?); }
+    for (name, version, documentation) in documents {
+        bundles.push(bundle_json(name, version, documentation)?);
+    }
+    if !args.no_universe && package != "universe" && !bundles.iter().any(|b| b["package"]["name"] == "universe") {
+        match universe_bundle(&session)? {
+            Some(bundle) => bundles.push(bundle),
+            None => eprintln!(
+                "warning: the toolchain Universe carries no documentation section, so Universe is left out of this site; rebuild the toolchain or pass `--no-universe` to silence this"
+            ),
+        }
+    }
     let bundle = bundles.iter().find(|bundle| bundle["package"]["name"] == package && bundle["package"]["version"] == version).expect("root is documented").clone();
     let root = doc_root(&session, &args.common);
     let bundle_directory = root.join("bundles");
@@ -350,12 +363,38 @@ fn doc_build(args: &DocArgs) -> Result<PathBuf, ArchonError> {
         let path = bundle_directory.join(format!("{name}-{version}.json"));
         std::fs::write(&path, serde_json::to_vec_pretty(entry).expect("JSON")).map_err(|error| ArchonError::Documentation(format!("{}: {error}", path.display())))?;
     }
-    let rendered = if args.dependencies { serde_json::json!({"schema": 1, "defaultPackage": {"name": package, "version": version}, "packages": bundles}) } else { bundle };
+    let rendered = if args.dependencies || bundles.len() > 1 {
+        serde_json::json!({"schema": 1, "defaultPackage": {"name": package, "version": version}, "packages": bundles})
+    } else {
+        bundle
+    };
     let site = root.join("site");
     telos_cli::web_build::build(renderer, &site, &PackageLabel { name: package, version }, &serde_json::to_string(&rendered).expect("JSON"))
         .map_err(|error| ArchonError::Documentation(error.to_string()))?;
     println!("documentation: {}", site.display());
     Ok(site)
+}
+
+/// Loads the selected toolchain's built-in Universe documentation as a bundle.
+///
+/// The bundle comes from the toolchain's compiled artifact, so a documentation
+/// command never recompiles Universe. Returns `None` when the artifact carries
+/// no documentation section; the caller reports that rather than failing the
+/// whole site. Unreadable or malformed artifacts are errors.
+fn universe_bundle(session: &Session) -> Result<Option<serde_json::Value>, ArchonError> {
+    let path = &session.toolchain.universe_authority.path;
+    let bytes = std::fs::read(path).map_err(|error| ArchonError::Documentation(format!("{}: {error}", path.display())))?;
+    let section = phalcom_core::modules::load_artifact_presentation(
+        &bytes,
+        phalcom_core::modules::ArtifactPresentationPolicy::Documentation,
+        &session.toolchain.limits,
+    )
+    .map_err(|error| ArchonError::Documentation(format!("{}: {error}", path.display())))?;
+    let Some(section) = section else {
+        return Ok(None);
+    };
+    let version = phalcom_common::identity::BUILTIN_UNIVERSE.version.to_owned();
+    bundle_json("universe".into(), version, PackageDocumentation { section, diagnostics: vec![] }).map(Some)
 }
 
 fn bundle_json(package: String, version: String, documentation: PackageDocumentation) -> Result<serde_json::Value, ArchonError> {
@@ -436,7 +475,10 @@ fn serve_docs(args: &DocArgs, root: &std::path::Path, options: &DocServeArgs, op
                 *previous = current;
             }
         }
-        let Ok((mut stream, _)) = listener.accept() else { std::thread::sleep(Duration::from_millis(150)); continue };
+        let Ok((mut stream, _)) = listener.accept() else {
+            std::thread::sleep(Duration::from_millis(150));
+            continue;
+        };
         // Accepted streams inherit the listener's nonblocking mode. A browser may
         // preconnect before it sends an HTTP request, so use a bounded blocking
         // read instead of turning that normal `WouldBlock` into a server failure.
@@ -482,7 +524,14 @@ fn read_request(stream: &mut std::net::TcpStream, request: &mut [u8]) -> std::io
     match stream.read(request) {
         Ok(0) => Ok(None),
         Ok(read) => Ok(Some(read)),
-        Err(error) if matches!(error.kind(), std::io::ErrorKind::Interrupted | std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock) => Ok(None),
+        Err(error)
+            if matches!(
+                error.kind(),
+                std::io::ErrorKind::Interrupted | std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock
+            ) =>
+        {
+            Ok(None)
+        }
         Err(error) => Err(error),
     }
 }

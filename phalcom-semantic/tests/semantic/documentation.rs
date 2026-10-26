@@ -2,8 +2,10 @@ use std::sync::Arc;
 
 use phalcom_ast::parse;
 use phalcom_common::selector::{Selector, SelectorSlot};
+use phalcom_compiler_artifact::presentation::{DocumentationRetentionV1, PortableApiSymbolKind};
 use phalcom_modules::{DeclarationId, ModuleId};
 use phalcom_semantic::analyze_single_module;
+use phalcom_semantic::api_surface::build_api_surface;
 use phalcom_semantic::documentation::{DocumentationOwnerId, ResolvedDocDirective};
 use phalcom_semantic::identity::{CallableId, DispatchSide};
 use telos_doc::DocDiagnosticCode;
@@ -139,4 +141,66 @@ data Outcome<T, E> {
 
     // Check that there are docs in the index
     assert!(!doc_index.is_empty());
+}
+
+#[test]
+fn api_surface_enumerates_all_declarations_including_undocumented() {
+    let source = r#"/// Documented Counter.
+class Counter {
+    /// Increments by amount.
+    increment(_ amount: Int) -> Int {
+        amount
+    }
+}
+
+class UndocumentedHelper {}
+
+trait Doable {
+    action()
+}
+"#;
+
+    let parsed = parse(source, 0);
+    assert!(parsed.errors.is_empty(), "parser errors: {:?}", parsed.errors);
+    let module_id = ModuleId::universe_root();
+    let analysis = analyze_single_module(module_id.clone(), Arc::from(source), Arc::new(parsed.program)).expect("analysis succeeds");
+
+    let snapshot = analysis.snapshot;
+    let surface = build_api_surface(&snapshot, &[module_id], DocumentationRetentionV1::All, &|_, _| true);
+
+    let symbol_names: Vec<&str> = surface.symbols.iter().map(|s| s.name.as_ref()).collect();
+    assert!(symbol_names.contains(&"Counter"), "must contain Counter: {symbol_names:?}");
+    assert!(
+        symbol_names.contains(&"UndocumentedHelper"),
+        "must contain UndocumentedHelper: {symbol_names:?}"
+    );
+    assert!(symbol_names.contains(&"Doable"), "must contain Doable: {symbol_names:?}");
+
+    let counter_sym = surface.symbols.iter().find(|s| s.name.as_ref() == "Counter").unwrap();
+    assert_eq!(counter_sym.kind, PortableApiSymbolKind::Class);
+    assert!(counter_sym.documented);
+    assert!(counter_sym.signature_id.is_some());
+
+    let helper_sym = surface.symbols.iter().find(|s| s.name.as_ref() == "UndocumentedHelper").unwrap();
+    assert_eq!(helper_sym.kind, PortableApiSymbolKind::Class);
+    assert!(!helper_sym.documented, "UndocumentedHelper should not be marked documented");
+
+    let doable_sym = surface.symbols.iter().find(|s| s.name.as_ref() == "Doable").unwrap();
+    assert_eq!(doable_sym.kind, PortableApiSymbolKind::Trait);
+
+    // Member check
+    assert_eq!(counter_sym.members.len(), 1);
+    assert_eq!(counter_sym.members[0].name.as_ref(), "increment");
+    assert_eq!(counter_sym.members[0].kind, PortableApiSymbolKind::Method);
+    assert!(counter_sym.members[0].signature_id.is_some());
+
+    // Signatures exist
+    let sig_id = counter_sym.signature_id.as_deref().unwrap();
+    assert!(surface.signatures.iter().any(|s| s.id.as_ref() == sig_id));
+
+    let member_sig_id = counter_sym.members[0].signature_id.as_deref().unwrap();
+    assert!(surface.signatures.iter().any(|s| s.id.as_ref() == member_sig_id));
+
+    // Coverage eligibility
+    assert!(surface.total_eligible >= 4); // Module + 3 decls + member
 }

@@ -9,6 +9,7 @@
 pub mod access;
 pub mod advisory;
 pub mod algebraic_semantics;
+pub mod api_surface;
 pub mod artifact;
 pub mod associated;
 pub mod attribute_analysis;
@@ -132,7 +133,6 @@ pub use effects::{
     infer_intraprocedural_effects,
 };
 pub use enum_requirements::{CaseRequirementResult, CaseRequirementStatus, EnumRequirement, EnumRequirementId, EnumRequirementTable};
-pub use external_base::ExternalSemanticSessionSeed;
 pub use enum_semantics::{
     EnumInfo, EnumSemanticTable, VariantConstructorParameter, VariantConstructorSignature, VariantFieldSemantic, VariantInfo, VariantShape, VariantVisibility,
 };
@@ -141,6 +141,7 @@ pub use export::{
     CompiledCallableParam, CompiledCallableType, CompiledKindRef, CompiledRecordField, CompiledTupleElement, CompiledTypeParameterOwner, CompiledTypeRef,
     SemanticExportError, export_kind, export_type_form,
 };
+pub use external_base::ExternalSemanticSessionSeed;
 pub use generic_evidence::*;
 pub use identity::{
     AssociatedFamilyId, BindingId, CallableId, CallableOwnerId, CallableParameterId, DataComponentId, DataConstructorId, DeclarationId, FieldId,

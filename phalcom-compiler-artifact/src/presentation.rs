@@ -242,7 +242,7 @@ impl PortableDocumentationOwnerV1 {
 }
 
 /// Which side of a type a documented member reference names.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
 #[repr(u8)]
 pub enum PortableDocMemberSideV1 {
     /// Instance side (`Receiver#selector`).
@@ -531,6 +531,341 @@ impl Wire for PortableDocumentationRecordV1 {
     }
 }
 
+/// Declaration kind of an API symbol in portable presentation data.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
+#[repr(u8)]
+pub enum PortableApiSymbolKind {
+    Module = 0,
+    Class = 1,
+    Trait = 2,
+    Data = 3,
+    Enum = 4,
+    TypeAlias = 5,
+    Function = 6,
+    Method = 7,
+    Property = 8,
+    Variant = 9,
+    Field = 10,
+    AssociatedType = 11,
+    TypeMember = 12,
+    StaticCase = 13,
+    Constant = 14,
+}
+
+impl Wire for PortableApiSymbolKind {
+    fn write(&self, out: &mut BinaryWriter) -> Result<(), ArtifactError> {
+        out.write_u8(*self as u8);
+        Ok(())
+    }
+
+    fn read(input: &mut Decode<'_>) -> Result<Self, ArtifactError> {
+        match input.reader.read_u8()? {
+            0 => Ok(Self::Module),
+            1 => Ok(Self::Class),
+            2 => Ok(Self::Trait),
+            3 => Ok(Self::Data),
+            4 => Ok(Self::Enum),
+            5 => Ok(Self::TypeAlias),
+            6 => Ok(Self::Function),
+            7 => Ok(Self::Method),
+            8 => Ok(Self::Property),
+            9 => Ok(Self::Variant),
+            10 => Ok(Self::Field),
+            11 => Ok(Self::AssociatedType),
+            12 => Ok(Self::TypeMember),
+            13 => Ok(Self::StaticCase),
+            14 => Ok(Self::Constant),
+            tag => Err(ValidationError::ReferentialIntegrity(format!("unknown API symbol kind tag {tag}")).into()),
+        }
+    }
+}
+
+/// Visibility level of an API symbol.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
+#[repr(u8)]
+pub enum PortableApiVisibility {
+    Public = 0,
+    Internal = 1,
+    Private = 2,
+}
+
+impl Wire for PortableApiVisibility {
+    fn write(&self, out: &mut BinaryWriter) -> Result<(), ArtifactError> {
+        out.write_u8(*self as u8);
+        Ok(())
+    }
+
+    fn read(input: &mut Decode<'_>) -> Result<Self, ArtifactError> {
+        match input.reader.read_u8()? {
+            0 => Ok(Self::Public),
+            1 => Ok(Self::Internal),
+            2 => Ok(Self::Private),
+            tag => Err(ValidationError::ReferentialIntegrity(format!("unknown API visibility tag {tag}")).into()),
+        }
+    }
+}
+
+/// Token kind for semantic signature presentation.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
+#[repr(u8)]
+pub enum PortableApiTokenKind {
+    Keyword = 0,
+    Identifier = 1,
+    Punctuation = 2,
+    Type = 3,
+    TypeParameter = 4,
+    Parameter = 5,
+    Constraint = 6,
+    Modifier = 7,
+    Literal = 8,
+    Operator = 9,
+    Text = 10,
+}
+
+impl Wire for PortableApiTokenKind {
+    fn write(&self, out: &mut BinaryWriter) -> Result<(), ArtifactError> {
+        out.write_u8(*self as u8);
+        Ok(())
+    }
+
+    fn read(input: &mut Decode<'_>) -> Result<Self, ArtifactError> {
+        match input.reader.read_u8()? {
+            0 => Ok(Self::Keyword),
+            1 => Ok(Self::Identifier),
+            2 => Ok(Self::Punctuation),
+            3 => Ok(Self::Type),
+            4 => Ok(Self::TypeParameter),
+            5 => Ok(Self::Parameter),
+            6 => Ok(Self::Constraint),
+            7 => Ok(Self::Modifier),
+            8 => Ok(Self::Literal),
+            9 => Ok(Self::Operator),
+            10 => Ok(Self::Text),
+            tag => Err(ValidationError::ReferentialIntegrity(format!("unknown token kind tag {tag}")).into()),
+        }
+    }
+}
+
+/// A semantic token within an exported signature.
+#[derive(Clone, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
+pub struct PortableApiSignatureToken {
+    pub kind: PortableApiTokenKind,
+    pub text: Box<str>,
+    pub target: Option<Box<str>>,
+}
+
+impl Wire for PortableApiSignatureToken {
+    fn write(&self, out: &mut BinaryWriter) -> Result<(), ArtifactError> {
+        self.kind.write(out)?;
+        self.text.write(out)?;
+        self.target.write(out)?;
+        Ok(())
+    }
+
+    fn read(input: &mut Decode<'_>) -> Result<Self, ArtifactError> {
+        input.nested(|input| {
+            Ok(Self {
+                kind: PortableApiTokenKind::read(input)?,
+                text: Box::<str>::read(input)?,
+                target: Option::<Box<str>>::read(input)?,
+            })
+        })
+    }
+}
+
+/// Full rendered semantic signature of a declaration or member.
+#[derive(Clone, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
+pub struct PortableApiSignature {
+    pub id: Box<str>,
+    pub tokens: Box<[PortableApiSignatureToken]>,
+}
+
+impl Wire for PortableApiSignature {
+    fn write(&self, out: &mut BinaryWriter) -> Result<(), ArtifactError> {
+        self.id.write(out)?;
+        self.tokens.write(out)?;
+        Ok(())
+    }
+
+    fn read(input: &mut Decode<'_>) -> Result<Self, ArtifactError> {
+        input.nested(|input| {
+            Ok(Self {
+                id: Box::<str>::read(input)?,
+                tokens: Box::<[PortableApiSignatureToken]>::read(input)?,
+            })
+        })
+    }
+}
+
+/// Semantic relationship kind between API symbols.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
+#[repr(u8)]
+pub enum PortableApiRelationshipKind {
+    Contains = 0,
+    Inherits = 1,
+    ConformsTo = 2,
+    Refines = 3,
+    Requires = 4,
+    Implements = 5,
+    Overrides = 6,
+}
+
+impl Wire for PortableApiRelationshipKind {
+    fn write(&self, out: &mut BinaryWriter) -> Result<(), ArtifactError> {
+        out.write_u8(*self as u8);
+        Ok(())
+    }
+
+    fn read(input: &mut Decode<'_>) -> Result<Self, ArtifactError> {
+        match input.reader.read_u8()? {
+            0 => Ok(Self::Contains),
+            1 => Ok(Self::Inherits),
+            2 => Ok(Self::ConformsTo),
+            3 => Ok(Self::Refines),
+            4 => Ok(Self::Requires),
+            5 => Ok(Self::Implements),
+            6 => Ok(Self::Overrides),
+            tag => Err(ValidationError::ReferentialIntegrity(format!("unknown relationship kind tag {tag}")).into()),
+        }
+    }
+}
+
+/// An explicit relationship edge between two stable symbol IDs.
+#[derive(Clone, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
+pub struct PortableApiRelationship {
+    pub source: Box<str>,
+    pub target: Box<str>,
+    pub kind: PortableApiRelationshipKind,
+}
+
+impl Wire for PortableApiRelationship {
+    fn write(&self, out: &mut BinaryWriter) -> Result<(), ArtifactError> {
+        self.source.write(out)?;
+        self.target.write(out)?;
+        self.kind.write(out)?;
+        Ok(())
+    }
+
+    fn read(input: &mut Decode<'_>) -> Result<Self, ArtifactError> {
+        input.nested(|input| {
+            Ok(Self {
+                source: Box::<str>::read(input)?,
+                target: Box::<str>::read(input)?,
+                kind: PortableApiRelationshipKind::read(input)?,
+            })
+        })
+    }
+}
+
+/// A member item attached to an enclosing symbol.
+#[derive(Clone, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
+pub struct PortableApiMember {
+    pub anchor: Box<str>,
+    pub name: Box<str>,
+    pub kind: PortableApiSymbolKind,
+    pub side: Option<PortableDocMemberSideV1>,
+    pub signature_id: Option<Box<str>>,
+    pub summary: Option<Box<str>>,
+    pub body_markdown: Option<Box<str>>,
+}
+
+impl Wire for PortableApiMember {
+    fn write(&self, out: &mut BinaryWriter) -> Result<(), ArtifactError> {
+        self.anchor.write(out)?;
+        self.name.write(out)?;
+        self.kind.write(out)?;
+        self.side.write(out)?;
+        self.signature_id.write(out)?;
+        self.summary.write(out)?;
+        self.body_markdown.write(out)?;
+        Ok(())
+    }
+
+    fn read(input: &mut Decode<'_>) -> Result<Self, ArtifactError> {
+        input.nested(|input| {
+            Ok(Self {
+                anchor: Box::<str>::read(input)?,
+                name: Box::<str>::read(input)?,
+                kind: PortableApiSymbolKind::read(input)?,
+                side: Option::<PortableDocMemberSideV1>::read(input)?,
+                signature_id: Option::<Box<str>>::read(input)?,
+                summary: Option::<Box<str>>::read(input)?,
+                body_markdown: Option::<Box<str>>::read(input)?,
+            })
+        })
+    }
+}
+
+/// Complete compiler-derived API symbol.
+#[derive(Clone, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
+pub struct PortableApiSymbol {
+    pub id: Box<str>,
+    pub module: Box<[Box<str>]>,
+    pub name: Box<str>,
+    pub kind: PortableApiSymbolKind,
+    pub visibility: PortableApiVisibility,
+    pub documented: bool,
+    pub signature_id: Option<Box<str>>,
+    pub summary: Option<Box<str>>,
+    pub body_markdown: Option<Box<str>>,
+    pub type_params: Box<[Box<str>]>,
+    pub members: Box<[PortableApiMember]>,
+    pub superclass: Option<Box<str>>,
+    pub conformances: Box<[Box<str>]>,
+}
+
+impl Wire for PortableApiSymbol {
+    fn write(&self, out: &mut BinaryWriter) -> Result<(), ArtifactError> {
+        self.id.write(out)?;
+        self.module.write(out)?;
+        self.name.write(out)?;
+        self.kind.write(out)?;
+        self.visibility.write(out)?;
+        out.write_u8(if self.documented { 1 } else { 0 });
+        self.signature_id.write(out)?;
+        self.summary.write(out)?;
+        self.body_markdown.write(out)?;
+        self.type_params.write(out)?;
+        self.members.write(out)?;
+        self.superclass.write(out)?;
+        self.conformances.write(out)?;
+        Ok(())
+    }
+
+    fn read(input: &mut Decode<'_>) -> Result<Self, ArtifactError> {
+        input.nested(|input| {
+            let id = Box::<str>::read(input)?;
+            let module = Box::<[Box<str>]>::read(input)?;
+            let name = Box::<str>::read(input)?;
+            let kind = PortableApiSymbolKind::read(input)?;
+            let visibility = PortableApiVisibility::read(input)?;
+            let documented = input.reader.read_u8()? != 0;
+            let signature_id = Option::<Box<str>>::read(input)?;
+            let summary = Option::<Box<str>>::read(input)?;
+            let body_markdown = Option::<Box<str>>::read(input)?;
+            let type_params = Box::<[Box<str>]>::read(input)?;
+            let members = Box::<[PortableApiMember]>::read(input)?;
+            let superclass = Option::<Box<str>>::read(input)?;
+            let conformances = Box::<[Box<str>]>::read(input)?;
+            Ok(Self {
+                id,
+                module,
+                name,
+                kind,
+                visibility,
+                documented,
+                signature_id,
+                summary,
+                body_markdown,
+                type_params,
+                members,
+                superclass,
+                conformances,
+            })
+        })
+    }
+}
+
 /// Canonical payload of the artifact's `PRESENTATION` section.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PresentationSectionV1 {
@@ -540,17 +875,46 @@ pub struct PresentationSectionV1 {
     pub retention: DocumentationRetentionV1,
     /// Documentation coverage under that retention.
     pub coverage: DocumentationCoverageV1,
+    /// Complete API surface symbols.
+    pub symbols: Vec<PortableApiSymbol>,
+    /// Structured semantic signatures.
+    pub signatures: Vec<PortableApiSignature>,
+    /// Relationship edges between symbols.
+    pub relationships: Vec<PortableApiRelationship>,
     /// Records, canonically ordered by owner when encoded.
     pub records: Vec<PortableDocumentationRecordV1>,
 }
 
 impl PresentationSectionV1 {
-    /// Creates a section at the current schema version.
+    /// Creates a section with documentation records only (for backward-compatible tests).
     pub fn new(retention: DocumentationRetentionV1, coverage: DocumentationCoverageV1, records: Vec<PortableDocumentationRecordV1>) -> Self {
         Self {
             schema_version: PRESENTATION_SCHEMA_V1,
             retention,
             coverage,
+            symbols: Vec::new(),
+            signatures: Vec::new(),
+            relationships: Vec::new(),
+            records,
+        }
+    }
+
+    /// Creates a complete presentation section with API surface inventory, signatures, and relationships.
+    pub fn with_api_surface(
+        retention: DocumentationRetentionV1,
+        coverage: DocumentationCoverageV1,
+        symbols: Vec<PortableApiSymbol>,
+        signatures: Vec<PortableApiSignature>,
+        relationships: Vec<PortableApiRelationship>,
+        records: Vec<PortableDocumentationRecordV1>,
+    ) -> Self {
+        Self {
+            schema_version: PRESENTATION_SCHEMA_V1,
+            retention,
+            coverage,
+            symbols,
+            signatures,
+            relationships,
             records,
         }
     }
@@ -562,6 +926,21 @@ impl PresentationSectionV1 {
         out.write_u8(self.retention as u8);
         out.write_u32(self.coverage.documented_symbols);
         out.write_u32(self.coverage.total_symbols);
+
+        out.write_u32(u32::try_from(self.symbols.len()).map_err(|_| ValidationError::ReferentialIntegrity("symbols count overflow".into()))?);
+        for symbol in &self.symbols {
+            symbol.write(&mut out)?;
+        }
+
+        out.write_u32(u32::try_from(self.signatures.len()).map_err(|_| ValidationError::ReferentialIntegrity("signatures count overflow".into()))?);
+        for signature in &self.signatures {
+            signature.write(&mut out)?;
+        }
+
+        out.write_u32(u32::try_from(self.relationships.len()).map_err(|_| ValidationError::ReferentialIntegrity("relationships count overflow".into()))?);
+        for rel in &self.relationships {
+            rel.write(&mut out)?;
+        }
 
         // Sort records canonically by owner for bitwise reproducible artifacts (TLD-I1).
         let mut records = self.records.clone();
@@ -609,6 +988,24 @@ impl PresentationSectionV1 {
             total_symbols,
         };
 
+        let symbol_count = input.reader.read_u32()? as usize;
+        let mut symbols = Vec::with_capacity(symbol_count);
+        for _ in 0..symbol_count {
+            symbols.push(PortableApiSymbol::read(&mut input)?);
+        }
+
+        let signature_count = input.reader.read_u32()? as usize;
+        let mut signatures = Vec::with_capacity(signature_count);
+        for _ in 0..signature_count {
+            signatures.push(PortableApiSignature::read(&mut input)?);
+        }
+
+        let relationship_count = input.reader.read_u32()? as usize;
+        let mut relationships = Vec::with_capacity(relationship_count);
+        for _ in 0..relationship_count {
+            relationships.push(PortableApiRelationship::read(&mut input)?);
+        }
+
         let record_count = input.reader.read_u32()? as usize;
         if record_count > limits.max_documentation_records {
             return Err(ValidationError::ReferentialIntegrity(format!(
@@ -631,6 +1028,9 @@ impl PresentationSectionV1 {
             schema_version: schema,
             retention,
             coverage,
+            symbols,
+            signatures,
+            relationships,
             records,
         })
     }

@@ -69,7 +69,7 @@ pub use linker::{
     dependency_phase, module_path, resolution_key,
 };
 pub use manifest::{
-    DependencyProvider, DependencySpec, DevelopmentKind, DevelopmentWorld, MANIFEST_FILE_NAME, Manifest, ManifestError, NullDependencyProvider, PackageName, ValidatedProjectManifest, World,
+    DependencyProvider, DependencySpec, DevelopmentKind, DevelopmentWorld, MANIFEST_FILE_NAME, Manifest, ManifestAuthority, ManifestError, NullDependencyProvider, manifest_authority_for, PackageName, ValidatedProjectManifest, World,
 };
 pub use metadata::{MetadataTarget, ModuleMetadata, ModuleMetadataAttribute};
 pub use package_info::{

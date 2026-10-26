@@ -6,7 +6,7 @@ const PackageContext = createContext<PackageView>(defaultView);
 
 function viewForPath(pathname: string): PackageView {
   const match = /^\/packages\/([^/]+)\/([^/]+)(?:\/|$)/.exec(pathname);
-  if (!match) return defaultView;
+  if (!match || !match[1] || !match[2]) return defaultView;
   try {
     return packageView(decodeURIComponent(match[1]), decodeURIComponent(match[2])) ?? defaultView;
   } catch {

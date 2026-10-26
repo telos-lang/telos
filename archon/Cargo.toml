@@ -19,6 +19,7 @@ serde = { workspace = true }
 thiserror = "2.0.12"
 toml = { workspace = true }
 phalcom-core = { path = "../phalcom-core" }
+phalcom-common = { path = "../phalcom-common" }
 phalcom-modules = { path = "../phalcom-modules" }
 phalcom-compiler-artifact = { path = "../phalcom-compiler-artifact" }
 telos-cli = { path = "../telos-cli" }
