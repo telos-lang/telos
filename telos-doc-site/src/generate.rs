@@ -1,5 +1,6 @@
 //! The generator entry point (contract §4).
 
+use crate::compose::{Cross, CrossDep, Dependency};
 use crate::error::SiteError;
 use crate::limits::{SiteLimits, check};
 use crate::links::LinkIndex;
@@ -102,7 +103,45 @@ impl Output {
 /// Pure and deterministic: the same input yields the same files, byte for byte
 /// (`SITE-I3`), and nothing is read from or written to the environment.
 pub fn generate(input: &SiteInput<'_>) -> Result<SiteFiles, SiteError> {
+    generate_composed(input, &[])
+}
+
+/// Generates the site for `input` with each of `dependencies` as a subtree under `deps/<name>-<version>/`.
+///
+/// A dependency subtree is exactly the site `generate` would produce for it alone, rooted lower
+/// (contract §11); its bytes count toward the same `max_total_bytes`. Two dependencies with the same
+/// name and version are an error.
+pub fn generate_composed(input: &SiteInput<'_>, dependencies: &[Dependency<'_>]) -> Result<SiteFiles, SiteError> {
     let limits = input.limits;
+    let mut cross = Cross::default();
+    let mut subtrees = Vec::new();
+    let mut seen = BTreeSet::new();
+    for dependency in dependencies {
+        let directory = dependency.directory();
+        if !seen.insert(directory.to_ascii_lowercase()) {
+            return Err(SiteError::Render {
+                page: SitePath::new("index.html", limits.max_path_bytes)?,
+                reason: format!("two dependencies named {} {}", dependency.package.name, dependency.package.version),
+            });
+        }
+        let Some(section) = dependency.section else { continue };
+        let model = SiteModel::build(&section.records, &limits)?;
+        let keys: BTreeSet<PageKey> = model.pages.keys().cloned().collect();
+        cross.deps.push(CrossDep {
+            namespace: dependency.namespace.clone(),
+            directory: directory.clone(),
+            index: LinkIndex::build(section.records.iter().map(|record| &record.owner)),
+            router: Router::build(&keys, &limits)?,
+        });
+        let site = generate(&SiteInput {
+            package: dependency.package.clone(),
+            section,
+            diagnostics: &[],
+            limits,
+        })?;
+        subtrees.push((directory, dependency.package.name.clone(), site));
+    }
+    let cross = &cross;
     let model = SiteModel::build(&input.section.records, &limits)?;
     let keys: BTreeSet<PageKey> = model.pages.keys().cloned().collect();
     let router = Router::build(&keys, &limits)?;
@@ -123,6 +162,7 @@ pub fn generate(input: &SiteInput<'_>) -> Result<SiteFiles, SiteError> {
             index: &index,
             nav: &nav,
             from: path,
+            cross,
             diagnostics: &mut diagnostics,
         };
         let html = match key {
@@ -145,6 +185,7 @@ pub fn generate(input: &SiteInput<'_>) -> Result<SiteFiles, SiteError> {
             index: &index,
             nav: &nav,
             from: &index_path,
+            cross,
             diagnostics: &mut Vec::new(),
         };
         render_index(
@@ -154,6 +195,10 @@ pub fn generate(input: &SiteInput<'_>) -> Result<SiteFiles, SiteError> {
             &model.pages,
             &ctx,
             compiler.len() + diagnostics.len(),
+            &dependencies
+                .iter()
+                .map(|dependency| (dependency.package.clone(), dependency.directory(), dependency.section.is_some()))
+                .collect::<Vec<_>>(),
         )
     };
     output.insert(index_path, overview.into_bytes())?;
@@ -165,6 +210,7 @@ pub fn generate(input: &SiteInput<'_>) -> Result<SiteFiles, SiteError> {
             index: &index,
             nav: &nav,
             from: &diagnostics_path,
+            cross,
             diagnostics: &mut Vec::new(),
         };
         render_diagnostics(package, retention, &compiler, &diagnostics, &mut ctx)
@@ -179,6 +225,17 @@ pub fn generate(input: &SiteInput<'_>) -> Result<SiteFiles, SiteError> {
         SitePath::new("assets/search-index.js", limits.max_path_bytes)?,
         search::script(&model.pages, &router, &root, &limits)?.into_bytes(),
     )?;
+
+    for (directory, name, site) in subtrees {
+        for (path, body) in site.files {
+            output.insert(SitePath::new(format!("{directory}/{path}"), limits.max_path_bytes)?, body)?;
+        }
+        diagnostics.extend(site.diagnostics.into_iter().map(|mut diagnostic| {
+            diagnostic.owner = format!("{name}: {}", diagnostic.owner);
+            diagnostic
+        }));
+    }
+    diagnostics.sort();
 
     Ok(SiteFiles {
         files: output.files,

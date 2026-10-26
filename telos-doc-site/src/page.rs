@@ -26,6 +26,7 @@ pub(crate) struct PageCtx<'a> {
     pub index: &'a LinkIndex,
     pub nav: &'a Nav,
     pub from: &'a SitePath,
+    pub cross: &'a crate::compose::Cross,
     pub diagnostics: &'a mut Vec<SiteDiagnostic>,
 }
 
@@ -209,6 +210,7 @@ fn render_markdown(ctx: &mut PageCtx<'_>, entry: &Entry<'_>, text: &str, mode: M
         router: ctx.router,
         from: ctx.from,
         context: &entry.context,
+        cross: ctx.cross,
     };
     let rendered = markdown::render(text, &links, mode);
     for used in &rendered.semantic {
@@ -248,6 +250,10 @@ fn reference_html(w: &mut HtmlWriter, ctx: &mut PageCtx<'_>, entry: &Entry<'_>, 
         }
         Resolution::External(url) => {
             w.open("a", &[("rel", "noopener noreferrer nofollow"), ("href", &url)]).text(&label).close();
+        }
+        Resolution::Unresolved(reason) if let Some(Ok(url)) = crate::compose::reference_text(reference).and_then(|text| ctx.cross.resolve_text(ctx.from, &text)) => {
+            let _ = reason;
+            w.open("a", &[("class", "semantic"), ("href", &url)]).open("code", &[]).text(&label).close().close();
         }
         Resolution::Unresolved(reason) => {
             ctx.diagnostics.push(SiteDiagnostic {
@@ -532,6 +538,7 @@ pub(crate) fn render_index(
     pages: &BTreeMap<PageKey, PageModel<'_>>,
     ctx: &PageCtx<'_>,
     diagnostic_count: usize,
+    dependencies: &[(PackageLabel, String, bool)],
 ) -> String {
     let title = format!("{} {} documentation", package.name, package.version);
     layout(package, retention, ctx.frame(None), &title, |w| {
@@ -580,6 +587,22 @@ pub(crate) fn render_index(
             w.close().newline();
         }
         w.close().newline();
+        if !dependencies.is_empty() {
+            heading(w, 2).text("Dependencies").close().newline();
+            w.open("ul", &[("class", "toc")]).newline();
+            for (dependency, directory, documented) in dependencies {
+                let label = format!("{} {}", dependency.name, dependency.version);
+                w.open("li", &[]);
+                if *documented {
+                    let url = format!("{}{directory}/index.html", ctx.from.root_prefix());
+                    w.open("a", &[("href", &url)]).text(&label).close();
+                } else {
+                    w.text(&label).text(" — no documentation retained");
+                }
+                w.close().newline();
+            }
+            w.close().newline();
+        }
     })
 }
 

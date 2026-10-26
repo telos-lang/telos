@@ -212,6 +212,8 @@ pub struct PageLinks<'a> {
     pub from: &'a SitePath,
     /// The documented owner's context.
     pub context: &'a LinkContext,
+    /// Documented dependencies, reachable by qualified references only.
+    pub(crate) cross: &'a crate::compose::Cross,
 }
 
 impl SemanticLinks for PageLinks<'_> {
@@ -223,7 +225,11 @@ impl SemanticLinks for PageLinks<'_> {
             Resolution::External(_) => LinkResolution::Unresolved {
                 reason: "not an in-site target".to_owned(),
             },
-            Resolution::Unresolved(reason) => LinkResolution::Unresolved { reason },
+            Resolution::Unresolved(reason) => match self.cross.resolve_text(self.from, target) {
+                Some(Ok(href)) => LinkResolution::Resolved { href },
+                Some(Err(reason)) => LinkResolution::Unresolved { reason },
+                None => LinkResolution::Unresolved { reason },
+            },
             Resolution::Ambiguous(count) => LinkResolution::Unresolved {
                 reason: format!("ambiguous: {count} declarations match; qualify the name"),
             },
