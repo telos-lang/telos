@@ -13,7 +13,7 @@ Updated 2026-10-26.
 |---|---|
 | ARTF004.C1.P1 | COMPLETE / IMPLEMENTED / FOCUSED_TESTED. `telos doc --format site` works from source and from a source-free artifact. |
 | ARTF004.C1.P2 | SUPERSEDED / PARTIAL / FOCUSED_TESTED. T1–T2 completed; remaining unstarted tasks superseded by P3. |
-| ARTF004.C1.P3 | COMPLETE / IMPLEMENTED / FOCUSED_TESTED. In-place upgrade to compiler-backed semantic API documentation: semantic API surface inventory, typed signatures, inheritance and conformances, built-in Universe manifest authority, and modern React explorer. |
+| ARTF004.C1.P3 | IN_PROGRESS / PARTIAL / FOCUSED_TESTED. Slices 1–5 of the Telosdoc 2.0 proposal partially landed (manifest authority, semantic API surface, inheritance and conformance edges with inverse index, default Universe inclusion, React schema and routes). Blocked on a semantic lowering bug and on Universe artifact documentation. Slice 6 not started. See C1/CHECKPOINT.md "P3 status". |
 | ARTF004.C2.P1 | IN_PROGRESS / PARTIAL / FOCUSED_TESTED. Archon-owned command grammar, resolved graph documentation collection emission, package-local docs output, selected-toolchain renderer lookup, loopback static serving, and browser opening compile; package/version routes, watching/reload, and renderer packaging remain. |
 
 Owner decisions 2026-10-26: scope confirmed as static per-package site; `pulldown-cmark` approved.

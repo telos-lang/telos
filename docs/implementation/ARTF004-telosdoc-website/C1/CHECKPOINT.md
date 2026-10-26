@@ -2,8 +2,8 @@
 id: ARTF004.C1
 program: ARTF004
 kind: checkpoint
-status: COMPLETE
-completion: FULL
+status: IN_PROGRESS
+completion: PARTIAL
 verification: FOCUSED_TESTED
 ---
 
@@ -23,7 +23,53 @@ to a full compiler-backed semantic API documentation system (P3).
 |---|---|---|---|---|
 | [`ARTF004.C1.P1`](ARTF004.C1.P1-site-generator-core.md) | COMPLETE | IMPLEMENTED | FOCUSED_TESTED | `telos-doc-site` crate, placement and routing, inert Markdown, pages, link resolution, CLI format, safe writer, acceptance. |
 | [`ARTF004.C1.P2`](ARTF004.C1.P2-navigation-search-composition.md) | SUPERSEDED | PARTIAL | FOCUSED_TESTED | Navigation, search, dependency subtrees and cross-package links. T1–T2 completed; remaining unstarted tasks superseded by P3. |
-| [`ARTF004.C1.P3`](ARTF004.C1.P3-telosdoc-2.0-in-place-upgrade.md) | COMPLETE | IMPLEMENTED | FOCUSED_TESTED | In-place upgrade to compiler-backed semantic API documentation: semantic API surface inventory, typed signatures, inheritance and conformances, built-in Universe manifest authority, and modern React explorer. |
+| [`ARTF004.C1.P3`](ARTF004.C1.P3-telosdoc-2.0-in-place-upgrade.md) | IN_PROGRESS | PARTIAL | FOCUSED_TESTED | In-place upgrade to compiler-backed semantic API documentation. Slices 1–5 partially landed; Slice 6 not started. See "P3 status" below. |
+
+## P3 status (2026-10-26)
+
+P3 is not complete. The Telosdoc 2.0 proposal has six slices. Each is listed
+below with what is verified and what is missing. Gate commands and results are
+recorded in [ARTF004.C1.P3-walkthrough.md](ARTF004.C1.P3-walkthrough.md).
+
+| Slice | State | Verified | Missing |
+|---|---|---|---|
+| 1. Universe authority and manifest repair | PARTIAL | `manifest_authority_for` in `phalcom-modules` is the single authority policy for Archon and the project loader. Copies of the Universe manifest elsewhere stay `Ordinary` and are rejected. The compiler root manifest receives `CompilerBuiltin`. 7/7 tests. | `archon check packages/universe` still fails in semantic lowering (blocker 1). |
+| 2. Complete semantic API surface | PARTIAL | Eligible declarations are enumerated from the semantic snapshot, independent of doc comments. Real kinds and typed signatures are exported. | No `ApiTypeExpr` tree, no generic bounds or `where` clauses, no visibility policy for `--private`. |
+| 3. Relationships and artifact schema | PARTIAL | `Inherits` and `ConformsTo` edges are exported. Inverse `subclasses` and `implementedBy` are derived in the bundle, tested. | No `Overrides`, witness or member-origin edges, no endpoint validation, no `PRESENTATION` v2 (payload is still v1 with extended fields), no source-free parity test for relationships. |
+| 4. Bundle v2 and semantic renderer | PARTIAL | Signature tokens render with type links. Zod schema carries the new fields with defaults, so existing bundles still parse. | Bundle is still schema 1. No Shiki Telos highlighting. Not visually checked in a browser. |
+| 5. Universe and multi-package site | PARTIAL | `archon doc` includes the toolchain Universe by default. `--no-universe` opts out. | The committed `artifacts/universe.telosc` has no `PRESENTATION` section, so Universe is skipped with a warning (blocker 2). Cross-package link resolution is not verified against real Universe output. |
+| 6. Completeness, performance, regression | NOT STARTED | — | Search, coverage from the semantic inventory, diagnostics (`doc.api.*`), determinism proof, incremental invalidation, perf baselines. |
+
+### Blocker 1: semantic lowering of variadic type forms in aliases
+
+`archon check` on `packages/universe` now gets past manifest validation and
+fails with:
+
+```text
+archon: universe: portable executable validation error: semantic update failed: failed to publish canonical static program for DeclarationId { ... name: "CompletePack" }: Validation(ReferentialIntegrity("unresolved type form expression"))
+```
+
+This is not Universe-specific. A minimal ordinary package reproduces it:
+
+```text
+data Pack2<***Es>(***Es)
+type CompletePackProbe<T: Type> = Pack2<***: T>
+```
+
+The same alias over an imported `Pack` (`from universe.collections.pack import Pack`)
+checks cleanly, so the trigger is a variadic data type declared in the same
+module as the alias. `phalcom-semantic/src/artifact/operational.rs` (the
+`Expr::TypeForm` arm of the lowering) finds no recorded expression analysis for the
+alias body range. The root cause is not yet identified; it is a compiler fix.
+
+### Blocker 2: Universe artifact carries no documentation
+
+`load_artifact_presentation` returns `None` for `artifacts/universe.telosc`.
+The canonical Universe build path (`build_full_universe_telosc`) does not project
+a `PRESENTATION` section. `archon doc` therefore omits Universe and prints a
+warning. Before this change the same omission was silent. Fixing it requires
+projecting API documentation into the canonical Universe artifact and
+regenerating the committed artifact (`telos universe ensure`).
 
 ## P2 progress
 

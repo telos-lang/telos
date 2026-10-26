@@ -1,74 +1,38 @@
 # ARTF004.C1.P3 — Handoff
 
-Recorded 2026-10-26. Branch `main`.
+Recorded 2026-10-26. Branch `main`, uncommitted working tree.
 
-## Inherited State
+## Inherited state (verified)
 
-Plan `ARTF004.C1.P3` has achieved full checkpoint acceptance for `ARTF004.C1`:
-- All declarations eligible under documentation retention are now enumerated regardless of doc comments.
-- Declaration kinds are preserved (`class`, `trait`, `data`, `enum`, `alias`, etc.).
-- Signatures carry typed parameters, return types, modifiers, and operator symbols.
-- Inheritance and trait conformances are exported as first-class relationships.
-- `packages/universe/Archon.toml` loads under `ManifestAuthority::CompilerBuiltin`.
-- `archon doc --dependencies` includes Universe documentation and resolves cross-package links.
-- `apps/telos-docs` validates upgraded `ApiDocBundle` schema and prerenders multi-page static documentation sites.
+- Built-in Universe manifest authority is centralized in `manifest_authority_for` (`phalcom-modules/src/manifest.rs`). Archon and the project loader both use it.
+- The semantic API surface enumerates declarations from the semantic snapshot, independent of doc comments (`phalcom-semantic/src/api_surface.rs`).
+- Inheritance and conformance edges are exported. The bundle derives `subclasses` and `implementedBy` inverse lists (`telos-doc-site/src/bundle.rs`).
+- `archon doc` includes the toolchain Universe by default. `--no-universe` opts out.
+- The React schema and both symbol routes render superclass, conformances, subclasses, and implementers.
 
----
+## Known gaps
 
-## Stable Interfaces & Contracts
+1. **Semantic lowering bug blocks `archon check packages/universe`.** Repro: a local variadic data type plus an alias over it, `data Pack2<***Es>(***Es)` and `type CompletePackProbe<T: Type> = Pack2<***: T>`, fails with `ReferentialIntegrity("unresolved type form expression")`. Lowering lives in `phalcom-semantic/src/artifact/operational.rs` (`Expr::TypeForm`). Start by finding why no expression analysis is recorded for the alias body range. Fix this before the Slice 1 gate can pass.
+2. **Universe artifact has no documentation section.** `artifacts/universe.telosc` carries no `PRESENTATION`, so `archon doc` warns and omits Universe. Fix: project API documentation in the canonical Universe build (`phalcom-core/src/modules/canonical_artifact.rs`, `build_full_universe_telosc`), then regenerate with `telos universe ensure`.
+3. **Relationship targets are display names** (`module.Name` strings), not stable symbol identities. Proposal §8.4 forbids this for cross-package links. Needs a stable-ref design.
+4. **Not started:** Slice 6 (search, coverage from inventory, diagnostics, determinism, incremental invalidation, perf baselines), bundle schema v2, `PRESENTATION` v2, Shiki highlighting.
+5. **Repository is not rustfmt-clean on `main`** (`cargo fmt --all -- --check` reports 151 drift sites in untouched files). The new code was hand-formatted to match the surrounding style.
 
-1. **Manifest Authority**:
-   [`phalcom_modules::manifest::ManifestAuthority`](file:///Users/altunhasanli/dev/phalcom/phalcom/phalcom-modules/src/manifest.rs):
-   ```rust
-   pub enum ManifestAuthority {
-       Ordinary,
-       CompilerBuiltin,
-   }
-   ```
-   Controls whether `packages/universe` may declare `namespace = "universe"`.
+## Next steps, in order
 
-2. **Semantic API Surface**:
-   [`phalcom_semantic::api_surface`](file:///Users/altunhasanli/dev/phalcom/phalcom/phalcom-semantic/src/api_surface.rs):
-   `build_api_surface(&AnalysisSnapshot, &ModuleHierarchy, DocumentationRetention, impl Fn(&StableDeclarationRef) -> bool) -> ApiSurfaceIndex`
-   Extracts `symbols`, `signatures`, and `relationships` directly from semantic snapshot.
+1. Fix gap 1, then regenerate the Universe artifact (gap 2). Re-run `archon check packages/universe` and `archon doc` from the Universe root.
+2. Add a source-free parity test for relationships and inverse indexes (proposal §16.3).
+3. Introduce stable symbol references (gap 3) before any cross-package link work.
+4. Slice 6.
 
-3. **Presentation Wire Format**:
-   [`phalcom_compiler_artifact::presentation`](file:///Users/altunhasanli/dev/phalcom/phalcom/phalcom-compiler-artifact/src/presentation.rs):
-   `PresentationSectionV1` carries `symbols: Vec<PortableApiSymbolV1>`, `signatures: Vec<PortableApiSignatureV1>`, `relationships: Vec<PortableApiRelationshipV1>`, and `records: Vec<PortableDocumentationRecordV1>`.
+## Commands
 
-4. **Bundle Generation**:
-   [`telos_doc_site::bundle::generate_bundle`](file:///Users/altunhasanli/dev/phalcom/phalcom/telos-doc-site/src/bundle.rs):
-   Produces JSON conforming to `apps/telos-docs/src/schema/api-docs.ts`.
-
----
-
-## Verification Commands
-
-To verify the complete documentation stack:
-```sh
-# 1. Manifest authority
-RUSTFLAGS='' cargo test -p phalcom-modules --test manifest_authority
-
-# 2. Presentation artifact serialization
-RUSTFLAGS='' cargo test -p phalcom-compiler-artifact --test presentation_test
-
-# 3. Semantic API surface extraction
-RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic api_surface
-
-# 4. Doc site bundle projection and acceptance
-RUSTFLAGS='' cargo test -p telos-doc-site
-
-# 5. Frontend schema tests and typecheck
+```text
+cargo test -p phalcom-modules --test manifest_authority
+cargo test -p phalcom-semantic --test semantic api_surface
+cargo test -p phalcom-compiler-artifact --test presentation_test
+cargo test -p telos-doc-site
+cargo test -p archon --test vertical doc_        # ~2 min
 npm --prefix apps/telos-docs test
 npm --prefix apps/telos-docs run typecheck
-
-# 6. Archon end-to-end documentation generation
-RUSTFLAGS='' cargo test -p archon --test vertical doc_
 ```
-
----
-
-## Next Steps / Future Work
-
-- Advance `ARTF004.C2` (Archon documentation workflow: development watching, live reload server, search integration).
-- Expand syntax-highlighter token coverage in `apps/telos-docs` for custom operators and DSL extensions.

@@ -239,20 +239,25 @@ flowchart TD
 
 ## 11. Tasks
 
-- **T1: Trusted Universe Authority & Manifest Validation Repair** (Completed)
-- **T2: Compiler Semantic API Surface & Signature Projection** (Completed)
-- **T3: Relationship Graph & First-Class Conformances** (Completed)
-- **T4: In-Place PRESENTATION Artifact Section Upgrade** (Completed)
-- **T5: In-Place Bundle Projection & Frontend Schema Upgrade** (Completed)
-- **T6: Modern React API Explorer Components** (Completed)
-- **T7: Archon Toolchain Integration & Default Universe Documentation** (Completed)
+Status as of 2026-10-26. Slice numbers refer to the Telosdoc 2.0 proposal;
+see [ARTF004.C1.P3-walkthrough.md](ARTF004.C1.P3-walkthrough.md) for evidence.
+
+- **T1: Trusted Universe authority and manifest validation** (PARTIAL). Built-in authority is centralized in `manifest_authority_for`. Blocked from `archon check packages/universe` by a semantic lowering bug (CHECKPOINT blocker 1).
+- **T2: Compiler semantic API surface and signature projection** (PARTIAL). Undocumented declarations are enumerated. Type-expression tree, generic bounds, and visibility policy are not implemented.
+- **T3: Relationship graph and first-class conformances** (PARTIAL). `Inherits` and `ConformsTo` edges and their inverse index are implemented. Overrides, witnesses, member origin, and endpoint validation are not.
+- **T4: In-place PRESENTATION artifact section upgrade** (PARTIAL). Payload is v1 with API fields. A separate v2 payload version is not implemented.
+- **T5: In-place bundle projection and frontend schema** (PARTIAL). Bundle stays schema 1 with the new optional-defaulted `subclasses` and `implementedBy` fields. Schema v2 is not implemented.
+- **T6: React API explorer components** (PARTIAL). Subclass and implementer lists are added to both symbol routes. Not checked in a browser. Shiki highlighting and the rest of the Slice 4 renderer are not implemented.
+- **T7: Archon integration and default Universe documentation** (PARTIAL). Default inclusion is implemented. The committed Universe artifact has no documentation section, so Universe is skipped with a warning (CHECKPOINT blocker 2).
 
 ---
 
 ## 12. Verification gates
 
-- **G1 — Universe Manifest Authority Gate**: `cargo test -p phalcom-modules --test manifest_authority` (5/5 PASS).
-- **G2 — Semantic API Inventory & Signature Gate**: `cargo test -p phalcom-semantic --test semantic api_surface` (1/1 PASS).
-- **G3 — In-Place Artifact Presentation & Bundle Projection Gate**: `cargo test -p phalcom-compiler-artifact --test presentation_test` (6/6 PASS), `cargo test -p telos-doc-site` (88 PASS), `npm --prefix apps/telos-docs test` (6/6 PASS), `npm --prefix apps/telos-docs run typecheck` (0 errors).
-- **G4 — Source-Free Artifact Equivalence Gate**: `cargo test -p phalcom-core --test core package_documentation` (PASS).
-- **G5 — End-to-End Archon Documentation Gate**: `cargo test -p archon --test vertical doc_` (4/4 PASS).
+- **G1, Universe manifest authority**: `cargo test -p phalcom-modules --test manifest_authority`. Passes, 7 tests, including spoofed-copy rejection.
+- **G2, semantic API inventory**: `cargo test -p phalcom-semantic --test semantic api_surface`. Passes, 1 test.
+- **G3, presentation and bundle projection**: `cargo test -p phalcom-compiler-artifact --test presentation_test`, `cargo test -p telos-doc-site`, `npm --prefix apps/telos-docs test`, `npm --prefix apps/telos-docs run typecheck`. All pass.
+- **G4, source-free artifact equivalence**: `cargo test -p phalcom-core --test core package_documentation`. Re-run on 2026-10-26; result recorded in the walkthrough.
+- **G5, end-to-end Archon documentation**: `cargo test -p archon --test vertical doc_`. Passes, 5 tests, including default inclusion with warning and `--no-universe`.
+
+None of these gates covers the proposal's release gates (Section 16.5 of the proposal). Those remain open.

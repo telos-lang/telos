@@ -78,7 +78,7 @@ fn format_callable_signature(name: &str, sig: &CallableSignature, side: Dispatch
                 let param_name = store.type_parameter(param_id).name.clone();
                 tokens.push(PortableApiSignatureToken {
                     kind: PortableApiTokenKind::TypeParameter,
-                    text: param_name.into(),
+                    text: param_name,
                     target: None,
                 });
             }
@@ -309,7 +309,7 @@ pub fn build_api_surface(
             continue;
         };
 
-        for (decl_id, _) in &source_module.structure.declaration_sources {
+        for decl_id in source_module.structure.declaration_sources.keys() {
             let decl_name = decl_id.name.as_ref();
             let exported = is_exported(module_id, decl_name);
             if retention == DocumentationRetentionV1::Public && !exported {
@@ -345,13 +345,13 @@ pub fn build_api_surface(
             if let Some(decl_info) = snapshot.declarations.get(decl_id) {
                 if let Some(sig) = &decl_info.generic_signature {
                     for &p in sig.parameters.iter() {
-                        type_params.push(snapshot.store.type_parameter(p).name.clone().into());
+                        type_params.push(snapshot.store.type_parameter(p).name.clone());
                     }
                 }
             } else if let Some(trait_header) = snapshot.trait_headers.get(decl_id) {
                 if let Some(sig) = &trait_header.generic_signature {
                     for &p in sig.parameters.iter() {
-                        type_params.push(snapshot.store.type_parameter(p).name.clone().into());
+                        type_params.push(snapshot.store.type_parameter(p).name.clone());
                     }
                 }
             }
