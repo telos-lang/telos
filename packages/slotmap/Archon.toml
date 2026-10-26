@@ -16,3 +16,10 @@ path = "tests/runtime/src"
 [[test]]
 name = "runtime"
 entry = "slotmap_tests.main"
+
+[examples]
+namespace = "slotmap_examples"
+
+[[example]]
+name = "self_key"
+entry = "slotmap_examples.self_key"
