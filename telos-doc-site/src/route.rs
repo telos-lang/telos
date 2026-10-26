@@ -39,6 +39,7 @@ impl Router {
             "assets/site.js",
             "assets/nav.js",
             "assets/search-index.js",
+            "assets/search.js",
         ]
         .iter()
         .map(|path| (*path).to_owned())

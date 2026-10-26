@@ -45,6 +45,17 @@ pre code { background: none; padding: 0; }
   padding: 0.75rem 1rem; border-bottom: 1px solid var(--border); background: var(--surface);
 }
 .site-header nav a { margin-right: 1rem; }
+.search { position: relative; flex: 1 1 14rem; max-width: 24rem; }
+.search input { width: 100%; padding: 0.35rem 0.6rem; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--fg); font: inherit; }
+.search-results {
+  position: absolute; left: 0; right: 0; top: 100%; z-index: 20; margin: 0.25rem 0 0; padding: 0; list-style: none;
+  max-height: 60vh; overflow-y: auto; background: var(--bg); border: 1px solid var(--border); border-radius: 6px;
+}
+.search-results li { padding: 0; }
+.search-results li:only-child:not(:has(a)) { padding: 0.5rem 0.75rem; }
+.search-results a { display: block; padding: 0.4rem 0.75rem; text-decoration: none; color: var(--fg); }
+.search-results a[aria-current] { background: var(--surface); outline: 2px solid currentColor; outline-offset: -2px; }
+.search-results span { font-size: 0.85em; opacity: 0.8; }
 .site-title { font-weight: 600; text-decoration: none; color: var(--fg); }
 
 .skip-link { position: absolute; left: -999px; top: 0; background: var(--bg); padding: 0.5rem 1rem; z-index: 10; }
@@ -123,5 +134,5 @@ blockquote { margin: 0.75rem 0; padding: 0 1rem; border-left: 3px solid var(--bo
 }
 
 @media print {
-  .site-header nav, .sidebar, .pager, .skip-link { display: none; }
+  .site-header nav, .search, .sidebar, .pager, .skip-link { display: none; }
 }

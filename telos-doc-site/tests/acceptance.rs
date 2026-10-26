@@ -223,7 +223,7 @@ fn without_fixed_scripts(path: &str, html: &str) -> String {
         let element = &tail[..end + "</script>".len()];
         let ok = element.starts_with("<script src=\"")
             && element.ends_with("\" defer=\"\"></script>")
-            && (element.contains("assets/nav.js\"") || element.contains("assets/site.js\""))
+            && ["nav.js", "site.js", "search-index.js", "search.js"].iter().any(|name| element.contains(&format!("assets/{name}\"")))
             && element.matches('<').count() == 2;
         assert!(ok, "{path}: unexpected script element {element}");
         rest = &tail[element.len()..];
@@ -281,6 +281,7 @@ fn counter_site_has_the_documented_file_set() {
         "assets/site.js",
         "assets/nav.js",
         "assets/search-index.js",
+        "assets/search.js",
         "modules/counter.html",
         "modules/util.deep.html",
         "types/counter.Counter.html",
@@ -489,6 +490,7 @@ fn root_module_and_empty_sections_are_valid() {
         [
             "assets/nav.js",
             "assets/search-index.js",
+            "assets/search.js",
             "assets/site.css",
             "assets/site.js",
             "diagnostics.html",
@@ -1153,5 +1155,39 @@ fn bundle_is_independent_of_record_order() {
     let reference = bundle_of(counter_records());
     for seed in 1..=8 {
         assert_eq!(bundle_of(shuffled(counter_records(), seed)), reference, "seed {seed}");
+    }
+}
+
+// ---- ARTF004.C1.P2.T3: search UI -------------------------------------------
+
+#[test]
+fn t3_search_script_has_no_markup_sinks_and_ships_verbatim() {
+    let source = include_str!("../assets/search.js");
+    assert!(source.len() <= 6 * 1024, "{} bytes", source.len());
+    for forbidden in [
+        "innerHTML",
+        "outerHTML",
+        "insertAdjacentHTML",
+        "document.write",
+        "eval(",
+        "new Function",
+        "fetch(",
+        "XMLHttpRequest",
+        "import(",
+        "location",
+        "createContextualFragment",
+        "srcdoc",
+    ] {
+        assert!(!source.contains(forbidden), "search.js uses {forbidden}");
+    }
+    assert!(source.contains("textContent"));
+    let files = site(&section(counter_records()));
+    assert_eq!(text(&files, "assets/search.js"), source);
+    for (path, body) in files.files.iter().filter(|(path, _)| path.as_str().ends_with(".html")) {
+        let html = std::str::from_utf8(body).unwrap();
+        assert!(
+            html.find("assets/search-index.js").unwrap() < html.find("assets/search.js").unwrap(),
+            "{path}: index loads before its reader"
+        );
     }
 }

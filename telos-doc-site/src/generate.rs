@@ -19,6 +19,9 @@ const STYLESHEET: &str = include_str!("../assets/site.css");
 /// The sidebar loader, written verbatim to `assets/site.js`.
 const LOADER: &str = include_str!("../assets/site.js");
 
+/// The search box, written verbatim to `assets/search.js`.
+const SEARCH: &str = include_str!("../assets/search.js");
+
 /// Name and version shown in titles.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PackageLabel {
@@ -169,6 +172,7 @@ pub fn generate(input: &SiteInput<'_>) -> Result<SiteFiles, SiteError> {
     output.insert(diagnostics_path, report.into_bytes())?;
     output.insert(SitePath::new("assets/site.css", limits.max_path_bytes)?, STYLESHEET.as_bytes().to_vec())?;
     output.insert(SitePath::new("assets/site.js", limits.max_path_bytes)?, LOADER.as_bytes().to_vec())?;
+    output.insert(SitePath::new("assets/search.js", limits.max_path_bytes)?, SEARCH.as_bytes().to_vec())?;
     let root = SitePath::new("index.html", limits.max_path_bytes)?;
     output.insert(SitePath::new("assets/nav.js", limits.max_path_bytes)?, nav.script(&router, &root).into_bytes())?;
     output.insert(

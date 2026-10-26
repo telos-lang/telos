@@ -1902,6 +1902,7 @@ dependencies = [
  "phalcom-compiler-artifact",
  "phalcom-type-meta",
  "pulldown-cmark",
+ "serde_json",
  "telos-doc",
  "thiserror",
 ]

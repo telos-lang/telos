@@ -127,6 +127,8 @@ fn layout(package: &PackageLabel, retention: DocumentationRetentionV1, frame: Fr
     let prefix = from.root_prefix();
     let stylesheet = format!("{prefix}assets/site.css");
     let nav_data = format!("{prefix}assets/nav.js");
+    let index_data = format!("{prefix}assets/search-index.js");
+    let search = format!("{prefix}assets/search.js");
     let loader = format!("{prefix}assets/site.js");
     let home = format!("{prefix}index.html");
     let diagnostics = format!("{prefix}diagnostics.html");
@@ -142,6 +144,8 @@ fn layout(package: &PackageLabel, retention: DocumentationRetentionV1, frame: Fr
     w.void("link", &[("rel", "stylesheet"), ("href", &stylesheet)]).newline();
     w.open("script", &[("src", &nav_data), ("defer", "")]).close().newline();
     w.open("script", &[("src", &loader), ("defer", "")]).close().newline();
+    w.open("script", &[("src", &index_data), ("defer", "")]).close().newline();
+    w.open("script", &[("src", &search), ("defer", "")]).close().newline();
     w.close().newline();
     w.open("body", &[]).newline();
     w.open("a", &[("class", "skip-link"), ("href", "#main")])

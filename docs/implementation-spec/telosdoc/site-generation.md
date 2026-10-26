@@ -69,10 +69,11 @@ SITE-I9   offline: no network fetch at generation or view time; no external
 SITE-I10  bounded: page count, page size, and total size obey explicit limits
           and fail with a typed error, not truncation
 SITE-I11  fixed script surface: the only scripts are the embedded
-          `assets/site.js` and the generated data file `assets/nav.js`, each
-          loaded by a `<script src defer>` element with no body; no page has
-          inline script, no event-handler attribute, and the loader never
-          builds markup from strings (textContent and setAttribute only)
+          `assets/site.js` and `assets/search.js` and the generated data files
+          `assets/nav.js` and `assets/search-index.js`, each loaded by a
+          `<script src defer>` element with no body; no page has inline
+          script, no event-handler attribute, and the embedded scripts never
+          build markup from strings (textContent and setAttribute only)
 ```
 
 ---
@@ -371,14 +372,27 @@ the body when there is none), whitespace-collapsed and cut on a character
 boundary to `max_search_summary_bytes` with a trailing `…` that counts toward the
 bound. Entries follow canonical page order, each page followed by its members, so
 the file depends only on the records. No ranking, scores, or HTML are stored.
-More than `max_search_entries` entries is `SiteError::LimitExceeded`. Pages do
-not reference the index until the search UI (T3).
+More than `max_search_entries` entries is `SiteError::LimitExceeded`. Every page
+loads the index (§9.3).
+
+### 9.3 Search UI
+
+`assets/search.js` (embedded, at most 6 KiB, written verbatim) reads
+`window.TELOSDOC_INDEX` and builds a search box into the header by script, so
+with scripting disabled a page has no search box and is otherwise unchanged.
+Nothing is fetched. Ranking is by tier, lower first: title exact, title prefix,
+title word-prefix, title substring, then the same four tiers on the summary;
+ties keep index order (canonical, hence by path). At most 20 results. Result
+`href` is the site-root prefix plus an allowlisted `path` plus the
+percent-encoded anchor. Keys: `/` focuses the box outside text inputs, Up/Down
+move, Enter opens, Escape clears and closes. The script uses no markup sink
+and no navigation API; Enter clicks the active result link.
 
 ---
 
 ## 10. Styling and security headers
 
-`assets/site.css` and `assets/site.js` are embedded in the crate and written
+`assets/site.css`, `assets/site.js` and `assets/search.js` are embedded in the crate and written
 verbatim; `assets/nav.js` is generated (§9.1). Pages carry no inline script
 (`SITE-I11`). Every page includes:
 
