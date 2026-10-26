@@ -130,7 +130,7 @@ URL state round-trips; the entry chunk contains no graph library.
 
 | Item | Owner | Blocks |
 |---|---|---|
-| OQ-1: in-place wire change vs bump; Telosdoc consultation | owner | A1 merge |
+| OQ-1 decided: in place, else bump if A1 cannot prove stale-artifact rejection; Telosdoc consultation still required | Telosdoc owner | A1 merge |
 | OQ-8: release-age policy for the new frontend dependencies | owner/environment | B4, E1 |
 | P3 coordination: who projects Universe `PRESENTATION`; land order for shared files | ARTF004.C1.P3 | A7, A10 |
 | OQ-4, OQ-5, OQ-11: lattice publication, metaclass scope, `InstanceOf` target | owner after D1 | D2, D3 |

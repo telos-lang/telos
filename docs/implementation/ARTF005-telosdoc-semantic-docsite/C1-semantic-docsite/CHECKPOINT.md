@@ -61,7 +61,9 @@ objective is met only when those gates pass (or are recorded unrun with a blocke
 `ARTF005.C1.P1` is not started. The first actions are read-only or specification-closing
 and can proceed before any code is written:
 
-1. obtain the OQ-1 and OQ-8 owner decisions;
+1. OQ-1 is decided (in place, conditional on A1 proving stale artifacts are rejected,
+   otherwise bump; owner, 2026-10-27); obtain the OQ-8 owner decision and run the Telosdoc
+   consultation before A1 merges;
 2. start **D1** (state the metaclass rule from `VM::create_class` and the runtime invariant
    tests; the tower is runtime-owned and the semantic snapshot carries no metaclass data)
    because it shapes the wire in A1 and may narrow Slice D;

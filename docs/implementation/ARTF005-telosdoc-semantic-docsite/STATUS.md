@@ -23,9 +23,10 @@ acceptance gates has been run.
 Branch: `worktree-docsite-redesign-spec` (worktree `.claude/worktrees/docsite-redesign-spec`),
 not merged, not pushed.
 
-Open owner decisions that shape early tasks: OQ-1 (in-place wire change versus version
-bump, and the Telosdoc consultation) and OQ-8 (release-age policy for the new frontend
-dependencies). Full list: [10-open-questions.md](../../implementation-spec/docsite/10-open-questions.md).
+Decided: OQ-1 (owner, 2026-10-27) — change `PRESENTATION_SCHEMA_V1` in place, conditional
+on A1 proving stale artifacts are rejected, otherwise bump; the Telosdoc consultation is
+still owed before A1 merges. Open owner decision that shapes early tasks: OQ-8 (release-age
+policy for the new frontend dependencies). Full list: [10-open-questions.md](../../implementation-spec/docsite/10-open-questions.md).
 
 Authoritative detail: [C1/CHECKPOINT.md](C1-semantic-docsite/CHECKPOINT.md) and
 [C1/ARTF005.C1.P1-semantic-docsite-implementation.md](C1-semantic-docsite/ARTF005.C1.P1-semantic-docsite-implementation.md).
