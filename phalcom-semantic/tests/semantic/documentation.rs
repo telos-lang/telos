@@ -248,19 +248,19 @@ data Outcome<T, E> {
     assert_eq!(signature_text(outcome.signature_id.as_deref().unwrap()), "data Outcome<T: Type, E: Type>");
 
     // Declaration order, one anchor per variant. Anchors carry the full selector, so overloads cannot collide.
-    let anchors: Vec<&str> = outcome.members.iter().map(|member| member.anchor.as_ref()).collect();
+    let variants: Vec<_> = outcome.members.iter().filter(|member| member.kind == PortableApiMemberKindV1::Variant).collect();
+    let anchors: Vec<&str> = variants.iter().map(|member| member.anchor.as_ref()).collect();
     assert_eq!(
         anchors,
         ["Success(_):variant", "Failure(_):variant", "Pending:variant", "Request(method,path):variant"]
     );
-    assert!(
-        outcome
-            .members
-            .iter()
-            .all(|member| member.kind == PortableApiMemberKindV1::Variant && member.dispatch_side.is_none())
-    );
-    let signatures: Vec<String> = outcome
-        .members
+    assert!(variants.iter().all(|member| member.dispatch_side.is_none()));
+
+    // Payload fields are members of their variant: Success(1) + Failure(1) + Request(2).
+    let fields: Vec<_> = outcome.members.iter().filter(|member| member.kind == PortableApiMemberKindV1::VariantField).collect();
+    assert_eq!(fields.len(), 4);
+    assert!(fields.iter().all(|field| field.parent.is_some()));
+    let signatures: Vec<String> = variants
         .iter()
         .map(|member| signature_text(member.signature_id.as_deref().expect("variant has a signature")))
         .collect();
@@ -270,8 +270,8 @@ data Outcome<T, E> {
     );
 
     // Documentation attaches per variant; the undocumented variant is still listed.
-    assert_eq!(outcome.members[0].summary.as_deref(), Some("Successful computation."));
-    assert!(outcome.members[2].summary.is_none(), "undocumented variant must carry no summary");
+    assert_eq!(variants[0].summary.as_deref(), Some("Successful computation."));
+    assert!(variants[2].summary.is_none(), "undocumented variant must carry no summary");
 }
 
 #[test]
@@ -394,4 +394,69 @@ fn overloaded_callable_members_have_distinct_anchors_and_signatures() {
     assert_ne!(visits[0].signature_id, visits[1].signature_id);
     let signature_ids = surface.signatures.iter().map(|signature| signature.id.as_ref()).collect::<std::collections::BTreeSet<_>>();
     assert!(visits.iter().all(|member| signature_ids.contains(member.signature_id.as_deref().expect("signature id"))));
+}
+
+#[test]
+fn api_surface_publishes_structural_relationships_and_survives_wire_validation() {
+    use phalcom_compiler_artifact::limits::ValidationLimits;
+    use phalcom_compiler_artifact::presentation::{
+        DocumentationCoverageV1, PortableApiRelationshipKind as Kind, PortableApiTargetV1, PresentationSectionV1,
+    };
+
+    let source = r#"trait Named {
+    name() -> String
+}
+
+trait Greeter
+    where Self |= Named
+{
+    greet() -> String
+}
+
+class Base {
+    describe() -> String { "base" }
+}
+
+class Derived is Base {
+    describe() -> String { "derived" }
+}
+
+impl Named for Derived {
+    name() -> String { "derived" }
+}
+"#;
+
+    let parsed = parse(source, 0);
+    assert!(parsed.errors.is_empty(), "parser errors: {:?}", parsed.errors);
+    let module_id = ModuleId::universe_root();
+    let analysis = analyze_single_module(module_id.clone(), Arc::from(source), Arc::new(parsed.program)).expect("analysis succeeds");
+    let surface = build_api_surface(&analysis.snapshot, &[module_id], DocumentationRetentionV1::All, &|_, _| true);
+
+    let count = |kind: Kind| surface.relationships.iter().filter(|r| r.kind == kind).count();
+    assert_eq!(count(Kind::Refines), 1, "Greeter refines Named");
+    assert_eq!(count(Kind::Requires), 2, "one per trait requirement");
+    assert_eq!(count(Kind::Overrides), 1, "Derived.describe overrides Base.describe");
+    assert_eq!(count(Kind::Implements), 1, "Derived.name implements Named.name");
+    assert!(count(Kind::Contains) >= 6);
+    assert!(
+        surface
+            .relationships
+            .iter()
+            .filter(|r| r.kind == Kind::MetaclassOf)
+            .all(|r| matches!(r.target, PortableApiTargetV1::Metaclass(_)))
+    );
+
+    // The wire decoder enforces that every edge endpoint is defined or referenced.
+    let section = PresentationSectionV1::with_api_surface(
+        DocumentationRetentionV1::All,
+        DocumentationCoverageV1 { documented_symbols: 0, total_symbols: surface.symbols.len() as u32 },
+        surface.references.clone(),
+        surface.symbols.clone(),
+        surface.signatures.clone(),
+        surface.relationships.clone(),
+        Vec::new(),
+    );
+    let bytes = section.encode().expect("encode");
+    let mut budget = phalcom_type_meta::allocation::AllocationBudget::new(8 * 1024 * 1024);
+    PresentationSectionV1::decode_with_allocation_budget(&bytes, &ValidationLimits::default(), &mut budget).expect("referentially valid section");
 }

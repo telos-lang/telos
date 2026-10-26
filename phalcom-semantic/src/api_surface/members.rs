@@ -10,7 +10,7 @@ use phalcom_common::selector::{Selector, SelectorBase};
 use phalcom_compiler_artifact::presentation::{
     DocumentationRetentionV1, PortableApiBinderOwnerV1, PortableApiFoundationV1, PortableApiGroupRoleV1, PortableApiMember, PortableApiMemberFlagsV1,
     PortableApiMemberKindV1, PortableApiMutabilityV1, PortableApiReferenceKindV1, PortableApiReferenceV1, PortableApiSignature, PortableApiSignatureShapeV1,
-    PortableApiTargetV1, PortableApiTokenRoleV1, PortableApiTypeProvenanceV1, PortableDocMemberSideV1,
+    PortableApiRelationship, PortableApiRelationshipKind, PortableApiTargetV1, PortableApiTokenRoleV1, PortableApiTypeProvenanceV1, PortableDocMemberSideV1,
 };
 
 use crate::declaration_type::{DeclaredTypeFact, DeclaredTypeState};
@@ -18,7 +18,9 @@ use crate::dispatch::{CallableSemanticKind, CallableSignature};
 use crate::documentation::DocumentationOwnerId;
 use crate::enum_semantics::{AlgebraicCasePayloadKind, VariantInfo};
 use crate::identity::{CallableId, DeclarationId, DispatchSide};
-use crate::metadata::stable_identity::{to_stable_callable, to_stable_data_component, to_stable_declaration, to_stable_field, to_stable_variant};
+use crate::metadata::stable_identity::{
+    to_stable_callable, to_stable_data_component, to_stable_declaration, to_stable_field, to_stable_variant, to_stable_variant_field,
+};
 use crate::presentation::type_presenter::{BinderScope, ElementSink, ReferenceTableBuilder, SemanticTypePresenter, SignaturePresentationReport};
 use crate::snapshot::SemanticSnapshot;
 use crate::types::evidence::TypeKnowledge;
@@ -112,9 +114,35 @@ pub(super) struct MemberProjector<'a> {
     pub signatures: &'a mut BTreeMap<String, PortableApiSignature>,
     pub total_eligible: &'a mut usize,
     pub members: Vec<PortableApiMember>,
+    pub relationships: Vec<PortableApiRelationship>,
+    /// Parent of the next pushed member (variant fields), consumed by `push`.
+    pub next_parent: Option<PortableApiTargetV1>,
 }
 
 impl<'a> MemberProjector<'a> {
+    fn edge(&mut self, source: PortableApiTargetV1, target: PortableApiTargetV1, kind: PortableApiRelationshipKind) {
+        self.relationships.push(PortableApiRelationship { source, target, kind });
+    }
+
+    /// Target of a callable, interning a method reference unless this declaration defines it.
+    fn callable_endpoint(&mut self, callable: &CallableId) -> PortableApiTargetV1 {
+        let target = PortableApiTargetV1::Callable(to_stable_callable(callable));
+        if !self.members.iter().any(|m| m.id == target) {
+            let owner = match &callable.owner {
+                crate::identity::CallableOwnerId::Declaration(d) => d.name.to_string(),
+                _ => String::new(),
+            };
+            let name = selector_name(&callable.selector);
+            self.refs.intern(PortableApiReferenceV1 {
+                target: target.clone(),
+                qualified_name: if owner.is_empty() { name.clone() } else { format!("{owner}.{name}") }.into(),
+                display_name: name.into(),
+                kind: PortableApiReferenceKindV1::Method,
+            });
+        }
+        target
+    }
+
     /// Renders a signature with the owner's generics in scope and registers it.
     fn signature(
         &mut self,
@@ -158,6 +186,9 @@ impl<'a> MemberProjector<'a> {
         doc: Option<&crate::documentation::DocumentationRecord>,
     ) {
         *self.total_eligible += 1;
+        let parent = self.next_parent.take();
+        let contains_source = parent.clone().unwrap_or_else(|| PortableApiTargetV1::Declaration(to_stable_declaration(self.owner)));
+        self.edge(contains_source, id.clone(), PortableApiRelationshipKind::Contains);
         self.members.push(PortableApiMember {
             id,
             anchor: anchor.into(),
@@ -165,7 +196,7 @@ impl<'a> MemberProjector<'a> {
             kind,
             dispatch_side: side,
             mutability,
-            parent: None,
+            parent,
             signature_id: Some(signature_id),
             type_provenance: Some(provenance),
             deprecated: None,
@@ -201,6 +232,27 @@ impl<'a> MemberProjector<'a> {
                 PortableApiMemberFlagsV1::default(),
                 doc,
             );
+            let variant_target = PortableApiTargetV1::Variant(to_stable_variant(variant_id));
+            for (index, field) in variant.fields.iter().enumerate() {
+                let anchor = format!("{}:variant:{index}", variant_id.selector.encode());
+                let field_name = field.local_name.to_string();
+                let source = TypeSource::Declared(&field.declared_type);
+                let sig = self.signature(&anchor, PortableApiSignatureShapeV1::Component, |p, sink| component_signature(p, sink, &field_name, source));
+                let doc = snapshot.documentation.get(&DocumentationOwnerId::VariantField(field.id.clone()));
+                self.next_parent = Some(variant_target.clone());
+                self.push(
+                    PortableApiTargetV1::VariantField(to_stable_variant_field(&field.id)),
+                    anchor,
+                    field_name,
+                    PortableApiMemberKindV1::VariantField,
+                    None,
+                    Some(PortableApiMutabilityV1::Immutable),
+                    sig,
+                    source.provenance(),
+                    PortableApiMemberFlagsV1::default(),
+                    doc,
+                );
+            }
         }
     }
 
@@ -260,6 +312,11 @@ impl<'a> MemberProjector<'a> {
             } else {
                 PortableApiMemberKindV1::Method
             };
+            self.edge(
+                PortableApiTargetV1::Declaration(to_stable_declaration(self.owner)),
+                PortableApiTargetV1::Callable(to_stable_callable(&requirement.callable)),
+                PortableApiRelationshipKind::Requires,
+            );
             self.push(
                 PortableApiTargetV1::Callable(to_stable_callable(&requirement.callable)),
                 anchor,
@@ -310,6 +367,11 @@ impl<'a> MemberProjector<'a> {
                 });
                 let doc = snapshot.documentation.get(&DocumentationOwnerId::Callable(callable_id.clone()));
                 let kind = callable_kind(sig, &name);
+                if let Some(overridden) = self.overridden_callable(selector, dispatch_side, &callable_id) {
+                    let source = PortableApiTargetV1::Callable(to_stable_callable(&callable_id));
+                    let target = self.callable_endpoint(&overridden);
+                    self.edge(source, target, PortableApiRelationshipKind::Overrides);
+                }
                 self.push(
                     PortableApiTargetV1::Callable(to_stable_callable(&callable_id)),
                     anchor,
@@ -354,6 +416,57 @@ impl<'a> MemberProjector<'a> {
                 PortableApiMemberFlagsV1::default(),
                 doc,
             );
+        }
+    }
+}
+
+impl MemberProjector<'_> {
+    /// Nearest ancestor callable with the same selector and side, if any.
+    fn overridden_callable(&self, selector: &Selector, side: DispatchSide, own: &CallableId) -> Option<CallableId> {
+        let mut current = self.snapshot.hierarchy.superclass(self.owner);
+        let mut guard = 0;
+        while let Some(ancestor) = current {
+            guard += 1;
+            if guard > 256 {
+                return None;
+            }
+            if let Some(surface) = self.snapshot.surfaces.get(ancestor) {
+                let side_surface = if side == DispatchSide::Instance { &surface.instance } else { &surface.class };
+                if let Some(found) = side_surface.callables_by_selector.get(selector) {
+                    return (found != own).then(|| found.clone());
+                }
+            }
+            current = self.snapshot.hierarchy.superclass(ancestor);
+        }
+        None
+    }
+
+    /// `Implements` edges from this declaration's witnesses to the trait requirements they satisfy.
+    pub fn implements(&mut self) {
+        let snapshot = self.snapshot;
+        for (impl_id, contribution) in snapshot.conformance_index.iter() {
+            if contribution.target.declaration() != self.owner {
+                continue;
+            }
+            let (Some(plan), Some(surface)) = (
+                snapshot.conformance_witness_plans.get(impl_id),
+                snapshot.trait_surfaces.get(&contribution.trait_ref.declaration),
+            ) else {
+                continue;
+            };
+            for (requirement_id, selection) in plan.requirements.iter() {
+                let witness = match selection {
+                    crate::impls::RequirementSelectionTemplate::ConformanceCallable { callable }
+                    | crate::impls::RequirementSelectionTemplate::InherentCallable { callable, .. } => callable,
+                    _ => continue,
+                };
+                let Some(requirement) = surface.members.get(requirement_id) else {
+                    continue;
+                };
+                let source = self.callable_endpoint(witness);
+                let target = self.callable_endpoint(&requirement.callable);
+                self.edge(source, target, PortableApiRelationshipKind::Implements);
+            }
         }
     }
 }
@@ -497,5 +610,15 @@ fn variant_signature(presenter: &mut SemanticTypePresenter<'_>, sink: &mut Eleme
             }
             sink.push_punctuation(close);
         });
+    });
+}
+
+/// `name: T`
+fn component_signature(presenter: &mut SemanticTypePresenter<'_>, sink: &mut ElementSink, name: &str, ty: TypeSource<'_>) {
+    sink.group(PortableApiGroupRoleV1::Component, |sink| {
+        sink.push_token(PortableApiTokenRoleV1::Member, name, None);
+        sink.push_punctuation(":");
+        sink.push_space();
+        ty.emit(presenter, sink);
     });
 }

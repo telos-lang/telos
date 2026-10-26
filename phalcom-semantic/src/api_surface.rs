@@ -25,7 +25,8 @@ use crate::presentation::type_presenter::{
     format_qualified_declaration,
 };
 use crate::snapshot::SemanticSnapshot;
-use crate::types::parameter::GenericSignature;
+use crate::types::store::TypeData;
+use crate::types::parameter::{GenericConstraint, GenericSignature, TypeTerm};
 
 /// Product of projecting semantic authority into portable API data.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -77,6 +78,32 @@ pub(self) fn declaration_generics<'a>(snapshot: &'a SemanticSnapshot, decl: &Dec
         .or_else(|| snapshot.trait_headers.get(decl).and_then(|header| header.generic_signature.as_ref()))
         .or_else(|| snapshot.enum_semantics.enum_info(decl).and_then(|info| info.generic_signature.as_ref()))
         .or_else(|| snapshot.data_semantics.get(decl).and_then(|info| info.generic_signature.as_ref()))
+}
+
+/// Traits a trait refines: its `Self |= Trait` generic constraints.
+fn refined_traits(snapshot: &SemanticSnapshot, decl: &DeclarationId) -> Vec<DeclarationId> {
+    let surface_generics = snapshot.trait_surfaces.get(decl).and_then(|surface| surface.generic_signature.as_ref());
+    let Some(generics) = declaration_generics(snapshot, decl).or(surface_generics) else {
+        return Vec::new();
+    };
+    let mut refined = Vec::new();
+    for constraint in generics.constraints.iter() {
+        let GenericConstraint::Conforms { subject, trait_ref } = constraint else {
+            continue;
+        };
+        let owner = match subject {
+            TypeTerm::SelfType(term) => Some(&term.owner),
+            TypeTerm::Canonical(ty) => match snapshot.store.get(*ty) {
+                TypeData::SelfType(term) => Some(&term.owner),
+                _ => None,
+            },
+            TypeTerm::Infer(_) => None,
+        };
+        if owner == Some(decl) && !refined.contains(&trait_ref.declaration) {
+            refined.push(trait_ref.declaration.clone());
+        }
+    }
+    refined
 }
 
 /// Renders `keyword Name<params> [is Super] [where ...]` for one declaration.
@@ -164,6 +191,11 @@ pub fn build_api_surface(
         let Some(source_module) = source_index.module(module_id) else {
             continue;
         };
+        let module_stable = phalcom_type_meta::identity::StableDeclarationRef {
+            module: crate::metadata::stable_identity::to_stable_module(module_id),
+            path: Box::new([]),
+        };
+        let module_target = PortableApiTargetV1::Declaration(module_stable.clone());
 
         for decl_id in source_module.structure.declaration_sources.keys() {
             let decl_name = decl_id.name.as_ref();
@@ -179,10 +211,30 @@ pub fn build_api_surface(
                 format!("{module_id_str}.{decl_name}")
             };
             let source_id = to_stable_declaration(decl_id);
+            refs.intern(PortableApiReferenceV1 {
+                display_name: module_path.last().cloned().unwrap_or_else(|| "root".into()).into(),
+                qualified_name: format_qualified_declaration(&module_stable),
+                kind: PortableApiReferenceKindV1::Module,
+                target: module_target.clone(),
+            });
+            relationships.push(PortableApiRelationship {
+                source: module_target.clone(),
+                target: PortableApiTargetV1::Declaration(source_id.clone()),
+                kind: PortableApiRelationshipKind::Contains,
+            });
             let hierarchy_superclass = snapshot.hierarchy.superclass(decl_id);
 
             let (kind, shape, keyword) = if snapshot.trait_headers.get(decl_id).is_some() {
-                (PortableApiSymbolKind::Trait, PortableApiDeclarationShapeV1::Trait { refines: Box::new([]) }, "trait")
+                let refined = refined_traits(snapshot, decl_id);
+                let refines = refined.iter().map(|t| declaration_ref(snapshot, &mut refs, t)).collect::<Vec<_>>();
+                for trait_decl in &refined {
+                    relationships.push(PortableApiRelationship {
+                        source: PortableApiTargetV1::Declaration(source_id.clone()),
+                        target: PortableApiTargetV1::Declaration(to_stable_declaration(trait_decl)),
+                        kind: PortableApiRelationshipKind::Refines,
+                    });
+                }
+                (PortableApiSymbolKind::Trait, PortableApiDeclarationShapeV1::Trait { refines: refines.into_boxed_slice() }, "trait")
             } else if snapshot.type_aliases.get(decl_id).is_some() {
                 (PortableApiSymbolKind::TypeAlias, PortableApiDeclarationShapeV1::TypeAlias, "type")
             } else if snapshot.enum_semantics.enum_info(decl_id).is_some() {
@@ -220,13 +272,14 @@ pub fn build_api_surface(
             }
             if kind == PortableApiSymbolKind::Class {
                 relationships.push(PortableApiRelationship {
-                    source: PortableApiTargetV1::Metaclass(source_id.clone()),
-                    target: PortableApiTargetV1::Declaration(source_id.clone()),
+                    source: PortableApiTargetV1::Declaration(source_id.clone()),
+                    target: PortableApiTargetV1::Metaclass(source_id.clone()),
                     kind: PortableApiRelationshipKind::MetaclassOf,
                 });
             }
             for (_, contribution) in snapshot.conformance_index.iter() {
                 if contribution.target.declaration() == decl_id {
+                    declaration_ref(snapshot, &mut refs, &contribution.trait_ref.declaration);
                     relationships.push(PortableApiRelationship {
                         source: PortableApiTargetV1::Declaration(source_id.clone()),
                         target: PortableApiTargetV1::Declaration(to_stable_declaration(&contribution.trait_ref.declaration)),
@@ -257,11 +310,15 @@ pub fn build_api_surface(
                 signatures: &mut signatures,
                 total_eligible: &mut total_eligible,
                 members: Vec::new(),
+                relationships: Vec::new(),
+                next_parent: None,
             };
             projector.variants();
             projector.data_components();
             projector.trait_requirements();
             projector.surface_members();
+            projector.implements();
+            relationships.extend(projector.relationships);
             let members = projector.members;
 
             symbols.push(PortableApiSymbol {
