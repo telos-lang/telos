@@ -23,6 +23,7 @@ phalcom-modules = { path = "../phalcom-modules" }
 phalcom-compiler-artifact = { path = "../phalcom-compiler-artifact" }
 telos-cli = { path = "../telos-cli" }
 telos-doc-site = { path = "../telos-doc-site" }
+serde_json = { workspace = true }
 
 [dev-dependencies]
 tempfile = "3"

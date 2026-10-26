@@ -6,7 +6,7 @@
 //! The compiler never learns that a path or a manifest was involved.
 
 use crate::manifest::{DependencySpec, Manifest, ManifestError, TargetKind, World};
-use crate::target::SelectedBuildTarget;
+use crate::target::{SelectedBuildTarget, TargetError};
 use crate::toolchain::Toolchain;
 use phalcom_compiler_artifact::container::TeloscContainerView;
 use phalcom_compiler_artifact::digest::ArtifactDigest;
@@ -27,6 +27,9 @@ pub use crate::manifest::SOURCE_DIRECTORY;
 /// Why a project graph could not be resolved or built.
 #[derive(Debug, Error)]
 pub enum BuildError {
+    /// Documentation target selection failed.
+    #[error(transparent)]
+    Target(#[from] TargetError),
     /// A manifest or dependency path could not be read.
     #[error("cannot read {path}: {error}")]
     Read {
@@ -655,5 +658,23 @@ impl<'a> Builder<'a> {
         let package = self.graph.nodes[root].manifest.package.name.to_string();
         let plan = ValidatedBuildPlan::new(self.plan(root, BuildAction::Check, target, OutputRequest::CheckOnly, PackageOrigin::Workspace))?;
         document_package(&plan, &self.toolchain.universe, &self.toolchain.limits).map_err(|error| BuildError::Compile { package, error })
+    }
+
+    /// Extracts documentation for every package in the resolved production graph.
+    pub fn document_all(&mut self) -> Result<Vec<(String, String, PackageDocumentation)>, BuildError> {
+        self.build_dependencies()?;
+        let mut documents = Vec::with_capacity(self.graph.nodes.len());
+        for position in 0..self.graph.nodes.len() {
+            let node = &self.graph.nodes[position];
+            let target = crate::target::select_build_target(&node.manifest, None)?;
+            let package = node.manifest.package.name.to_string();
+            let version = node.manifest.package.version.to_string();
+            let origin = if position == self.graph.root() { PackageOrigin::Workspace } else { PackageOrigin::Path };
+            let plan = ValidatedBuildPlan::new(self.plan(position, BuildAction::Check, &target, OutputRequest::CheckOnly, origin))?;
+            let documentation = document_package(&plan, &self.toolchain.universe, &self.toolchain.limits)
+                .map_err(|error| BuildError::Compile { package: package.clone(), error })?;
+            documents.push((package, version, documentation));
+        }
+        Ok(documents)
     }
 }

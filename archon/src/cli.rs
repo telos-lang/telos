@@ -7,7 +7,7 @@ use crate::manifest::{Manifest, ManifestError, TargetKind};
 use crate::target::{self, TargetError};
 use crate::toolchain::{Toolchain, ToolchainError};
 use clap::{Args, Parser, Subcommand};
-use phalcom_core::modules::load_package_telosc;
+use phalcom_core::modules::{load_package_telosc, PackageDocumentation};
 use phalcom_core::toolchain::BuildAction;
 use phalcom_core::vm::RuntimeOutput;
 use std::ffi::OsString;
@@ -83,6 +83,9 @@ pub struct DocArgs {
     /// Open the generated documentation in the default browser.
     #[arg(long, global = true)]
     pub open: bool,
+    /// Include every resolved package in the documentation collection.
+    #[arg(long, global = true)]
+    pub dependencies: bool,
 }
 
 /// Documentation operations.
@@ -332,7 +335,29 @@ fn doc_build(args: &DocArgs) -> Result<PathBuf, ArchonError> {
     let target = target::select_build_target(session.manifest(), None)?;
     let package = session.manifest().package.name.to_string();
     let version = session.manifest().package.version.to_string();
-    let documentation = session.builder().document(&target)?;
+    let mut builder = session.builder();
+    let documents = if args.dependencies { builder.document_all()? } else { vec![(package.clone(), version.clone(), builder.document(&target)?)] };
+    let mut bundles = Vec::with_capacity(documents.len());
+    for (name, version, documentation) in documents { bundles.push(bundle_json(name, version, documentation)?); }
+    let bundle = bundles.iter().find(|bundle| bundle["package"]["name"] == package && bundle["package"]["version"] == version).expect("root is documented").clone();
+    let root = doc_root(&session, &args.common);
+    let bundle_directory = root.join("bundles");
+    std::fs::create_dir_all(&bundle_directory).map_err(|error| ArchonError::Documentation(format!("{}: {error}", bundle_directory.display())))?;
+    for entry in &bundles {
+        let name = entry["package"]["name"].as_str().expect("name");
+        let version = entry["package"]["version"].as_str().expect("version");
+        let path = bundle_directory.join(format!("{name}-{version}.json"));
+        std::fs::write(&path, serde_json::to_vec_pretty(entry).expect("JSON")).map_err(|error| ArchonError::Documentation(format!("{}: {error}", path.display())))?;
+    }
+    let rendered = if args.dependencies { serde_json::json!({"schema": 1, "defaultPackage": {"name": package, "version": version}, "packages": bundles}) } else { bundle };
+    let site = root.join("site");
+    telos_cli::web_build::build(renderer, &site, &PackageLabel { name: package, version }, &serde_json::to_string(&rendered).expect("JSON"))
+        .map_err(|error| ArchonError::Documentation(error.to_string()))?;
+    println!("documentation: {}", site.display());
+    Ok(site)
+}
+
+fn bundle_json(package: String, version: String, documentation: PackageDocumentation) -> Result<serde_json::Value, ArchonError> {
     let diagnostics = documentation
         .diagnostics
         .iter()
@@ -347,24 +372,15 @@ fn doc_build(args: &DocArgs) -> Result<PathBuf, ArchonError> {
         .collect::<Vec<_>>();
     let input = SiteInput {
         package: PackageLabel {
-            name: package.clone(),
-            version: version.clone(),
+            name: package,
+            version,
         },
         section: &documentation.section,
         diagnostics: &diagnostics,
         limits: SiteLimits::default(),
     };
     let bundle = generate_bundle(&input).map_err(|error| ArchonError::Documentation(error.to_string()))?;
-    let root = doc_root(&session, &args.common);
-    let bundles = root.join("bundles");
-    std::fs::create_dir_all(&bundles).map_err(|error| ArchonError::Documentation(format!("{}: {error}", bundles.display())))?;
-    let bundle_path = bundles.join(format!("{package}-{version}.json"));
-    std::fs::write(&bundle_path, &bundle.json).map_err(|error| ArchonError::Documentation(format!("{}: {error}", bundle_path.display())))?;
-    let site = root.join("site");
-    telos_cli::web_build::build(renderer, &site, &PackageLabel { name: package, version }, &bundle.json)
-        .map_err(|error| ArchonError::Documentation(error.to_string()))?;
-    println!("documentation: {}", site.display());
-    Ok(site)
+    serde_json::from_str(&bundle.json).map_err(|error| ArchonError::Documentation(format!("invalid generated bundle: {error}")))
 }
 
 /// Runs one Archon documentation operation.

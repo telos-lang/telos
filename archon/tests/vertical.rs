@@ -137,6 +137,17 @@ fn doc_build_generates_the_modern_site_in_package_local_state() {
     assert!(scratch.path().join("solo/.telos/doc/bundles/solo-0.1.0.json").is_file());
 }
 
+#[test]
+fn doc_dependencies_emits_a_bundle_for_every_resolved_package() {
+    let scratch = tempfile::tempdir().expect("scratch");
+    let manifest = app_with_path_dependency(scratch.path());
+    let toolchain = toolchain_with_docsite(scratch.path());
+    assert_eq!(archon(&["doc", "--dependencies", "--manifest-path", path(&manifest), "--toolchain", path(&toolchain)]), 0);
+    let bundles = scratch.path().join("app/.telos/doc/bundles");
+    assert!(bundles.join("app-0.1.0.json").is_file());
+    assert!(bundles.join("util-0.2.0.json").is_file());
+}
+
 fn app_with_path_dependency(root: &Path) -> PathBuf {
     write(
         root,

@@ -98,6 +98,7 @@ dependencies = [
  "phalcom-modules",
  "semver",
  "serde",
+ "serde_json",
  "telos-cli",
  "telos-doc-site",
  "tempfile",
