@@ -60,6 +60,7 @@ pub struct QueryMetrics {
     pub invalidations_incompatible: AtomicU64,
 
     provider_invocations: Mutex<BTreeMap<QueryKind, u64>>,
+    provider_executions: Mutex<BTreeMap<QueryKind, u64>>,
     provider_wall_time_ns: Mutex<BTreeMap<QueryKind, u64>>,
     time_before_reuse_ns: Mutex<BTreeMap<QueryKind, u64>>,
 }
@@ -113,6 +114,21 @@ impl QueryMetrics {
                 self.invalidations_incompatible.fetch_add(1, Ordering::Relaxed);
             }
         }
+    }
+
+    /// Records one execution of the expensive provider body of `kind`,
+    /// whatever the reuse outcome afterwards.
+    ///
+    /// Unlike [`Self::record_provider_invocation`], this also counts a
+    /// provider whose result is then found reusable, so it measures work done
+    /// before reuse (the ARTF003 S6 gate).
+    pub fn record_provider_execution(&self, kind: QueryKind) {
+        *self.provider_executions.lock().unwrap_or_else(std::sync::PoisonError::into_inner).entry(kind).or_default() += 1;
+    }
+
+    /// Snapshots provider body executions per query kind.
+    pub fn provider_executions(&self) -> BTreeMap<QueryKind, u64> {
+        self.provider_executions.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone()
     }
 
     /// Records one provider recomputation of `kind` taking `duration_ns`.

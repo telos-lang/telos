@@ -4499,3 +4499,36 @@ fn hash_static_value_store_error(error: &crate::static_value::StaticValueStoreEr
         E::SequenceExtentMismatch { extent, actual } => { 18u8.hash(hasher); extent.hash(hasher); actual.hash(hasher); }
     }
 }
+
+/// Syntax-derived direct input of a `CallableSignature` or `FieldSignature`
+/// query, computable before the signature provider runs (ARTF003 S6).
+///
+/// Hashes the member's declaration syntax without its body
+/// ([`phalcom_ast::hash_member_signature_structure`]), whether an effective
+/// definition supplies the signature, and the module's name-resolution
+/// environment: the current `LinkedInterface` and `ResolvedImports` product
+/// fingerprints, absent ones included. Resolved type and declaration
+/// influences are carried by recorded dependency edges. S7 replaces the
+/// member syntax with `CallableSyntaxSummary` / `FieldSyntaxSummary`.
+pub fn signature_direct_input_fingerprint(
+    family: &str,
+    member: Option<&phalcom_ast::ast::ClassMember>,
+    uses_effective_definition: bool,
+    linked_interface: Option<ProductFingerprint>,
+    resolved_imports: Option<ProductFingerprint>,
+) -> InputFingerprint {
+    let mut hasher = StableHasher::new();
+    "SignatureDirectInput/v1".hash(&mut hasher);
+    family.hash(&mut hasher);
+    match member {
+        Some(member) => {
+            1u8.hash(&mut hasher);
+            phalcom_ast::hash_member_signature_structure(member, &mut hasher);
+        }
+        None => 0u8.hash(&mut hasher),
+    }
+    uses_effective_definition.hash(&mut hasher);
+    linked_interface.hash(&mut hasher);
+    resolved_imports.hash(&mut hasher);
+    finish_input(hasher)
+}

@@ -3009,12 +3009,44 @@ pub fn query_callable_signature_with_inputs(
     }
 
     let uses_effective_definition = effective_definition.is_some();
+    // ARTF003 S6: reuse is decided from syntax-derived direct input before
+    // the signature provider runs; resolution influences are edges.
+    let input_fingerprint = {
+        let source_member = class_definition_for(&unit, callable.declaration_owner()).and_then(|class_def| {
+            class_def.members.iter().find(|member| {
+                crate::checker::declaration_signature::callable_id_for_member(callable.declaration_owner(), member).is_some_and(|candidate| candidate == callable)
+            })
+        });
+        crate::db::fingerprint::signature_projection_input_fingerprint(
+            crate::db::fingerprint::signature_direct_input_fingerprint(
+                "CallableSignature",
+                source_member,
+                uses_effective_definition,
+                db.ready_product_fingerprint(&linked_key),
+                db.ready_product_fingerprint(&QueryKey::ResolvedImports(callable.module().clone())),
+            ),
+            record_key_projections,
+            store,
+        )
+    };
+    if validate_reuse_timed(db, &key, input_fingerprint, query_start) {
+        if let Some(product) = db.product(&key).and_then(|product| product.as_callable_signature()) {
+            db.metrics().record_hit();
+            return QueryOutcome::Ready(product.clone());
+        }
+    }
+    if db.query_state(&key).is_some() {
+        db.discard_for_recompute(&key);
+    }
+    db.metrics().record_miss();
+
     let (signature, mut captured_dependencies, signature_diagnostics) = if let Some(definition) = effective_definition {
         (Arc::new(definition.signature.clone()), BTreeSet::new(), Arc::from([]))
     } else if let Some(class_def) = class_definition_for(&unit, callable.declaration_owner()) {
         if let Some(member) = class_def.members.iter().find(|member| {
             crate::checker::declaration_signature::callable_id_for_member(callable.declaration_owner(), member).is_some_and(|candidate| candidate == callable)
         }) {
+            db.metrics().record_provider_execution(crate::db::QueryKind::CallableSignature);
             let mut context = crate::checker::CheckingContext::new(store, hierarchy, resolver, declarations, callable.module().clone());
             let Some(signature) = crate::checker::declaration_signature::semantic_signature_for_member(&mut context, callable.declaration_owner(), member)
             else {
@@ -3033,21 +3065,6 @@ pub fn query_callable_signature_with_inputs(
     if let Some(projections) = record_key_projections {
         captured_dependencies.extend(projections.dependencies());
     }
-
-    let input_fingerprint = crate::db::fingerprint::input_fingerprint_with_diagnostics(
-        crate::db::fingerprint::signature_projection_input_fingerprint(crate::db::fingerprint::callable_signature_input_fingerprint(&signature, &*store), record_key_projections, store),
-        &signature_diagnostics,
-    );
-    if validate_reuse_timed(db, &key, input_fingerprint, query_start) {
-        if let Some(product) = db.product(&key).and_then(|product| product.as_callable_signature()) {
-            db.metrics().record_hit();
-            return QueryOutcome::Ready(product.clone());
-        }
-    }
-    if db.query_state(&key).is_some() {
-        db.discard_for_recompute(&key);
-    }
-    db.metrics().record_miss();
 
     for dependency in &captured_dependencies {
         match ensure_semantic_dependency_current(db, dependency, linked, declarations, type_aliases, import_products, Some(store)) {
@@ -3248,16 +3265,18 @@ pub fn query_field_signature_with_inputs(
         return QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(key)));
     }
 
-    let mut context = crate::checker::CheckingContext::new(store, hierarchy, resolver, declarations, field.owner.module.clone());
-    let Some(signature) = crate::checker::declaration_signature::semantic_field_signature_for_member(&mut context, &field.owner, member) else {
-        return query_failure(db, key, format!("source member cannot publish field signature {field:?}"));
-    };
-
-    let mut captured_dependencies = context.semantic_dependencies_snapshot();
-    let signature_diagnostics = Arc::<[SemanticDiagnostic]>::from(context.diagnostics.into_boxed_slice());
-    let input_fingerprint = crate::db::fingerprint::input_fingerprint_with_diagnostics(
-        crate::db::fingerprint::signature_projection_input_fingerprint(crate::db::fingerprint::field_signature_input_fingerprint(&signature, &*store), record_key_projections, store),
-        &signature_diagnostics,
+    // ARTF003 S6: reuse is decided from syntax-derived direct input before
+    // the signature provider runs; resolution influences are edges.
+    let input_fingerprint = crate::db::fingerprint::signature_projection_input_fingerprint(
+        crate::db::fingerprint::signature_direct_input_fingerprint(
+            "FieldSignature",
+            Some(member),
+            false,
+            db.ready_product_fingerprint(&linked_key),
+            db.ready_product_fingerprint(&QueryKey::ResolvedImports(field.owner.module.clone())),
+        ),
+        record_key_projections,
+        store,
     );
     if validate_reuse_timed(db, &key, input_fingerprint, query_start) {
         if let Some(product) = db.product(&key).and_then(|product| product.as_field_signature()) {
@@ -3269,6 +3288,15 @@ pub fn query_field_signature_with_inputs(
         db.discard_for_recompute(&key);
     }
     db.metrics().record_miss();
+
+    db.metrics().record_provider_execution(crate::db::QueryKind::FieldSignature);
+    let mut context = crate::checker::CheckingContext::new(store, hierarchy, resolver, declarations, field.owner.module.clone());
+    let Some(signature) = crate::checker::declaration_signature::semantic_field_signature_for_member(&mut context, &field.owner, member) else {
+        return query_failure(db, key, format!("source member cannot publish field signature {field:?}"));
+    };
+
+    let mut captured_dependencies = context.semantic_dependencies_snapshot();
+    let signature_diagnostics = Arc::<[SemanticDiagnostic]>::from(context.diagnostics.into_boxed_slice());
 
     if let Some(projections) = record_key_projections {
         captured_dependencies.extend(projections.dependencies());
