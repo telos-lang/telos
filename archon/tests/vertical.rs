@@ -62,6 +62,21 @@ fn toolchain(root: &Path) -> PathBuf {
     directory
 }
 
+fn toolchain_with_docsite(root: &Path) -> PathBuf {
+    let directory = root.join("toolchain-docsite");
+    let app = Path::new(env!("CARGO_MANIFEST_DIR")).parent().expect("workspace root").join("apps/telos-docs");
+    write(
+        &directory,
+        "toolchain.toml",
+        &format!(
+            "id = \"test-toolchain\"\ncompatibility = \"test-compat\"\nuniverse = \"{}\"\ndocsite = \"{}\"\n",
+            path(universe_path()),
+            path(&app)
+        ),
+    );
+    directory
+}
+
 const UTIL_KEY: &str = "class Key {\n  mut _n: Int\n\n  @constructor\n  call(_ n: Int) {\n    _n = n\n  }\n\n  value -> Int { _n }\n}\n\nexport Key\n";
 
 fn standalone_app(root: &Path) -> PathBuf {
@@ -108,6 +123,18 @@ fn doc_build_requires_a_renderer_from_the_selected_toolchain_before_writing_outp
     let toolchain = toolchain(scratch.path());
     assert_eq!(archon(&["doc", "build", "--manifest-path", path(&manifest), "--toolchain", path(&toolchain)]), 1);
     assert!(!scratch.path().join("solo/.telos/doc").exists(), "a missing renderer must leave no partial documentation output");
+}
+
+#[test]
+fn doc_build_generates_the_modern_site_in_package_local_state() {
+    let scratch = tempfile::tempdir().expect("scratch");
+    let manifest = standalone_app(scratch.path());
+    let toolchain = toolchain_with_docsite(scratch.path());
+    assert_eq!(archon(&["doc", "--manifest-path", path(&manifest), "--toolchain", path(&toolchain)]), 0);
+    let site = scratch.path().join("solo/.telos/doc/site");
+    assert!(site.join("index.html").is_file());
+    assert!(site.join("api-docs.json").is_file());
+    assert!(scratch.path().join("solo/.telos/doc/bundles/solo-0.1.0.json").is_file());
 }
 
 fn app_with_path_dependency(root: &Path) -> PathBuf {

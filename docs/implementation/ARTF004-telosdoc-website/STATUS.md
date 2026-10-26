@@ -13,7 +13,7 @@ Updated 2026-10-26.
 |---|---|
 | ARTF004.C1.P1 | COMPLETE / IMPLEMENTED / FOCUSED_TESTED. `telos doc --format site` works from source and from a source-free artifact. |
 | ARTF004.C1.P2 | IN_PROGRESS / PARTIAL / FOCUSED_TESTED. Plan amended with P1 findings on 2026-10-26. T1 navigation done (nav.js + loader, bounded fallback, on-this-page, pager, coverage meter, `SITE-I11`). T2–T8 not started. |
-| ARTF004.C2.P1 | IN_PROGRESS / PARTIAL / FOCUSED_TESTED. Archon-owned command grammar, resolved root-package documentation extraction, package-local docs output, selected-toolchain renderer lookup, and loopback static serving compile; dependency collections, watching/reload, browser opening, and renderer packaging remain. |
+| ARTF004.C2.P1 | IN_PROGRESS / PARTIAL / FOCUSED_TESTED. Archon-owned command grammar, resolved root-package documentation extraction, package-local docs output, selected-toolchain renderer lookup, loopback static serving, and browser opening compile; dependency collections, watching/reload, and renderer packaging remain. |
 
 Owner decisions 2026-10-26: scope confirmed as static per-package site; `pulldown-cmark` approved.
 

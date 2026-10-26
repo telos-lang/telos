@@ -80,6 +80,9 @@ pub struct DocArgs {
     /// Documentation operation. Omitting it means `build`.
     #[command(subcommand)]
     pub command: Option<DocCommand>,
+    /// Open the generated documentation in the default browser.
+    #[arg(long, global = true)]
+    pub open: bool,
 }
 
 /// Documentation operations.
@@ -102,9 +105,6 @@ pub struct DocServeArgs {
     /// TCP port to bind.
     #[arg(long, default_value_t = 4000)]
     pub port: u16,
-    /// Open the local documentation URL after the listener is ready.
-    #[arg(long)]
-    pub open: bool,
     /// Do not watch and regenerate documentation when sources change.
     #[arg(long)]
     pub no_watch: bool,
@@ -369,7 +369,13 @@ fn doc_build(args: &DocArgs) -> Result<PathBuf, ArchonError> {
 
 /// Runs one Archon documentation operation.
 fn doc(args: &DocArgs) -> Result<(), ArchonError> {
-    match args.command.as_ref().unwrap_or(&DocCommand::Build) {
+    let implied_serve = DocCommand::Serve(DocServeArgs {
+        host: "127.0.0.1".into(),
+        port: 4000,
+        no_watch: false,
+    });
+    let command = args.command.as_ref().unwrap_or(if args.open { &implied_serve } else { &DocCommand::Build });
+    match command {
         DocCommand::Build => {
             doc_build(args)?;
             Ok(())
@@ -387,13 +393,13 @@ fn doc(args: &DocArgs) -> Result<(), ArchonError> {
         }
         DocCommand::Serve(options) => {
             let root = doc_build(args)?;
-            serve_docs(&root, options)
+            serve_docs(&root, options, args.open)
         }
     }
 }
 
 /// Serves generated files from `root` without following a request outside it.
-fn serve_docs(root: &std::path::Path, options: &DocServeArgs) -> Result<(), ArchonError> {
+fn serve_docs(root: &std::path::Path, options: &DocServeArgs, open: bool) -> Result<(), ArchonError> {
     if options.no_watch {
         eprintln!("documentation watching is not enabled in this initial server slice");
     } else {
@@ -401,9 +407,10 @@ fn serve_docs(root: &std::path::Path, options: &DocServeArgs) -> Result<(), Arch
     }
     let address = format!("{}:{}", options.host, options.port);
     let listener = TcpListener::bind(&address).map_err(|error| ArchonError::Documentation(format!("cannot bind {address}: {error}")))?;
-    println!("serving documentation at http://{address}/");
-    if options.open {
-        eprintln!("opening a browser is not available in this initial server slice; open the URL above");
+    let url = format!("http://{address}/");
+    println!("serving documentation at {url}");
+    if open {
+        open_browser(&url)?;
     }
     for stream in listener.incoming() {
         let mut stream = stream.map_err(|error| ArchonError::Documentation(format!("server accept failed: {error}")))?;
@@ -439,6 +446,26 @@ fn serve_docs(root: &std::path::Path, options: &DocServeArgs) -> Result<(), Arch
             .map_err(|error| ArchonError::Documentation(format!("server write failed: {error}")))?;
     }
     Ok(())
+}
+
+/// Opens a verified local documentation URL with the platform's default browser.
+fn open_browser(url: &str) -> Result<(), ArchonError> {
+    #[cfg(target_os = "macos")]
+    let command = ("open", Vec::<&str>::new());
+    #[cfg(target_os = "windows")]
+    let command = ("cmd", vec!["/C", "start"]);
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let command = ("xdg-open", Vec::<&str>::new());
+    let status = std::process::Command::new(command.0)
+        .args(command.1)
+        .arg(url)
+        .status()
+        .map_err(|error| ArchonError::Documentation(format!("cannot open {url}: {error}")))?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(ArchonError::Documentation(format!("cannot open {url}: {status}")))
+    }
 }
 
 /// Loads `artifact` into a fresh VM (optionally routing its output) and runs it.

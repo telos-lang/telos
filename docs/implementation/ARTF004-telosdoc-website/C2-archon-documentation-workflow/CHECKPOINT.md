@@ -40,6 +40,7 @@ remains active and is recorded in its own checkpoint.
 
 `ARTF004.C2.P1` is active. The first slice adds the narrow command grammar,
 resolved root-package extraction, package-local output, a selected-toolchain
-renderer path, and a loopback static server. Focused `cargo check -p archon`
-completed. Dependency collections, watching/reload, browser opening, and
-installed-renderer packaging remain active work.
+renderer path, a loopback static server, and browser opening. Focused
+`cargo check -p archon` and an end-to-end build using the checked-in renderer
+completed. Dependency collections, watching/reload, and installed-renderer
+packaging remain active work.
