@@ -10,8 +10,10 @@
 #![warn(missing_docs)]
 
 pub mod error;
+pub mod html;
 pub mod label;
 pub mod limits;
+pub mod markdown;
 pub mod path;
 pub mod placement;
 pub mod route;
