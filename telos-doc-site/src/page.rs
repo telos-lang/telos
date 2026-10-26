@@ -88,6 +88,8 @@ fn sidebar(w: &mut HtmlWriter, frame: Frame<'_>) {
     let shown = fallback.shown.len();
     let root = frame.from.root_prefix();
     w.open("nav", &[("class", "sidebar"), ("aria-label", "Modules")]);
+    w.open("details", &[("class", "sidebar-details"), ("open", "")]);
+    w.open("summary", &[]).text("Modules").close();
     w.open("div", &[("id", "sidebar-tree"), ("data-root", &root), ("data-current", frame.from.as_str())]);
     w.open("p", &[("class", "sidebar-title")]).text("Modules").close();
     w.open("ul", &[("class", "tree")]).newline();
@@ -119,7 +121,7 @@ fn sidebar(w: &mut HtmlWriter, frame: Frame<'_>) {
             .close()
             .newline();
     }
-    w.close().close().newline();
+    w.close().close().close().newline();
 }
 
 /// Wraps `body` in the shared document layout.

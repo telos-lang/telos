@@ -1246,3 +1246,29 @@ fn t4_dependencies_are_subtrees_and_qualified_links_cross_into_them() {
     assert!(index.contains("libc 2.0.0") && index.contains("no documentation retained"));
     assert_links_resolve(&files);
 }
+
+// ---- ARTF004.C1.P2.T6: accessibility structure -----------------------------
+
+#[test]
+fn t6_pages_have_lang_unique_ids_no_empty_links_and_a_collapsible_sidebar() {
+    let files = site(&section(counter_records()));
+    for (path, body) in files.files.iter().filter(|(path, _)| path.as_str().ends_with(".html")) {
+        let html = std::str::from_utf8(body).unwrap();
+        assert!(html.contains("<html lang=\"en\">"), "{path}");
+        let mut ids = BTreeSet::new();
+        let mut rest = html;
+        while let Some(at) = rest.find(" id=\"") {
+            let tail = &rest[at + 5..];
+            let end = tail.find('"').unwrap();
+            assert!(ids.insert(tail[..end].to_owned()), "{path}: duplicate id {}", &tail[..end]);
+            rest = &tail[end..];
+        }
+        for (at, _) in html.match_indices("</a>") {
+            assert!(!html[..at].ends_with('>') || html[..at].rfind('<').is_some_and(|open| !html[open..at].starts_with("<a ")), "{path}: empty link");
+        }
+        assert!(html.contains("<details class=\"sidebar-details\" open=\"\"><summary>Modules</summary>"), "{path}: sidebar disclosure");
+        for landmark in ["<header", "<nav", "<main", "<footer"] {
+            assert!(html.contains(landmark), "{path}: {landmark}");
+        }
+    }
+}

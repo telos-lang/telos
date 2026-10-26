@@ -78,6 +78,10 @@ T1/T2/T5/T6 stay inside `telos-doc-site`.
 4. Kind badges and the coverage meter on the index page, derived from `DocumentationCoverageV1`.
 5. Tests: sidebar entries equal the set of generated module and declaration pages; every nav `href` resolves (reuse P1 relative-link checker); nav content is independent of record order (SITE-I3/I4).
 
+### T6 outcome
+
+Sidebar is a `<details open>` disclosure collapsed by `site.js` below 50rem, summary hidden above it; focus ring on inputs; reduced-motion; light-mode comment color darkened from 4.27:1 to pass AA. Test `t6_*` (lang, landmarks, unique ids, empty links, disclosure). Contrast ratios computed, recorded in the contract. Not verified: 375px layout and no-horizontal-scroll in a browser, keyboard-only pass, screen readers.
+
 ### T5 outcome
 
 `telos-doc-site/src/highlight.rs` (lexer-driven, comments via comment capture), wired into examples and markdown fences, CSS classes, contract §12. Unit tests: classes, lossless strip, lexer failure fallback. Not verified: visual contrast, fragments the lexer accepts but mis-tokenises, an acceptance test through a full page.

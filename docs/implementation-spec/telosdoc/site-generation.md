@@ -513,3 +513,19 @@ Every source byte appears once, so the output with tags removed equals the
 escaped source. A snippet the lexer rejects, and every other language, is shown
 as plain escaped text; highlighting never fails a page. Colors live in
 `assets/site.css` (light and dark); there are no inline styles or scripts.
+
+---
+
+## 13a. Accessibility and responsive layout
+
+Every page has `<html lang="en">`, the landmarks `header`, `nav` (site, modules,
+breadcrumbs), `main` and `footer`, one `h1`, unique ids, and links with content.
+The module sidebar is a `<details class="sidebar-details" open>` whose
+`<summary>` is hidden at 50rem (800px) and wider; below that width `site.js`
+closes it on load so the page leads with content, and the summary toggles it.
+Without scripting it stays open. Focus is visible on links, summaries and the
+search input; `prefers-reduced-motion` disables transitions and animations;
+print hides the header navigation, search and sidebar. Palette contrast (WCAG
+2.x ratios, computed): body text 16.6:1 light / 16.0:1 dark, muted text 6.4 /
+6.5, links 7.6 / 9.7; code classes at least 5.0 light (keyword 5.05, comment
+5.9 after darkening) and 5.6 dark.

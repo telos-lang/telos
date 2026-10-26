@@ -84,3 +84,13 @@
   title.textContent = "Modules";
   host.replaceChildren(title, tree);
 })();
+
+// Below the two-column breakpoint the sidebar starts collapsed behind its "Modules" summary.
+// Without this script (or above the breakpoint, where the summary is hidden) it stays open.
+(function () {
+  "use strict";
+  var details = document.querySelector(".sidebar-details");
+  if (details && window.matchMedia && window.matchMedia("(max-width: 50rem)").matches) {
+    details.removeAttribute("open");
+  }
+})();
