@@ -97,7 +97,7 @@ impl AdvisoryWorkspace {
     ) -> Result<Self, phalcom_type_meta::allocation::AllocationError> {
         let mut hasher = StableHasher::new();
         AdvisoryProductStatus::Complete.hash(&mut hasher);
-        let fingerprint = ProductFingerprint::new(hasher.finish());
+        let fingerprint = ProductFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(hasher.finish128()));
         Ok(Self {
             modules: allocations.arc(BTreeMap::new())?,
             callables: allocations.arc(BTreeMap::new())?,
@@ -122,7 +122,7 @@ impl AdvisoryWorkspace {
             summary.fingerprint.hash(&mut hasher);
         }
         status.hash(&mut hasher);
-        let fingerprint = ProductFingerprint::new(hasher.finish());
+        let fingerprint = ProductFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(hasher.finish128()));
         Self {
             modules: Arc::new(modules),
             callables: Arc::new(callables),
@@ -217,7 +217,7 @@ fn fingerprint_module(
     hash_facts(&mut hasher, parameters);
     targets.hash(&mut hasher);
     status.hash(&mut hasher);
-    ProductFingerprint::new(hasher.finish())
+    ProductFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(hasher.finish128()))
 }
 
 fn hash_facts<K: Hash, H: Hasher>(hasher: &mut H, facts: &BTreeMap<K, AdvisoryFact>) {

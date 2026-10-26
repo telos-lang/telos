@@ -2851,7 +2851,7 @@ impl<'a> MetadataExporter<'a> {
                 };
                 let dep_fp = product.checked.as_ref().map_or_else(
                     || product.imported.as_ref().map_or(Fingerprint128::ZERO, |i| i.dependency_fingerprint),
-                    |c| Fingerprint128::from_u128(c.input_fingerprint.0 as u128),
+                    |c| Fingerprint128(c.input_fingerprint.0.0),
                 );
                 constant_records.push(phalcom_type_meta::static_value::StaticConstantRecord {
                     id: stable_id,

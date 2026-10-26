@@ -5,41 +5,80 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+#[path = "src/manifest.rs"]
+mod manifest;
+
+use manifest::{ProducerImpact, PRODUCER_INPUTS};
+
 const DOMAIN_PRODUCER: &str = "telos:producer-fingerprint";
 
 struct FamilyConfig {
     name: &'static str,
-    crates: &'static [&'static str],
+    crates: Vec<&'static str>,
 }
 
-const FAMILIES: &[FamilyConfig] = &[
-    FamilyConfig {
-        name: "FRONTEND",
-        crates: &["phalcom-ast", "phalcom-type-syntax", "phalcom-modules"],
-    },
-    FamilyConfig {
-        name: "SEMANTIC",
-        crates: &[
-            "phalcom-semantic",
-            "phalcom-type-meta",
-            "phalcom-type-meta-derive",
-            "phalcom-native-decl",
-            "phalcom-native-meta",
-        ],
-    },
-    FamilyConfig {
-        name: "LOWERING",
-        crates: &["phalcom-core", "phalcom-native-surface", "phalcom-native-macros"],
-    },
-    FamilyConfig {
-        name: "CONTAINER",
-        crates: &["phalcom-compiler-artifact"],
-    },
-    FamilyConfig {
-        name: "SHARED",
-        crates: &["phalcom-common", "phalcom-diagnostics", "telos-observability"],
-    },
-];
+fn derive_families() -> Vec<FamilyConfig> {
+    let frontend_crates: Vec<&'static str> = PRODUCER_INPUTS
+        .iter()
+        .filter(|entry| {
+            entry.impact.contains(ProducerImpact::FRONTEND) && entry.impact != ProducerImpact::SHARED
+        })
+        .map(|entry| entry.name)
+        .collect();
+
+    let semantic_crates: Vec<&'static str> = PRODUCER_INPUTS
+        .iter()
+        .filter(|entry| {
+            entry.impact.contains(ProducerImpact::SEMANTIC) && entry.impact != ProducerImpact::SHARED
+        })
+        .map(|entry| entry.name)
+        .collect();
+
+    let lowering_crates: Vec<&'static str> = PRODUCER_INPUTS
+        .iter()
+        .filter(|entry| {
+            entry.impact.contains(ProducerImpact::LOWERING) && entry.impact != ProducerImpact::SHARED
+        })
+        .map(|entry| entry.name)
+        .collect();
+
+    let container_crates: Vec<&'static str> = PRODUCER_INPUTS
+        .iter()
+        .filter(|entry| {
+            entry.impact.contains(ProducerImpact::CONTAINER) && entry.impact != ProducerImpact::SHARED
+        })
+        .map(|entry| entry.name)
+        .collect();
+
+    let shared_crates: Vec<&'static str> = PRODUCER_INPUTS
+        .iter()
+        .filter(|entry| entry.impact == ProducerImpact::SHARED)
+        .map(|entry| entry.name)
+        .collect();
+
+    vec![
+        FamilyConfig {
+            name: "FRONTEND",
+            crates: frontend_crates,
+        },
+        FamilyConfig {
+            name: "SEMANTIC",
+            crates: semantic_crates,
+        },
+        FamilyConfig {
+            name: "LOWERING",
+            crates: lowering_crates,
+        },
+        FamilyConfig {
+            name: "CONTAINER",
+            crates: container_crates,
+        },
+        FamilyConfig {
+            name: "SHARED",
+            crates: shared_crates,
+        },
+    ]
+}
 
 fn is_excluded(rel_path: &str) -> bool {
     let components: Vec<&str> = rel_path.split('/').collect();
@@ -139,19 +178,21 @@ fn main() {
     println!("cargo:rerun-if-changed={}", cargo_lock_path.display());
     println!("cargo:rerun-if-changed={}", rust_toolchain_path.display());
     println!("cargo:rerun-if-changed=build.rs");
+    println!("cargo:rerun-if-changed=src/manifest.rs");
 
     let cargo_lock = fs::read(&cargo_lock_path).unwrap_or_default();
     let rust_toolchain = fs::read(&rust_toolchain_path).unwrap_or_default();
 
+    let families = derive_families();
     let mut generated = String::new();
 
-    for family in FAMILIES {
-        for crate_name in family.crates {
+    for family in &families {
+        for crate_name in &family.crates {
             let crate_dir = workspace_root.join(crate_name);
             println!("cargo:rerun-if-changed={}", crate_dir.display());
         }
 
-        let digest = digest_family(&workspace_root, family.crates, &cargo_lock, &rust_toolchain);
+        let digest = digest_family(&workspace_root, &family.crates, &cargo_lock, &rust_toolchain);
         generated.push_str(&format!(
             "pub const PRODUCER_{}: [u8; 32] = {:?};\n",
             family.name, digest

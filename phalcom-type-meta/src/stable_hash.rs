@@ -90,6 +90,27 @@ impl StableHasher {
         self.sip_round();
         self.v0 ^= word;
     }
+
+    /// Produces a deterministic 128-bit hash from the current hasher state.
+    pub fn finish128(&self) -> [u8; 16] {
+        let mut state = self.clone();
+        let last = ((self.length as u64 & 0xff) << 56) | self.tail;
+        state.compress(last);
+        state.v2 ^= 0xee;
+        for _ in 0..3 {
+            state.sip_round();
+        }
+        let b0 = state.v0 ^ state.v1 ^ state.v2 ^ state.v3;
+        state.v1 ^= 0xdd;
+        for _ in 0..3 {
+            state.sip_round();
+        }
+        let b1 = state.v0 ^ state.v1 ^ state.v2 ^ state.v3;
+        let mut bytes = [0u8; 16];
+        bytes[0..8].copy_from_slice(&b0.to_be_bytes());
+        bytes[8..16].copy_from_slice(&b1.to_be_bytes());
+        bytes
+    }
 }
 
 impl Hasher for StableHasher {

@@ -3,7 +3,7 @@ use phalcom_common::selector::Selector;
 use phalcom_modules::identity::{ModuleComponent, ModuleId, ModulePath, ResolvedProjectId};
 use phalcom_native_meta::UniverseKey;
 use phalcom_semantic::checker::analysis::{CallableAnalysisStatus, SemanticDependency};
-use phalcom_semantic::declarations::bootstrap_universe_declarations;
+use phalcom_semantic::declarations::{NominalDeclarationHeader, bootstrap_universe_declarations};
 use phalcom_semantic::dispatch::{CallableSignature, DispatchLookup, SurfaceDispatchResolver};
 use phalcom_semantic::identity::{CallableId, DeclarationId, DispatchSide};
 use phalcom_semantic::surface::DeclarationSurface;
@@ -153,7 +153,10 @@ fn legacy_universe_core_path_is_not_a_dependency_sentinel() {
     let mut store = TypeStore::new();
     let hierarchy = MapTypeHierarchy::new();
     let resolver = SimpleTypeResolver::new();
-    let declarations = DeclarationTypeTable::new();
+    // Metadata reads record a shell only for a declaration the table knows;
+    // an absent declaration has no shell product to depend on.
+    let mut declarations = DeclarationTypeTable::new();
+    declarations.insert(NominalDeclarationHeader::from_signature(&mut store, target.clone(), None).into_type_info(None));
     let dispatch = SurfaceDispatchResolver::new();
 
     let ctx = CheckingContext::new_with_dispatch_ref(&mut store, &hierarchy, &resolver, &declarations, &dispatch, owner.module.clone());
@@ -197,7 +200,8 @@ fn declaration_metadata_read_records_declaration_shell_dependency() {
     let mut store = TypeStore::new();
     let hierarchy = MapTypeHierarchy::new();
     let resolver = SimpleTypeResolver::new();
-    let declarations = DeclarationTypeTable::new();
+    let mut declarations = DeclarationTypeTable::new();
+    declarations.insert(NominalDeclarationHeader::from_signature(&mut store, target.clone(), None).into_type_info(None));
     let dispatch = SurfaceDispatchResolver::new();
 
     let ctx = CheckingContext::new_with_dispatch_ref(&mut store, &hierarchy, &resolver, &declarations, &dispatch, module);

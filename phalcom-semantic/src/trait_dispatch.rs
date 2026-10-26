@@ -131,7 +131,7 @@ impl ConformanceSemanticView<'_> {
         for rule in self.derived_conformance_rules.iter() {
             rule.fingerprint.raw().hash(&mut hasher);
         }
-        ProductFingerprint::new(hasher.finish())
+        ProductFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(hasher.finish128()))
     }
 }
 
@@ -176,7 +176,7 @@ impl TraitDispatchIndex {
         hash_ordered_buckets(&buckets, &mut hasher);
         Self {
             buckets,
-            fingerprint: ProductFingerprint::new(hasher.finish()),
+            fingerprint: ProductFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(hasher.finish128())),
         }
     }
 
@@ -271,7 +271,7 @@ impl TraitDispatchIndex {
         hash_ordered_buckets(&buckets, &mut hasher);
         Ok(Self {
             buckets,
-            fingerprint: ProductFingerprint::new(hasher.finish()),
+            fingerprint: ProductFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(hasher.finish128())),
         })
     }
 
@@ -296,7 +296,7 @@ impl TraitDispatchIndex {
         if let Some(entries) = self.buckets.get(key) {
             entries.hash(&mut hasher);
         }
-        ProductFingerprint::new(hasher.finish())
+        ProductFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(hasher.finish128()))
     }
 
     pub fn fingerprint(&self) -> ProductFingerprint {
@@ -766,7 +766,7 @@ pub(crate) fn inherent_specialization_fingerprint(applicability: &crate::impls::
         parameter.hash(&mut hasher);
         ty.hash(&mut hasher);
     }
-    ProductFingerprint::new(hasher.finish())
+    ProductFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(hasher.finish128()))
 }
 
 fn retain_terminal(slot: &mut Option<TraitDispatchResolution>, candidate: TraitDispatchResolution) {

@@ -84,7 +84,7 @@ fn field_signature_is_a_first_class_incremental_product() {
         "canonical field declaration knowledge needs its own QueryKey rather than borrowing DeclarationSurface invalidation"
     );
     assert!(
-        product.contains("FieldSignature(Arc<FieldSemanticSignature>)"),
+        product.contains("FieldSignature(Arc<FieldSignatureProduct>)"),
         "the semantic DB must publish the same canonical FieldSemanticSignature consumed by formal analysis"
     );
     assert!(

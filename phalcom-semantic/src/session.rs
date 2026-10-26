@@ -4306,7 +4306,7 @@ impl SemanticWorkspaceSession {
                 self.db.metrics().record_hit();
                 continue;
             }
-            match query_declaration_shell(&mut self.db, Arc::new(TypeDeclarationShell::Nominal(info.clone()))) {
+            match query_declaration_shell(&mut self.db, Arc::new(TypeDeclarationShell::Nominal(info.clone())), &self.store) {
                 QueryOutcome::Ready(_) => {}
                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
@@ -4412,7 +4412,7 @@ impl SemanticWorkspaceSession {
                 continue;
             };
             if published_shells.insert(declaration.clone()) {
-                match query_declaration_shell(&mut self.db, Arc::new(TypeDeclarationShell::Alias(info))) {
+                match query_declaration_shell(&mut self.db, Arc::new(TypeDeclarationShell::Alias(info)), &self.store) {
                     QueryOutcome::Ready(_) => {}
                     QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
                     QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
@@ -4440,7 +4440,7 @@ impl SemanticWorkspaceSession {
                     continue;
                 };
                 if published_shells.insert(declaration) {
-                    match query_declaration_shell(&mut self.db, Arc::new(shell)) {
+                    match query_declaration_shell(&mut self.db, Arc::new(shell), &self.store) {
                         QueryOutcome::Ready(_) => {}
                         QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
                         QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
@@ -4525,6 +4525,7 @@ impl SemanticWorkspaceSession {
                             linked: input.linked.as_ref(),
                             declarations: &declarations,
                             import_products: &input.import_products,
+                            store: Some(&self.store),
                         },
                     ) {
                         QueryOutcome::Ready(edge) => edge,
@@ -4566,6 +4567,7 @@ impl SemanticWorkspaceSession {
                             linked: input.linked.as_ref(),
                             declarations: &declarations,
                             import_products: &input.import_products,
+                            store: Some(&self.store),
                         },
                     ) {
                         QueryOutcome::Ready(edge) => edge,
@@ -11556,7 +11558,7 @@ fn constructor_field_input_fingerprint(fields: &[(&phalcom_ast::ast::FieldDef, F
         field.range.hash(&mut hasher);
         source_text.get(field.range.start..field.range.end).hash(&mut hasher);
     }
-    crate::db::ProductFingerprint::new(hasher.finish())
+    crate::db::ProductFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(hasher.finish128()))
 }
 
 fn initializer_signature_for_factory(factory: &CallableSemanticSignature, initializer: CallableId) -> CallableSemanticSignature {
@@ -12994,9 +12996,13 @@ fn revalidate_downstream_callable_body(
     );
     match outcome {
         QueryOutcome::Ready(analysis) => {
-            let recomputed = db
-                .query_state(&key)
-                .is_some_and(|state| state.revision() == Some(db.revision()) && previous_computation_revision != Some(db.revision()));
+            // A disposition records whether this revision recomputed the body at
+            // all. A later pass that revisits a body already recomputed this
+            // revision must not demote it to reuse.
+            let recomputed = callable_dispositions.get(callable) == Some(&CallableRevisionDisposition::Recomputed)
+                || db
+                    .query_state(&key)
+                    .is_some_and(|state| state.revision() == Some(db.revision()) && previous_computation_revision != Some(db.revision()));
             callable_dispositions.insert(
                 callable.clone(),
                 if recomputed {
@@ -13321,15 +13327,23 @@ fn refresh_inferred_callable_results(inputs: InferredCallableRefreshInputs<'_>) 
             return Err(QueryOutcome::Cancelled);
         }
 
+        // Seed recomputed inferred-return callables whose published contract
+        // is new or differs from the previous revision. Withheld SCC members
+        // skip the comparison loop below, so their retraction must be seeded
+        // here; a same-result body edit seeds nothing and leaves consumers
+        // reusable.
         let mut changed_callables = if iteration == 0 {
             callable_dispositions
                 .iter()
                 .filter_map(|(callable, disposition)| {
-                    (*disposition == CallableRevisionDisposition::Recomputed
-                        && callable_signatures
-                            .get_for_body(callable)
-                            .is_some_and(|signature| signature.declared_return.is_unknown()))
-                    .then_some(callable.clone())
+                    let signature = callable_signatures.get_for_body(callable)?;
+                    let contract_changed = previous_callable_signatures
+                        .and_then(|previous| previous.get(&signature.callable))
+                        .is_none_or(|previous| {
+                            !same_published_return_contract(&previous.published_return_knowledge(), &signature.published_return_knowledge())
+                        });
+                    (*disposition == CallableRevisionDisposition::Recomputed && signature.declared_return.is_unknown() && contract_changed)
+                        .then_some(callable.clone())
                 })
                 .collect()
         } else {
@@ -13836,7 +13850,7 @@ fn publish_conformance_witness_plans(
         }
         let mut plan_identity_hasher = StableHasher::new();
         impl_id.hash(&mut plan_identity_hasher);
-        let input_fingerprint = crate::db::InputFingerprint::new(plan_identity_hasher.finish());
+        let input_fingerprint = crate::db::InputFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(plan_identity_hasher.finish128()));
         db.publish_ready(
             plan_key,
             db.revision(),

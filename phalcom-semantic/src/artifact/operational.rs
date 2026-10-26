@@ -1020,8 +1020,8 @@ pub(crate) fn export_canonical_static_program(
         static_constant_reads,
         dependencies,
         result: export_static_value_domain(program.result, type_context)?,
-        input_fingerprint: program.input_fingerprint.0,
-        module_binding_fingerprint: program.module_binding_fingerprint.map(|fingerprint| fingerprint.0),
+        input_fingerprint: program.input_fingerprint.raw(),
+        module_binding_fingerprint: program.module_binding_fingerprint.map(|fingerprint| fingerprint.raw()),
     })
 }
 
@@ -1086,7 +1086,7 @@ pub(crate) fn import_canonical_static_program(
         static_constant_reads: allocations.arc_slice(static_constant_reads)?,
         dependencies: allocations.arc_slice(dependencies)?,
         result: import_static_value_domain(&program.result, type_relocation)?,
-        input_fingerprint: crate::db::key::InputFingerprint(program.input_fingerprint),
-        module_binding_fingerprint: program.module_binding_fingerprint.map(crate::db::ProductFingerprint),
+        input_fingerprint: crate::db::key::InputFingerprint::new(program.input_fingerprint),
+        module_binding_fingerprint: program.module_binding_fingerprint.map(crate::db::ProductFingerprint::new),
     })
 }

@@ -4566,7 +4566,7 @@ pub fn export_semantic_world_scoped(
         if plan.fingerprint != crate::impls::conformance_witness_plan_fingerprint(plan, &snapshot.store) {
             return Err(referential("conformance witness plan fingerprint is stale"));
         }
-        let fingerprint = plan.fingerprint.0;
+        let fingerprint = plan.fingerprint.raw();
         let ordered_selected_callables: Vec<StableCallableRef> = plan
             .requirements
             .values()
@@ -5062,7 +5062,7 @@ pub fn export_semantic_world_scoped(
             crate::signature::ConstructorOrigin::Data => 2,
             crate::signature::ConstructorOrigin::DefaultOnly => 3,
         };
-        let field_input_fingerprint = product.field_input_fingerprint.0;
+        let field_input_fingerprint = product.field_input_fingerprint.raw();
         let default_fields = product.default_fields.iter().map(|f| f.name.clone()).collect();
         let parameter_fields = product
             .parameter_fields

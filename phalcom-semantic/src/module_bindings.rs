@@ -13,7 +13,7 @@ use phalcom_modules::linker::SymbolId;
 use phalcom_type_meta::allocation::{AllocationBudget, AllocationError};
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
-use std::hash::{Hash, Hasher};
+use std::hash::Hash;
 use std::sync::Arc;
 
 /// Canonical checked module values available while analyzing callable bodies.
@@ -211,7 +211,7 @@ impl ModuleStaticBindingCatalog {
             seed.phase.hash(&mut hasher);
             format!("{:?}{:?}{:?}", seed.binding_range, seed.declaration_range, seed.initializer_range).hash(&mut hasher);
         }
-        InputFingerprint::new(hasher.finish())
+        InputFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(hasher.finish128()))
     }
 
     /// Computes the source-compatible fingerprint while budgeting its exact
@@ -225,7 +225,7 @@ impl ModuleStaticBindingCatalog {
             seed.phase.hash(&mut hasher);
             format_ranges_with_allocation_budget(seed, allocations)?.hash(&mut hasher);
         }
-        Ok(InputFingerprint::new(hasher.finish()))
+        Ok(InputFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(hasher.finish128())))
     }
 
     pub fn product_fingerprint(&self) -> ProductFingerprint {

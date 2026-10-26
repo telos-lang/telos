@@ -2,7 +2,7 @@
 
 use std::cmp::Ordering;
 use phalcom_type_meta::stable_hash::StableHasher;
-use std::hash::{Hash, Hasher};
+use std::hash::Hash;
 
 use crate::advisory::{AdvisoryOrigin, ValueShape};
 use crate::db::ProductFingerprint;
@@ -56,7 +56,7 @@ impl AdvisoryFact {
         self.literal.hash(&mut hasher);
         self.confidence.hash(&mut hasher);
         self.provenance.hash(&mut hasher);
-        ProductFingerprint::new(hasher.finish())
+        ProductFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(hasher.finish128()))
     }
 
     /// Creates a fact without assuming that a source site is available.

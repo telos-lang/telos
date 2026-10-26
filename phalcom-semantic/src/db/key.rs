@@ -3,31 +3,197 @@
 use crate::identity::{CallableId, DeclarationId, FieldId, ModuleId};
 use crate::types::type_member::TypeMemberDeclarationId;
 
-/// Fingerprint representing the input parameters to a query evaluation.
-#[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct InputFingerprint(pub u64);
+/// 128-bit query fingerprint identifying query inputs, evidence, and products.
+#[derive(Clone, Copy, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
+///
+/// Bytes are big-endian so `Ord` matches numeric order of [`Self::as_u128`].
+pub struct QueryFingerprint(
+    /// Raw big-endian digest bytes.
+    pub [u8; 16],
+);
 
-impl InputFingerprint {
-    pub const fn new(value: u64) -> Self {
-        Self(value)
+impl QueryFingerprint {
+    /// All-zero fingerprint; sentinel for absent or empty inputs.
+    pub const ZERO: Self = Self([0u8; 16]);
+
+    /// Wraps raw big-endian digest bytes.
+    pub const fn new(bytes: [u8; 16]) -> Self {
+        Self(bytes)
     }
 
-    pub const fn raw(self) -> u64 {
+    /// Widens a legacy 64-bit fingerprint into the low eight bytes.
+    pub const fn from_u64(v: u64) -> Self {
+        let mut bytes = [0u8; 16];
+        let be = v.to_be_bytes();
+        bytes[8] = be[0];
+        bytes[9] = be[1];
+        bytes[10] = be[2];
+        bytes[11] = be[3];
+        bytes[12] = be[4];
+        bytes[13] = be[5];
+        bytes[14] = be[6];
+        bytes[15] = be[7];
+        Self(bytes)
+    }
+
+    /// Builds a fingerprint from a 128-bit digest value.
+    pub const fn from_u128(v: u128) -> Self {
+        Self(v.to_be_bytes())
+    }
+
+    /// Returns the digest as a 128-bit integer.
+    pub const fn as_u128(&self) -> u128 {
+        u128::from_be_bytes(self.0)
+    }
+
+    /// Returns the raw big-endian digest bytes.
+    pub const fn as_bytes(&self) -> &[u8; 16] {
+        &self.0
+    }
+
+    /// Returns the low 64 bits; lossy, for diagnostics and legacy callers only.
+    pub const fn raw(&self) -> u64 {
+        let mut b = [0u8; 8];
+        b[0] = self.0[8];
+        b[1] = self.0[9];
+        b[2] = self.0[10];
+        b[3] = self.0[11];
+        b[4] = self.0[12];
+        b[5] = self.0[13];
+        b[6] = self.0[14];
+        b[7] = self.0[15];
+        u64::from_be_bytes(b)
+    }
+}
+
+impl std::fmt::Debug for QueryFingerprint {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "QueryFingerprint(")?;
+        for b in &self.0 {
+            write!(f, "{:02x}", b)?;
+        }
+        write!(f, ")")
+    }
+}
+
+impl std::fmt::Display for QueryFingerprint {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        for b in &self.0 {
+            write!(f, "{:02x}", b)?;
+        }
+        Ok(())
+    }
+}
+
+/// Fingerprint representing the input parameters to a query evaluation.
+#[derive(Clone, Copy, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct InputFingerprint(
+    /// Underlying 128-bit fingerprint.
+    pub QueryFingerprint,
+);
+
+impl InputFingerprint {
+    /// All-zero fingerprint; sentinel for absent or empty inputs.
+    pub const ZERO: Self = Self(QueryFingerprint::ZERO);
+
+    /// Widens a legacy 64-bit fingerprint value.
+    pub const fn new(value: u64) -> Self {
+        Self(QueryFingerprint::from_u64(value))
+    }
+
+    /// Wraps a 128-bit query fingerprint.
+    pub const fn from_fingerprint(fp: QueryFingerprint) -> Self {
+        Self(fp)
+    }
+
+    /// Returns the underlying 128-bit fingerprint.
+    pub const fn fingerprint(self) -> QueryFingerprint {
         self.0
+    }
+
+    /// Returns the low 64 bits; lossy, for diagnostics and legacy callers only.
+    pub const fn raw(self) -> u64 {
+        self.0.raw()
+    }
+}
+
+impl std::fmt::Debug for InputFingerprint {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "InputFingerprint({})", self.0)
+    }
+}
+
+impl std::fmt::Display for InputFingerprint {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", self.0)
+    }
+}
+
+impl From<QueryFingerprint> for InputFingerprint {
+    fn from(fp: QueryFingerprint) -> Self {
+        Self(fp)
+    }
+}
+
+impl From<InputFingerprint> for QueryFingerprint {
+    fn from(fp: InputFingerprint) -> Self {
+        fp.0
     }
 }
 
 /// Fingerprint representing the content or result of a computed query product.
-#[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct ProductFingerprint(pub u64);
+#[derive(Clone, Copy, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct ProductFingerprint(
+    /// Underlying 128-bit fingerprint.
+    pub QueryFingerprint,
+);
 
 impl ProductFingerprint {
+    /// All-zero fingerprint; sentinel for absent or empty inputs.
+    pub const ZERO: Self = Self(QueryFingerprint::ZERO);
+
+    /// Widens a legacy 64-bit fingerprint value.
     pub const fn new(value: u64) -> Self {
-        Self(value)
+        Self(QueryFingerprint::from_u64(value))
     }
 
-    pub const fn raw(self) -> u64 {
+    /// Wraps a 128-bit query fingerprint.
+    pub const fn from_fingerprint(fp: QueryFingerprint) -> Self {
+        Self(fp)
+    }
+
+    /// Returns the underlying 128-bit fingerprint.
+    pub const fn fingerprint(self) -> QueryFingerprint {
         self.0
+    }
+
+    /// Returns the low 64 bits; lossy, for diagnostics and legacy callers only.
+    pub const fn raw(self) -> u64 {
+        self.0.raw()
+    }
+}
+
+impl std::fmt::Debug for ProductFingerprint {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "ProductFingerprint({})", self.0)
+    }
+}
+
+impl std::fmt::Display for ProductFingerprint {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", self.0)
+    }
+}
+
+impl From<QueryFingerprint> for ProductFingerprint {
+    fn from(fp: QueryFingerprint) -> Self {
+        Self(fp)
+    }
+}
+
+impl From<ProductFingerprint> for QueryFingerprint {
+    fn from(fp: ProductFingerprint) -> Self {
+        fp.0
     }
 }
 

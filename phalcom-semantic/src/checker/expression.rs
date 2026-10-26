@@ -1794,7 +1794,7 @@ fn analyze_checked_proof_predicate(ctx: &mut CheckingContext<'_>, annotation: &p
     // shell-less declaration, such as a static definition, can never satisfy.
     let declaration = ctx.resolver.inner().resolve_type_name(&ctx.current_module, &reference.root, &members)?;
     let kind = is_proof_predicate_declaration(&declaration)?;
-    ctx.resolver.resolve_type_name(&ctx.current_module, &reference.root, &members)?;
+    ctx.resolve_type_name_with_path(&reference.root, &members)?;
 
     if ctx
         .resolver

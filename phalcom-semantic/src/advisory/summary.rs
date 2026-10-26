@@ -1,7 +1,7 @@
 //! Deterministic advisory callable summary products.
 
 use phalcom_type_meta::stable_hash::StableHasher;
-use std::hash::{Hash, Hasher};
+use std::hash::Hash;
 use std::sync::Arc;
 
 use crate::db::ProductFingerprint;
@@ -83,5 +83,5 @@ fn fingerprint(
     dependencies.hash(&mut hasher);
     effects.unknown.hash(&mut hasher);
     status.hash(&mut hasher);
-    ProductFingerprint::new(hasher.finish())
+    ProductFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(hasher.finish128()))
 }

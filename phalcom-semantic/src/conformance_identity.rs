@@ -41,7 +41,7 @@ use crate::types::constraint::TypeConstraint;
 use crate::types::kind::KindData;
 use crate::types::rigid::{LocalConstraint, LocalType};
 use crate::types::outcome::{BlockReason, BudgetReport, DynamicBoundaryObligation};
-use crate::types::parameter::{GenericConstraint, GenericSignature, TypeParameterData, TypeTerm};
+use crate::types::parameter::{GenericBinderHeader, GenericConstraint, GenericSignature, TypeParameterData, TypeTerm};
 use crate::types::row::{AnonymousRecordRemainder, RecordRowData, RecordRowField, RecordRowTail};
 use crate::types::store::{
     AlgebraicStaticConstructorData, AlgebraicStaticTerm, AnonymousTupleRemainder, CallableParameterType, CallableType, PackType, StaticArgument,
@@ -872,7 +872,7 @@ impl<'store> PortableIdentity<'store> {
 
     /// Digests a generic signature. Parameter order is the declaration order.
     /// Constraints are a conjunction, so they hash as a multiset.
-    fn generic_signature(&self, signature: &GenericSignature) -> u64 {
+    pub(crate) fn generic_signature(&self, signature: &GenericSignature) -> u64 {
         let GenericSignature {
             owner,
             parameters,
@@ -892,6 +892,24 @@ impl<'store> PortableIdentity<'store> {
         parameter_modes.hash(&mut hasher);
         constraint_shapes.hash(&mut hasher);
         unordered(constraints.iter().map(|constraint| self.generic_constraint(constraint))).hash(&mut hasher);
+        hasher.finish()
+    }
+
+    /// Digests a generic binder header, ensuring all parameters and kinds are hashed portably.
+    pub(crate) fn generic_binder_header(&self, header: &GenericBinderHeader) -> u64 {
+        let GenericBinderHeader {
+            owner,
+            parameters,
+            parameter_kinds,
+            parameter_variances,
+            parameter_modes,
+        } = header;
+        let mut hasher = StableHasher::new();
+        owner.hash(&mut hasher);
+        sequence(parameters.iter().map(|parameter| self.type_parameter(*parameter))).hash(&mut hasher);
+        sequence(parameter_kinds.iter().map(|kind| self.kind(*kind))).hash(&mut hasher);
+        parameter_variances.hash(&mut hasher);
+        parameter_modes.hash(&mut hasher);
         hasher.finish()
     }
 
@@ -1591,7 +1609,7 @@ pub(crate) fn witness_plan_identity(plan: &ConformanceWitnessPlan, store: &TypeS
     associated_plan_identity(associated_type_plan, &identity).hash(&mut hasher);
     invalid_explicit_members.hash(&mut hasher);
     identity.completeness(completeness).hash(&mut hasher);
-    ProductFingerprint::new(hasher.finish())
+    ProductFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(hasher.finish128()))
 }
 
 /// Portable semantic fingerprint of one associated-type binding plan.
@@ -1666,7 +1684,7 @@ pub(crate) fn derived_rule_identity(rule: &DerivedConformanceRule, store: &TypeS
             .map(|(requirement, binding)| keyed(requirement, identity.associated_binding(binding))),
     )
     .hash(&mut hasher);
-    ProductFingerprint::new(hasher.finish())
+    ProductFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(hasher.finish128()))
 }
 
 /// Portable semantic fingerprint of one exact conformance evidence record.
@@ -1711,5 +1729,5 @@ pub(crate) fn conformance_evidence_identity(
     }))
     .hash(&mut hasher);
     unordered(trait_header_contract.iter().map(|constraint| identity.generic_constraint(constraint))).hash(&mut hasher);
-    ProductFingerprint::new(hasher.finish())
+    ProductFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(hasher.finish128()))
 }

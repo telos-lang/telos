@@ -360,37 +360,40 @@ fn linked_interface_product_includes_metadata_semantics() {
 
 #[test]
 fn declaration_shell_product_changes_when_kind_changes() {
+    let store = TypeStore::new();
     let left = declaration_shell();
     let mut right = left.clone();
     right.kind = KindId::RECORD_ROW;
 
-    assert_ne!(declaration_shell_input_fingerprint(&left), declaration_shell_input_fingerprint(&right));
-    assert_ne!(declaration_shell_product_fingerprint(&left), declaration_shell_product_fingerprint(&right));
+    assert_ne!(declaration_shell_input_fingerprint(&left, &store), declaration_shell_input_fingerprint(&right, &store));
+    assert_ne!(declaration_shell_product_fingerprint(&left, &store), declaration_shell_product_fingerprint(&right, &store));
 }
 
 #[test]
 fn declaration_shell_fingerprint_tracks_intrinsic_application_and_runtime_owner() {
     use phalcom_semantic::declarations::{DeclarationSemanticForm, IntrinsicRuntimeOwner, IntrinsicTypeApplication};
 
+    let store = TypeStore::new();
     let ordinary = declaration_shell();
     let mut intrinsic = ordinary.clone();
     intrinsic.binding.semantic_form = DeclarationSemanticForm::Intrinsic(IntrinsicTypeApplication::Tuple);
-    assert_ne!(declaration_shell_input_fingerprint(&ordinary), declaration_shell_input_fingerprint(&intrinsic));
+    assert_ne!(declaration_shell_input_fingerprint(&ordinary, &store), declaration_shell_input_fingerprint(&intrinsic, &store));
     assert_ne!(
-        declaration_shell_product_fingerprint(&ordinary),
-        declaration_shell_product_fingerprint(&intrinsic)
+        declaration_shell_product_fingerprint(&ordinary, &store),
+        declaration_shell_product_fingerprint(&intrinsic, &store)
     );
 
     intrinsic.binding.runtime_owner = Some(IntrinsicRuntimeOwner::Tuple);
-    assert_ne!(declaration_shell_input_fingerprint(&ordinary), declaration_shell_input_fingerprint(&intrinsic));
+    assert_ne!(declaration_shell_input_fingerprint(&ordinary, &store), declaration_shell_input_fingerprint(&intrinsic, &store));
     assert_ne!(
-        declaration_shell_product_fingerprint(&ordinary),
-        declaration_shell_product_fingerprint(&intrinsic)
+        declaration_shell_product_fingerprint(&ordinary, &store),
+        declaration_shell_product_fingerprint(&intrinsic, &store)
     );
 }
 
 #[test]
 fn declaration_shell_product_uses_stable_marker_when_generic_metadata_is_absent() {
+    let store = TypeStore::new();
     let mut left = declaration_shell();
     left.generic_signature = Some(GenericSignature::new(
         TypeParameterOwner::Declaration(left.declaration.clone()),
@@ -402,11 +405,12 @@ fn declaration_shell_product_uses_stable_marker_when_generic_metadata_is_absent(
         Box::new([TypeParameterId(2)]),
     ));
 
-    assert_eq!(declaration_shell_product_fingerprint(&left), declaration_shell_product_fingerprint(&right));
+    assert_eq!(declaration_shell_product_fingerprint(&left, &store), declaration_shell_product_fingerprint(&right, &store));
 }
 
 #[test]
 fn declaration_shell_product_uses_stable_marker_when_supertype_metadata_is_absent() {
+    let store = TypeStore::new();
     let mut left = declaration_shell();
     left.supertype_template = Some(GenericSupertypeTemplate {
         declaration: left.declaration.clone(),
@@ -420,11 +424,12 @@ fn declaration_shell_product_uses_stable_marker_when_supertype_metadata_is_absen
         structural_form: None,
     });
 
-    assert_eq!(declaration_shell_product_fingerprint(&left), declaration_shell_product_fingerprint(&right));
+    assert_eq!(declaration_shell_product_fingerprint(&left, &store), declaration_shell_product_fingerprint(&right, &store));
 }
 
 #[test]
 fn declaration_shell_fingerprint_uses_generic_and_supertype_structure() {
+    let store = TypeStore::new();
     let mut left = declaration_shell();
     left.generic_signature = Some(
         GenericSignature::new(TypeParameterOwner::Declaration(left.declaration.clone()), Box::new([TypeParameterId(1)]))
@@ -445,11 +450,11 @@ fn declaration_shell_fingerprint_uses_generic_and_supertype_structure() {
             .with_constraint_shapes(Box::new([])),
     );
     same.supertype_template.as_mut().unwrap().supertype = TypeId(44);
-    assert_eq!(declaration_shell_product_fingerprint(&left), declaration_shell_product_fingerprint(&same));
+    assert_eq!(declaration_shell_product_fingerprint(&left, &store), declaration_shell_product_fingerprint(&same, &store));
 
     let mut changed = same.clone();
     changed.supertype_template.as_mut().unwrap().structural_form = Some("Other<Type>".into());
-    assert_ne!(declaration_shell_product_fingerprint(&left), declaration_shell_product_fingerprint(&changed));
+    assert_ne!(declaration_shell_product_fingerprint(&left, &store), declaration_shell_product_fingerprint(&changed, &store));
 }
 
 #[test]
@@ -2087,4 +2092,83 @@ fn static_constant_expected_type_fingerprint_survives_allocation_shift() {
     let fingerprint = |types: &ShiftedTypes, expected| static_constant_input_fingerprint(&id, expr, None, Some(expected), &types.store);
     assert_eq!(fingerprint(&plain, plain.int), fingerprint(&shifted, shifted.int));
     assert_ne!(fingerprint(&shifted, shifted.int), fingerprint(&shifted, shifted.string));
+}
+
+#[test]
+fn declaration_shell_and_inherent_body_context_survive_allocation_shifts() {
+    use phalcom_semantic::db::fingerprint::{
+        declaration_shell_fingerprint_with_digest, inherent_body_context_fingerprint, RawSlots,
+    };
+    use phalcom_semantic::impls::InherentBodyContext;
+    use phalcom_semantic::types::kind::KindData;
+
+    let mut store_plain = TypeStore::new();
+    let int_plain = store_plain.nominal_type(declaration("Int"));
+    let arrow_plain = store_plain.intern_kind(KindData::Arrow {
+        parameters: Box::new([KindId::TYPE]),
+        result: KindId::TYPE,
+    });
+
+    let mut store_shifted = TypeStore::new();
+    // Shift kinds: allocate an unrelated arrow first
+    let _unrelated_kind = store_shifted.intern_kind(KindData::Arrow {
+        parameters: Box::new([KindId::TYPE_PACK]),
+        result: KindId::TYPE_PACK,
+    });
+    let arrow_shifted = store_shifted.intern_kind(KindData::Arrow {
+        parameters: Box::new([KindId::TYPE]),
+        result: KindId::TYPE,
+    });
+
+    // Shift types: allocate an unrelated nominal first
+    let _unrelated_type = store_shifted.nominal_type(declaration("Unrelated"));
+    let int_shifted = store_shifted.nominal_type(declaration("Int"));
+
+    assert_ne!(arrow_plain, arrow_shifted, "kinds must have different KindId slots");
+    assert_ne!(int_plain, int_shifted, "types must have different TypeId slots");
+
+    // 1. DeclarationTypeInfo with shifted kind
+    let mut shell_plain = declaration_shell();
+    shell_plain.kind = arrow_plain;
+
+    let mut shell_shifted = declaration_shell();
+    shell_shifted.kind = arrow_shifted;
+
+    // Portable fingerprints must match
+    assert_eq!(
+        declaration_shell_product_fingerprint(&shell_plain, &store_plain),
+        declaration_shell_product_fingerprint(&shell_shifted, &store_shifted),
+        "declaration shell product fingerprint must be invariant to kind allocation order"
+    );
+    assert_eq!(
+        declaration_shell_input_fingerprint(&shell_plain, &store_plain),
+        declaration_shell_input_fingerprint(&shell_shifted, &store_shifted),
+        "declaration shell input fingerprint must be invariant to kind allocation order"
+    );
+
+    // RawSlots must differ, proving that raw slot hashing discriminates the shift
+    let raw_plain = declaration_shell_fingerprint_with_digest(&shell_plain, &RawSlots);
+    let raw_shifted = declaration_shell_fingerprint_with_digest(&shell_shifted, &RawSlots);
+    assert_ne!(
+        raw_plain, raw_shifted,
+        "RawSlots must produce different hashes when KindId allocation shifts"
+    );
+
+    // 2. InherentBodyContext with shifted TypeId
+    let context_plain = InherentBodyContext {
+        generic_signature: None,
+        covering: None,
+        source_target_head: int_plain,
+    };
+    let context_shifted = InherentBodyContext {
+        generic_signature: None,
+        covering: None,
+        source_target_head: int_shifted,
+    };
+
+    assert_eq!(
+        inherent_body_context_fingerprint(&context_plain, &store_plain),
+        inherent_body_context_fingerprint(&context_shifted, &store_shifted),
+        "inherent body context fingerprint must be invariant to TypeId allocation order"
+    );
 }

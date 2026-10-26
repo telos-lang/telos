@@ -1570,12 +1570,12 @@ fn schema_v13_field_keys_and_static_values_roundtrip_and_validate() {
         Err(MetadataValidationError::RecordDuplicateField { .. })
     ));
 
-    // Negative test: future schema v14 rejected
+    // Negative test: future schema rejected
     let mut future = bundle.clone();
-    future.header.schema_version = 14;
+    future.header.schema_version = TYPE_METADATA_SCHEMA_VERSION + 1;
     assert!(matches!(
         validate_metadata_bundle(&future, &limits),
-        Err(MetadataValidationError::UnsupportedSchemaVersion { found: 14, .. })
+        Err(MetadataValidationError::UnsupportedSchemaVersion { found, .. }) if found == TYPE_METADATA_SCHEMA_VERSION + 1
     ));
 }
 

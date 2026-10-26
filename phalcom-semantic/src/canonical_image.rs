@@ -2061,8 +2061,8 @@ mod tests {
         db.publish_product_ready(
             QueryKey::ParsedModule(module),
             db.revision(),
-            InputFingerprint(7),
-            ProductFingerprint(9),
+            InputFingerprint::new(7),
+            ProductFingerprint::new(9),
             product,
             dependencies,
         )
@@ -2092,7 +2092,7 @@ mod tests {
         db.publish_product_ready(
             owned_key.clone(),
             revision,
-            InputFingerprint(1),
+            InputFingerprint::new(1),
             owned_fingerprint,
             SemanticProduct::CallableSignature(Arc::new(crate::db::product::CallableSignatureProduct::new(
                 Arc::new(owned_signature.clone()),
@@ -2108,7 +2108,7 @@ mod tests {
         db.publish_product_ready(
             external_key.clone(),
             revision,
-            InputFingerprint(2),
+            InputFingerprint::new(2),
             external_fingerprint,
             SemanticProduct::CallableSignature(Arc::new(crate::db::product::CallableSignatureProduct::new(
                 Arc::new(external_signature.clone()),
@@ -2368,7 +2368,7 @@ mod tests {
             .map(|(key, fingerprint)| (key.clone(), *fingerprint))
             .collect::<BTreeMap<_, _>>();
         let (_, fingerprint) = mismatched.iter_mut().next().expect("fixture has dependency fingerprints");
-        *fingerprint = ProductFingerprint(fingerprint.0.wrapping_add(1));
+        *fingerprint = ProductFingerprint::new(fingerprint.raw().wrapping_add(1));
         let mut validation_failure_budget = AllocationBudget::new(usize::MAX);
         let failed = CanonicalUniverseFormalImage::from_loaded_artifact(
             world.clone(),
@@ -2523,7 +2523,7 @@ mod tests {
             first_queries,
             Arc::new(CanonicalDependencyFingerprints::Source(BTreeMap::from([(
                 dependency.clone(),
-                ProductFingerprint(1),
+                ProductFingerprint::new(1),
             )]))),
             image.snapshot().store.as_ref(),
             image.snapshot().static_values.as_ref(),
@@ -2536,7 +2536,7 @@ mod tests {
             second_queries,
             Arc::new(CanonicalDependencyFingerprints::Source(BTreeMap::from([(
                 dependency,
-                ProductFingerprint(2),
+                ProductFingerprint::new(2),
             )]))),
             image.snapshot().store.as_ref(),
             image.snapshot().static_values.as_ref(),
@@ -2596,7 +2596,7 @@ mod tests {
 
         let disagreeing = make_generation(
             &mut allocations,
-            BTreeMap::from([(key.clone(), ProductFingerprint(expected.0.wrapping_add(1)))]),
+            BTreeMap::from([(key.clone(), ProductFingerprint::new(expected.raw().wrapping_add(1)))]),
         );
         let error = ExternalSemanticQueryCatalogue::from_generations_with_allocation_budget(vec![disagreeing], &mut allocations)
             .expect_err("disagreeing conformance dependency evidence must fail closed");
@@ -2633,13 +2633,13 @@ mod tests {
         db.publish_product_ready(
             local.clone(),
             db.revision(),
-            InputFingerprint(1),
-            ProductFingerprint(2),
+            InputFingerprint::new(1),
+            ProductFingerprint::new(2),
             SemanticProduct::ParsedModule(image.sources().values().next().unwrap().clone()),
             edges,
         )
         .unwrap();
-        assert!(db.is_reusable(&local, InputFingerprint(1)));
+        assert!(db.is_reusable(&local, InputFingerprint::new(1)));
         assert!(db.invalidate([key.clone()]).is_empty());
         assert!(db.product(&local).is_some());
         assert!(!db.discard_for_recompute(&key));
@@ -2708,7 +2708,7 @@ mod tests {
             db.publish_product_ready(
                 key.clone(),
                 db.revision(),
-                InputFingerprint(1),
+                InputFingerprint::new(1),
                 fingerprint,
                 SemanticProduct::DeclarationSurface(Arc::new(crate::db::product::DeclarationSurfaceProduct {
                     surface: Arc::new(surface.clone()),
@@ -2720,7 +2720,7 @@ mod tests {
         };
         publish_surface(&mut db, fingerprint);
         assert!(freeze(&db, image).entry(&key).is_some());
-        let stale = ProductFingerprint(fingerprint.raw().wrapping_add(1));
+        let stale = ProductFingerprint::new(fingerprint.raw().wrapping_add(1));
         publish_surface(&mut db, stale);
         let module = image.sources().keys().next().unwrap().clone();
         let dependent = QueryKey::ParsedModule(module.clone());
@@ -2810,31 +2810,31 @@ mod tests {
         assert_eq!(edges.len(), 1);
         assert_eq!(edges[0].observed_fingerprint, fingerprint);
         assert!(!db.is_current(&key));
-        assert!(!db.is_reusable(&key, InputFingerprint(0)));
+        assert!(!db.is_reusable(&key, InputFingerprint::new(0)));
         assert!(db.product(&key).is_none());
         db.publish_product_ready(
             local.clone(),
             db.revision(),
-            InputFingerprint(1),
-            ProductFingerprint(2),
+            InputFingerprint::new(1),
+            ProductFingerprint::new(2),
             SemanticProduct::ParsedModule(image.sources().values().next().unwrap().clone()),
             edges.clone(),
         )
         .unwrap();
-        assert!(db.is_reusable(&local, InputFingerprint(1)));
+        assert!(db.is_reusable(&local, InputFingerprint::new(1)));
         assert!(db.index().dependents_of(&key).is_none_or(|dependents| dependents.is_empty()));
         let mut mismatched = edges;
-        mismatched[0].observed_fingerprint = ProductFingerprint(fingerprint.raw().wrapping_add(1));
+        mismatched[0].observed_fingerprint = ProductFingerprint::new(fingerprint.raw().wrapping_add(1));
         db.publish_product_ready(
             local.clone(),
             db.revision(),
-            InputFingerprint(1),
-            ProductFingerprint(2),
+            InputFingerprint::new(1),
+            ProductFingerprint::new(2),
             SemanticProduct::ParsedModule(image.sources().values().next().unwrap().clone()),
             mismatched,
         )
         .unwrap();
-        assert!(!db.is_reusable(&local, InputFingerprint(1)));
+        assert!(!db.is_reusable(&local, InputFingerprint::new(1)));
         let absent = crate::identity::DeclarationId::new(ModuleId::universe_root(), "MissingCanonicalDeclaration".into());
         let absent_callable = crate::identity::CallableId::new(
             absent.clone(),
@@ -2925,7 +2925,7 @@ mod tests {
             vec![DependencyEdge {
                 dependent: second_key.clone(),
                 dependency: first_key.clone(),
-                observed_fingerprint: ProductFingerprint(9),
+                observed_fingerprint: ProductFingerprint::new(9),
             }],
         );
         let queries = freeze(&db, image);
@@ -2946,7 +2946,7 @@ mod tests {
             vec![DependencyEdge {
                 dependent: second_key.clone(),
                 dependency: first_key,
-                observed_fingerprint: ProductFingerprint(9),
+                observed_fingerprint: ProductFingerprint::new(9),
             }],
         );
         assert_eq!(freeze(&db, image).census.rejections[&second_key], QueryFreezeRejection::MutableDependency);
@@ -2965,7 +2965,7 @@ mod tests {
             vec![DependencyEdge {
                 dependent: key.clone(),
                 dependency: key.clone(),
-                observed_fingerprint: ProductFingerprint(9),
+                observed_fingerprint: ProductFingerprint::new(9),
             }],
         );
         assert_eq!(freeze(&db, image).census.rejections[&key], QueryFreezeRejection::DependencyCycle);
@@ -2981,8 +2981,8 @@ mod tests {
         db.publish_product_ready(
             foreign_key.clone(),
             db.revision(),
-            InputFingerprint(7),
-            ProductFingerprint(9),
+            InputFingerprint::new(7),
+            ProductFingerprint::new(9),
             SemanticProduct::ParsedModule(image.sources()[&module].clone()),
             vec![],
         )
@@ -3123,8 +3123,8 @@ mod negative_fact_tests {
         db.publish_product_ready(
             key.clone(),
             db.revision(),
-            InputFingerprint(1),
-            ProductFingerprint(2),
+            InputFingerprint::new(1),
+            ProductFingerprint::new(2),
             SemanticProduct::GenericConformance(Arc::new(GenericConformanceQueryProduct {
                 key: proposition,
                 proof: GenericConformanceProof::Missing,

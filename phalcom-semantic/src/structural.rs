@@ -55,7 +55,7 @@ pub enum StructuralClassification {
 }
 
 /// The canonical source category for an ordered structural type.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq, Hash)]
 pub enum OrderedProductOrigin {
     /// Unit, which is the empty ordered tuple form.
     Unit,

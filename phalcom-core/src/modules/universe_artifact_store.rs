@@ -179,14 +179,23 @@ pub fn build_universe_artifact(
 fn cold_universe_candidate(limits: &ValidationLimits, rejection: Option<String>) -> Result<CompiledArtifact, String> {
     let canonical = crate::modules::canonical_universe_program()
         .map_err(|error| format!("canonical Universe build failed: {error}"))?;
+    let mut phase_timings = canonical.phase_timings().clone();
+
+    let t_encode = std::time::Instant::now();
     let built = build_full_universe_telosc(canonical, limits)
         .map_err(|error| format!("Universe artifact build failed: {error}"))?;
+    phase_timings.encode_ns = t_encode.elapsed().as_nanos() as u64;
+
+    let t_val = std::time::Instant::now();
     load_universe_telosc_from_bytes(&built.bytes, limits)
         .map_err(|error| format!("Universe candidate validation failed: {error}"))?;
+    phase_timings.validate_ns = t_val.elapsed().as_nanos() as u64;
+
     Ok(CompiledArtifact {
         bytes: built.bytes,
         stats: BuildStats {
             executable_modules_rebuilt: canonical.program().linked.modules.len(),
+            phase_timings,
             ..BuildStats::default()
         },
         warm_start_rejection: rejection,
@@ -249,8 +258,12 @@ fn compile_universe_candidate(prior: Option<&PriorBuild<'_>>, limits: &Validatio
             Ok(session) => session.with_product_request(phalcom_semantic::request::SemanticProductRequest::canonical_compiler_image()),
             Err(error) => return cold_universe_candidate(limits, Some(error.to_string())),
         };
+        let t_sem = std::time::Instant::now();
         let image = phalcom_semantic::canonical_image::rebuild_universe_formal_image(&provider, &mut session, module_graph_changed)
             .map_err(|error| format!("incremental Universe analysis failed: {error}"))?;
+        let sem_ns = t_sem.elapsed().as_nanos() as u64;
+        stats.phase_timings.semantic_ns = sem_ns;
+
         let recomputed = session.db().revision_recomputed_keys().cloned().collect::<std::collections::BTreeSet<_>>();
         let revalidated = session.db().revision_revalidated_keys().cloned().collect::<std::collections::BTreeSet<_>>();
         let current = image.query_image().entries().map(|(key, _)| key.clone()).collect::<std::collections::BTreeSet<_>>();
@@ -260,17 +273,32 @@ fn compile_universe_candidate(prior: Option<&PriorBuild<'_>>, limits: &Validatio
             .map(|(key, _)| key).filter(|key| current.contains(*key) && !recomputed.contains(*key) && !revalidated.contains(*key)));
         stats.queries_retired = query_kind_counts(loaded.formal_image.query_image().entries()
             .map(|(key, _)| key).filter(|key| !current.contains(*key)));
+
+        stats.provider_invocations = session.db().metrics().provider_invocations();
+        stats.provider_wall_time_ns = session.db().metrics().provider_wall_time_ns();
+        stats.time_before_reuse_ns = session.db().metrics().time_before_reuse_ns();
+        stats.invalidation_reasons = session.db().metrics().invalidation_reason_counts();
         image
     };
     let canonical = crate::modules::canonical_universe::build_canonical_universe_program_with_image(Some(formal_image))
         .map_err(|error| format!("Universe re-lowering failed: {error}"))?;
     stats.executable_modules_rebuilt = canonical.program().linked.modules.len();
+    stats.phase_timings.parse_ns += canonical.phase_timings().parse_ns;
+    stats.phase_timings.link_ns += canonical.phase_timings().link_ns;
+    stats.phase_timings.lower_ns += canonical.phase_timings().lower_ns;
+
+    let t_encode = std::time::Instant::now();
     let built = if prior.disposition == Disposition::Relowered {
         super::canonical_artifact::relower_full_universe_telosc(&canonical, prior.bytes, limits)
     } else {
         build_full_universe_telosc(&canonical, limits)
     }.map_err(|error| format!("Universe artifact build failed: {error}"))?;
+    stats.phase_timings.encode_ns += t_encode.elapsed().as_nanos() as u64;
+
+    let t_val = std::time::Instant::now();
     load_universe_telosc_from_bytes(&built.bytes, limits).map_err(|error| format!("Universe candidate validation failed: {error}"))?;
+    stats.phase_timings.validate_ns += t_val.elapsed().as_nanos() as u64;
+
     Ok(CompiledArtifact { bytes: built.bytes, stats, source_digest: None, warm_start_rejection: None })
 }
 
