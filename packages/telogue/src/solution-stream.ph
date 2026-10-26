@@ -29,11 +29,11 @@ impl SolutionStream {
     _ limits: SearchLimits
   ) -> Self {
     SolutionStream(
-      search: search,
-      goals: goals,
-      scope: scope,
-      limits: limits,
-      position: 0
+      search,
+      goals,
+      scope,
+      limits,
+      0
     )
   }
 

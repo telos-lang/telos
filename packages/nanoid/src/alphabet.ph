@@ -3,8 +3,8 @@ from .errors import InvalidAlphabetError
 
 /// Validated immutable alphabet of distinct printable ASCII characters (0x21..0x7E).
 data Alphabet private(
-  _ symbols: String,
-  _ size: Int
+  _ rawSymbols: String,
+  _ symbolCount: Int
 )
 
 impl Alphabet {
@@ -46,9 +46,9 @@ impl Alphabet {
     Alphabet(symbols, len)
   }
 
-  symbols -> String { _symbols }
-  size -> Int { _size }
-  byteCount -> Int { _size }
+  symbols -> String { rawSymbols }
+  size -> Int { symbolCount }
+  byteCount -> Int { symbolCount }
 }
 
 export Alphabet

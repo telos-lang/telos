@@ -31,11 +31,11 @@ class NanoId {
 }
 
 /// Domain-tagged identifier. Tag is part of the exact applied data type.
-data Id<Tag> private(_ value: String)
+data Id<Tag> private(_ rawValue: String)
 
 impl<Tag> Id<Tag> {
-  value -> String { self._value }
-  toString -> String { self._value }
+  value -> String { self.rawValue }
+  toString -> String { self.rawValue }
 
   /// Explicitly asserts a domain tag without checking the alphabet or length.
   /// Use parse when handling untrusted text.

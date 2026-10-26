@@ -24,6 +24,9 @@ use phalcom_compiler_artifact::module_world::{
     ArtifactModuleId, AvailabilityAuthorityV1, AvailabilityProductV1, AvailabilityTimingV1, MODULE_WORLD_SCHEMA_V4, TargetV1,
 };
 use phalcom_compiler_artifact::module_world_v5::ModuleWorldV5;
+use phalcom_compiler_artifact::presentation::{
+    DocumentationCoverageV1, DocumentationRetentionV1, PRESENTATION_SCHEMA_V1, PresentationSectionV1,
+};
 use phalcom_compiler_artifact::query::{QUERY_IMAGE_SCHEMA_V4, QueryImageV4};
 use phalcom_compiler_artifact::section::{SectionFlags, SectionKind};
 use phalcom_compiler_artifact::semantic::world::{SEMANTIC_WORLD_SCHEMA_V4, SemanticWorldV4};
@@ -32,7 +35,9 @@ use phalcom_native_meta::NATIVE_SURFACE_SCHEMA_VERSION;
 use phalcom_semantic::artifact::export::{export_query_image_v4, export_semantic_world_v4_with_runtime_requirements};
 use phalcom_semantic::artifact::import::validate_and_import_semantic_world_with_module_world_and_project_universe_and_allocation_budget;
 use phalcom_semantic::artifact::query::reconstruct_query_image_v4_with_allocation_budget;
+use phalcom_semantic::artifact::documentation::{owner_declaration_name, owner_module, project_documentation_records};
 use phalcom_semantic::canonical_image::{CanonicalImageError, CanonicalSemanticWorldId, CanonicalUniverseFormalImage, CanonicalWorldProvenance};
+use phalcom_semantic::documentation::DocumentationOwnerId;
 use phalcom_semantic::static_value::StaticExportContext;
 use phalcom_semantic::types::store::artifact::TypeExportContext;
 use phalcom_type_meta::allocation::{AllocationBudget, AllocationError};
@@ -46,6 +51,7 @@ use std::sync::Arc;
 #[cfg(feature = "allocation-diagnostics")]
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
+use std::collections::{BTreeMap, BTreeSet};
 
 #[cfg(feature = "allocation-diagnostics")]
 const LOAD_ALLOCATION_DIAGNOSTIC_STAGE_NAMES: [&str; 15] = [
@@ -388,6 +394,10 @@ pub fn build_universe_telosc(view: &CanonicalCompilerImageView<'_>, limits: &Val
     // 2. SEMANTIC_WORLD
     let snapshot = view.formal.snapshot();
     let identity = phalcom_semantic::metadata::stable_identity::StableIdentityContext::new(&snapshot.module_products.universe);
+    let presentation = project_universe_documentation(snapshot, &view.formal, &module_world, &identity)?;
+    let presentation_bytes = presentation
+        .encode()
+        .map_err(|error| TeloscArtifactError::CanonicalImage(CanonicalImageError::IncompletePublication(error.to_string())))?;
     let mut types = TypeExportContext::new(&snapshot.store, identity);
     let mut statics = StaticExportContext::new(view.formal.snapshot().static_values.as_ref());
     phalcom_semantic::artifact::roots::register_semantic_world_roots(snapshot, &mut types, &mut statics)?;
@@ -436,14 +446,15 @@ pub fn build_universe_telosc(view: &CanonicalCompilerImageView<'_>, limits: &Val
         native_catalog_fingerprint: view.compatibility.native_catalog_fingerprint,
         type_metadata_schema_version: TYPE_METADATA_SCHEMA_VERSION,
         capabilities: phalcom_compiler_artifact::header::TeloscCapabilities::CANONICAL_COMPILER_IMAGE_V1
-            | phalcom_compiler_artifact::header::TeloscCapabilities::RUNTIME_PUBLIC_METADATA,
+            | phalcom_compiler_artifact::header::TeloscCapabilities::RUNTIME_PUBLIC_METADATA
+            | phalcom_compiler_artifact::header::TeloscCapabilities::PRESENTATION,
         source_digest,
         interface_digest: ArtifactDigest::digest_domain(DOMAIN_MODULE_WORLD, &module_world_bytes),
         semantic_digest: ArtifactDigest::digest_domain(DOMAIN_SEMANTIC_WORLD, &semantic_world_bytes),
         query_digest: ArtifactDigest::digest_domain(DOMAIN_QUERY_IMAGE, &query_image_bytes),
         metadata_digest: ArtifactDigest::digest_domain(DOMAIN_METADATA, &metadata_bytes),
         artifact_digest: ArtifactDigest::ZERO,
-        section_count: 4,
+        section_count: 5,
     };
 
     let mut builder = TeloscContainerBuilder::new(header);
@@ -471,6 +482,7 @@ pub fn build_universe_telosc(view: &CanonicalCompilerImageView<'_>, limits: &Val
         SectionFlags::REQUIRED,
         metadata_bytes.clone(),
     );
+    builder.add_section(SectionKind::Presentation, PRESENTATION_SCHEMA_V1, SectionFlags::empty(), presentation_bytes);
 
     let built_bytes = builder
         .build()
@@ -491,6 +503,66 @@ pub fn build_universe_telosc(view: &CanonicalCompilerImageView<'_>, limits: &Val
     };
 
     Ok(BuiltUniverseTelosc { bytes: built_bytes, summary })
+}
+
+fn project_universe_documentation(
+    snapshot: &phalcom_semantic::snapshot::SemanticSnapshot,
+    formal: &CanonicalUniverseFormalImage,
+    module_world: &ModuleWorldV5,
+    identity_context: &phalcom_semantic::metadata::stable_identity::StableIdentityContext<'_>,
+) -> Result<PresentationSectionV1, TeloscArtifactError> {
+    let exported = module_world
+        .modules
+        .iter()
+        .map(|row| {
+            (
+                row.identity.clone(),
+                row.exports.iter().map(|export| export.internal_name.as_str()).collect::<BTreeSet<_>>(),
+            )
+        })
+        .collect::<BTreeMap<_, _>>();
+    let keep = |owner: &DocumentationOwnerId| -> bool {
+        let Some(module) = owner_module(owner) else {
+            return false;
+        };
+        let Some(name) = owner_declaration_name(owner) else {
+            return matches!(owner, DocumentationOwnerId::Module(_));
+        };
+        exported
+            .get(&phalcom_semantic::metadata::stable_identity::to_stable_module_with_context(
+                &module,
+                identity_context,
+            ))
+            .is_some_and(|names| names.contains(name.as_ref()))
+    };
+    let records = project_documentation_records(&snapshot.documentation, identity_context, &keep);
+    let owned_modules = formal.sources().keys().cloned().collect::<Vec<_>>();
+    let is_exported = |module: &phalcom_modules::ModuleId, name: &str| -> bool {
+        exported
+            .get(&phalcom_semantic::metadata::stable_identity::to_stable_module_with_context(
+                module,
+                identity_context,
+            ))
+            .is_some_and(|names| names.contains(name))
+    };
+    let api_surface =
+        phalcom_semantic::api_surface::build_api_surface(snapshot, &owned_modules, DocumentationRetentionV1::Public, &is_exported);
+    let coverage = DocumentationCoverageV1 {
+        documented_symbols: u32::try_from(records.len()).map_err(|_| {
+            TeloscArtifactError::CanonicalImage(CanonicalImageError::IncompletePublication("Universe documentation record count exceeds u32".into()))
+        })?,
+        total_symbols: u32::try_from(api_surface.total_eligible.max(records.len())).map_err(|_| {
+            TeloscArtifactError::CanonicalImage(CanonicalImageError::IncompletePublication("Universe API symbol count exceeds u32".into()))
+        })?,
+    };
+    Ok(PresentationSectionV1::with_api_surface(
+        DocumentationRetentionV1::Public,
+        coverage,
+        api_surface.symbols,
+        api_surface.signatures,
+        api_surface.relationships,
+        records,
+    ))
 }
 
 fn encode_universe_metadata(metadata: &SemanticMetadataBundle, limits: &ValidationLimits) -> Result<Vec<u8>, TeloscArtifactError> {
@@ -554,7 +626,8 @@ pub(crate) fn relower_full_universe_telosc(
     let mut header = compiler_view.header().clone();
     header.capabilities |= phalcom_compiler_artifact::header::TeloscCapabilities::PORTABLE_EXECUTABLE;
     header.artifact_digest = ArtifactDigest::ZERO;
-    header.section_count = 5;
+    let presentation_bytes = compiler_view.get_section(SectionKind::Presentation);
+    header.section_count = 5 + u32::from(presentation_bytes.is_some());
     header.metadata_digest = ArtifactDigest::digest_domain(DOMAIN_METADATA, &metadata_bytes);
     let mut builder = TeloscContainerBuilder::new(header);
     for (kind, schema) in [
@@ -577,6 +650,9 @@ pub(crate) fn relower_full_universe_telosc(
         SectionFlags::REQUIRED,
         staged.payload().to_vec(),
     );
+    if let Some(bytes) = presentation_bytes {
+        builder.add_section(SectionKind::Presentation, PRESENTATION_SCHEMA_V1, SectionFlags::empty(), bytes.to_vec());
+    }
     let bytes = builder.build()?;
     let parsed = TeloscContainerView::parse(&bytes, limits)?;
     Ok(BuiltUniverseTelosc {
@@ -1187,7 +1263,13 @@ fn validate_reader_header(header: &TeloscHeaderV2) -> Result<(), TeloscArtifactE
     super::telosc_staging::validate_compiler_header_abi(header)?;
     let compiler = WireCapabilities::CANONICAL_COMPILER_IMAGE_V1 | WireCapabilities::RUNTIME_PUBLIC_METADATA;
     let full = compiler | WireCapabilities::PORTABLE_EXECUTABLE;
-    if header.capabilities != compiler && header.capabilities != full {
+    let compiler_with_presentation = compiler | WireCapabilities::PRESENTATION;
+    let full_with_presentation = full | WireCapabilities::PRESENTATION;
+    if header.capabilities != compiler
+        && header.capabilities != full
+        && header.capabilities != compiler_with_presentation
+        && header.capabilities != full_with_presentation
+    {
         return Err(TeloscArtifactError::Capability("unsupported Universe artifact capability set"));
     }
     Ok(())

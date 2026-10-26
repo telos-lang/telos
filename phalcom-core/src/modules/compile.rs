@@ -3360,7 +3360,7 @@ impl ProgramCompiler {
             bindings.sort_by(|(left, _), (right, _)| left.cmp(right));
             let stable_callable = phalcom_semantic::metadata::stable_identity::to_stable_callable_with_context(
                 &callee_id,
-                &phalcom_semantic::metadata::stable_identity::StableIdentityContext::new(&analyzed.project_universe),
+                &identity_context,
             );
             let conformance_slots = call_conformance_slots
                 .remove(&(module.clone(), range, callee_id.clone()))

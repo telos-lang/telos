@@ -30,6 +30,9 @@ to a full compiler-backed semantic API documentation system (P3).
 P3 is not complete. The Telosdoc 2.0 proposal has six slices. Each is listed
 below with what is verified and what is missing. Gate commands and results are
 recorded in [ARTF004.C1.P3-walkthrough.md](ARTF004.C1.P3-walkthrough.md).
+The later implementation audit and its ongoing work ledger are recorded in
+[ARTF004.C1.P3-telosdoc-2.0-audit-handoff.md](ARTF004.C1.P3-telosdoc-2.0-audit-handoff.md)
+and [ARTF004.C1.P3-audit-execution-log.md](ARTF004.C1.P3-audit-execution-log.md).
 
 | Slice | State | Verified | Missing |
 |---|---|---|---|
@@ -115,6 +118,9 @@ cargo test -p telos-doc -p telos-cli   (worktree, main d28420746)
 No pre-existing failure in the two crates this program touches.
 
 ## Verification statement
+
+The current P3 continuation state and next-agent handoff are recorded in
+[ARTF004.C1.P3-continuation-handoff.md](ARTF004.C1.P3-continuation-handoff.md).
 
 P1 is implemented and focused-tested; see
 [ARTF004.C1.P1-walkthrough.md](ARTF004.C1.P1-walkthrough.md) for commands,

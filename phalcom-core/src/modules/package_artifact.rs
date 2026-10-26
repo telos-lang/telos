@@ -1,7 +1,7 @@
 //! Package-scoped compiler artifact projection and `.telosc` writing.
 
 use super::canonical_artifact::{TeloscArtifactError, TeloscBuildSummary, TeloscCapabilities};
-use super::compile::{AnalyzedProgram, ProgramCompilationOptions, ProgramCompiler};
+use super::compile::{AnalyzedProgram, CompiledProgram, ProgramCompilationOptions, ProgramCompiler};
 use super::package_image::PackageCompilerImage;
 use phalcom_compiler_artifact::container::{TeloscContainerBuilder, TeloscContainerView};
 use phalcom_compiler_artifact::digest::{ArtifactDigest, DOMAIN_METADATA, DOMAIN_MODULE_WORLD, DOMAIN_QUERY_IMAGE, DOMAIN_SEMANTIC_WORLD};
@@ -72,6 +72,14 @@ pub fn build_package_telosc_with_options(
     limits: &ValidationLimits,
     options: &PackageBuildOptions,
 ) -> Result<BuiltPackageTelosc, TeloscArtifactError> {
+    build_package_telosc_with_options_and_compiled(image, limits, options).map(|(artifact, _)| artifact)
+}
+
+pub(crate) fn build_package_telosc_with_options_and_compiled(
+    image: &PackageCompilerImage,
+    limits: &ValidationLimits,
+    options: &PackageBuildOptions,
+) -> Result<(BuiltPackageTelosc, CompiledProgram), TeloscArtifactError> {
     let (package, version) = match &image.identity {
         StableProjectRef::Package { package, version, .. } => (package.as_ref(), version.as_ref()),
         _ => return Err(incomplete("package compiler image has a non-package publishing identity")),
@@ -103,7 +111,9 @@ pub fn build_package_telosc_with_options(
         )?;
         let new_inputs = actual_external.difference(&identity_inputs).cloned().collect::<Vec<_>>();
         if new_inputs.is_empty() {
-            return build_container(image, identity, projection, limits);
+            let compiled = projection.compiled.clone();
+            let artifact = build_container(image, identity, projection, limits)?;
+            return Ok((artifact, compiled));
         }
         if pass == 1 {
             return Err(incomplete("package projection external-owner closure changed after the bounded identity retry"));
@@ -125,6 +135,7 @@ struct PackageProjection {
     metadata_bytes: Vec<u8>,
     presentation: Option<PresentationSectionV1>,
     presentation_bytes: Option<Vec<u8>>,
+    compiled: CompiledProgram,
 }
 
 fn project_package_sections(
@@ -200,6 +211,7 @@ fn project_package_sections(
     .map_err(|error| incomplete(error.to_string()))?;
     let metadata = compiled
         .semantic_metadata
+        .clone()
         .ok_or_else(|| incomplete("package metadata projection returned no bundle"))?;
     let preflight_limits = MetadataPreflightLimits {
         max_metadata_bytes: usize::try_from(limits.max_metadata_bytes).unwrap_or(usize::MAX),
@@ -238,6 +250,7 @@ fn project_package_sections(
         metadata_bytes,
         presentation,
         presentation_bytes,
+        compiled,
     })
 }
 

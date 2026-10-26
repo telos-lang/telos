@@ -76,3 +76,9 @@ while let Option::Some((_, _)) = iterator.next {
 Test.expectEqual(seen, map.len)
 
 Test.pass("slotmap-basic")
+
+// Exercise a local generic assertion against a value returned by the imported
+// package; overlay publishing must preserve both callable identities.
+let identityProbe = SlotMap<Philosophers, String>()
+Test.expectEqual(identityProbe.len, 0)
+Test.pass("slotmap-overlay-publishing-identity")

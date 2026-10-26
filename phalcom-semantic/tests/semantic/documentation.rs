@@ -320,3 +320,64 @@ class Derived is Base {}
     let pure = applicative.members.iter().find(|m| m.name.as_ref() == "pure").expect("pure member");
     assert_eq!(text(&signature(pure.signature_id.as_deref().unwrap())), "@class pure<A: Type>(_: A) -> F<A>");
 }
+
+#[test]
+fn public_api_surface_omits_nonpublic_members() {
+    let source = r#"class Entity {
+    _id: Int
+    private _secret: Int
+    module _module_value: Int
+    package _package_value: Int
+    internal _internal_value: Int
+
+    run -> Int { 1 }
+    private helper -> Int { 2 }
+    module moduleOnly -> Int { 3 }
+    package packageOnly -> Int { 4 }
+    internal internalOnly -> Int { 5 }
+}
+"#;
+
+    let parsed = parse(source, 0);
+    assert!(parsed.errors.is_empty(), "parser errors: {:?}", parsed.errors);
+    let module_id = ModuleId::universe_root();
+    let analysis = analyze_single_module(module_id.clone(), Arc::from(source), Arc::new(parsed.program)).expect("analysis succeeds");
+    assert!(!analysis.snapshot.has_errors(), "semantic errors: {:?}", analysis.snapshot.diagnostics);
+    let surface = build_api_surface(&analysis.snapshot, &[module_id], DocumentationRetentionV1::Public, &|_, _| true);
+    let entity = surface.symbols.iter().find(|symbol| symbol.name.as_ref() == "Entity").expect("Entity symbol");
+    let member_names = entity.members.iter().map(|member| member.name.as_ref()).collect::<Vec<_>>();
+
+    assert!(member_names.contains(&"run"));
+    assert!(member_names.contains(&"_id"));
+    assert!(!member_names.contains(&"moduleOnly"));
+    assert!(!member_names.contains(&"packageOnly"));
+    assert!(!member_names.contains(&"internalOnly"));
+    assert!(!member_names.contains(&"helper"));
+    assert!(!member_names.contains(&"_secret"));
+    assert!(!member_names.contains(&"_module_value"));
+    assert!(!member_names.contains(&"_package_value"));
+    assert!(!member_names.contains(&"_internal_value"));
+}
+
+#[test]
+fn overloaded_callable_members_have_distinct_anchors_and_signatures() {
+    let source = r#"trait Visitor {
+    visit(_ value: Int)
+    visit(item value: String)
+}
+"#;
+
+    let parsed = parse(source, 0);
+    assert!(parsed.errors.is_empty(), "parser errors: {:?}", parsed.errors);
+    let module_id = ModuleId::universe_root();
+    let analysis = analyze_single_module(module_id.clone(), Arc::from(source), Arc::new(parsed.program)).expect("analysis succeeds");
+    let surface = build_api_surface(&analysis.snapshot, &[module_id], DocumentationRetentionV1::All, &|_, _| true);
+    let visitor = surface.symbols.iter().find(|symbol| symbol.name.as_ref() == "Visitor").expect("Visitor symbol");
+    let visits = visitor.members.iter().filter(|member| member.name.as_ref() == "visit").collect::<Vec<_>>();
+
+    assert_eq!(visits.len(), 2);
+    assert_ne!(visits[0].anchor, visits[1].anchor);
+    assert_ne!(visits[0].signature_id, visits[1].signature_id);
+    let signature_ids = surface.signatures.iter().map(|signature| signature.id.as_ref()).collect::<std::collections::BTreeSet<_>>();
+    assert!(visits.iter().all(|member| signature_ids.contains(member.signature_id.as_deref().expect("signature id"))));
+}

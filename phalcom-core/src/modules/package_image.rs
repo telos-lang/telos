@@ -1,12 +1,9 @@
 //! Source-backed capture of package-owned semantic products over a loaded artifact base.
 
 use super::canonical_artifact::LoadedUniverseArtifact;
-use super::compile::{
-    AnalyzedProgram, ProgramCompilationOptions, ProgramCompileError, ProgramCompiler, ProgramSemanticDiagnostics, link_analyze_finalize_for_package_image,
-};
+use super::compile::{ProgramCompileError, ProgramSemanticDiagnostics, link_analyze_finalize_for_package_image};
 use super::package_identity::package_source_digest;
 use super::telosc_compiler_wire::{ComposedArtifactSemanticBase, StagedTeloscCompilerWire};
-use crate::compiler::attributes::CompileMode;
 use phalcom_compiler_artifact::header::TeloscHeaderV2;
 use phalcom_compiler_artifact::identity::{PackageIdentityAbi, package_identity_fingerprint};
 use phalcom_compiler_artifact::limits::ValidationLimits;
@@ -20,15 +17,13 @@ use phalcom_semantic::canonical_image::{
 };
 use phalcom_semantic::metadata::stable_identity::{StableIdentityContext, to_stable_project_with_context};
 use phalcom_semantic::snapshot::SemanticSnapshot;
-use phalcom_type_meta::SemanticMetadataBundle;
-use phalcom_type_meta::fingerprint::Fingerprint128;
 use phalcom_type_meta::identity::StableProjectRef;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::Arc;
 use thiserror::Error;
 
-/// A package's owned compiler products captured over one immutable artifact base.
+/// A package's owned semantic products captured over one immutable artifact base.
 pub struct PackageCompilerImage {
     /// Resolved project owner in `projects`.
     pub project: phalcom_modules::ResolvedProjectId,
@@ -48,8 +43,6 @@ pub struct PackageCompilerImage {
     pub queries: Arc<CanonicalSemanticQueryImage>,
     /// Owned query fingerprints and immutable external dependency evidence.
     pub dependency_fingerprints: Arc<CanonicalDependencyFingerprints>,
-    /// Package-owned metadata projection with source-path-free identity inputs.
-    pub metadata: Arc<SemanticMetadataBundle>,
     /// Compiler-owned documentation for the package-owned modules.
     pub documentation: Arc<phalcom_semantic::documentation::DocumentationIndex>,
     /// Immutable external module authority used during this capture.
@@ -58,8 +51,6 @@ pub struct PackageCompilerImage {
     pub source_digest: phalcom_compiler_artifact::ArtifactDigest,
     pub(crate) entry: ModuleId,
     pub(crate) sources: BTreeMap<ModuleId, Arc<phalcom_modules::source::ParsedModuleUnit>>,
-    /// Lowering inputs projected from this exact semantic generation.
-    pub(crate) compiled: super::compile::CompiledProgram,
     /// Incremental evidence captured from the package semantic session under
     /// the publishing identity scope; its producer is zero until stamped.
     pub(crate) incremental_graph: Arc<phalcom_semantic::incremental::IncrementalQueryGraphV1>,
@@ -258,9 +249,6 @@ impl PackageCompilerImage {
             version: package_version.into(),
             artifact_fingerprint: package_fingerprint,
         };
-        let identity_context = StableIdentityContext::publishing(projects.as_ref(), project, &identity);
-        let source_fingerprint = Fingerprint128(source_digest.as_bytes()[..16].try_into().expect("digest prefix is 16 bytes"));
-
         let linked_modules = linked.as_program().modules.keys().cloned().collect::<BTreeSet<_>>();
         if linked_modules != runtime_modules {
             return Err(PackageCompilerImageError::ModuleWorld(
@@ -312,34 +300,11 @@ impl PackageCompilerImage {
             snapshot.source_index(),
             snapshot.callable_signatures(),
         ));
-        let analyzed = AnalyzedProgram {
-            compile_mode: CompileMode::Debug,
-            project_universe: Arc::clone(&projects),
-            linked: Arc::clone(&linked),
-            semantic: Arc::clone(&snapshot),
-            sources: discovered.sources,
-            runtime_modules,
-            entry: entry.clone(),
-        };
-        let _publishing_identity =
-            phalcom_semantic::metadata::stable_identity::artifact_scope::ArtifactIdentityScope::enter(projects.as_ref(), Some((project, identity.clone())));
         let incremental_graph = Arc::new(phalcom_semantic::incremental::capture_incremental_graph(
             semantic_session.db(),
             projects.as_ref(),
             [0; 32],
         ));
-        let compiled = ProgramCompiler::project_analyzed_for_package_image(
-            &analyzed,
-            &ProgramCompilationOptions::default(),
-            &scope,
-            identity_context,
-            source_fingerprint,
-        )?;
-        drop(_publishing_identity);
-        let metadata = compiled
-            .semantic_metadata
-            .clone()
-            .ok_or_else(|| PackageCompilerImageError::Metadata("package projection produced no metadata bundle".into()))?;
 
         Ok(Self {
             project,
@@ -351,13 +316,11 @@ impl PackageCompilerImage {
             snapshot,
             queries,
             dependency_fingerprints,
-            metadata,
             documentation,
             external: external_modules,
             source_digest,
             entry,
             sources,
-            compiled,
             incremental_graph,
             identity_external_projects,
             base_header,
@@ -527,7 +490,4 @@ pub enum PackageCompilerImageError {
     /// Canonical semantic query or fingerprint publication failed.
     #[error("package semantic image error: {0}")]
     SemanticImage(String),
-    /// Scoped metadata projection failed.
-    #[error("package metadata error: {0}")]
-    Metadata(String),
 }

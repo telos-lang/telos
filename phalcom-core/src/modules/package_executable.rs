@@ -20,7 +20,9 @@
 
 use super::canonical_artifact::{LoadedUniverseArtifact, ProgramCompilationFailure, TeloscArtifactError, TeloscCapabilities};
 use super::compile::{CompiledModule, CompiledProgram};
-use super::package_artifact::{BuiltPackageTelosc, PackageBuildOptions, build_package_telosc_with_options};
+use super::package_artifact::{
+    BuiltPackageTelosc, PackageBuildOptions, build_package_telosc_with_options, build_package_telosc_with_options_and_compiled,
+};
 use super::package_image::PackageCompilerImage;
 use super::telosc_compiler_wire::{ComposedArtifactSemanticBase, StagedTeloscCompilerWire};
 use crate::artifact::capture::{ExecutableImageCapture, PackageCaptureSource};
@@ -228,9 +230,9 @@ fn freeze_full_package(
     limits: &ValidationLimits,
     options: &PackageBuildOptions,
 ) -> Result<BuiltPackageTelosc, TeloscArtifactError> {
-    let compiler = build_package_telosc_with_options(&image, limits, options)?;
+    let (compiler, compiled) = build_package_telosc_with_options_and_compiled(&image, limits, options)?;
 
-    let compiled = &image.compiled;
+    let compiled = &compiled;
     let project = match &compiled.entry.project {
         phalcom_modules::ProjectIdentity::Resolved(project) => *project,
         _ => return Err(TeloscArtifactError::Capability("package executable entry is not a resolved package project")),

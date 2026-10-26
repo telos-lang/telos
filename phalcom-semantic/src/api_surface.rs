@@ -5,6 +5,7 @@
 
 use std::collections::BTreeMap;
 
+use phalcom_common::modifier::Visibility;
 use phalcom_compiler_artifact::presentation::{
     DocumentationRetentionV1, PortableApiMember, PortableApiRelationship, PortableApiRelationshipKind, PortableApiSignature, PortableApiSignatureToken,
     PortableApiSymbol, PortableApiSymbolKind, PortableApiTokenKind, PortableApiVisibility, PortableDocMemberSideV1,
@@ -794,7 +795,7 @@ pub fn build_api_surface(
                         PortableDocMemberSideV1::Instance => "instance",
                         PortableDocMemberSideV1::Class => "class",
                     };
-                    let anchor = format!("{member_name}:{side_name}");
+                    let anchor = format!("{}:{side_name}", requirement.callable.selector.encode());
                     let member_sig_id = format!("{symbol_id}#{anchor}");
                     let signature = &requirement.signature;
                     let member_tokens = format_requirement_signature(
@@ -830,11 +831,16 @@ pub fn build_api_surface(
             if let Some(surface) = snapshot.surfaces.get(decl_id) {
                 // Instance callables
                 for (selector, sig) in surface.instance.callable_signatures.iter() {
+                    if retention == DocumentationRetentionV1::Public
+                        && surface.instance.callable_visibility.get(selector).copied().unwrap_or_default() != Visibility::Public
+                    {
+                        continue;
+                    }
                     let member_name = match &selector.base {
                         phalcom_common::selector::SelectorBase::Named(name) => name.clone(),
                         phalcom_common::selector::SelectorBase::Subscript => "[]".to_string(),
                     };
-                    let anchor = format!("{member_name}:instance");
+                    let anchor = format!("{}:instance", selector.encode());
                     let member_sig_id = format!("{symbol_id}#{anchor}");
                     let member_tokens = format_callable_signature(&member_name, sig, DispatchSide::Instance, &snapshot.store);
                     signatures.insert(
@@ -862,11 +868,16 @@ pub fn build_api_surface(
 
                 // Class callables
                 for (selector, sig) in surface.class.callable_signatures.iter() {
+                    if retention == DocumentationRetentionV1::Public
+                        && surface.class.callable_visibility.get(selector).copied().unwrap_or_default() != Visibility::Public
+                    {
+                        continue;
+                    }
                     let member_name = match &selector.base {
                         phalcom_common::selector::SelectorBase::Named(name) => name.clone(),
                         phalcom_common::selector::SelectorBase::Subscript => "[]".to_string(),
                     };
-                    let anchor = format!("{member_name}:class");
+                    let anchor = format!("{}:class", selector.encode());
                     let member_sig_id = format!("{symbol_id}#{anchor}");
                     let member_tokens = format_callable_signature(&member_name, sig, DispatchSide::Class, &snapshot.store);
                     signatures.insert(
@@ -894,6 +905,11 @@ pub fn build_api_surface(
 
                 // Fields
                 for (field_name, field_id) in surface.instance.fields_by_name.iter() {
+                    if retention == DocumentationRetentionV1::Public
+                        && surface.instance.field_visibility.get(field_name).copied().unwrap_or_default() != Visibility::Public
+                    {
+                        continue;
+                    }
                     let anchor = format!("{field_name}:field");
                     let member_sig_id = format!("{symbol_id}#{anchor}");
                     let field_doc = snapshot.documentation.get(&DocumentationOwnerId::Field(field_id.clone()));
