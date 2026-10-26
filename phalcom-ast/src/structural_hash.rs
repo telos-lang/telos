@@ -2325,3 +2325,144 @@ mod tests {
         );
     }
 }
+
+/// Hashes the declaration-level syntax of a member, excluding its body.
+///
+/// Callable members contribute every field except the body statements; only
+/// whether a body is present (`MemberBody` variant) is hashed, because a
+/// declaration-only member and a defined member publish different
+/// signatures. Fields and other bodiless members hash their full structure.
+/// Editing a method body therefore leaves this hash unchanged.
+pub fn hash_member_signature_structure(member: &ClassMember, state: &mut impl Hasher) {
+    fn body_presence(body: &MemberBody, state: &mut impl Hasher) {
+        match body {
+            MemberBody::Declaration => 0u16.hash_structure(state),
+            MemberBody::Block(_) => 1u16.hash_structure(state),
+        }
+    }
+    "MemberSignature".hash_structure(state);
+    match member {
+        ClassMember::Method(MethodDef {
+            name,
+            generic_parameters,
+            params,
+            visibility,
+            implementation,
+            is_primitive,
+            return_annotation,
+            where_clause,
+            body,
+            is_static,
+            is_constructor,
+            attributes,
+            visibility_range: _,
+            implementation_range: _,
+            range: _,
+            name_range: _,
+        }) => {
+            0u16.hash_structure(state);
+            name.hash_structure(state);
+            generic_parameters.hash_structure(state);
+            params.hash_structure(state);
+            visibility.hash_structure(state);
+            implementation.hash_structure(state);
+            is_primitive.hash_structure(state);
+            return_annotation.hash_structure(state);
+            where_clause.hash_structure(state);
+            body_presence(body, state);
+            is_static.hash_structure(state);
+            is_constructor.hash_structure(state);
+            attributes.hash_structure(state);
+        }
+        ClassMember::Getter(GetterDef {
+            name,
+            generic_parameters,
+            visibility,
+            implementation,
+            is_primitive,
+            return_annotation,
+            where_clause,
+            body,
+            is_static,
+            attributes,
+            visibility_range: _,
+            implementation_range: _,
+            range: _,
+            name_range: _,
+        }) => {
+            1u16.hash_structure(state);
+            name.hash_structure(state);
+            generic_parameters.hash_structure(state);
+            visibility.hash_structure(state);
+            implementation.hash_structure(state);
+            is_primitive.hash_structure(state);
+            return_annotation.hash_structure(state);
+            where_clause.hash_structure(state);
+            body_presence(body, state);
+            is_static.hash_structure(state);
+            attributes.hash_structure(state);
+        }
+        ClassMember::Setter(SetterDef {
+            name,
+            generic_parameters,
+            param,
+            visibility,
+            implementation,
+            is_primitive,
+            return_annotation,
+            where_clause,
+            body,
+            is_static,
+            attributes,
+            visibility_range: _,
+            implementation_range: _,
+            range: _,
+            name_range: _,
+        }) => {
+            2u16.hash_structure(state);
+            name.hash_structure(state);
+            generic_parameters.hash_structure(state);
+            param.hash_structure(state);
+            visibility.hash_structure(state);
+            implementation.hash_structure(state);
+            is_primitive.hash_structure(state);
+            return_annotation.hash_structure(state);
+            where_clause.hash_structure(state);
+            body_presence(body, state);
+            is_static.hash_structure(state);
+            attributes.hash_structure(state);
+        }
+        ClassMember::Index(IndexMethodDef {
+            params,
+            generic_parameters,
+            accessor,
+            visibility,
+            implementation,
+            is_primitive,
+            return_annotation,
+            where_clause,
+            body,
+            attributes,
+            visibility_range: _,
+            implementation_range: _,
+            range: _,
+            name_range: _,
+        }) => {
+            3u16.hash_structure(state);
+            params.hash_structure(state);
+            generic_parameters.hash_structure(state);
+            accessor.hash_structure(state);
+            visibility.hash_structure(state);
+            implementation.hash_structure(state);
+            is_primitive.hash_structure(state);
+            return_annotation.hash_structure(state);
+            where_clause.hash_structure(state);
+            body_presence(body, state);
+            attributes.hash_structure(state);
+        }
+        ClassMember::Delegation(_) | ClassMember::Field(_) | ClassMember::TypeMember(_) => {
+            4u16.hash_structure(state);
+            member.hash_structure(state);
+        }
+    }
+}

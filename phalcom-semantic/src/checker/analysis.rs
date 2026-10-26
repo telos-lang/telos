@@ -1101,7 +1101,7 @@ mod callable_analysis_table_tests {
             dependencies: Arc::from([]),
             semantic_dependencies: Arc::from([]),
             constructor_super_initializer: None,
-            dependency_fingerprint: crate::db::ProductFingerprint(0),
+            dependency_fingerprint: crate::db::ProductFingerprint::ZERO,
             status: CallableAnalysisStatus::Complete,
             observed_import_phases: Arc::new(crate::checker::analysis_map::AnalysisMap::new()),
         })

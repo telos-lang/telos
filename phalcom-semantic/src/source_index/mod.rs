@@ -6,7 +6,7 @@
 
 use std::collections::BTreeMap;
 use phalcom_type_meta::stable_hash::StableHasher;
-use std::hash::{Hash, Hasher};
+use std::hash::Hash;
 use std::sync::Arc;
 
 use crate::associated::AssociatedMemberId;
@@ -757,7 +757,7 @@ impl ModuleSourceIndex {
             attachment.formal_expressions.hash(&mut hasher);
             attachment.exact_targets.hash(&mut hasher);
         }
-        ProductFingerprint::new(hasher.finish())
+        ProductFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(hasher.finish128()))
     }
 
     pub fn fingerprints(&self) -> SourceIndexFingerprints {
@@ -792,7 +792,7 @@ impl ModuleSourceIndex {
             }
         }
         SourceIndexFingerprints {
-            semantic: ProductFingerprint::new(hasher.finish()),
+            semantic: ProductFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(hasher.finish128())),
             presentation,
         }
     }
@@ -997,8 +997,8 @@ impl SourceSemanticIndex {
             }
         }
         SourceIndexFingerprints {
-            semantic: ProductFingerprint::new(semantic.finish()),
-            presentation: ProductFingerprint::new(presentation.finish()),
+            semantic: ProductFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(semantic.finish128())),
+            presentation: ProductFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(presentation.finish128())),
         }
     }
 

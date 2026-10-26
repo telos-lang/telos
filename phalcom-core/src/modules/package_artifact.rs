@@ -37,6 +37,10 @@ pub struct BuiltPackageTelosc {
     pub summary: TeloscBuildSummary,
     /// Stable package identity embedded in the artifact header.
     pub identity: StableProjectRef,
+    /// Incremental evidence graph captured from the package's semantic
+    /// session, with a zero producer the caller stamps before encoding.
+    /// Kept beside the artifact; it never changes [`Self::bytes`].
+    pub incremental_graph: Option<std::sync::Arc<phalcom_semantic::incremental::IncrementalQueryGraphV1>>,
 }
 
 /// Presentation choices for one package artifact build.
@@ -376,7 +380,7 @@ fn build_container(
         executable_bytes: 0,
         artifact_digest: *container.header().artifact_digest.as_bytes(),
     };
-    Ok(BuiltPackageTelosc { bytes, summary, identity })
+    Ok(BuiltPackageTelosc { bytes, summary, identity, incremental_graph: Some(std::sync::Arc::clone(&image.incremental_graph)) })
 }
 
 fn collect_external_projects(

@@ -159,8 +159,8 @@ pub fn build_universe_artifact(
         producer_override: None,
     };
     let builder = IncrementalBuilder::new();
-    let report = builder.build_with_validated_incremental_compiler(&request, |_req, _staging, prior| {
-        compile_universe_candidate(prior, &ValidationLimits::default())
+    let report = builder.build_with_validated_incremental_compiler(&request, |req, _staging, prior| {
+        compile_universe_candidate(prior, &ValidationLimits::default(), req.producer_fingerprints().semantic.0)
     }, |manifest, bytes| {
         let loaded = load_universe_telosc_from_bytes(bytes, &ValidationLimits::default()).map_err(|error| error.to_string())?;
         if !loaded.has_portable_executable() || loaded.header().source_digest != manifest.source_digest {
@@ -176,40 +176,51 @@ pub fn build_universe_artifact(
     Ok(report)
 }
 
-fn cold_universe_candidate(limits: &ValidationLimits, rejection: Option<String>) -> Result<CompiledArtifact, String> {
+fn cold_universe_candidate(limits: &ValidationLimits, rejection: Option<String>, producer: [u8; 32]) -> Result<CompiledArtifact, String> {
     let canonical = crate::modules::canonical_universe_program()
         .map_err(|error| format!("canonical Universe build failed: {error}"))?;
+    let mut phase_timings = canonical.phase_timings().clone();
+
+    let t_encode = std::time::Instant::now();
     let built = build_full_universe_telosc(canonical, limits)
         .map_err(|error| format!("Universe artifact build failed: {error}"))?;
+    phase_timings.encode_ns = t_encode.elapsed().as_nanos() as u64;
+
+    let t_val = std::time::Instant::now();
     load_universe_telosc_from_bytes(&built.bytes, limits)
         .map_err(|error| format!("Universe candidate validation failed: {error}"))?;
+    phase_timings.validate_ns = t_val.elapsed().as_nanos() as u64;
+
     Ok(CompiledArtifact {
         bytes: built.bytes,
         stats: BuildStats {
             executable_modules_rebuilt: canonical.program().linked.modules.len(),
+            phase_timings,
             ..BuildStats::default()
         },
         warm_start_rejection: rejection,
         source_digest: None,
+        incremental_graph: phalcom_semantic::canonical_image::canonical_universe_incremental_graph()
+            .map(|graph| graph.encode_with_producer(&producer)),
     })
 }
 
-fn compile_universe_candidate(prior: Option<&PriorBuild<'_>>, limits: &ValidationLimits) -> Result<CompiledArtifact, String> {
+fn compile_universe_candidate(prior: Option<&PriorBuild<'_>>, limits: &ValidationLimits, producer: [u8; 32]) -> Result<CompiledArtifact, String> {
     let Some(prior) = prior else {
-        return cold_universe_candidate(limits, None);
+        return cold_universe_candidate(limits, None, producer);
     };
     // Build state is never authority: use the full consumer reader before
     // exposing reconstructed products to either the semantic or lowering lane.
     let loaded = match load_universe_telosc_from_bytes(prior.bytes, limits) {
         Ok(loaded) if loaded.has_portable_executable()
             && loaded.header().source_digest == prior.manifest.source_digest => loaded,
-        Ok(_) => return cold_universe_candidate(limits, Some("prior artifact disagrees with its manifest or lacks executable products".into())),
-        Err(error) => return cold_universe_candidate(limits, Some(error.to_string())),
+        Ok(_) => return cold_universe_candidate(limits, Some("prior artifact disagrees with its manifest or lacks executable products".into()), producer),
+        Err(error) => return cold_universe_candidate(limits, Some(error.to_string()), producer),
     };
     let mut prior_sources = BTreeMap::new();
     for module in loaded.formal_image.modules().linked().modules.keys() {
         let Some(digest) = prior.manifest.module_fingerprints.get(&module.to_string()) else {
-            return cold_universe_candidate(limits, Some(format!("prior manifest lacks source owner {module}")));
+            return cold_universe_candidate(limits, Some(format!("prior manifest lacks source owner {module}")), producer);
         };
         prior_sources.insert(module.clone(), *digest);
     }
@@ -229,11 +240,13 @@ fn compile_universe_candidate(prior: Option<&PriorBuild<'_>>, limits: &Validatio
                 ..BuildStats::default()
             },
             warm_start_rejection: None,
+            incremental_graph: None,
             source_digest: None,
         });
     }
 
     let mut stats = BuildStats::default();
+    let mut incremental_graph = None;
     let formal_image = if prior.disposition == Disposition::Relowered {
         stats.queries_reused = query_kind_counts(loaded.formal_image.query_image().entries().map(|(key, _)| key));
         loaded.formal_image.clone()
@@ -247,10 +260,24 @@ fn compile_universe_candidate(prior: Option<&PriorBuild<'_>>, limits: &Validatio
             phalcom_semantic::identity::WorkspaceId::from_raw(1),
         ) {
             Ok(session) => session.with_product_request(phalcom_semantic::request::SemanticProductRequest::canonical_compiler_image()),
-            Err(error) => return cold_universe_candidate(limits, Some(error.to_string())),
+            Err(error) => return cold_universe_candidate(limits, Some(error.to_string()), producer),
         };
+        if let Some(previous) = prior.incremental_graph {
+            session.db_mut().begin_incremental_revision(std::sync::Arc::new(previous.clone()));
+        }
+        let t_sem = std::time::Instant::now();
         let image = phalcom_semantic::canonical_image::rebuild_universe_formal_image(&provider, &mut session, module_graph_changed)
             .map_err(|error| format!("incremental Universe analysis failed: {error}"))?;
+        let sem_ns = t_sem.elapsed().as_nanos() as u64;
+        // Universe owners are builtin, so an empty project universe suffices.
+        let graph = phalcom_semantic::incremental::capture_incremental_graph(
+            session.db(),
+            &phalcom_modules::project::ProjectUniverse::new(),
+            producer,
+        );
+        incremental_graph = Some(graph.encode());
+        stats.phase_timings.semantic_ns = sem_ns;
+
         let recomputed = session.db().revision_recomputed_keys().cloned().collect::<std::collections::BTreeSet<_>>();
         let revalidated = session.db().revision_revalidated_keys().cloned().collect::<std::collections::BTreeSet<_>>();
         let current = image.query_image().entries().map(|(key, _)| key.clone()).collect::<std::collections::BTreeSet<_>>();
@@ -260,18 +287,33 @@ fn compile_universe_candidate(prior: Option<&PriorBuild<'_>>, limits: &Validatio
             .map(|(key, _)| key).filter(|key| current.contains(*key) && !recomputed.contains(*key) && !revalidated.contains(*key)));
         stats.queries_retired = query_kind_counts(loaded.formal_image.query_image().entries()
             .map(|(key, _)| key).filter(|key| !current.contains(*key)));
+
+        stats.provider_invocations = session.db().metrics().provider_invocations();
+        stats.provider_wall_time_ns = session.db().metrics().provider_wall_time_ns();
+        stats.time_before_reuse_ns = session.db().metrics().time_before_reuse_ns();
+        stats.invalidation_reasons = session.db().metrics().invalidation_reason_counts();
         image
     };
     let canonical = crate::modules::canonical_universe::build_canonical_universe_program_with_image(Some(formal_image))
         .map_err(|error| format!("Universe re-lowering failed: {error}"))?;
     stats.executable_modules_rebuilt = canonical.program().linked.modules.len();
+    stats.phase_timings.parse_ns += canonical.phase_timings().parse_ns;
+    stats.phase_timings.link_ns += canonical.phase_timings().link_ns;
+    stats.phase_timings.lower_ns += canonical.phase_timings().lower_ns;
+
+    let t_encode = std::time::Instant::now();
     let built = if prior.disposition == Disposition::Relowered {
         super::canonical_artifact::relower_full_universe_telosc(&canonical, prior.bytes, limits)
     } else {
         build_full_universe_telosc(&canonical, limits)
     }.map_err(|error| format!("Universe artifact build failed: {error}"))?;
+    stats.phase_timings.encode_ns += t_encode.elapsed().as_nanos() as u64;
+
+    let t_val = std::time::Instant::now();
     load_universe_telosc_from_bytes(&built.bytes, limits).map_err(|error| format!("Universe candidate validation failed: {error}"))?;
-    Ok(CompiledArtifact { bytes: built.bytes, stats, source_digest: None, warm_start_rejection: None })
+    stats.phase_timings.validate_ns += t_val.elapsed().as_nanos() as u64;
+
+    Ok(CompiledArtifact { bytes: built.bytes, stats, source_digest: None, warm_start_rejection: None, incremental_graph })
 }
 
 fn query_kind_counts<'a>(keys: impl IntoIterator<Item = &'a phalcom_semantic::db::QueryKey>) -> BTreeMap<phalcom_semantic::db::QueryKind, usize> {
@@ -443,12 +485,13 @@ mod incremental_regressions {
             package_version: "0.1.0".into(), profile: "debug".into(), build_key: ArtifactDigest::ZERO,
             artifact_digest: ArtifactDigest::digest(&cold.bytes), source_digest: universe_source_digest(),
             module_fingerprints: sources, producer_fingerprints: PRODUCER, dependencies: Vec::new(), objects: Vec::new(),
+            incremental_graph_digest: None,
         };
         let cold_view = TeloscContainerView::parse(&cold.bytes, &limits).unwrap();
         for disposition in [Disposition::Reassembled, Disposition::Relowered, Disposition::Incremental] {
             let started = std::time::Instant::now();
-            let prior = PriorBuild { manifest: &manifest, bytes: &cold.bytes, disposition: disposition.clone() };
-            let warmed = compile_universe_candidate(Some(&prior), &limits)
+            let prior = PriorBuild { manifest: &manifest, bytes: &cold.bytes, disposition: disposition.clone(), incremental_graph: None };
+            let warmed = compile_universe_candidate(Some(&prior), &limits, PRODUCER.semantic.0)
                 .unwrap_or_else(|error| panic!("{disposition:?}: {error}"));
             eprintln!("{disposition:?}: {:?}", started.elapsed());
             assert!(warmed.warm_start_rejection.is_none(), "{disposition:?} must use the prior");

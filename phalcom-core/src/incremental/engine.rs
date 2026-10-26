@@ -117,6 +117,25 @@ impl std::fmt::Display for ColdCause {
     }
 }
 
+/// Timing breakdown for compiler phases in nanoseconds.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct PhaseTimings {
+    /// Source parsing and indexing.
+    pub parse_ns: u64,
+    /// Module linking and interface resolution.
+    pub link_ns: u64,
+    /// Semantic analysis and type checking.
+    pub semantic_ns: u64,
+    /// Canonical image freezing and export.
+    pub freeze_ns: u64,
+    /// Bytecode and metadata lowering.
+    pub lower_ns: u64,
+    /// Container encoding.
+    pub encode_ns: u64,
+    /// Consumer artifact validation.
+    pub validate_ns: u64,
+}
+
 /// Counts and metrics for a completed build.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct BuildStats {
@@ -140,6 +159,16 @@ pub struct BuildStats {
     pub sources_deleted: usize,
     /// Whether an artifact file was written to disk.
     pub artifact_written: bool,
+    /// Provider invocation count per query kind.
+    pub provider_invocations: BTreeMap<phalcom_semantic::db::QueryKind, u64>,
+    /// Provider wall-clock time in nanoseconds per query kind.
+    pub provider_wall_time_ns: BTreeMap<phalcom_semantic::db::QueryKind, u64>,
+    /// Time spent before reuse validation in nanoseconds per query kind.
+    pub time_before_reuse_ns: BTreeMap<phalcom_semantic::db::QueryKind, u64>,
+    /// Invalidation reason counters.
+    pub invalidation_reasons: phalcom_semantic::db::InvalidationReasonCounts,
+    /// Cold/warm phase-level timing breakdown.
+    pub phase_timings: PhaseTimings,
 }
 
 /// A resolved dependency passed to the build request.
@@ -178,6 +207,14 @@ pub struct BuildRequest<'a> {
     pub producer_override: Option<ProducerFingerprints>,
 }
 
+impl BuildRequest<'_> {
+    /// Producer fingerprints this request builds under, honoring
+    /// [`Self::producer_override`].
+    pub fn producer_fingerprints(&self) -> ProducerFingerprints {
+        self.producer_override.unwrap_or(PRODUCER)
+    }
+}
+
 /// Result report produced by a build execution.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct BuildReport {
@@ -196,6 +233,9 @@ pub struct PriorBuild<'a> {
     pub manifest: &'a GenerationManifest,
     pub bytes: &'a [u8],
     pub disposition: Disposition,
+    /// Prior incremental evidence graph, when the manifest named one and it
+    /// loaded and validated for the current semantic producer.
+    pub incremental_graph: Option<&'a phalcom_semantic::incremental::IncrementalQueryGraphV1>,
 }
 
 /// Candidate compilation and the work performed to produce it.
@@ -208,6 +248,10 @@ pub struct CompiledArtifact {
     pub source_digest: Option<ArtifactDigest>,
     /// Set only when reconstructing the prior failed and a cold build succeeded.
     pub warm_start_rejection: Option<String>,
+    /// Encoded incremental evidence graph for this generation, if the
+    /// compiler captured one. It is stored beside the artifact and never
+    /// changes the artifact bytes.
+    pub incremental_graph: Option<Vec<u8>>,
 }
 
 /// Incremental build coordinator.
@@ -392,6 +436,15 @@ impl IncrementalBuilder {
             ColdCause::SourceChanged
         };
         let mut disposition = Disposition::Cold(cold_cause);
+        // The evidence graph is advisory: any load failure leaves it absent.
+        let prior_graph = previous_manifest
+            .as_ref()
+            .and_then(|manifest| manifest.incremental_graph_digest.as_ref())
+            .and_then(|digest| {
+                state
+                    .load_query_graph(digest, &producer_fps.semantic.0, phalcom_semantic::incremental::IncrementalGraphBudget::default())
+                    .ok()
+            });
         let prior = previous_manifest.as_ref().zip(previous_bytes.as_deref()).and_then(|(manifest, bytes)| {
             if !supports_warm_start || request.force_cold
                 || manifest.producer_fingerprints.frontend != producer_fps.frontend
@@ -415,7 +468,7 @@ impl IncrementalBuilder {
             } else {
                 Disposition::Reassembled
             };
-            Some(PriorBuild { manifest, bytes, disposition: disposition.clone() })
+            Some(PriorBuild { manifest, bytes, disposition: disposition.clone(), incremental_graph: prior_graph.as_ref() })
         });
 
         // 6. Create staging/<txn>/
@@ -428,19 +481,24 @@ impl IncrementalBuilder {
             disposition = Disposition::Cold(ColdCause::WarmStartRejected(reason));
         }
         let candidate_bytes = compiled.bytes;
+        let candidate_graph = compiled.incremental_graph;
         let artifact_source_digest = compiled.source_digest.unwrap_or(source_digest);
         check_failpoint(FailPoint::AfterBuild)?;
 
         // 8. Encode candidate into staging
+        let t_encode_start = std::time::Instant::now();
         let candidate_path = staging.path.join("candidate.telosc");
         fs::write(&candidate_path, &candidate_bytes)?;
+        let encode_overhead = t_encode_start.elapsed().as_nanos() as u64;
         check_failpoint(FailPoint::AfterEncode)?;
 
         // 9. Validate candidate artifact
+        let t_validate_start = std::time::Instant::now();
         if candidate_bytes.is_empty() {
             return Err(BuildError::Validation("candidate bytes are empty".to_string()));
         }
         let artifact_digest = ArtifactDigest::digest(&candidate_bytes);
+        let validate_overhead = t_validate_start.elapsed().as_nanos() as u64;
         check_failpoint(FailPoint::AfterValidate)?;
 
         // First-generation adoption / divergence check (D9)
@@ -463,6 +521,7 @@ impl IncrementalBuilder {
 
         // 10. Publish artifact to objects/<ab>/<artifact-digest>
         state.publish_object(&artifact_digest, &candidate_bytes)?;
+        let incremental_graph_digest = candidate_graph.as_deref().map(|bytes| state.publish_query_graph(bytes)).transpose()?;
 
         // Create and write generation manifest
         let manifest = GenerationManifest {
@@ -486,6 +545,7 @@ impl IncrementalBuilder {
                 })
                 .collect(),
             objects: vec![artifact_digest],
+            incremental_graph_digest,
         };
         state.write_manifest(&manifest)?;
         check_failpoint(FailPoint::BeforeCommit)?;
@@ -510,12 +570,15 @@ impl IncrementalBuilder {
             disposition,
             generation: build_key,
             artifact_digest,
-            stats: BuildStats {
-                sources_changed: stat_changes.0,
-                sources_added: stat_changes.1,
-                sources_deleted: stat_changes.2,
-                artifact_written: true,
-                ..compiled.stats
+            stats: {
+                let mut stats = compiled.stats;
+                stats.sources_changed = stat_changes.0;
+                stats.sources_added = stat_changes.1;
+                stats.sources_deleted = stat_changes.2;
+                stats.artifact_written = true;
+                stats.phase_timings.encode_ns += encode_overhead;
+                stats.phase_timings.validate_ns += validate_overhead;
+                stats
             },
         })
     }

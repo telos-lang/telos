@@ -14,8 +14,8 @@ pub(crate) mod static_fingerprint;
 
 pub use budget::{BudgetKind, BudgetReport, CancellationToken, QueryBudget};
 pub use dependency::{DependencyEdge, DependencyIndex, DependencyRecorder};
-pub use key::{InputFingerprint, ProductFingerprint, QueryKey, QueryKind};
-pub use metrics::QueryMetrics;
+pub use key::{InputFingerprint, ProductFingerprint, QueryFingerprint, QueryKey, QueryKind};
+pub use metrics::{InvalidationReason, InvalidationReasonCounts, QueryMetrics};
 pub use product::SemanticProduct;
 pub use query::{
     CallableBodyQuery, DeclarationSurfaceQuery, FormalQueryInputs, bootstrap_advisory_callable, query_advisory_callable, query_advisory_module,
@@ -29,7 +29,6 @@ pub use state::{PublishError, QueryOutcome, QueryState, QueryValue};
 use crate::identity::{ModuleId, SemanticRevision, WorkspaceId};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
-#[cfg(feature = "perf-observability")]
 use std::time::Instant;
 
 #[derive(Clone, Copy)]
@@ -75,8 +74,8 @@ pub struct SemanticDb {
     revision_recomputed: BTreeSet<QueryKey>,
     revision_revalidated: BTreeSet<QueryKey>,
     transaction: Option<SemanticDbUndoJournal>,
-    #[cfg(feature = "perf-observability")]
     query_recompute_started: BTreeMap<QueryKey, Instant>,
+    incremental: Option<crate::incremental::IncrementalRevision>,
 }
 
 #[derive(Debug)]
@@ -140,8 +139,8 @@ impl SemanticDb {
             revision_recomputed: BTreeSet::new(),
             revision_revalidated: BTreeSet::new(),
             transaction: None,
-            #[cfg(feature = "perf-observability")]
             query_recompute_started: BTreeMap::new(),
+            incremental: None,
         }
     }
 
@@ -160,8 +159,8 @@ impl SemanticDb {
             revision_recomputed: BTreeSet::new(),
             revision_revalidated: BTreeSet::new(),
             transaction: None,
-            #[cfg(feature = "perf-observability")]
             query_recompute_started: BTreeMap::new(),
+            incremental: None,
         }
     }
 
@@ -449,22 +448,21 @@ impl SemanticDb {
 
     /// Marks the beginning of query computation after reuse validation failed.
     pub(crate) fn record_query_recompute_start(&mut self, key: &QueryKey) {
-        #[cfg(feature = "perf-observability")]
         self.query_recompute_started.insert(key.clone(), Instant::now());
-        #[cfg(not(feature = "perf-observability"))]
-        let _ = key;
     }
 
     fn record_query_recompute_finish(&mut self, key: &QueryKey, event: QueryLifecycleEvent) {
         self.metrics.record_miss();
+        let started = self.query_recompute_started.remove(key);
+        let elapsed = started.map(|started| {
+            let ns = u64::try_from(started.elapsed().as_nanos()).unwrap_or(u64::MAX);
+            self.metrics.record_provider_invocation(key.kind(), ns);
+            ns
+        });
         #[cfg(feature = "perf-observability")]
-        {
-            let started = self.query_recompute_started.remove(key);
-            let elapsed = started.map(|started| u64::try_from(started.elapsed().as_nanos()).unwrap_or(u64::MAX));
-            self.record_query_event(key, event, elapsed);
-        }
+        self.record_query_event(key, event, elapsed);
         #[cfg(not(feature = "perf-observability"))]
-        let _ = (key, event);
+        let _ = (key, event, elapsed);
     }
 
     /// Local mutable state only; canonical readers never synthesize a Ready row.
@@ -561,30 +559,104 @@ impl SemanticDb {
     /// dependency's computation revision is deliberately irrelevant: an older
     /// product remains reusable after current-revision validation if its semantic
     /// product fingerprint is unchanged.
-    pub fn is_reusable(&self, key: &QueryKey, input_fingerprint: InputFingerprint) -> bool {
+    /// Evaluates the reason why a cached query cannot be reused.
+    ///
+    /// Returns `None` if the query is reusable.
+    pub fn reuse_failure_reason(&self, key: &QueryKey, input_fingerprint: InputFingerprint) -> Option<InvalidationReason> {
         let Some(state) = self.query_states.get(key) else {
-            return self.canonical_entry(key).is_some_and(|entry| entry.input_fingerprint == input_fingerprint);
+            if let Some(entry) = self.canonical_entry(key) {
+                if entry.input_fingerprint != input_fingerprint {
+                    return Some(InvalidationReason::InputChanged);
+                }
+                return None;
+            }
+            return Some(InvalidationReason::NoPrior);
         };
         let QueryState::Ready {
             input_fingerprint: stored_input_fp,
             ..
         } = state
         else {
-            return false;
+            return Some(InvalidationReason::Incompatible);
         };
         if *stored_input_fp != input_fingerprint {
-            return false;
+            return Some(InvalidationReason::InputChanged);
         }
 
         let Some(deps) = self.index.dependencies_of(key) else {
-            return true;
+            return None;
         };
         for edge in deps {
             if !self.dependency_matches(edge) {
-                return false;
+                return Some(InvalidationReason::DependencyChanged);
             }
         }
-        true
+        None
+    }
+
+    /// Starts persisted red/green evaluation over the previous generation's
+    /// evidence graph, replacing any revision already in progress.
+    pub fn begin_incremental_revision(&mut self, previous: Arc<crate::incremental::IncrementalQueryGraphV1>) {
+        self.incremental = Some(crate::incremental::IncrementalRevision::new(previous));
+    }
+
+    /// The persisted red/green revision in progress, if any.
+    pub fn incremental_revision(&self) -> Option<&crate::incremental::IncrementalRevision> {
+        self.incremental.as_ref()
+    }
+
+    /// Ends the persisted red/green revision, returning it for publication.
+    pub fn take_incremental_revision(&mut self) -> Option<crate::incremental::IncrementalRevision> {
+        self.incremental.take()
+    }
+
+    /// Decides from the previous generation's evidence graph whether `key`
+    /// is still valid, without running its provider.
+    ///
+    /// Without a revision in progress, for a session-only family
+    /// ([`crate::incremental::incremental_query_persistence`]), or for a key
+    /// with no portable encoding, the result is `NeedsEvaluation(NoPrior)`.
+    /// Dependencies are validated recursively; `oracle` supplies their current
+    /// inputs and runs their providers only when they cannot be marked green.
+    pub fn try_mark_green(
+        &mut self,
+        key: &QueryKey,
+        current_input: QueryFingerprint,
+        identity: &crate::metadata::stable_identity::StableIdentityContext<'_>,
+        oracle: &mut dyn crate::incremental::GreenOracle,
+    ) -> crate::incremental::GreenResult {
+        let no_prior = crate::incremental::GreenResult::NeedsEvaluation(InvalidationReason::NoPrior);
+        if !crate::incremental::incremental_query_persistence(key.kind()).persists_evidence() {
+            return no_prior;
+        }
+        let (Some(revision), Some(stable)) = (self.incremental.as_mut(), crate::incremental::StableQueryKeyV1::from_query_key(key, identity)) else {
+            return no_prior;
+        };
+        revision.try_mark_green(&stable, current_input, oracle)
+    }
+
+    /// Ready local query states with their recorded dependency edges, in key
+    /// order. Canonical (immutable) queries are not included.
+    pub fn ready_query_evidence(&self) -> impl Iterator<Item = (&QueryKey, InputFingerprint, ProductFingerprint, &[DependencyEdge])> + '_ {
+        self.query_states.iter().filter_map(|(key, state)| match state {
+            QueryState::Ready {
+                input_fingerprint,
+                product_fingerprint,
+                ..
+            } => Some((key, *input_fingerprint, *product_fingerprint, self.index.dependencies_of(key).unwrap_or(&[]))),
+            _ => None,
+        })
+    }
+
+    /// Checks if a query is reusable for the current revision.
+    ///
+    /// Reusable requires matching input fingerprint and all dependency edges
+    /// have already been validated in the current semantic revision. The
+    /// dependency's computation revision is deliberately irrelevant: an older
+    /// product remains reusable after current-revision validation if its semantic
+    /// product fingerprint is unchanged.
+    pub fn is_reusable(&self, key: &QueryKey, input_fingerprint: InputFingerprint) -> bool {
+        self.reuse_failure_reason(key, input_fingerprint).is_none()
     }
 
     /// Validates a cached query for the current revision and marks it reusable.
@@ -594,7 +666,9 @@ impl SemanticDb {
     pub fn validate_reuse(&mut self, key: &QueryKey, input_fingerprint: InputFingerprint) -> bool {
         self.record_query_event(key, QueryLifecycleEvent::Request, None);
         let was_current = self.query_states.get(key).and_then(QueryState::validated_revision) == Some(self.revision);
-        if !self.is_reusable(key, input_fingerprint) {
+        if let Some(reason) = self.reuse_failure_reason(key, input_fingerprint) {
+            self.metrics.record_invalidation_reason(reason);
+            self.record_query_recompute_start(key);
             return false;
         }
 
@@ -606,6 +680,8 @@ impl SemanticDb {
         self.remember_query_state(key);
         let current_revision = self.revision;
         let Some(QueryState::Ready { validated_revision, .. }) = self.query_states.get_mut(key) else {
+            self.metrics.record_invalidation_reason(InvalidationReason::Incompatible);
+            self.record_query_recompute_start(key);
             return false;
         };
         *validated_revision = current_revision;
@@ -630,17 +706,26 @@ impl SemanticDb {
         if let Some(deps) = self.index.dependencies_of(key) {
             for edge in deps {
                 if !self.dependency_matches(edge) {
+                    self.metrics.record_invalidation_reason(InvalidationReason::DependencyChanged);
+                    self.record_query_recompute_start(key);
                     return false;
                 }
             }
         }
         if !self.query_states.contains_key(key) {
-            return self.canonical_entry(key).is_some();
+            if self.canonical_entry(key).is_some() {
+                return true;
+            }
+            self.metrics.record_invalidation_reason(InvalidationReason::NoPrior);
+            self.record_query_recompute_start(key);
+            return false;
         }
 
         self.remember_query_state(key);
         let current_revision = self.revision;
         let Some(QueryState::Ready { validated_revision, .. }) = self.query_states.get_mut(key) else {
+            self.metrics.record_invalidation_reason(InvalidationReason::Incompatible);
+            self.record_query_recompute_start(key);
             return false;
         };
         *validated_revision = current_revision;
@@ -655,6 +740,16 @@ impl SemanticDb {
             None,
         );
         true
+    }
+
+    /// Records one provider recomputation of `kind` taking `duration_ns`.
+    pub fn record_provider_invocation(&self, kind: QueryKind, duration_ns: u64) {
+        self.metrics.record_provider_invocation(kind, duration_ns);
+    }
+
+    /// Adds time spent before a reuse decision for `kind`.
+    pub fn record_time_before_reuse(&self, kind: QueryKind, duration_ns: u64) {
+        self.metrics.record_time_before_reuse(kind, duration_ns);
     }
 
     /// Records an edge to a dependency validated for the current revision.
@@ -799,16 +894,32 @@ impl SemanticDb {
         });
         let fp = analysis.dependency_fingerprint;
         let query_value = crate::db::product::SemanticProduct::CallableBody(analysis.clone()).to_query_value();
+        let mut changed = true;
         if let Some(QueryState::Ready {
-            product_fingerprint, value, ..
+            input_fingerprint,
+            product_fingerprint,
+            value,
+            ..
         }) = self.query_states.get_mut(&key)
         {
+            changed = *product_fingerprint != fp;
+            if changed {
+                // The replacement was analyzed outside the query that owns this
+                // input identity (without the module value environment), so
+                // the stored input no longer describes the product. Force the
+                // next query request to recompute rather than reuse it.
+                *input_fingerprint = InputFingerprint::ZERO;
+            }
             *product_fingerprint = fp;
             *value = query_value;
         }
         let product = Arc::new(SemanticProduct::CallableBody(analysis));
         self.products.insert(key.clone(), product.clone());
-        self.last_known_good.insert(key, product);
+        self.last_known_good.insert(key.clone(), product);
+        if changed {
+            self.record_query_recompute_finish(&key, QueryLifecycleEvent::Recomputed);
+            self.revision_recomputed.insert(key);
+        }
     }
 
     pub fn invalidate(&mut self, seeds: impl IntoIterator<Item = QueryKey>) -> BTreeSet<QueryKey> {

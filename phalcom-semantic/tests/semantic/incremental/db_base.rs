@@ -78,9 +78,10 @@ fn declaration_shell_query_publishes_typed_product_and_reuses_it() {
         generic_signature: None,
         supertype_template: None,
     });
+    let store = phalcom_semantic::types::store::TypeStore::new();
     let mut db = SemanticDb::new();
 
-    let first = phalcom_semantic::db::query_declaration_shell(&mut db, Arc::new(phalcom_semantic::TypeDeclarationShell::Nominal((*info).clone())));
+    let first = phalcom_semantic::db::query_declaration_shell(&mut db, Arc::new(phalcom_semantic::TypeDeclarationShell::Nominal((*info).clone())), &store);
     let first_product = match first {
         QueryOutcome::Ready(product) => product,
         other => panic!("expected shell product, got {other:?}"),
@@ -88,7 +89,7 @@ fn declaration_shell_query_publishes_typed_product_and_reuses_it() {
     let key = QueryKey::DeclarationShell(declaration.clone());
     assert!(db.product(&key).and_then(|product| product.as_declaration_shell()).is_some());
 
-    let second = phalcom_semantic::db::query_declaration_shell(&mut db, Arc::new(phalcom_semantic::TypeDeclarationShell::Nominal((*info).clone())));
+    let second = phalcom_semantic::db::query_declaration_shell(&mut db, Arc::new(phalcom_semantic::TypeDeclarationShell::Nominal((*info).clone())), &store);
     match second {
         QueryOutcome::Ready(product) => assert!(Arc::ptr_eq(&first_product, &product)),
         other => panic!("expected cached shell product, got {other:?}"),
@@ -112,8 +113,9 @@ fn purge_module_removes_last_known_good_products_and_edges() {
         generic_signature: None,
         supertype_template: None,
     });
+    let store = phalcom_semantic::types::store::TypeStore::new();
     let mut db = SemanticDb::new();
-    let _ = phalcom_semantic::db::query_declaration_shell(&mut db, Arc::new(phalcom_semantic::TypeDeclarationShell::Nominal((*info).clone())));
+    let _ = phalcom_semantic::db::query_declaration_shell(&mut db, Arc::new(phalcom_semantic::TypeDeclarationShell::Nominal((*info).clone())), &store);
     let key = QueryKey::DeclarationShell(declaration);
     assert!(db.last_known_good_product(&key).is_some());
 

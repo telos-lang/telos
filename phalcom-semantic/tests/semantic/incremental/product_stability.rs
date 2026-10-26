@@ -1320,3 +1320,50 @@ class Unrelated {
     assert_eq!(unrelated_state.validated_revision(), Some(rev2));
     assert!(Arc::ptr_eq(&unrelated_v1, update2.snapshot.callable_analyses.get(&unrelated_stable).unwrap()));
 }
+
+/// ARTF003 S6 performance gate: a body-only edit runs no signature provider
+/// (counted by `provider_executions`, which includes executions whose
+/// result is then reused). Revalidation after provider execution
+/// does not count.
+#[test]
+fn s6_body_only_edit_runs_no_hierarchy_or_signature_providers() {
+    use phalcom_semantic::db::QueryKind;
+    let module = ModuleId::resolved(
+        ResolvedProjectId::from_raw(61),
+        ModulePath::from_components(vec![ModuleComponent::from_identifier("s6_gate").unwrap()]),
+    );
+    let mut session = SemanticWorkspaceSession::new();
+    let source = |body: u8| {
+        format!(
+            "class Store {{\n  _value: Int = 0\n  read() -> Int {{ {body} }}\n}}\nclass Unrelated {{\n  @class stable() -> Int {{ 7 }}\n}}\n"
+        )
+    };
+    let update1 = session
+        .update(input(module.clone(), &source(1), 1))
+        .expect("semantic test update should succeed");
+    assert!(!update1.snapshot.has_errors());
+    let owner = DeclarationId::new(module.clone(), "Store".into());
+    let read = CallableId::new(owner.clone(), Selector::method("read", []).unwrap(), DispatchSide::Instance);
+    let field = FieldId::new(owner, "_value", DispatchSide::Instance);
+    let signature_key = QueryKey::CallableSignature(read);
+    let field_key = QueryKey::FieldSignature(field);
+    let rev1 = update1.snapshot.id.revision();
+    let count = |session: &SemanticWorkspaceSession, kind: QueryKind| session.db().metrics().provider_executions().get(&kind).copied().unwrap_or(0);
+    assert!(
+        [QueryKind::HierarchyEdge, QueryKind::CallableSignature, QueryKind::FieldSignature].iter().all(|kind| count(&session, *kind) > 0),
+        "cold update runs every gated provider"
+    );
+    assert_eq!(session.db().query_state(&signature_key).unwrap().revision(), Some(rev1));
+    assert_eq!(session.db().query_state(&field_key).unwrap().revision(), Some(rev1));
+
+    let before = [QueryKind::HierarchyEdge, QueryKind::CallableSignature, QueryKind::FieldSignature].map(|kind| count(&session, kind));
+
+    let update2 = session
+        .update(input(module.clone(), &source(2), 2))
+        .expect("semantic test update should succeed");
+    assert!(!update2.snapshot.has_errors());
+    let after = [QueryKind::HierarchyEdge, QueryKind::CallableSignature, QueryKind::FieldSignature].map(|kind| count(&session, kind));
+    assert_eq!(before, after, "body-only edit must not run hierarchy or signature providers");
+    assert_eq!(session.db().query_state(&signature_key).unwrap().revision(), Some(rev1));
+    assert_eq!(session.db().query_state(&field_key).unwrap().revision(), Some(rev1));
+}

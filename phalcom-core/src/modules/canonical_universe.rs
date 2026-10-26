@@ -43,9 +43,15 @@ pub struct CanonicalUniverseProgram {
     native_floor_availability: AvailabilityContract,
     /// Exact products guaranteed after canonical Universe bootstrap.
     availability_after_bootstrap: AvailabilityContract,
+    /// Compiler phase timings.
+    pub(crate) phase_timings: crate::incremental::PhaseTimings,
 }
 
 impl CanonicalUniverseProgram {
+    pub(crate) fn phase_timings(&self) -> &crate::incremental::PhaseTimings {
+        &self.phase_timings
+    }
+
     pub(crate) fn program(&self) -> &CompiledProgram {
         &self.program
     }
@@ -239,7 +245,9 @@ pub(crate) fn build_canonical_universe_program_with_image(
     crate::instrumentation::record_canonical_universe_product_build();
     #[cfg(test)]
     SOURCE_INDEX_BUILDS.fetch_add(1, Ordering::Relaxed);
+    let t_parse = std::time::Instant::now();
     let source_index = Arc::new(NativeSourceIndex::build().map_err(CanonicalUniverseBuildError::SourceIndex)?);
+    let parse_ns = t_parse.elapsed().as_nanos() as u64;
     let descriptors = PRIMITIVES.iter().collect::<Vec<_>>();
     #[cfg(test)]
     NATIVE_CONTRACT_VERIFICATIONS.fetch_add(1, Ordering::Relaxed);
@@ -285,6 +293,7 @@ pub(crate) fn build_canonical_universe_program_with_image(
 
     #[cfg(test)]
     CANONICAL_LINKS.fetch_add(1, Ordering::Relaxed);
+    let t_link = std::time::Instant::now();
     let linker = ModuleLinker::new(project_universe.clone(), interfaces);
     let symbolic = Arc::new(
         linker
@@ -293,18 +302,20 @@ pub(crate) fn build_canonical_universe_program_with_image(
     );
     let sources: BTreeMap<ModuleId, Arc<phalcom_modules::source::ParsedModuleUnit>> =
         source_index.units.iter().map(|unit| (unit.id.clone(), unit.clone())).collect();
-    let formal_image = match formal_image {
-        Some(image) => image,
+    let (formal_image, semantic_ns) = match formal_image {
+        Some(image) => (image, 0),
         None => {
+            let t_sem = std::time::Instant::now();
             #[cfg(test)]
             CANONICAL_SEMANTIC_ANALYSES.fetch_add(1, Ordering::Relaxed);
-            phalcom_semantic::canonical_image::canonical_universe_formal_image()
+            let img = phalcom_semantic::canonical_image::canonical_universe_formal_image()
                 .map_err(|error| match error {
                     phalcom_semantic::canonical_image::CanonicalImageError::SemanticUpdate(error) => CanonicalUniverseBuildError::SemanticAnalysisFailed(error),
                     phalcom_semantic::canonical_image::CanonicalImageError::BootstrapPanicked => CanonicalUniverseBuildError::SemanticAnalysisPanicked,
                     error => CanonicalUniverseBuildError::FormalImage(error.to_string()),
                 })?
-                .clone()
+                .clone();
+            (img, t_sem.elapsed().as_nanos() as u64)
         }
     };
     let semantic = formal_image.snapshot().clone();
@@ -329,6 +340,7 @@ pub(crate) fn build_canonical_universe_program_with_image(
             .finalize_executable_with_availability((*symbolic).clone(), &semantic.import_phase_products, &requirements, &native_floor_availability)
             .map_err(|error| CanonicalUniverseBuildError::Linking(error.to_string()))?,
     );
+    let link_ns = t_link.elapsed().as_nanos() as u64;
 
     let analyzed = AnalyzedProgram {
         compile_mode: crate::compiler::attributes::CompileMode::Debug,
@@ -341,8 +353,10 @@ pub(crate) fn build_canonical_universe_program_with_image(
     };
     #[cfg(test)]
     CANONICAL_PROGRAM_PROJECTIONS.fetch_add(1, Ordering::Relaxed);
+    let t_lower = std::time::Instant::now();
     let program =
         ProgramCompiler::compile_analyzed_for_canonical_bootstrap(&analyzed).map_err(|error| CanonicalUniverseBuildError::Compilation(error.to_string()))?;
+    let lower_ns = t_lower.elapsed().as_nanos() as u64;
 
     let root = ModuleId::universe_root();
     let root_reachable = source_index
@@ -378,6 +392,15 @@ pub(crate) fn build_canonical_universe_program_with_image(
         #[cfg(test)]
         native_floor_availability,
         availability_after_bootstrap,
+        phase_timings: crate::incremental::PhaseTimings {
+            parse_ns,
+            link_ns,
+            semantic_ns,
+            freeze_ns: 0,
+            lower_ns,
+            encode_ns: 0,
+            validate_ns: 0,
+        },
     })
 }
 

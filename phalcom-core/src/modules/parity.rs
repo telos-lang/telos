@@ -968,7 +968,7 @@ mod tests {
             factory,
             initializer,
             origin: ConstructorOrigin::Source,
-            field_input_fingerprint: ProductFingerprint(fingerprint),
+            field_input_fingerprint: ProductFingerprint::new(fingerprint),
             default_fields: Vec::new().into_boxed_slice(),
             parameter_fields: Vec::new().into_boxed_slice(),
         }

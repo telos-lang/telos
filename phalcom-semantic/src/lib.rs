@@ -40,6 +40,7 @@ pub mod generic_evidence;
 pub mod hierarchy_product;
 pub mod identity;
 pub mod impls;
+pub mod incremental;
 #[cfg(any(test, feature = "test-timings"))]
 pub mod instrumentation;
 pub mod invalidation;

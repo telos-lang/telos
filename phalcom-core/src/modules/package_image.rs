@@ -60,6 +60,9 @@ pub struct PackageCompilerImage {
     pub(crate) sources: BTreeMap<ModuleId, Arc<phalcom_modules::source::ParsedModuleUnit>>,
     /// Lowering inputs projected from this exact semantic generation.
     pub(crate) compiled: super::compile::CompiledProgram,
+    /// Incremental evidence captured from the package semantic session under
+    /// the publishing identity scope; its producer is zero until stamped.
+    pub(crate) incremental_graph: Arc<phalcom_semantic::incremental::IncrementalQueryGraphV1>,
     pub(crate) identity_external_projects: Vec<StableProjectRef>,
     base_header: Arc<TeloscHeaderV2>,
     base: Arc<ComposedArtifactSemanticBase>,
@@ -320,6 +323,7 @@ impl PackageCompilerImage {
         let _publishing_identity = phalcom_semantic::metadata::stable_identity::artifact_scope::ArtifactIdentityScope::enter(
             projects.as_ref(), Some((project, identity.clone())),
         );
+        let incremental_graph = Arc::new(phalcom_semantic::incremental::capture_incremental_graph(semantic_session.db(), projects.as_ref(), [0; 32]));
         let compiled = ProgramCompiler::project_analyzed_for_package_image(
             &analyzed,
             &ProgramCompilationOptions::default(),
@@ -349,6 +353,7 @@ impl PackageCompilerImage {
             entry,
             sources,
             compiled,
+            incremental_graph,
             identity_external_projects,
             base_header,
             base,

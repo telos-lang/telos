@@ -8,7 +8,13 @@ use telos_producer_fingerprint::ProducerFingerprints;
 use thiserror::Error;
 
 /// Current schema version for generation manifests.
-pub const MANIFEST_SCHEMA_VERSION: u32 = 1;
+///
+/// Version 2 appends the optional incremental evidence graph digest. Version 1
+/// manifests still decode, with no graph.
+pub const MANIFEST_SCHEMA_VERSION: u32 = 2;
+
+/// Oldest manifest schema this decoder accepts.
+pub const MANIFEST_MIN_SCHEMA_VERSION: u32 = 1;
 
 /// Magic header bytes identifying a generation manifest (`"TELOSGNM"`).
 pub const MANIFEST_MAGIC: &[u8; 8] = b"TELOSGNM";
@@ -70,6 +76,9 @@ pub struct GenerationManifest {
     pub dependencies: Vec<DependencyManifestEntry>,
     /// Digests of objects referenced in `objects/`.
     pub objects: Vec<ArtifactDigest>,
+    /// Digest of the incremental evidence graph under `query-graphs/`, if one
+    /// was published. Advisory: a missing or invalid graph means a cold build.
+    pub incremental_graph_digest: Option<ArtifactDigest>,
 }
 
 impl GenerationManifest {
@@ -119,6 +128,8 @@ impl GenerationManifest {
             writer.write_bytes(&obj.0);
         }
 
+        writer.write_optional(self.incremental_graph_digest.as_ref(), |w, digest| w.write_bytes(&digest.0));
+
         writer.into_vec()
     }
 
@@ -130,7 +141,7 @@ impl GenerationManifest {
             return Err(ManifestError::InvalidMagic);
         }
         let schema_version = reader.read_u32()?;
-        if schema_version != MANIFEST_SCHEMA_VERSION {
+        if !(MANIFEST_MIN_SCHEMA_VERSION..=MANIFEST_SCHEMA_VERSION).contains(&schema_version) {
             return Err(ManifestError::SchemaMismatch {
                 expected: MANIFEST_SCHEMA_VERSION,
                 found: schema_version,
@@ -192,6 +203,12 @@ impl GenerationManifest {
             objects.push(obj);
         }
 
+        let incremental_graph_digest = if schema_version >= 2 {
+            reader.read_optional(|r| r.read_fixed::<32>())?.map(ArtifactDigest)
+        } else {
+            None
+        };
+
         Ok(Self {
             schema_version,
             package_name,
@@ -205,6 +222,7 @@ impl GenerationManifest {
             producer_fingerprints,
             dependencies,
             objects,
+            incremental_graph_digest,
         })
     }
 }
@@ -217,4 +235,45 @@ fn read_string(reader: &mut BinaryReader) -> Result<String, CodecError> {
     const MAX_STR_LEN: usize = 64 * 1024;
     let s = reader.read_str(MAX_STR_LEN)?;
     Ok(s.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use telos_producer_fingerprint::PRODUCER;
+
+    fn manifest(graph: Option<ArtifactDigest>) -> GenerationManifest {
+        GenerationManifest {
+            schema_version: MANIFEST_SCHEMA_VERSION,
+            package_name: "pkg".into(),
+            package_namespace: None,
+            package_version: "1.0.0".into(),
+            profile: "debug".into(),
+            build_key: ArtifactDigest([1; 32]),
+            artifact_digest: ArtifactDigest([2; 32]),
+            source_digest: ArtifactDigest([3; 32]),
+            module_fingerprints: BTreeMap::new(),
+            producer_fingerprints: PRODUCER,
+            dependencies: Vec::new(),
+            objects: Vec::new(),
+            incremental_graph_digest: graph,
+        }
+    }
+
+    #[test]
+    fn v2_round_trips_graph_digest() {
+        let with_graph = manifest(Some(ArtifactDigest([9; 32])));
+        assert_eq!(GenerationManifest::decode(&with_graph.encode()).unwrap(), with_graph);
+    }
+
+    #[test]
+    fn v1_manifest_decodes_without_graph() {
+        let mut bytes = manifest(None).encode();
+        // A v1 manifest is the v2 encoding without the trailing optional digest.
+        assert_eq!(bytes.pop(), Some(0));
+        bytes[8..12].copy_from_slice(&1_u32.to_le_bytes());
+        let decoded = GenerationManifest::decode(&bytes).unwrap();
+        assert_eq!(decoded.schema_version, 1);
+        assert_eq!(decoded.incremental_graph_digest, None);
+    }
 }

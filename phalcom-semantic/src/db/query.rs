@@ -27,8 +27,9 @@ use phalcom_modules::interface::{InterfaceBuilder, LinkedModuleInterface, Unlink
 use phalcom_modules::linker::LinkedProgram;
 use phalcom_type_meta::stable_hash::StableHasher;
 use std::collections::{BTreeMap, BTreeSet};
-use std::hash::{Hash, Hasher};
+use std::hash::Hash;
 use std::sync::Arc;
+use std::time::Instant;
 
 /// Borrowed formal inputs used when a query must evaluate a missing prerequisite.
 ///
@@ -69,6 +70,7 @@ pub struct HierarchyEdgeQueryInputs<'a> {
     pub linked: &'a LinkedProgram,
     pub declarations: &'a DeclarationTypeTable,
     pub import_products: &'a BTreeMap<phalcom_modules::identity::ImportSiteId, Arc<phalcom_modules::resolver::ImportResolutionProduct>>,
+    pub store: Option<&'a TypeStore>,
 }
 
 pub struct SignatureQueryInputs<'a> {
@@ -378,6 +380,18 @@ fn superclass_source<'a>(unit: &'a ParsedModuleUnit, class_def: &ClassDef) -> Op
     unit.text.get(range.start..range.end)
 }
 
+#[inline]
+fn validate_reuse_timed(
+    db: &mut SemanticDb,
+    key: &QueryKey,
+    input_fingerprint: InputFingerprint,
+    start: Instant,
+) -> bool {
+    let elapsed = start.elapsed().as_nanos() as u64;
+    db.record_time_before_reuse(key.kind(), elapsed);
+    db.validate_reuse(key, input_fingerprint)
+}
+
 fn publish_current_product(
     db: &mut SemanticDb,
     key: QueryKey,
@@ -406,10 +420,11 @@ fn publish_current_product(
 
 /// Publishes compiler-owned source structure as a typed incremental product.
 pub fn query_source_structure(db: &mut SemanticDb, module: ModuleId, product: Arc<ModuleSourceIndex>) -> QueryOutcome<Arc<ModuleSourceIndex>> {
+    let query_start = Instant::now();
     let key = QueryKey::SourceStructure(module);
     let input_fingerprint = crate::db::fingerprint::source_structure_input_fingerprint(&product);
     let product_fingerprint = crate::db::fingerprint::source_structure_product_fingerprint(&product);
-    if db.validate_reuse(&key, input_fingerprint) {
+    if validate_reuse_timed(db, &key, input_fingerprint, query_start) {
         if let Some(cached) = db.product(&key).and_then(|value| value.as_source_structure()) {
             db.metrics().record_hit();
             return QueryOutcome::Ready(cached.clone());
@@ -438,11 +453,12 @@ pub fn query_source_formal_attachment(
     callable: CallableId,
     attachment: Arc<CallableSourceAttachment>,
 ) -> QueryOutcome<Arc<CallableSourceAttachment>> {
+    let query_start = Instant::now();
     let key = QueryKey::SourceFormalAttachment(callable.clone());
     let structure_key = QueryKey::SourceStructure(callable.module().clone());
     let product_fingerprint = crate::db::fingerprint::source_formal_attachment_fingerprint(&attachment);
     let input_fingerprint = InputFingerprint::new(attachment_fingerprint(&attachment));
-    if db.validate_reuse(&key, input_fingerprint) {
+    if validate_reuse_timed(db, &key, input_fingerprint, query_start) {
         if let Some(cached) = db.product(&key).and_then(|value| value.as_source_formal_attachment()) {
             db.metrics().record_hit();
             return QueryOutcome::Ready(cached.clone());
@@ -472,9 +488,10 @@ pub fn query_source_formal_attachment(
 /// dependencies. SCC-internal edges may be omitted during bootstrap and are
 /// added by callers once all members have a current product.
 pub fn query_advisory_callable(db: &mut SemanticDb, summary: Arc<AdvisoryCallableSummary>) -> QueryOutcome<Arc<AdvisoryCallableSummary>> {
+    let query_start = Instant::now();
     let key = QueryKey::AdvisoryCallable(summary.callable.clone());
     let input_fingerprint = crate::db::fingerprint::advisory_callable_input_fingerprint(&summary);
-    if db.validate_reuse(&key, input_fingerprint) {
+    if validate_reuse_timed(db, &key, input_fingerprint, query_start) {
         if let Some(cached) = db.product(&key).and_then(|value| value.as_advisory_callable()) {
             db.metrics().record_hit();
             return QueryOutcome::Ready(cached.clone());
@@ -532,6 +549,7 @@ pub fn query_advisory_module(
     source_structure: Arc<ModuleSourceIndex>,
     callables: impl IntoIterator<Item = CallableId>,
 ) -> QueryOutcome<Arc<AdvisoryModuleProduct>> {
+    let query_start = Instant::now();
     let key = QueryKey::AdvisoryModule(product.module.clone());
     match query_source_structure(db, product.module.clone(), source_structure) {
         QueryOutcome::Ready(_) => {}
@@ -543,7 +561,7 @@ pub fn query_advisory_module(
         QueryOutcome::Failed(failure) => return QueryOutcome::Failed(failure),
     }
     let input_fingerprint = crate::db::fingerprint::advisory_module_input_fingerprint(&product);
-    if db.validate_reuse(&key, input_fingerprint) {
+    if validate_reuse_timed(db, &key, input_fingerprint, query_start) {
         if let Some(cached) = db.product(&key).and_then(|value| value.as_advisory_module()) {
             db.metrics().record_hit();
             return QueryOutcome::Ready(cached.clone());
@@ -589,9 +607,10 @@ fn attachment_fingerprint(attachment: &CallableSourceAttachment) -> u64 {
 
 /// Evaluates or retrieves the cached `ParsedModuleUnit` for a given module.
 pub fn query_parsed_module(db: &mut SemanticDb, module: ModuleId, unit: Arc<ParsedModuleUnit>) -> QueryOutcome<Arc<ParsedModuleUnit>> {
+    let query_start = Instant::now();
     let key = QueryKey::ParsedModule(module);
     let input_fingerprint = crate::db::fingerprint::parsed_module_input_fingerprint(&unit.id, unit.kind, &unit.text);
-    if db.validate_reuse(&key, input_fingerprint) {
+    if validate_reuse_timed(db, &key, input_fingerprint, query_start) {
         if let Some(product) = db.product(&key).and_then(|p| p.as_parsed_module()) {
             db.metrics().record_hit();
             return QueryOutcome::Ready(product.clone());
@@ -622,6 +641,7 @@ pub fn query_unlinked_interface(
     unit: Arc<ParsedModuleUnit>,
     precomputed: Option<Arc<UnlinkedModuleInterface>>,
 ) -> QueryOutcome<Arc<UnlinkedModuleInterface>> {
+    let query_start = Instant::now();
     let key = QueryKey::UnlinkedInterface(module.clone());
     let input_fingerprint = crate::db::fingerprint::parsed_module_input_fingerprint(&unit.id, unit.kind, &unit.text);
 
@@ -637,7 +657,7 @@ pub fn query_unlinked_interface(
         QueryOutcome::Failed(failure) => return QueryOutcome::Failed(failure),
     }
 
-    if db.validate_reuse(&key, input_fingerprint) {
+    if validate_reuse_timed(db, &key, input_fingerprint, query_start) {
         if let Some(product) = db.product(&key).and_then(|p| p.as_unlinked_interface()) {
             db.metrics().record_hit();
             return QueryOutcome::Ready(product.clone());
@@ -686,9 +706,10 @@ pub fn query_resolved_imports<P: phalcom_modules::source::SourceProvider>(
     unlinked: Arc<UnlinkedModuleInterface>,
     resolver: &mut phalcom_modules::resolver::ModuleResolver<'_, P>,
 ) -> QueryOutcome<Arc<ResolvedImportsProduct>> {
+    let query_start = Instant::now();
     let key = QueryKey::ResolvedImports(module.clone());
     let input_fingerprint = crate::db::fingerprint::unlinked_interface_input_fingerprint(&unlinked);
-    if db.validate_reuse(&key, input_fingerprint) {
+    if validate_reuse_timed(db, &key, input_fingerprint, query_start) {
         if let Some(product) = db.product(&key).and_then(|p| p.as_resolved_imports()) {
             db.metrics().record_hit();
             return QueryOutcome::Ready(product.clone());
@@ -753,9 +774,10 @@ pub fn query_semantic_component(
     interfaces: std::collections::BTreeMap<ModuleId, UnlinkedModuleInterface>,
     resolved: &std::collections::BTreeMap<(ModuleId, String), ModuleId>,
 ) -> QueryOutcome<Arc<LinkedProgram>> {
+    let query_start = Instant::now();
     let key = QueryKey::SemanticComponent(entry.clone());
     let input_fingerprint = crate::db::fingerprint::semantic_component_input_fingerprint(&entry, &universe, &interfaces, resolved);
-    if db.validate_reuse(&key, input_fingerprint) {
+    if validate_reuse_timed(db, &key, input_fingerprint, query_start) {
         if let Some(product) = db.product(&key).and_then(|p| p.as_semantic_component()) {
             db.metrics().record_hit();
             return QueryOutcome::Ready(product.clone());
@@ -822,12 +844,14 @@ pub fn query_hierarchy_edge(
     unit: Arc<ParsedModuleUnit>,
     inputs: HierarchyEdgeQueryInputs<'_>,
 ) -> QueryOutcome<Arc<HierarchyEdgeProduct>> {
+    let query_start = Instant::now();
     let HierarchyEdgeQueryInputs {
         linked_interface,
         resolver,
         linked,
         declarations,
         import_products,
+        store,
     } = inputs;
     let key = QueryKey::HierarchyEdge(class_decl.clone());
     if unit.id != class_decl.module || linked_interface.module != class_decl.module {
@@ -849,21 +873,26 @@ pub fn query_hierarchy_edge(
         return query_failure(db, key, format!("source declaration {class_decl:?} was not found in its parsed module"));
     }
     let superclass_syntax = class_def.and_then(|class_def| superclass_source(&unit, class_def));
-    let (super_decl, captured_dependencies) = if let Some(class_def) = class_def {
-        crate::checker::context::resolve_source_class_superclass(&class_decl, class_def, resolver)
-    } else {
-        (
-            Some(crate::core_surface::universe_declaration(phalcom_native_meta::UniverseKey::Object)),
-            BTreeSet::new(),
-        )
-    };
-    let input_fingerprint = if let Some(class_def) = class_def {
-        crate::db::fingerprint::hierarchy_edge_input_fingerprint(&class_decl, superclass_source(&unit, class_def), &super_decl)
-    } else {
-        crate::db::fingerprint::hierarchy_edge_input_fingerprint(&class_decl, Some("Object"), &super_decl)
-    };
 
-    if db.validate_reuse(&key, input_fingerprint) {
+    // ARTF003 S6: reuse is decided from syntax-derived direct input before
+    // superclass resolution runs; prior resolution edges are made current
+    // first so validation can compare them.
+    match ensure_cached_semantic_dependencies_current(db, &key, Some(linked), declarations, None, Some(import_products), store) {
+        QueryOutcome::Ready(()) => {}
+        QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
+        QueryOutcome::BudgetExceeded(report) => return QueryOutcome::BudgetExceeded(report),
+        QueryOutcome::Blocked(reason) => return QueryOutcome::Blocked(reason),
+        QueryOutcome::Failed(failure) => return QueryOutcome::Failed(failure),
+    }
+    let form = if class_def.is_some() { 0 } else if enum_definition_for(&unit, &class_decl).is_some() { 1 } else { 2 };
+    let input_fingerprint = crate::db::fingerprint::hierarchy_edge_direct_input_fingerprint(
+        &class_decl,
+        form,
+        superclass_syntax,
+        db.ready_product_fingerprint(&QueryKey::LinkedInterface(class_decl.module.clone())),
+        db.ready_product_fingerprint(&QueryKey::ResolvedImports(class_decl.module.clone())),
+    );
+    if validate_reuse_timed(db, &key, input_fingerprint, query_start) {
         if let Some(product) = db.product(&key).and_then(|product| product.as_hierarchy_edge()) {
             db.metrics().record_hit();
             return QueryOutcome::Ready(product.clone());
@@ -874,9 +903,28 @@ pub fn query_hierarchy_edge(
     }
     db.metrics().record_miss();
 
+    db.metrics().record_provider_execution(crate::db::QueryKind::HierarchyEdge);
+    let (super_decl, mut captured_dependencies) = if let Some(class_def) = class_def {
+        crate::checker::context::resolve_source_class_superclass(&class_decl, class_def, resolver)
+    } else {
+        (
+            Some(crate::core_surface::universe_declaration(phalcom_native_meta::UniverseKey::Object)),
+            BTreeSet::new(),
+        )
+    };
+    // The data-superclass rejection reads the superclass's declaration kind,
+    // which the resolved super's shell carries; record it so reuse sees a
+    // class-to-data change in another module.
+    if class_def.is_some()
+        && let Some(super_decl) = &super_decl
+        && super_decl != &class_decl
+    {
+        captured_dependencies.insert(crate::checker::analysis::SemanticDependency::DeclarationShell(super_decl.clone()));
+    }
+
     let mut recorder = crate::db::DependencyRecorder::new(key.clone());
     for dependency in captured_dependencies {
-        match ensure_semantic_dependency_current(db, &dependency, Some(linked), declarations, None, Some(import_products)) {
+        match ensure_semantic_dependency_current(db, &dependency, Some(linked), declarations, None, Some(import_products), store) {
             QueryOutcome::Ready(()) => {}
             QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
             QueryOutcome::BudgetExceeded(report) => return QueryOutcome::BudgetExceeded(report),
@@ -935,9 +983,10 @@ pub fn query_bootstrap_hierarchy_edge(
     class_decl: DeclarationId,
     super_decl: Option<DeclarationId>,
 ) -> QueryOutcome<Arc<HierarchyEdgeProduct>> {
+    let query_start = Instant::now();
     let key = QueryKey::HierarchyEdge(class_decl.clone());
     let input_fingerprint = crate::db::fingerprint::hierarchy_edge_input_fingerprint(&class_decl, None, &super_decl);
-    if db.validate_reuse(&key, input_fingerprint) {
+    if validate_reuse_timed(db, &key, input_fingerprint, query_start) {
         if let Some(product) = db.product(&key).and_then(|product| product.as_hierarchy_edge()) {
             db.metrics().record_hit();
             return QueryOutcome::Ready(product.clone());
@@ -967,10 +1016,15 @@ pub fn query_bootstrap_hierarchy_edge(
 }
 
 /// Evaluates or retrieves canonical declaration type metadata for one declaration.
-pub fn query_declaration_shell(db: &mut SemanticDb, shell: Arc<TypeDeclarationShell>) -> QueryOutcome<Arc<TypeDeclarationShell>> {
+pub fn query_declaration_shell(
+    db: &mut SemanticDb,
+    shell: Arc<TypeDeclarationShell>,
+    store: &TypeStore,
+) -> QueryOutcome<Arc<TypeDeclarationShell>> {
+    let query_start = Instant::now();
     let key = QueryKey::DeclarationShell(shell.declaration().clone());
-    let input_fingerprint = crate::db::fingerprint::declaration_shell_input_fingerprint(shell.as_ref());
-    if db.validate_reuse(&key, input_fingerprint) {
+    let input_fingerprint = crate::db::fingerprint::declaration_shell_input_fingerprint(shell.as_ref(), store);
+    if validate_reuse_timed(db, &key, input_fingerprint, query_start) {
         if let Some(product) = db.product(&key).and_then(|product| product.as_declaration_shell()) {
             db.metrics().record_hit();
             return QueryOutcome::Ready(product.clone());
@@ -984,7 +1038,7 @@ pub fn query_declaration_shell(db: &mut SemanticDb, shell: Arc<TypeDeclarationSh
     }
     db.metrics().record_miss();
 
-    let product_fingerprint = crate::db::fingerprint::declaration_shell_product_fingerprint(shell.as_ref());
+    let product_fingerprint = crate::db::fingerprint::declaration_shell_product_fingerprint(shell.as_ref(), store);
     let dependencies = match shell.as_ref() {
         TypeDeclarationShell::Nominal(_) => Vec::new(),
         TypeDeclarationShell::Alias(info) => {
@@ -1024,10 +1078,11 @@ pub fn query_bootstrap_declaration_surface(
     surface: Arc<crate::surface::DeclarationSurface>,
     store: &TypeStore,
 ) -> QueryOutcome<Arc<crate::surface::DeclarationSurface>> {
+    let query_start = Instant::now();
     let key = QueryKey::DeclarationSurface(declaration);
     let diagnostics = Arc::<[SemanticDiagnostic]>::from(Vec::new());
     let input_fingerprint = crate::db::fingerprint::declaration_surface_query_input_fingerprint(&surface, &diagnostics, store);
-    if db.validate_reuse(&key, input_fingerprint) {
+    if validate_reuse_timed(db, &key, input_fingerprint, query_start) {
         if let Some(product) = db.product(&key).and_then(|product| product.as_declaration_surface()) {
             db.metrics().record_hit();
             return QueryOutcome::Ready(product.clone());
@@ -1059,9 +1114,10 @@ pub fn query_bootstrap_declaration_surface(
 /// Publishes one canonical trait header product. Trait headers are semantic
 /// contract metadata and deliberately have no nominal declaration-shell edge.
 pub fn query_bootstrap_trait_header(db: &mut SemanticDb, header: Arc<crate::traits::TraitHeader>, store: &TypeStore) -> QueryOutcome<Arc<crate::traits::TraitHeader>> {
+    let query_start = Instant::now();
     let key = QueryKey::TraitHeader(header.declaration.clone());
     let input_fingerprint = crate::db::fingerprint::trait_header_input_fingerprint(&header, store);
-    if db.validate_reuse(&key, input_fingerprint) {
+    if validate_reuse_timed(db, &key, input_fingerprint, query_start) {
         if let Some(cached) = db.product(&key).and_then(|product| product.as_trait_header()) {
             db.metrics().record_hit();
             return QueryOutcome::Ready(cached.clone());
@@ -1091,13 +1147,14 @@ pub fn query_bootstrap_trait_surface(
     surface: Arc<crate::traits::TraitSurface>,
     store: &TypeStore,
 ) -> QueryOutcome<Arc<crate::traits::TraitSurface>> {
+    let query_start = Instant::now();
     let key = QueryKey::TraitSurface(surface.declaration.clone());
     let header_key = QueryKey::TraitHeader(surface.declaration.clone());
     if !db.is_dependency_current(&header_key) || db.product(&header_key).and_then(|product| product.as_trait_header()).is_none() {
         return query_failure(db, key, format!("trait surface prerequisite {header_key:?} is not current"));
     }
     let input_fingerprint = crate::db::fingerprint::trait_surface_input_fingerprint(&surface, store);
-    if db.validate_reuse(&key, input_fingerprint) {
+    if validate_reuse_timed(db, &key, input_fingerprint, query_start) {
         if let Some(cached) = db.product(&key).and_then(|product| product.as_trait_surface()) {
             db.metrics().record_hit();
             return QueryOutcome::Ready(cached.clone());
@@ -1128,9 +1185,10 @@ pub fn query_data_declaration(
     db: &mut SemanticDb,
     product: Arc<crate::db::product::DataDeclarationProduct>,
 ) -> QueryOutcome<Arc<crate::db::product::DataDeclarationProduct>> {
+    let query_start = Instant::now();
     let key = QueryKey::DataDeclaration(product.info.owner.clone());
     let input_fingerprint = crate::db::fingerprint::data_declaration_input_fingerprint(&product);
-    if db.validate_reuse(&key, input_fingerprint) {
+    if validate_reuse_timed(db, &key, input_fingerprint, query_start) {
         if let Some(cached) = db.product(&key).and_then(|p| p.as_data_declaration()) {
             db.metrics().record_hit();
             return QueryOutcome::Ready(cached.clone());
@@ -1158,9 +1216,10 @@ pub fn query_enum_declaration(
     db: &mut SemanticDb,
     product: Arc<crate::db::product::EnumDeclarationProduct>,
 ) -> QueryOutcome<Arc<crate::db::product::EnumDeclarationProduct>> {
+    let query_start = Instant::now();
     let key = QueryKey::EnumDeclaration(product.info.owner.clone());
     let input_fingerprint = crate::db::fingerprint::enum_declaration_input_fingerprint(&product);
-    if db.validate_reuse(&key, input_fingerprint) {
+    if validate_reuse_timed(db, &key, input_fingerprint, query_start) {
         if let Some(cached) = db.product(&key).and_then(|p| p.as_enum_declaration()) {
             db.metrics().record_hit();
             return QueryOutcome::Ready(cached.clone());
@@ -1189,9 +1248,10 @@ pub fn query_enum_requirements(
     owner: DeclarationId,
     product: Arc<crate::db::product::EnumRequirementsProduct>,
 ) -> QueryOutcome<Arc<crate::db::product::EnumRequirementsProduct>> {
+    let query_start = Instant::now();
     let key = QueryKey::EnumRequirements(owner.clone());
     let input_fingerprint = crate::db::fingerprint::enum_requirements_input_fingerprint(&owner);
-    if db.validate_reuse(&key, input_fingerprint) {
+    if validate_reuse_timed(db, &key, input_fingerprint, query_start) {
         if let Some(cached) = db.product(&key).and_then(|p| p.as_enum_requirements()) {
             db.metrics().record_hit();
             return QueryOutcome::Ready(cached.clone());
@@ -1221,9 +1281,10 @@ pub fn query_type_member_declaration(
     unit: Option<&ParsedModuleUnit>,
     product: Arc<crate::db::product::TypeMemberDeclarationProduct>,
 ) -> QueryOutcome<Arc<crate::db::product::TypeMemberDeclarationProduct>> {
+    let query_start = Instant::now();
     let key = QueryKey::TypeMemberDeclaration(product.id.clone());
     let input_fingerprint = crate::db::fingerprint::type_member_declaration_input_fingerprint(unit, &product);
-    if db.validate_reuse(&key, input_fingerprint) {
+    if validate_reuse_timed(db, &key, input_fingerprint, query_start) {
         if let Some(cached) = db.product(&key).and_then(|value| value.as_type_member_declaration()) {
             db.metrics().record_hit();
             return QueryOutcome::Ready(cached.clone());
@@ -1252,9 +1313,10 @@ pub fn query_module_static_binding_catalog(
     db: &mut SemanticDb,
     product: Arc<crate::module_bindings::ModuleStaticBindingCatalog>,
 ) -> QueryOutcome<Arc<crate::module_bindings::ModuleStaticBindingCatalog>> {
+    let query_start = Instant::now();
     let key = QueryKey::ModuleStaticBindingCatalog(product.module().clone());
     let input_fingerprint = product.input_fingerprint();
-    if db.validate_reuse(&key, input_fingerprint) {
+    if validate_reuse_timed(db, &key, input_fingerprint, query_start) {
         if let Some(cached) = db.product(&key).and_then(|value| value.as_module_static_binding_catalog()) {
             db.metrics().record_hit();
             return QueryOutcome::Ready(cached.clone());
@@ -1284,9 +1346,10 @@ pub fn query_module_static_bindings(
     product: Arc<crate::module_bindings::ModuleStaticBindingIndex>,
     store: &TypeStore,
 ) -> QueryOutcome<Arc<crate::module_bindings::ModuleStaticBindingIndex>> {
+    let query_start = Instant::now();
     let key = QueryKey::ModuleStaticBindings(product.module().clone());
     let input_fingerprint = product.input_fingerprint(store);
-    if db.validate_reuse(&key, input_fingerprint) {
+    if validate_reuse_timed(db, &key, input_fingerprint, query_start) {
         if let Some(cached) = db.product(&key).and_then(|value| value.as_module_static_bindings()) {
             db.metrics().record_hit();
             return QueryOutcome::Ready(cached.clone());
@@ -1319,9 +1382,10 @@ pub fn query_checked_static_body(
     inputs: &FormalQueryInputs<'_>,
     store: &mut TypeStore,
 ) -> QueryOutcome<Arc<crate::static_definition::CheckedStaticBody>> {
+    let query_start = Instant::now();
     let key = QueryKey::CheckedStaticBody(product.owner.clone());
     let input_fingerprint = crate::db::fingerprint::checked_static_body_input_fingerprint(&product);
-    if db.validate_reuse(&key, input_fingerprint) {
+    if validate_reuse_timed(db, &key, input_fingerprint, query_start) {
         if let Some(cached) = db.product(&key).and_then(|value| value.as_checked_static_body()) {
             db.metrics().record_hit();
             return QueryOutcome::Ready(cached.clone());
@@ -1386,8 +1450,9 @@ pub fn cached_checked_static_body(
     owner: &crate::static_definition::StaticBodyId,
     input_fingerprint: InputFingerprint,
 ) -> Option<Arc<crate::static_definition::CheckedStaticBody>> {
+    let query_start = Instant::now();
     let key = QueryKey::CheckedStaticBody(owner.clone());
-    if !db.validate_reuse(&key, input_fingerprint) {
+    if !validate_reuse_timed(db, &key, input_fingerprint, query_start) {
         return None;
     }
     let product = db.product(&key).and_then(|value| value.as_checked_static_body()).cloned();
@@ -1404,8 +1469,9 @@ pub fn cached_static_constant(
     id: &crate::static_constant::StaticConstantId,
     input_fingerprint: InputFingerprint,
 ) -> Option<Arc<crate::static_constant::StaticConstantProduct>> {
+    let query_start = Instant::now();
     let key = QueryKey::StaticConstant(id.clone());
-    if !db.validate_reuse(&key, input_fingerprint) {
+    if !validate_reuse_timed(db, &key, input_fingerprint, query_start) {
         return None;
     }
     let product = db.product(&key).and_then(|value| value.as_static_constant()).cloned();
@@ -1425,6 +1491,7 @@ pub fn query_static_constant(
     inputs: &FormalQueryInputs<'_>,
     type_store: &mut TypeStore,
 ) -> QueryOutcome<Arc<crate::static_constant::StaticConstantProduct>> {
+    let query_start = Instant::now();
     match &product.outcome {
         crate::static_eval::StaticEvalOutcome::Cancelled => return QueryOutcome::Cancelled,
         crate::static_eval::StaticEvalOutcome::BudgetExceeded(report) => {
@@ -1433,8 +1500,8 @@ pub fn query_static_constant(
         _ => {}
     }
     let key = QueryKey::StaticConstant(product.id.clone());
-    let input_fingerprint = product.checked.as_ref().map_or(crate::db::key::InputFingerprint(0), |c| c.input_fingerprint);
-    if db.validate_reuse(&key, input_fingerprint) {
+    let input_fingerprint = product.checked.as_ref().map_or(crate::db::key::InputFingerprint::ZERO, |c| c.input_fingerprint);
+    if validate_reuse_timed(db, &key, input_fingerprint, query_start) {
         if let Some(cached) = db.product(&key).and_then(|value| value.as_static_constant()) {
             db.metrics().record_hit();
             return QueryOutcome::Ready(cached.clone());
@@ -1514,9 +1581,10 @@ pub fn query_static_definition(
     values: &crate::static_value::StaticValueStore,
     projects: &phalcom_modules::ProjectUniverse,
 ) -> QueryOutcome<Arc<crate::static_definition::StaticDefinitionProduct>> {
+    let query_start = Instant::now();
     let key = QueryKey::StaticDefinition(product.definition.id.clone());
     let input_fingerprint = crate::db::fingerprint::static_definition_input_fingerprint(&product, store);
-    if db.validate_reuse(&key, input_fingerprint) {
+    if validate_reuse_timed(db, &key, input_fingerprint, query_start) {
         if let Some(cached) = db.product(&key).and_then(|value| value.as_static_definition())
             && static_definition_outcome_matches(cached, &product, store, values, projects)
         {
@@ -1577,6 +1645,7 @@ pub fn query_static_definition_with_record_key_projections(
     values: &crate::static_value::StaticValueStore,
     projects: &phalcom_modules::ProjectUniverse,
 ) -> QueryOutcome<Arc<crate::static_definition::StaticDefinitionProduct>> {
+    let query_start = Instant::now();
     let key = QueryKey::StaticDefinition(product.definition.id.clone());
     if projections.owner() != &key {
         return query_failure(
@@ -1613,7 +1682,7 @@ pub fn query_static_definition_with_record_key_projections(
     }
 
     let input_fingerprint = crate::db::fingerprint::signature_projection_input_fingerprint(crate::db::fingerprint::static_definition_input_fingerprint(&product, store), Some(projections), store);
-    if db.validate_reuse(&key, input_fingerprint)
+    if validate_reuse_timed(db, &key, input_fingerprint, query_start)
         && let Some(cached) = db.product(&key).and_then(|value| value.as_static_definition())
     {
         db.metrics().record_hit();
@@ -1665,9 +1734,10 @@ pub fn query_static_domain_case_catalog(
     db: &mut SemanticDb,
     product: Arc<crate::static_case::StaticDomainCaseCatalogProduct>,
 ) -> QueryOutcome<Arc<crate::static_case::StaticDomainCaseCatalogProduct>> {
+    let query_start = Instant::now();
     let key = QueryKey::StaticDomainCaseCatalog(product.domain.clone());
     let input_fingerprint = crate::db::fingerprint::static_domain_case_catalog_input_fingerprint(&product);
-    if db.validate_reuse(&key, input_fingerprint) {
+    if validate_reuse_timed(db, &key, input_fingerprint, query_start) {
         if let Some(cached) = db.product(&key).and_then(|value| value.as_static_domain_case_catalog()) {
             db.metrics().record_hit();
             return QueryOutcome::Ready(cached.clone());
@@ -1697,9 +1767,10 @@ pub fn query_static_case_signature(
     unit: &ParsedModuleUnit,
     product: Arc<crate::static_case::StaticCaseSignatureProduct>,
 ) -> QueryOutcome<Arc<crate::static_case::StaticCaseSignatureProduct>> {
+    let query_start = Instant::now();
     let key = QueryKey::StaticCaseSignature(product.id.clone());
     let input_fingerprint = crate::db::fingerprint::static_case_signature_input_fingerprint(unit, &product);
-    if db.validate_reuse(&key, input_fingerprint) {
+    if validate_reuse_timed(db, &key, input_fingerprint, query_start) {
         if let Some(cached) = db.product(&key).and_then(|value| value.as_static_case_signature()) {
             db.metrics().record_hit();
             return QueryOutcome::Ready(cached.clone());
@@ -1730,9 +1801,10 @@ pub fn query_associated_static_domain_declaration(
     product: Arc<crate::db::product::AssociatedStaticDomainDeclarationProduct>,
     store: &TypeStore,
 ) -> QueryOutcome<Arc<crate::db::product::AssociatedStaticDomainDeclarationProduct>> {
+    let query_start = Instant::now();
     let key = QueryKey::AssociatedStaticDomainDeclaration(product.id.clone());
     let input_fingerprint = crate::db::fingerprint::associated_static_domain_declaration_input_fingerprint(unit, &product, store);
-    if db.validate_reuse(&key, input_fingerprint) {
+    if validate_reuse_timed(db, &key, input_fingerprint, query_start) {
         if let Some(cached) = db.product(&key).and_then(|value| value.as_associated_static_domain_declaration()) {
             db.metrics().record_hit();
             return QueryOutcome::Ready(cached.clone());
@@ -1760,9 +1832,10 @@ pub fn query_associated_surface(
     db: &mut SemanticDb,
     surface: Arc<crate::associated::AssociatedSurface>,
 ) -> QueryOutcome<Arc<crate::associated::AssociatedSurface>> {
+    let query_start = Instant::now();
     let key = QueryKey::AssociatedSurface(surface.owner.clone());
     let input_fingerprint = crate::db::fingerprint::associated_surface_input_fingerprint(&surface);
-    if db.validate_reuse(&key, input_fingerprint) {
+    if validate_reuse_timed(db, &key, input_fingerprint, query_start) {
         if let Some(cached) = db.product(&key).and_then(|p| p.as_associated_surface()) {
             db.metrics().record_hit();
             return QueryOutcome::Ready(cached.clone());
@@ -1896,6 +1969,7 @@ fn ensure_semantic_dependency_current(
     declarations: &DeclarationTypeTable,
     type_aliases: Option<&crate::type_alias::TypeAliasTable>,
     import_products: Option<&BTreeMap<phalcom_modules::identity::ImportSiteId, Arc<phalcom_modules::resolver::ImportResolutionProduct>>>,
+    store: Option<&TypeStore>,
 ) -> QueryOutcome<()> {
     match dependency {
         crate::checker::analysis::SemanticDependency::DeclarationShell(declaration) => {
@@ -1911,7 +1985,10 @@ fn ensure_semantic_dependency_current(
             let Some(shell) = shell else {
                 return QueryOutcome::Blocked(BlockReason::SuppressedDependency);
             };
-            match query_declaration_shell(db, Arc::new(shell)) {
+            let Some(store) = store else {
+                return QueryOutcome::Blocked(BlockReason::SuppressedDependency);
+            };
+            match query_declaration_shell(db, Arc::new(shell), store) {
                 QueryOutcome::Ready(_) => QueryOutcome::Ready(()),
                 QueryOutcome::Cancelled => QueryOutcome::Cancelled,
                 QueryOutcome::BudgetExceeded(report) => QueryOutcome::BudgetExceeded(report),
@@ -2052,6 +2129,7 @@ pub(crate) fn ensure_formal_semantic_dependency_current(
             inputs.declarations,
             Some(inputs.type_aliases),
             Some(inputs.import_products),
+            Some(store),
         )),
         crate::checker::analysis::SemanticDependency::CallableSignature(callable) => {
             if !inputs.sources.contains_key(callable.module()) && callable.module().project == phalcom_modules::ProjectIdentity::Universe {
@@ -2210,6 +2288,7 @@ pub(crate) fn ensure_formal_semantic_dependency_current(
                     linked: inputs.linked,
                     declarations: inputs.declarations,
                     import_products: inputs.import_products,
+                    store: Some(store),
                 },
             ))
         }
@@ -2223,6 +2302,7 @@ pub(crate) fn ensure_formal_semantic_dependency_current(
             inputs.declarations,
             Some(inputs.type_aliases),
             Some(inputs.import_products),
+            Some(store),
         )),
         crate::checker::analysis::SemanticDependency::DataDeclaration(declaration) => {
             let Some(table) = inputs.data_semantics else {
@@ -2366,7 +2446,7 @@ pub(crate) fn refresh_trait_dispatch_bucket_root(
 
     let mut hasher = phalcom_type_meta::stable_hash::StableHasher::new();
     bucket_key.hash(&mut hasher);
-    let input_fingerprint = InputFingerprint::new(hasher.finish());
+    let input_fingerprint = InputFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(hasher.finish128()));
     if let Err(error) = db.publish_ready(
         key.clone(),
         db.revision(),
@@ -2431,7 +2511,7 @@ fn generic_conformance_input_fingerprint(
         rule.fingerprint.hash(&mut hasher);
     }
 
-    InputFingerprint::new(hasher.finish())
+    InputFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(hasher.finish128()))
 }
 
 fn generic_conformance_proof_fingerprint(
@@ -2486,7 +2566,7 @@ fn generic_conformance_proof_fingerprint(
             message.hash(&mut hasher);
         }
     }
-    ProductFingerprint::new(hasher.finish())
+    ProductFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(hasher.finish128()))
 }
 
 /// Re-evaluates the globally cached, context-independent proof for one exact
@@ -2501,6 +2581,7 @@ pub(crate) fn refresh_generic_conformance_root(
     hierarchy: &dyn TypeHierarchy,
     store: &mut TypeStore,
 ) -> QueryOutcome<()> {
+    let query_start = Instant::now();
     let query_key = QueryKey::GenericConformance(key.clone());
     let input_fingerprint = generic_conformance_input_fingerprint(key, view, store);
     let mut proof_context = crate::generic_evidence::ConformanceProofContext::new(
@@ -2516,7 +2597,7 @@ pub(crate) fn refresh_generic_conformance_root(
     let proof = crate::generic_evidence::prove_conformance_with_context(key, &mut proof_context);
     let proof_fingerprint = generic_conformance_proof_fingerprint(key, &proof, store);
 
-    if db.validate_reuse(&query_key, input_fingerprint) && db.ready_product_fingerprint(&query_key) == Some(proof_fingerprint) {
+    if validate_reuse_timed(db, &query_key, input_fingerprint, query_start) && db.ready_product_fingerprint(&query_key) == Some(proof_fingerprint) {
         return QueryOutcome::Ready(());
     }
 
@@ -2564,13 +2645,14 @@ fn ensure_cached_semantic_dependencies_current(
     declarations: &DeclarationTypeTable,
     type_aliases: Option<&crate::type_alias::TypeAliasTable>,
     import_products: Option<&BTreeMap<phalcom_modules::identity::ImportSiteId, Arc<phalcom_modules::resolver::ImportResolutionProduct>>>,
+    store: Option<&TypeStore>,
 ) -> QueryOutcome<()> {
     let dependencies = db.index().dependencies_of(key).map(|edges| edges.to_vec()).unwrap_or_default();
     for edge in dependencies {
         let Some(dependency) = semantic_dependency_from_query_key(&edge.dependency) else {
             continue;
         };
-        match ensure_semantic_dependency_current(db, &dependency, linked, declarations, type_aliases, import_products) {
+        match ensure_semantic_dependency_current(db, &dependency, linked, declarations, type_aliases, import_products, store) {
             QueryOutcome::Ready(()) => {}
             QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
             QueryOutcome::BudgetExceeded(report) => return QueryOutcome::BudgetExceeded(report),
@@ -2583,6 +2665,7 @@ fn ensure_cached_semantic_dependencies_current(
 
 /// Evaluates or computes the source member surface for one declaration.
 pub fn query_declaration_surface(db: &mut SemanticDb, query: DeclarationSurfaceQuery<'_>) -> QueryOutcome<Arc<DeclarationSurface>> {
+    let query_start = Instant::now();
     let DeclarationSurfaceQuery {
         decl_id,
         unit,
@@ -2627,23 +2710,14 @@ pub fn query_declaration_surface(db: &mut SemanticDb, query: DeclarationSurfaceQ
             crate::db::fingerprint::input_fingerprint_with_diagnostics(input_fingerprint, &signature_diagnostics),
             signature_diagnostics,
         )
-    } else if let Some(enum_def) = enum_def {
-        (
-            crate::db::fingerprint::declaration_surface_enum_input_fingerprint(&unit, &decl_id, enum_def),
-            Vec::new(),
-        )
+    } else if enum_def.is_some() {
+        (crate::db::fingerprint::declaration_surface_root_input_fingerprint(&decl_id, 1), Vec::new())
     } else {
-        let data_def = data_def.expect("data declaration checked above");
-        let mut hasher = StableHasher::new();
-        2_u8.hash(&mut hasher);
-        decl_id.hash(&mut hasher);
-        data_def.range.start.hash(&mut hasher);
-        data_def.range.end.hash(&mut hasher);
-        unit.text.get(data_def.range.start..data_def.range.end).hash(&mut hasher);
-        (InputFingerprint::new(hasher.finish()), Vec::new())
+        debug_assert!(data_def.is_some(), "data declaration checked above");
+        (crate::db::fingerprint::declaration_surface_root_input_fingerprint(&decl_id, 2), Vec::new())
     };
 
-    match query_declaration_shell(db, Arc::new(TypeDeclarationShell::Nominal(declaration_info))) {
+    match query_declaration_shell(db, Arc::new(TypeDeclarationShell::Nominal(declaration_info)), store) {
         QueryOutcome::Ready(_) => {}
         QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
         QueryOutcome::BudgetExceeded(report) => return QueryOutcome::BudgetExceeded(report),
@@ -2661,7 +2735,7 @@ pub fn query_declaration_surface(db: &mut SemanticDb, query: DeclarationSurfaceQ
         QueryOutcome::Failed(failure) => return QueryOutcome::Failed(failure),
     }
 
-    match ensure_cached_semantic_dependencies_current(db, &key, linked, declarations, type_aliases, import_products) {
+    match ensure_cached_semantic_dependencies_current(db, &key, linked, declarations, type_aliases, import_products, Some(store)) {
         QueryOutcome::Ready(()) => {}
         QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
         QueryOutcome::BudgetExceeded(report) => return QueryOutcome::BudgetExceeded(report),
@@ -2671,7 +2745,7 @@ pub fn query_declaration_surface(db: &mut SemanticDb, query: DeclarationSurfaceQ
         QueryOutcome::Failed(failure) => return QueryOutcome::Failed(failure),
     }
 
-    if db.validate_reuse(&key, input_fingerprint) {
+    if validate_reuse_timed(db, &key, input_fingerprint, query_start) {
         if let Some(product) = db.product(&key).and_then(|product| product.as_declaration_surface()) {
             db.metrics().record_hit();
             return QueryOutcome::Ready(product.clone());
@@ -2724,7 +2798,7 @@ pub fn query_declaration_surface(db: &mut SemanticDb, query: DeclarationSurfaceQ
     semantic_dependencies.insert(crate::checker::analysis::SemanticDependency::DeclarationShell(decl_id.clone()));
     semantic_dependencies.extend(captured_dependencies);
     for dependency in semantic_dependencies {
-        match ensure_semantic_dependency_current(db, &dependency, linked, declarations, type_aliases, import_products) {
+        match ensure_semantic_dependency_current(db, &dependency, linked, declarations, type_aliases, import_products, Some(store)) {
             QueryOutcome::Ready(()) => {}
             QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
             QueryOutcome::BudgetExceeded(report) => return QueryOutcome::BudgetExceeded(report),
@@ -2770,9 +2844,10 @@ pub fn query_bootstrap_callable_signature(
     store: &TypeStore,
     signature: Arc<CallableSemanticSignature>,
 ) -> QueryOutcome<Arc<CallableSemanticSignature>> {
+    let query_start = Instant::now();
     let key = QueryKey::CallableSignature(signature.callable.clone());
     let input_fingerprint = crate::db::fingerprint::callable_signature_input_fingerprint(&signature, store);
-    if db.validate_reuse(&key, input_fingerprint) {
+    if validate_reuse_timed(db, &key, input_fingerprint, query_start) {
         if let Some(product) = db.product(&key).and_then(|product| product.as_callable_signature()) {
             db.metrics().record_hit();
             return QueryOutcome::Ready(product.clone());
@@ -2807,10 +2882,11 @@ pub fn query_callable_definition(
     store: &TypeStore,
     definition: Arc<crate::impls::EffectiveCallableDefinition>,
 ) -> QueryOutcome<Arc<crate::impls::EffectiveCallableDefinition>> {
+    let query_start = Instant::now();
     let key = QueryKey::CallableDefinition(definition.callable.clone());
     let input_fingerprint = crate::db::fingerprint::callable_definition_input_fingerprint(&definition, store);
     let product_fingerprint = crate::db::fingerprint::callable_definition_product_fingerprint(&definition, store);
-    if db.validate_reuse(&key, input_fingerprint) {
+    if validate_reuse_timed(db, &key, input_fingerprint, query_start) {
         if let Some(product) = db.product(&key).and_then(|product| product.as_callable_definition()) {
             db.metrics().record_hit();
             return QueryOutcome::Ready(product.clone());
@@ -2870,6 +2946,7 @@ pub fn query_callable_signature_with_inputs(
     unit: Arc<ParsedModuleUnit>,
     inputs: SignatureQueryInputs<'_>,
 ) -> QueryOutcome<Arc<CallableSemanticSignature>> {
+    let query_start = Instant::now();
     let SignatureQueryInputs {
         store,
         hierarchy,
@@ -2912,7 +2989,7 @@ pub fn query_callable_signature_with_inputs(
     let Some(declaration_info) = declarations.get(callable.declaration_owner()).cloned() else {
         return query_failure(db, key, format!("missing declaration metadata for {:?}", callable.owner));
     };
-    match query_declaration_shell(db, Arc::new(TypeDeclarationShell::Nominal(declaration_info))) {
+    match query_declaration_shell(db, Arc::new(TypeDeclarationShell::Nominal(declaration_info)), store) {
         QueryOutcome::Ready(_) => {}
         QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
         QueryOutcome::BudgetExceeded(report) => return QueryOutcome::BudgetExceeded(report),
@@ -2938,7 +3015,7 @@ pub fn query_callable_signature_with_inputs(
         return query_failure(db, key, format!("CallableSignature prerequisite {linked_key:?} is not current"));
     }
 
-    match ensure_cached_semantic_dependencies_current(db, &key, linked, declarations, type_aliases, import_products) {
+    match ensure_cached_semantic_dependencies_current(db, &key, linked, declarations, type_aliases, import_products, Some(store)) {
         QueryOutcome::Ready(()) => {}
         QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
         QueryOutcome::BudgetExceeded(report) => return QueryOutcome::BudgetExceeded(report),
@@ -2947,12 +3024,44 @@ pub fn query_callable_signature_with_inputs(
     }
 
     let uses_effective_definition = effective_definition.is_some();
+    // ARTF003 S6: reuse is decided from syntax-derived direct input before
+    // the signature provider runs; resolution influences are edges.
+    let input_fingerprint = {
+        let source_member = class_definition_for(&unit, callable.declaration_owner()).and_then(|class_def| {
+            class_def.members.iter().find(|member| {
+                crate::checker::declaration_signature::callable_id_for_member(callable.declaration_owner(), member).is_some_and(|candidate| candidate == callable)
+            })
+        });
+        crate::db::fingerprint::signature_projection_input_fingerprint(
+            crate::db::fingerprint::signature_direct_input_fingerprint(
+                "CallableSignature",
+                source_member,
+                uses_effective_definition,
+                db.ready_product_fingerprint(&linked_key),
+                db.ready_product_fingerprint(&QueryKey::ResolvedImports(callable.module().clone())),
+            ),
+            record_key_projections,
+            store,
+        )
+    };
+    if validate_reuse_timed(db, &key, input_fingerprint, query_start) {
+        if let Some(product) = db.product(&key).and_then(|product| product.as_callable_signature()) {
+            db.metrics().record_hit();
+            return QueryOutcome::Ready(product.clone());
+        }
+    }
+    if db.query_state(&key).is_some() {
+        db.discard_for_recompute(&key);
+    }
+    db.metrics().record_miss();
+
     let (signature, mut captured_dependencies, signature_diagnostics) = if let Some(definition) = effective_definition {
         (Arc::new(definition.signature.clone()), BTreeSet::new(), Arc::from([]))
     } else if let Some(class_def) = class_definition_for(&unit, callable.declaration_owner()) {
         if let Some(member) = class_def.members.iter().find(|member| {
             crate::checker::declaration_signature::callable_id_for_member(callable.declaration_owner(), member).is_some_and(|candidate| candidate == callable)
         }) {
+            db.metrics().record_provider_execution(crate::db::QueryKind::CallableSignature);
             let mut context = crate::checker::CheckingContext::new(store, hierarchy, resolver, declarations, callable.module().clone());
             let Some(signature) = crate::checker::declaration_signature::semantic_signature_for_member(&mut context, callable.declaration_owner(), member)
             else {
@@ -2972,23 +3081,8 @@ pub fn query_callable_signature_with_inputs(
         captured_dependencies.extend(projections.dependencies());
     }
 
-    let input_fingerprint = crate::db::fingerprint::input_fingerprint_with_diagnostics(
-        crate::db::fingerprint::signature_projection_input_fingerprint(crate::db::fingerprint::callable_signature_input_fingerprint(&signature, &*store), record_key_projections, store),
-        &signature_diagnostics,
-    );
-    if db.validate_reuse(&key, input_fingerprint) {
-        if let Some(product) = db.product(&key).and_then(|product| product.as_callable_signature()) {
-            db.metrics().record_hit();
-            return QueryOutcome::Ready(product.clone());
-        }
-    }
-    if db.query_state(&key).is_some() {
-        db.discard_for_recompute(&key);
-    }
-    db.metrics().record_miss();
-
     for dependency in &captured_dependencies {
-        match ensure_semantic_dependency_current(db, dependency, linked, declarations, type_aliases, import_products) {
+        match ensure_semantic_dependency_current(db, dependency, linked, declarations, type_aliases, import_products, Some(store)) {
             QueryOutcome::Ready(()) => {}
             QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
             QueryOutcome::BudgetExceeded(report) => return QueryOutcome::BudgetExceeded(report),
@@ -3069,9 +3163,10 @@ pub fn query_constructor_initialization_owner(
     db: &mut SemanticDb,
     product: Arc<crate::db::product::ConstructorInitializationOwnerProduct>,
 ) -> QueryOutcome<Arc<crate::db::product::ConstructorInitializationOwnerProduct>> {
+    let query_start = Instant::now();
     let key = QueryKey::ConstructorInitialization(product.owner.clone());
     let input_fingerprint = crate::db::fingerprint::constructor_initialization_owner_input_fingerprint(&product);
-    if db.validate_reuse(&key, input_fingerprint) {
+    if validate_reuse_timed(db, &key, input_fingerprint, query_start) {
         if let Some(cached) = db.product(&key).and_then(|product| product.as_constructor_initialization()) {
             db.metrics().record_hit();
             return QueryOutcome::Ready(cached.clone());
@@ -3101,6 +3196,7 @@ pub fn query_field_signature_with_inputs(
     unit: Arc<ParsedModuleUnit>,
     inputs: SignatureQueryInputs<'_>,
 ) -> QueryOutcome<Arc<FieldSemanticSignature>> {
+    let query_start = Instant::now();
     let SignatureQueryInputs {
         store,
         hierarchy,
@@ -3133,7 +3229,7 @@ pub fn query_field_signature_with_inputs(
     let Some(declaration_info) = declarations.get(&field.owner).cloned() else {
         return query_failure(db, key, format!("missing declaration metadata for {:?}", field.owner));
     };
-    match query_declaration_shell(db, Arc::new(TypeDeclarationShell::Nominal(declaration_info))) {
+    match query_declaration_shell(db, Arc::new(TypeDeclarationShell::Nominal(declaration_info)), store) {
         QueryOutcome::Ready(_) => {}
         QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
         QueryOutcome::BudgetExceeded(report) => return QueryOutcome::BudgetExceeded(report),
@@ -3155,7 +3251,7 @@ pub fn query_field_signature_with_inputs(
         return query_failure(db, key, format!("FieldSignature prerequisite {linked_key:?} is not current"));
     }
 
-    match ensure_cached_semantic_dependencies_current(db, &key, linked, declarations, type_aliases, import_products) {
+    match ensure_cached_semantic_dependencies_current(db, &key, linked, declarations, type_aliases, import_products, Some(store)) {
         QueryOutcome::Ready(()) => {}
         QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
         QueryOutcome::BudgetExceeded(report) => return QueryOutcome::BudgetExceeded(report),
@@ -3184,18 +3280,20 @@ pub fn query_field_signature_with_inputs(
         return QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(key)));
     }
 
-    let mut context = crate::checker::CheckingContext::new(store, hierarchy, resolver, declarations, field.owner.module.clone());
-    let Some(signature) = crate::checker::declaration_signature::semantic_field_signature_for_member(&mut context, &field.owner, member) else {
-        return query_failure(db, key, format!("source member cannot publish field signature {field:?}"));
-    };
-
-    let mut captured_dependencies = context.semantic_dependencies_snapshot();
-    let signature_diagnostics = Arc::<[SemanticDiagnostic]>::from(context.diagnostics.into_boxed_slice());
-    let input_fingerprint = crate::db::fingerprint::input_fingerprint_with_diagnostics(
-        crate::db::fingerprint::signature_projection_input_fingerprint(crate::db::fingerprint::field_signature_input_fingerprint(&signature, &*store), record_key_projections, store),
-        &signature_diagnostics,
+    // ARTF003 S6: reuse is decided from syntax-derived direct input before
+    // the signature provider runs; resolution influences are edges.
+    let input_fingerprint = crate::db::fingerprint::signature_projection_input_fingerprint(
+        crate::db::fingerprint::signature_direct_input_fingerprint(
+            "FieldSignature",
+            Some(member),
+            false,
+            db.ready_product_fingerprint(&linked_key),
+            db.ready_product_fingerprint(&QueryKey::ResolvedImports(field.owner.module.clone())),
+        ),
+        record_key_projections,
+        store,
     );
-    if db.validate_reuse(&key, input_fingerprint) {
+    if validate_reuse_timed(db, &key, input_fingerprint, query_start) {
         if let Some(product) = db.product(&key).and_then(|product| product.as_field_signature()) {
             db.metrics().record_hit();
             return QueryOutcome::Ready(product.clone());
@@ -3206,11 +3304,20 @@ pub fn query_field_signature_with_inputs(
     }
     db.metrics().record_miss();
 
+    db.metrics().record_provider_execution(crate::db::QueryKind::FieldSignature);
+    let mut context = crate::checker::CheckingContext::new(store, hierarchy, resolver, declarations, field.owner.module.clone());
+    let Some(signature) = crate::checker::declaration_signature::semantic_field_signature_for_member(&mut context, &field.owner, member) else {
+        return query_failure(db, key, format!("source member cannot publish field signature {field:?}"));
+    };
+
+    let mut captured_dependencies = context.semantic_dependencies_snapshot();
+    let signature_diagnostics = Arc::<[SemanticDiagnostic]>::from(context.diagnostics.into_boxed_slice());
+
     if let Some(projections) = record_key_projections {
         captured_dependencies.extend(projections.dependencies());
     }
     for dependency in &captured_dependencies {
-        match ensure_semantic_dependency_current(db, dependency, linked, declarations, type_aliases, import_products) {
+        match ensure_semantic_dependency_current(db, dependency, linked, declarations, type_aliases, import_products, Some(store)) {
             QueryOutcome::Ready(()) => {}
             QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
             QueryOutcome::BudgetExceeded(report) => return QueryOutcome::BudgetExceeded(report),
@@ -3281,11 +3388,16 @@ pub(crate) fn declaration_signature_id_for_body(db: &SemanticDb, callable: &Call
     None
 }
 
-fn ensure_declaration_shell(db: &mut SemanticDb, declaration: &DeclarationId, declarations: &DeclarationTypeTable) -> QueryOutcome<Arc<TypeDeclarationShell>> {
+fn ensure_declaration_shell(
+    db: &mut SemanticDb,
+    declaration: &DeclarationId,
+    declarations: &DeclarationTypeTable,
+    store: &TypeStore,
+) -> QueryOutcome<Arc<TypeDeclarationShell>> {
     let Some(info) = declarations.get(declaration).cloned() else {
         return QueryOutcome::Blocked(BlockReason::SuppressedDependency);
     };
-    query_declaration_shell(db, Arc::new(TypeDeclarationShell::Nominal(info)))
+    query_declaration_shell(db, Arc::new(TypeDeclarationShell::Nominal(info)), store)
 }
 
 fn ensure_linked_interface(db: &mut SemanticDb, module: &ModuleId, linked: &LinkedProgram) -> QueryOutcome<Arc<LinkedModuleInterface>> {
@@ -3307,7 +3419,7 @@ fn ensure_callable_signature_with_inputs(
             return QueryOutcome::Ready(signature.clone());
         }
     }
-    match ensure_declaration_shell(db, callable.declaration_owner(), formal_inputs.declarations) {
+    match ensure_declaration_shell(db, callable.declaration_owner(), formal_inputs.declarations, store) {
         QueryOutcome::Ready(_) => {}
         QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
         QueryOutcome::BudgetExceeded(report) => return QueryOutcome::BudgetExceeded(report),
@@ -3343,10 +3455,11 @@ fn ensure_callable_signature_with_inputs(
 
 /// Evaluates or retrieves the cached `LinkedModuleInterface` for a module.
 pub fn query_linked_interface(db: &mut SemanticDb, module: ModuleId, linked_interface: Arc<LinkedModuleInterface>) -> QueryOutcome<Arc<LinkedModuleInterface>> {
+    let query_start = Instant::now();
     let key = QueryKey::LinkedInterface(module);
     let prod_fp = crate::db::fingerprint::linked_interface_product_fingerprint(&linked_interface);
     let input_fingerprint = crate::db::fingerprint::linked_interface_input_fingerprint(&linked_interface);
-    if db.validate_reuse(&key, input_fingerprint) {
+    if validate_reuse_timed(db, &key, input_fingerprint, query_start) {
         if let Some(product) = db.product(&key).and_then(|p| p.as_linked_interface()) {
             db.metrics().record_hit();
             return QueryOutcome::Ready(product.clone());
@@ -3372,10 +3485,11 @@ pub fn query_linked_interface(db: &mut SemanticDb, module: ModuleId, linked_inte
 
 /// Evaluates or retrieves the cached `ModuleDiagnostics` for a module.
 pub fn query_module_diagnostics(db: &mut SemanticDb, module: ModuleId, diagnostics: Arc<[SemanticDiagnostic]>) -> QueryOutcome<Arc<[SemanticDiagnostic]>> {
+    let query_start = Instant::now();
     let key = QueryKey::ModuleDiagnostics(module.clone());
     let prod_fp = crate::db::fingerprint::module_diagnostics_product_fingerprint(&module, &diagnostics);
     let input_fingerprint = InputFingerprint::new(prod_fp.raw());
-    if db.validate_reuse(&key, input_fingerprint) {
+    if validate_reuse_timed(db, &key, input_fingerprint, query_start) {
         if let Some(product) = db.product(&key).and_then(|p| p.as_module_diagnostics()) {
             db.metrics().record_hit();
             return QueryOutcome::Ready(product.clone());
@@ -3468,6 +3582,7 @@ pub fn query_linked_name(
     declarations: &DeclarationTypeTable,
     prelude_types: &crate::prelude::PreludeTypeMap,
 ) -> QueryOutcome<Arc<crate::db::product::LinkedNameProduct>> {
+    let query_start = Instant::now();
     let key = QueryKey::LinkedName(module.clone(), name.clone());
 
     // Exact name facts are invalidated through the current linked interface.
@@ -3493,7 +3608,7 @@ pub fn query_linked_name(
     let input_fingerprint = crate::db::fingerprint::linked_name_input_fingerprint_with_module(&product, linked.modules.get(&module));
     let product_fingerprint = crate::db::fingerprint::linked_name_product_fingerprint(&product);
 
-    if db.validate_reuse(&key, input_fingerprint) {
+    if validate_reuse_timed(db, &key, input_fingerprint, query_start) {
         if let Some(cached) = db.product(&key).and_then(|value| value.as_linked_name()) {
             db.metrics().record_hit();
             return QueryOutcome::Ready(cached.clone());
@@ -3530,6 +3645,7 @@ pub fn query_public_export(
     name: String,
     linked: &LinkedProgram,
 ) -> QueryOutcome<Arc<crate::db::product::PublicExportProduct>> {
+    let query_start = Instant::now();
     let key = QueryKey::PublicExport(module.clone(), name.clone());
 
     // Public export facts are exact projections of one module's linked
@@ -3558,7 +3674,7 @@ pub fn query_public_export(
     );
     let product_fingerprint = crate::db::fingerprint::public_export_product_fingerprint(&product);
 
-    if db.validate_reuse(&key, input_fingerprint) {
+    if validate_reuse_timed(db, &key, input_fingerprint, query_start) {
         if let Some(cached) = db.product(&key).and_then(|value| value.as_public_export()) {
             db.metrics().record_hit();
             return QueryOutcome::Ready(cached.clone());
@@ -3594,11 +3710,12 @@ pub fn query_resolved_import(
     site: phalcom_modules::identity::ImportSiteId,
     product: Arc<phalcom_modules::resolver::ImportResolutionProduct>,
 ) -> QueryOutcome<Arc<phalcom_modules::resolver::ImportResolutionProduct>> {
+    let query_start = Instant::now();
     let key = QueryKey::ResolvedImport(site);
     let input_fingerprint = crate::db::fingerprint::resolved_import_input_fingerprint(&product);
     let product_fingerprint = crate::db::fingerprint::resolved_import_product_fingerprint(&product);
 
-    if db.validate_reuse(&key, input_fingerprint) {
+    if validate_reuse_timed(db, &key, input_fingerprint, query_start) {
         if let Some(cached) = db.product(&key).and_then(|value| value.as_resolved_import()) {
             db.metrics().record_hit();
             return QueryOutcome::Ready(cached.clone());
@@ -3685,6 +3802,7 @@ pub fn query_attribute_argument(
     query: CallableBodyQuery<'_>,
     attribute_context: crate::attribute_analysis::AttributeAnalysisContext,
 ) -> QueryOutcome<Arc<crate::attribute_analysis::AttributeArgumentAnalysis>> {
+    let query_start = Instant::now();
     let CallableBodyQuery {
         callable,
         body,
@@ -3730,7 +3848,7 @@ pub fn query_attribute_argument(
     id.hash(&mut input_hasher);
     attribute_context.hash(&mut input_hasher);
     body_input.hash(&mut input_hasher);
-    let input_fingerprint = InputFingerprint::new(input_hasher.finish());
+    let input_fingerprint = InputFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(input_hasher.finish128()));
 
     match ensure_cached_formal_semantic_dependencies_current(db, &key, inputs, store) {
         QueryOutcome::Ready(()) => {}
@@ -3739,7 +3857,7 @@ pub fn query_attribute_argument(
         QueryOutcome::Blocked(reason) => return QueryOutcome::Blocked(reason),
         QueryOutcome::Failed(failure) => return QueryOutcome::Failed(failure),
     }
-    if db.validate_reuse(&key, input_fingerprint)
+    if validate_reuse_timed(db, &key, input_fingerprint, query_start)
         && let Some(cached) = db.product(&key).and_then(|product| product.as_attribute_argument())
     {
         db.metrics().record_hit();
@@ -3791,7 +3909,7 @@ pub fn query_attribute_argument(
     let mut full_product_hasher = StableHasher::new();
     id.hash(&mut full_product_hasher);
     product_fingerprint.hash(&mut full_product_hasher);
-    let product_fingerprint = ProductFingerprint::new(full_product_hasher.finish());
+    let product_fingerprint = ProductFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(full_product_hasher.finish128()));
     let product = Arc::new(crate::attribute_analysis::AttributeArgumentAnalysis {
         id: id.clone(),
         analysis: Arc::new(analysis),
@@ -3856,6 +3974,7 @@ fn query_callable_body_with_requirement(
     query: CallableBodyQuery<'_>,
     signature_requirement: CallableBodySignatureRequirement,
 ) -> QueryOutcome<Arc<CallableAnalysis>> {
+    let query_start = Instant::now();
     let CallableBodyQuery {
         callable,
         body,
@@ -3967,8 +4086,39 @@ fn query_callable_body_with_requirement(
         None => crate::db::fingerprint::callable_body_input_fingerprint_with_owner_generics(&callable, body, body_range, store, owner_generic_signature),
     };
 
+    // A provisional request (no module value environment) is satisfied by a
+    // product the module-body pass computed under that environment: it is the
+    // refined final analysis for the same body, and module-value reads are
+    // validated through its recorded dependencies. Without this, the two
+    // passes overwrite each other's input fingerprint and no body is ever
+    // reused across revisions.
+    let refined_input_fingerprint = formal_inputs.filter(|inputs| inputs.module_values.is_none()).map(|inputs| {
+        crate::db::fingerprint::callable_body_input_fingerprint_with_formal_inputs(
+            &callable,
+            body,
+            body_range,
+            store,
+            crate::db::fingerprint::CallableBodyFormalInputFingerprint {
+                sources: inputs.sources,
+                source_resolution_input: inputs.source_resolution_input,
+                linked_component_product: inputs.linked_component_product,
+                lifecycle: inputs.field_lifecycle,
+                owner_generic_signature,
+                declared_signature: declared_signature_for_fingerprint,
+                instance_self_override,
+                trait_surface,
+                conformance_semantics: inputs.conformance_semantics,
+                has_module_value_environment: true,
+            },
+        )
+    });
+    let input_fingerprint = match refined_input_fingerprint {
+        Some(refined) if db.is_reusable(&key, refined) => refined,
+        _ => input_fingerprint,
+    };
+
     // 1. Check if already computed and ready for the same callable input and dependency products.
-    if db.validate_reuse(&key, input_fingerprint) {
+    if validate_reuse_timed(db, &key, input_fingerprint, query_start) {
         if let Some(product) = db.product(&key).and_then(|product| product.as_callable_body()) {
             db.metrics().record_hit();
             return QueryOutcome::Ready(product.clone());
@@ -4062,7 +4212,7 @@ fn query_callable_body_with_requirement(
                 let outcome = if let Some(inputs) = formal_inputs {
                     ensure_formal_semantic_dependency_current(db, sem_dep, inputs, store)
                 } else {
-                    ensure_semantic_dependency_current(db, sem_dep, None, declarations, None, None)
+                    ensure_semantic_dependency_current(db, sem_dep, None, declarations, None, None, Some(store))
                 };
                 match &outcome {
                     QueryOutcome::Ready(()) => {}

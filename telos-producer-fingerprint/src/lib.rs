@@ -1,5 +1,8 @@
 //! Compile-time and runtime producer fingerprints identifying compiler implementation stages.
 
+pub mod manifest;
+pub use manifest::{ProducerCrateEntry, ProducerImpact, PRODUCER_INPUTS};
+
 use phalcom_compiler_artifact::digest::{ArtifactDigest, ArtifactHasher};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -75,17 +78,90 @@ pub const PRODUCER: ProducerFingerprints = ProducerFingerprints {
     shared: ArtifactDigest(PRODUCER_SHARED),
 };
 
-/// Returns the assigned producer family for a known workspace crate name.
-pub fn family_for_crate(crate_name: &str) -> ProducerFamily {
-    match crate_name {
-        "phalcom-ast" | "phalcom-type-syntax" | "phalcom-modules" => ProducerFamily::Frontend,
-        "phalcom-semantic" | "phalcom-type-meta" | "phalcom-type-meta-derive"
-        | "phalcom-native-decl" | "phalcom-native-meta" => ProducerFamily::Semantic,
-        "phalcom-core" | "phalcom-native-surface" | "phalcom-native-macros" => {
-            ProducerFamily::Lowering
+/// Error returned when a crate is not classified in the producer manifest.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UnclassifiedCrateError {
+    pub crate_name: String,
+}
+
+impl std::fmt::Display for UnclassifiedCrateError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "crate '{}' is not classified in compiler PRODUCER_INPUTS manifest",
+            self.crate_name
+        )
+    }
+}
+
+impl std::error::Error for UnclassifiedCrateError {}
+
+/// Returns the assigned producer impact flags for a workspace crate name.
+pub fn impact_for_crate(crate_name: &str) -> Result<ProducerImpact, UnclassifiedCrateError> {
+    for entry in PRODUCER_INPUTS {
+        if entry.name == crate_name {
+            return Ok(entry.impact);
         }
-        "phalcom-compiler-artifact" => ProducerFamily::Container,
-        _ => ProducerFamily::Shared,
+    }
+    Err(UnclassifiedCrateError {
+        crate_name: crate_name.to_string(),
+    })
+}
+
+/// Returns the primary assigned producer family for a known workspace crate name.
+pub fn family_for_crate(crate_name: &str) -> Result<ProducerFamily, UnclassifiedCrateError> {
+    let impact = impact_for_crate(crate_name)?;
+    if impact == ProducerImpact::SHARED {
+        Ok(ProducerFamily::Shared)
+    } else if impact.contains(ProducerImpact::FRONTEND) {
+        Ok(ProducerFamily::Frontend)
+    } else if impact.contains(ProducerImpact::SEMANTIC) {
+        Ok(ProducerFamily::Semantic)
+    } else if impact.contains(ProducerImpact::LOWERING) {
+        Ok(ProducerFamily::Lowering)
+    } else if impact.contains(ProducerImpact::CONTAINER) {
+        Ok(ProducerFamily::Container)
+    } else {
+        Ok(ProducerFamily::Shared)
+    }
+}
+
+/// Returns the crates assigned to a given producer family.
+pub fn family_crates(family: ProducerFamily) -> Vec<&'static str> {
+    match family {
+        ProducerFamily::Frontend => PRODUCER_INPUTS
+            .iter()
+            .filter(|e| {
+                e.impact.contains(ProducerImpact::FRONTEND) && e.impact != ProducerImpact::SHARED
+            })
+            .map(|e| e.name)
+            .collect(),
+        ProducerFamily::Semantic => PRODUCER_INPUTS
+            .iter()
+            .filter(|e| {
+                e.impact.contains(ProducerImpact::SEMANTIC) && e.impact != ProducerImpact::SHARED
+            })
+            .map(|e| e.name)
+            .collect(),
+        ProducerFamily::Lowering => PRODUCER_INPUTS
+            .iter()
+            .filter(|e| {
+                e.impact.contains(ProducerImpact::LOWERING) && e.impact != ProducerImpact::SHARED
+            })
+            .map(|e| e.name)
+            .collect(),
+        ProducerFamily::Container => PRODUCER_INPUTS
+            .iter()
+            .filter(|e| {
+                e.impact.contains(ProducerImpact::CONTAINER) && e.impact != ProducerImpact::SHARED
+            })
+            .map(|e| e.name)
+            .collect(),
+        ProducerFamily::Shared => PRODUCER_INPUTS
+            .iter()
+            .filter(|e| e.impact == ProducerImpact::SHARED)
+            .map(|e| e.name)
+            .collect(),
     }
 }
 

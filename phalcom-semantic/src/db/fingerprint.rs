@@ -40,11 +40,11 @@ use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
 pub(crate) fn finish_input(hasher: StableHasher) -> InputFingerprint {
-    InputFingerprint::new(hasher.finish())
+    InputFingerprint::from_fingerprint(crate::db::key::QueryFingerprint::new(hasher.finish128()))
 }
 
 pub(crate) fn finish_product(hasher: StableHasher) -> ProductFingerprint {
-    ProductFingerprint::new(hasher.finish())
+    ProductFingerprint::from_fingerprint(crate::db::key::QueryFingerprint::new(hasher.finish128()))
 }
 
 fn hash_option_u64_sequence(is_some: bool, len: usize, values: impl IntoIterator<Item = u64>, hasher: &mut impl Hasher) {
@@ -253,7 +253,7 @@ pub fn declaration_surface_enum_input_fingerprint(
     let mut hasher = StableHasher::new();
     declaration.hash(&mut hasher);
     hash_optional_source_region(&unit.text, Some(enum_def.range), &mut hasher);
-    InputFingerprint::new(hasher.finish())
+    InputFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(hasher.finish128()))
 }
 
 fn hash_unlinked_interface(interface: &UnlinkedModuleInterface, include_ranges: bool, hasher: &mut impl Hasher) {
@@ -269,20 +269,26 @@ fn hash_linked_interface(interface: &LinkedModuleInterface, include_ranges: bool
 /// [`PortableIdentity`] writes the meaning of an id and is the only
 /// implementation durable products may use. Test-only raw slot hashing remains
 /// available to discriminate the portability regression itself.
-pub(crate) trait IdentityDigest {
+pub trait IdentityDigest {
     /// Writes a canonical type.
     fn hash_ty(&self, ty: TypeId, hasher: &mut impl Hasher);
     /// Writes a kind.
     fn hash_kind(&self, kind: KindId, hasher: &mut impl Hasher);
     /// Writes a static domain.
     fn hash_static_domain(&self, domain: StaticDomainId, hasher: &mut impl Hasher);
+    /// Writes a generic signature.
+    fn hash_generic_signature(&self, signature: &GenericSignature, hasher: &mut impl Hasher);
+    /// Writes a generic binder header.
+    fn hash_generic_binder_header(&self, header: &GenericBinderHeader, hasher: &mut impl Hasher);
 }
 
 /// [`IdentityDigest`] that writes arena slots. Allocation-order sensitive.
-#[cfg(test)]
-pub(crate) struct RawSlots;
+///
+/// Exists only so portability tests can show that raw-slot hashing diverges
+/// under permuted allocation. Never use it for a durable fingerprint.
+#[doc(hidden)]
+pub struct RawSlots;
 
-#[cfg(test)]
 impl IdentityDigest for RawSlots {
     fn hash_ty(&self, ty: TypeId, hasher: &mut impl Hasher) {
         ty.hash(hasher);
@@ -294,6 +300,17 @@ impl IdentityDigest for RawSlots {
 
     fn hash_static_domain(&self, domain: StaticDomainId, hasher: &mut impl Hasher) {
         domain.hash(hasher);
+    }
+
+    fn hash_generic_signature(&self, signature: &GenericSignature, hasher: &mut impl Hasher) {
+        hash_generic_signature(signature, hasher);
+    }
+
+    fn hash_generic_binder_header(&self, header: &GenericBinderHeader, hasher: &mut impl Hasher) {
+        header.owner.hash(hasher);
+        header.parameter_kinds.hash(hasher);
+        header.parameter_variances.hash(hasher);
+        header.parameter_modes.hash(hasher);
     }
 }
 
@@ -308,6 +325,19 @@ impl IdentityDigest for PortableIdentity<'_> {
 
     fn hash_static_domain(&self, domain: StaticDomainId, hasher: &mut impl Hasher) {
         self.static_domain(domain).hash(hasher);
+    }
+
+    fn hash_generic_signature(&self, signature: &GenericSignature, hasher: &mut impl Hasher) {
+        hash_generic_signature_portable(signature, self, hasher);
+    }
+
+    fn hash_generic_binder_header(&self, header: &GenericBinderHeader, hasher: &mut impl Hasher) {
+        header.owner.hash(hasher);
+        for kind in header.parameter_kinds.iter() {
+            self.kind(*kind).hash(hasher);
+        }
+        header.parameter_variances.hash(hasher);
+        header.parameter_modes.hash(hasher);
     }
 }
 
@@ -392,13 +422,16 @@ fn hash_sorted_slice_without_allocation<T: Ord + Hash>(values: &[T], hasher: &mu
     }
 }
 
-pub(crate) fn inherent_body_context_fingerprint(context: &crate::impls::InherentBodyContext) -> u64 {
+/// Computes the portable identity of an inherent body context: source target
+/// head, generic signature, and covering substitutions.
+pub fn inherent_body_context_fingerprint(context: &crate::impls::InherentBodyContext, store: &TypeStore) -> u64 {
+    let identity = PortableIdentity::new(store);
     let mut hasher = StableHasher::new();
-    context.source_target_head.hash(&mut hasher);
+    identity.hash_ty(context.source_target_head, &mut hasher);
     match &context.generic_signature {
         Some(signature) => {
             1u8.hash(&mut hasher);
-            hash_generic_signature(signature, &mut hasher);
+            identity.hash_generic_signature(signature, &mut hasher);
         }
         None => 0u8.hash(&mut hasher),
     }
@@ -407,13 +440,13 @@ pub(crate) fn inherent_body_context_fingerprint(context: &crate::impls::Inherent
             1u8.hash(&mut hasher);
             covering.impl_to_decl.len().hash(&mut hasher);
             for (implementation, declaration) in covering.impl_to_decl.iter() {
-                implementation.hash(&mut hasher);
-                declaration.hash(&mut hasher);
+                identity.type_parameter(*implementation).hash(&mut hasher);
+                identity.type_parameter(*declaration).hash(&mut hasher);
             }
             covering.decl_to_impl.len().hash(&mut hasher);
             for (declaration, implementation) in covering.decl_to_impl.iter() {
-                declaration.hash(&mut hasher);
-                implementation.hash(&mut hasher);
+                identity.type_parameter(*declaration).hash(&mut hasher);
+                identity.type_parameter(*implementation).hash(&mut hasher);
             }
         }
         None => 0u8.hash(&mut hasher),
@@ -434,11 +467,8 @@ pub(crate) fn callable_definition_body_provenance_fingerprint(provenance: &crate
     hasher.finish()
 }
 
-fn hash_generic_binder_header(header: &GenericBinderHeader, hasher: &mut impl Hasher) {
-    header.owner.hash(hasher);
-    header.parameter_kinds.hash(hasher);
-    header.parameter_variances.hash(hasher);
-    header.parameter_modes.hash(hasher);
+fn hash_generic_binder_header(header: &GenericBinderHeader, digest: &impl IdentityDigest, hasher: &mut impl Hasher) {
+    digest.hash_generic_binder_header(header, hasher);
 }
 
 fn hash_generic_supertype_template(template: &GenericSupertypeTemplate, hasher: &mut impl Hasher) {
@@ -449,21 +479,21 @@ fn hash_generic_supertype_template(template: &GenericSupertypeTemplate, hasher: 
     }
 }
 
-fn hash_declaration_type_info(info: &DeclarationTypeInfo, hasher: &mut impl Hasher) {
+fn hash_declaration_type_info(info: &DeclarationTypeInfo, digest: &impl IdentityDigest, hasher: &mut impl Hasher) {
     info.declaration.hash(hasher);
-    info.kind.hash(hasher);
+    digest.hash_kind(info.kind, hasher);
     info.binding.hash(hasher);
     match &info.generic_binder_header {
         Some(header) => {
             1u8.hash(hasher);
-            hash_generic_binder_header(header, hasher);
+            hash_generic_binder_header(header, digest, hasher);
         }
         None => 0u8.hash(hasher),
     }
     match &info.generic_signature {
         Some(signature) => {
             1u8.hash(hasher);
-            hash_generic_signature(signature, hasher);
+            digest.hash_generic_signature(signature, hasher);
         }
         None => 0u8.hash(hasher),
     }
@@ -476,13 +506,14 @@ fn hash_declaration_type_info(info: &DeclarationTypeInfo, hasher: &mut impl Hash
     }
 }
 
-fn hash_type_alias_info(info: &TypeAliasInfo, hasher: &mut impl Hasher) {
+fn hash_type_alias_info(info: &TypeAliasInfo, digest: &impl IdentityDigest, hasher: &mut impl Hasher) {
     info.declaration.hash(hasher);
+    digest.hash_kind(info.kind, hasher);
     info.kind_shape.hash(hasher);
     match &info.generic_signature {
         Some(signature) => {
             1u8.hash(hasher);
-            hash_generic_signature(signature, hasher);
+            digest.hash_generic_signature(signature, hasher);
         }
         None => 0u8.hash(hasher),
     }
@@ -491,32 +522,32 @@ fn hash_type_alias_info(info: &TypeAliasInfo, hasher: &mut impl Hasher) {
     hash_sorted_slice_without_allocation(&info.dependencies, hasher);
 }
 
-fn hash_type_declaration_shell(shell: &TypeDeclarationShell, hasher: &mut impl Hasher) {
+fn hash_type_declaration_shell(shell: &TypeDeclarationShell, digest: &impl IdentityDigest, hasher: &mut impl Hasher) {
     match shell {
         TypeDeclarationShell::Nominal(info) => {
             0u8.hash(hasher);
-            hash_declaration_type_info(info, hasher);
+            hash_declaration_type_info(info, digest, hasher);
         }
         TypeDeclarationShell::Alias(info) => {
             1u8.hash(hasher);
-            hash_type_alias_info(info, hasher);
+            hash_type_alias_info(info, digest, hasher);
         }
     }
 }
 
 pub trait DeclarationShellFingerprintInput {
-    fn hash_declaration_shell(&self, hasher: &mut impl Hasher);
+    fn hash_declaration_shell(&self, digest: &impl IdentityDigest, hasher: &mut impl Hasher);
 }
 
 impl DeclarationShellFingerprintInput for DeclarationTypeInfo {
-    fn hash_declaration_shell(&self, hasher: &mut impl Hasher) {
-        hash_declaration_type_info(self, hasher);
+    fn hash_declaration_shell(&self, digest: &impl IdentityDigest, hasher: &mut impl Hasher) {
+        hash_declaration_type_info(self, digest, hasher);
     }
 }
 
 impl DeclarationShellFingerprintInput for TypeDeclarationShell {
-    fn hash_declaration_shell(&self, hasher: &mut impl Hasher) {
-        hash_type_declaration_shell(self, hasher);
+    fn hash_declaration_shell(&self, digest: &impl IdentityDigest, hasher: &mut impl Hasher) {
+        hash_type_declaration_shell(self, digest, hasher);
     }
 }
 
@@ -1261,7 +1292,7 @@ pub(crate) fn generic_conformance_evidence_fingerprint(
     let identity = PortableIdentity::new(store);
     let mut hasher = phalcom_type_meta::stable_hash::StableHasher::new();
     hash_generic_conformance_evidence(evidence, &identity, &mut hasher);
-    ProductFingerprint::new(hasher.finish())
+    ProductFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(hasher.finish128()))
 }
 
 fn hash_conditional_selected_call_capability(
@@ -1754,17 +1785,28 @@ pub fn linked_interface_product_fingerprint(interface: &LinkedModuleInterface) -
 }
 
 /// Computes the direct semantic input identity of declaration type metadata.
-pub fn declaration_shell_input_fingerprint<T: DeclarationShellFingerprintInput>(info: &T) -> InputFingerprint {
+pub fn declaration_shell_input_fingerprint<T: DeclarationShellFingerprintInput>(info: &T, store: &TypeStore) -> InputFingerprint {
     let mut hasher = StableHasher::new();
-    info.hash_declaration_shell(&mut hasher);
+    info.hash_declaration_shell(&PortableIdentity::new(store), &mut hasher);
     finish_input(hasher)
 }
 
 /// Computes the semantic product identity of declaration type metadata.
-pub fn declaration_shell_product_fingerprint<T: DeclarationShellFingerprintInput>(info: &T) -> ProductFingerprint {
+pub fn declaration_shell_product_fingerprint<T: DeclarationShellFingerprintInput>(info: &T, store: &TypeStore) -> ProductFingerprint {
     let mut hasher = StableHasher::new();
-    info.hash_declaration_shell(&mut hasher);
+    info.hash_declaration_shell(&PortableIdentity::new(store), &mut hasher);
     finish_product(hasher)
+}
+
+/// Computes a declaration-shell fingerprint under an explicit identity digest.
+///
+/// Test seam for comparing [`PortableIdentity`] against [`RawSlots`]; durable
+/// callers use [`declaration_shell_input_fingerprint`] instead.
+#[doc(hidden)]
+pub fn declaration_shell_fingerprint_with_digest<T: DeclarationShellFingerprintInput>(info: &T, digest: &impl IdentityDigest) -> u64 {
+    let mut hasher = StableHasher::new();
+    info.hash_declaration_shell(digest, &mut hasher);
+    hasher.finish()
 }
 
 /// Computes the provenance-sensitive input identity of a declaration surface.
@@ -1832,7 +1874,7 @@ fn callable_definition_fingerprint_value(definition: &crate::impls::EffectiveCal
             hasher.finish().rotate_left(7)
         }
     };
-    let body_context_tag = definition.inherent_body_context.as_ref().map_or(0, inherent_body_context_fingerprint);
+    let body_context_tag = definition.inherent_body_context.as_ref().map_or(0, |ctx| inherent_body_context_fingerprint(ctx, store));
     let body_provenance_tag = callable_definition_body_provenance_fingerprint(&definition.body_provenance);
     signature_fingerprint.raw()
         ^ origin_tag.rotate_left(17)
@@ -1901,6 +1943,43 @@ pub fn hierarchy_edge_input_fingerprint(
     class_decl.hash(&mut hasher);
     superclass_syntax.map(str::as_bytes).hash(&mut hasher);
     resolved_super_decl.hash(&mut hasher);
+    finish_input(hasher)
+}
+
+/// Syntax-derived direct input of a `HierarchyEdge` query, computable before
+/// superclass resolution runs (ARTF003 S6).
+///
+/// `form` distinguishes class (0), enum (1) and data (2) roots. The resolved
+/// superclass is not an input: its resolution and declaration kind are
+/// recorded dependency edges, and the module's name-resolution environment
+/// is folded in through its `LinkedInterface` and `ResolvedImports` products.
+pub fn hierarchy_edge_direct_input_fingerprint(
+    class_decl: &DeclarationId,
+    form: u8,
+    superclass_syntax: Option<&str>,
+    linked_interface: Option<ProductFingerprint>,
+    resolved_imports: Option<ProductFingerprint>,
+) -> InputFingerprint {
+    let mut hasher = StableHasher::new();
+    "HierarchyEdgeDirectInput/v1".hash(&mut hasher);
+    class_decl.hash(&mut hasher);
+    form.hash(&mut hasher);
+    superclass_syntax.map(str::as_bytes).hash(&mut hasher);
+    linked_interface.hash(&mut hasher);
+    resolved_imports.hash(&mut hasher);
+    finish_input(hasher)
+}
+
+/// Direct input of an enum or data root's `DeclarationSurface`.
+///
+/// Those roots publish an empty primary surface owned by the declaration,
+/// so only the root form and identity matter; source ranges and member
+/// bodies are deliberately absent (ARTF003 S6).
+pub fn declaration_surface_root_input_fingerprint(declaration: &DeclarationId, form: u8) -> InputFingerprint {
+    let mut hasher = StableHasher::new();
+    "DeclarationSurfaceRootInput/v1".hash(&mut hasher);
+    form.hash(&mut hasher);
+    declaration.hash(&mut hasher);
     finish_input(hasher)
 }
 
@@ -2034,13 +2113,15 @@ pub fn callable_body_input_fingerprint_with_owner_generics(
     store: &TypeStore,
     owner_generic_signature: Option<&GenericSignature>,
 ) -> InputFingerprint {
+    // No store identity: the process-local `TypeStoreId` would make the
+    // input differ across processes, and within one database the store only
+    // changes together with a rollback of that database.
     let mut hasher = StableHasher::new();
     callable.hash(&mut hasher);
-    store.id().hash(&mut hasher);
     match owner_generic_signature {
         Some(signature) => {
             1u8.hash(&mut hasher);
-            hash_generic_signature(signature, &mut hasher);
+            hash_generic_signature_portable(signature, &PortableIdentity::new(store), &mut hasher);
         }
         None => 0u8.hash(&mut hasher),
     }
@@ -2128,7 +2209,12 @@ pub fn callable_body_input_fingerprint_with_formal_inputs(
         1u8.hash(&mut hasher);
     }
     has_module_value_environment.hash(&mut hasher);
-    instance_self_override.hash(&mut hasher);
+    if let Some(ty) = instance_self_override {
+        1u8.hash(&mut hasher);
+        PortableIdentity::new(store).ty(ty).hash(&mut hasher);
+    } else {
+        0u8.hash(&mut hasher);
+    }
     if let Some(surface) = trait_surface {
         1u8.hash(&mut hasher);
         trait_surface_product_fingerprint(surface, store).raw().hash(&mut hasher);
@@ -2215,16 +2301,12 @@ pub fn callable_body_product_fingerprint(analysis: &CallableAnalysis, store: &Ty
         hash_internal_incident_shape(incident, &identity, &mut hasher);
     }
 
-    unordered(analysis.dependencies.iter().map(|dependency| {
-        let mut item = StableHasher::new();
-        dependency.hash(&mut item);
-        item.finish()
-    })).hash(&mut hasher);
-    unordered(analysis.semantic_dependencies.iter().map(|dependency| {
-        let mut item = StableHasher::new();
-        hash_semantic_dependency(dependency, &identity, &mut item);
-        item.finish()
-    })).hash(&mut hasher);
+    // `dependencies` and `semantic_dependencies` are evidence, not product:
+    // they become this body's own dependency edges and are validated through
+    // those edges. Hashing them would make a recomputed body whose callee
+    // contract gained or lost prerequisites (e.g. a widened parameter type
+    // adding hierarchy evidence) publish a new product and recompute every
+    // consumer even though its observable analysis is identical.
     analysis.constructor_super_initializer.hash(&mut hasher);
     hash_callable_analysis_status(analysis.status, &analysis.internal_incidents, &identity, &mut hasher);
     hash_return_contract_validation(analysis.return_validation, &mut hasher);
@@ -3811,7 +3893,11 @@ pub fn checked_static_body_product_fingerprint(body: &crate::static_definition::
                 }
                 crate::static_definition::CheckedStaticPayloadId::PackExpansion(mode) => {
                     4u8.hash(hasher);
-                    format!("{mode:?}").hash(hasher);
+                    match mode {
+                        phalcom_ast::ast::ExpansionMode::Positional => 0u8.hash(hasher),
+                        phalcom_ast::ast::ExpansionMode::Labeled => 1u8.hash(hasher),
+                        phalcom_ast::ast::ExpansionMode::Complete => 2u8.hash(hasher),
+                    }
                 }
             }
         }
@@ -3831,8 +3917,21 @@ pub fn checked_static_body_product_fingerprint(body: &crate::static_definition::
         lane.source_expression.hash(hasher);
         hash_range(lane.source_range, hasher);
         identity.ty(lane.source_type).hash(hasher);
-        // The origin enum carries no ids; its derived Debug text is its shape.
-        format!("{:?}", lane.mode).hash(hasher);
+        match &lane.mode {
+            crate::checker::static_iteration::StaticIterationMode::PackValues => 0u8.hash(hasher),
+            crate::checker::static_iteration::StaticIterationMode::TypePackTerms => 1u8.hash(hasher),
+            crate::checker::static_iteration::StaticIterationMode::OrderedProductValues { origin } => {
+                2u8.hash(hasher);
+                origin.hash(hasher);
+            }
+            crate::checker::static_iteration::StaticIterationMode::OrderedProductTypes { origin } => {
+                3u8.hash(hasher);
+                origin.hash(hasher);
+            }
+            crate::checker::static_iteration::StaticIterationMode::UnorderedProductValues => 4u8.hash(hasher),
+            crate::checker::static_iteration::StaticIterationMode::UnorderedProductFields => 5u8.hash(hasher),
+            crate::checker::static_iteration::StaticIterationMode::ReflectedPack => 6u8.hash(hasher),
+        }
         match &lane.item_domain {
             crate::checker::static_iteration::StaticIterationItemDomain::Uniform(item) => {
                 0u8.hash(hasher);
@@ -4436,4 +4535,37 @@ fn hash_static_value_store_error(error: &crate::static_value::StaticValueStoreEr
         E::NegativeSequenceExtent(extent) => { 17u8.hash(hasher); extent.hash(hasher); }
         E::SequenceExtentMismatch { extent, actual } => { 18u8.hash(hasher); extent.hash(hasher); actual.hash(hasher); }
     }
+}
+
+/// Syntax-derived direct input of a `CallableSignature` or `FieldSignature`
+/// query, computable before the signature provider runs (ARTF003 S6).
+///
+/// Hashes the member's declaration syntax without its body
+/// ([`phalcom_ast::hash_member_signature_structure`]), whether an effective
+/// definition supplies the signature, and the module's name-resolution
+/// environment: the current `LinkedInterface` and `ResolvedImports` product
+/// fingerprints, absent ones included. Resolved type and declaration
+/// influences are carried by recorded dependency edges. S7 replaces the
+/// member syntax with `CallableSyntaxSummary` / `FieldSyntaxSummary`.
+pub fn signature_direct_input_fingerprint(
+    family: &str,
+    member: Option<&phalcom_ast::ast::ClassMember>,
+    uses_effective_definition: bool,
+    linked_interface: Option<ProductFingerprint>,
+    resolved_imports: Option<ProductFingerprint>,
+) -> InputFingerprint {
+    let mut hasher = StableHasher::new();
+    "SignatureDirectInput/v1".hash(&mut hasher);
+    family.hash(&mut hasher);
+    match member {
+        Some(member) => {
+            1u8.hash(&mut hasher);
+            phalcom_ast::hash_member_signature_structure(member, &mut hasher);
+        }
+        None => 0u8.hash(&mut hasher),
+    }
+    uses_effective_definition.hash(&mut hasher);
+    linked_interface.hash(&mut hasher);
+    resolved_imports.hash(&mut hasher);
+    finish_input(hasher)
 }

@@ -701,8 +701,8 @@ fn product_and_fingerprints(
             } else {
                 return Err(incomplete("missing declaration shell product for portable owner"));
             };
-            let product_fingerprint = fp::declaration_shell_product_fingerprint(&shell);
-            let input_fingerprint = fp::declaration_shell_input_fingerprint(&shell);
+            let product_fingerprint = fp::declaration_shell_product_fingerprint(&shell, &snapshot.store);
+            let input_fingerprint = fp::declaration_shell_input_fingerprint(&shell, &snapshot.store);
             (
                 SemanticProduct::DeclarationShell(allocations.arc(shell).map_err(allocation_error)?),
                 product_fingerprint,

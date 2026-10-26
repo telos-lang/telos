@@ -43,8 +43,8 @@ fn blocked_nominal_shell_is_retired_while_alias_shell_remains_authoritative() {
             QueryState::Ready {
                 revision,
                 validated_revision: revision,
-                input_fingerprint: InputFingerprint(fingerprint),
-                product_fingerprint: ProductFingerprint(fingerprint),
+                input_fingerprint: InputFingerprint::new(fingerprint),
+                product_fingerprint: ProductFingerprint::new(fingerprint),
                 value: QueryValue::from_bytes([]),
             },
         );
@@ -338,7 +338,8 @@ fn image_backed_canonical_query_mismatch_fails_without_local_shadow() {
     };
     info.kind = if info.kind == KindId::TYPE { KindId::RECORD_ROW } else { KindId::TYPE };
 
-    let outcome = query_declaration_shell(session.db_mut(), Arc::new(mismatched));
+    let store = session.store().clone();
+    let outcome = query_declaration_shell(session.db_mut(), Arc::new(mismatched), &store);
     let QueryOutcome::Failed(failure) = outcome else {
         panic!("incompatible canonical query must fail closed, got {outcome:?}");
     };

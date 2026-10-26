@@ -149,7 +149,7 @@ pub fn build_package_artifact_incremental(
     };
     let dependencies = graph.dependency_artifacts.clone();
     let mut graph = Some(graph);
-    let mut compile = |_: &crate::incremental::BuildRequest<'_>, _: &Path, prior: Option<&crate::incremental::PriorBuild<'_>>| {
+    let mut compile = |request: &crate::incremental::BuildRequest<'_>, _: &Path, prior: Option<&crate::incremental::PriorBuild<'_>>| {
         let mut rejection = None;
         if let Some(prior) = prior {
             match crate::modules::load_package_telosc_from_bytes(prior.bytes, universe, &dependencies, limits) {
@@ -190,8 +190,10 @@ pub fn build_package_artifact_incremental(
             .map_err(|error| error.to_string())?;
         let source_digest = TeloscContainerView::parse(&built.bytes, limits)
             .map_err(|error| error.to_string())?.header().source_digest;
+        let incremental_graph = built.incremental_graph.as_ref()
+            .map(|graph| graph.encode_with_producer(&request.producer_fingerprints().semantic.0));
         Ok(CompiledArtifact {
-            bytes: built.bytes, source_digest: Some(source_digest), warm_start_rejection: rejection,
+            bytes: built.bytes, source_digest: Some(source_digest), warm_start_rejection: rejection, incremental_graph,
             stats: crate::incremental::BuildStats {
                 executable_modules_rebuilt: loaded.modules().len(),
                 ..crate::incremental::BuildStats::default()

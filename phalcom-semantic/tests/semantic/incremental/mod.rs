@@ -8,6 +8,7 @@ mod coll006_c1_p3_publication;
 mod db;
 mod declaration_authority;
 mod derived_conformance;
+mod evidence_graph;
 mod fingerprints;
 mod generic_contracts;
 mod match_analysis;
