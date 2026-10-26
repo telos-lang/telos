@@ -41,3 +41,41 @@ impl DocReferenceSyntax {
         }
     }
 }
+
+/// The target of a semantic reference, without any source position.
+///
+/// This is the one grammar for the text between the backticks of
+/// `` [`target`] ``; consumers that only hold the text (renderers resolving
+/// links in stored Markdown) use it instead of re-implementing the syntax.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum ReferenceTarget {
+    /// A bare type, module, or declaration path.
+    LexicalDeclaration {
+        /// Dot-separated path as authored.
+        path: Box<str>,
+    },
+    /// A member reference, optionally relative to the enclosing owner.
+    Member {
+        /// Receiver as authored, or `None` for a relative member.
+        owner: Option<Box<str>>,
+        /// Instance (`#`) or class (`::`) side.
+        side: DocMemberSide,
+        /// Member selector as authored.
+        selector: Box<str>,
+    },
+}
+
+/// Parses the text between the backticks of a semantic reference.
+///
+/// Surrounding `[`, `]`, and backtick characters are ignored. `#` selects the
+/// instance side and is tried before `::`, matching the documentation parser.
+pub fn parse_reference_target(raw: &str) -> ReferenceTarget {
+    let clean = raw.trim_matches(|c| c == '[' || c == ']' || c == '`');
+    if let Some((owner, selector)) = clean.split_once('#') {
+        ReferenceTarget::Member { owner: (!owner.is_empty()).then(|| owner.into()), side: DocMemberSide::Instance, selector: selector.into() }
+    } else if let Some((owner, selector)) = clean.split_once("::") {
+        ReferenceTarget::Member { owner: (!owner.is_empty()).then(|| owner.into()), side: DocMemberSide::Class, selector: selector.into() }
+    } else {
+        ReferenceTarget::LexicalDeclaration { path: clean.into() }
+    }
+}

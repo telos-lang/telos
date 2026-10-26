@@ -1,0 +1,17 @@
+//! Static multi-page documentation site generated from Telosdoc `PRESENTATION` records.
+//!
+//! The crate is a pure presentation consumer (`TLD-I1`): it turns decoded
+//! [`PresentationSectionV1`](phalcom_compiler_artifact::presentation::PresentationSectionV1)
+//! records into an in-memory file set and performs no I/O. It never reads
+//! source, never adds semantic authority, and never emits machine-local paths.
+//! The contract and its invariants (`SITE-I1`…`SITE-I10`) live in
+//! `docs/implementation-spec/telosdoc/site-generation.md`.
+
+#![warn(missing_docs)]
+
+pub mod error;
+pub mod label;
+pub mod path;
+
+pub use error::SiteError;
+pub use path::SitePath;

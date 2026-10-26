@@ -19,7 +19,7 @@ phalcom-core = { path = "../phalcom-core" }
 phalcom-modules = { path = "../phalcom-modules" }
 phalcom-compiler-artifact = { path = "../phalcom-compiler-artifact" }
 phalcom-repl = { path = "../phalcom-repl" }
-phalcom-type-meta = { path = "../phalcom-type-meta" }
+telos-doc-site = { path = "../telos-doc-site" }
 serde_json = { workspace = true }
 
 [dev-dependencies]

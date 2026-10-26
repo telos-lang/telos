@@ -1,0 +1,9 @@
+# Clippy reads the nearest file and does not merge, so the root entries repeat.
+msrv = "1.85.0"
+
+# SITE-I3: a generated site is byte-deterministic, so no hash-ordered collections.
+disallowed-types = [
+    { path = "std::collections::hash_map::DefaultHasher", reason = "unpinned algorithm; use phalcom_type_meta::stable_hash::StableHasher" },
+    { path = "std::collections::HashMap", reason = "SITE-I3: iteration order is not deterministic; use BTreeMap" },
+    { path = "std::collections::HashSet", reason = "SITE-I3: iteration order is not deterministic; use BTreeSet" },
+]

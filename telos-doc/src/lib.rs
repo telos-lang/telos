@@ -15,5 +15,5 @@ pub use example::{DocExampleMode, DocExampleSyntax};
 pub use normalize::form_doc_blocks;
 pub use parser::{DocParseResult, parse_documentation};
 pub use raw::{DocCommentKind, RawDocBlock, RawDocLine};
-pub use reference::{DocMemberSide, DocReferenceSyntax};
+pub use reference::{DocMemberSide, DocReferenceSyntax, ReferenceTarget, parse_reference_target};
 pub use syntax::{DocDocumentSyntax, DocMarkdownFragment};

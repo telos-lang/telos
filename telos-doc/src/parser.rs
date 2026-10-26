@@ -4,7 +4,7 @@ use crate::diagnostic::{DocDiagnostic, DocDiagnosticCode, DocDiagnosticSeverity}
 use crate::directive::DocDirectiveSyntax;
 use crate::example::{DocExampleMode, DocExampleSyntax};
 use crate::raw::{RawDocBlock, RawDocLine};
-use crate::reference::{DocMemberSide, DocReferenceSyntax};
+use crate::reference::{DocReferenceSyntax, ReferenceTarget, parse_reference_target};
 use crate::syntax::{DocDocumentSyntax, DocMarkdownFragment};
 use phalcom_common::range::SourceRange;
 
@@ -347,26 +347,9 @@ impl<'a> DocParser<'a> {
 }
 
 fn parse_single_reference(raw: &str, range: SourceRange) -> DocReferenceSyntax {
-    let clean = raw.trim_matches(|c| c == '[' || c == ']' || c == '`');
-    if let Some((owner, selector)) = clean.split_once('#') {
-        DocReferenceSyntax::Member {
-            owner: if owner.is_empty() { None } else { Some(owner.into()) },
-            side: DocMemberSide::Instance,
-            selector: selector.into(),
-            range,
-        }
-    } else if let Some((owner, selector)) = clean.split_once("::") {
-        DocReferenceSyntax::Member {
-            owner: if owner.is_empty() { None } else { Some(owner.into()) },
-            side: DocMemberSide::Class,
-            selector: selector.into(),
-            range,
-        }
-    } else {
-        DocReferenceSyntax::LexicalDeclaration {
-            path: clean.into(),
-            range,
-        }
+    match parse_reference_target(raw) {
+        ReferenceTarget::Member { owner, side, selector } => DocReferenceSyntax::Member { owner, side, selector, range },
+        ReferenceTarget::LexicalDeclaration { path } => DocReferenceSyntax::LexicalDeclaration { path, range },
     }
 }
 

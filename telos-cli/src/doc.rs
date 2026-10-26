@@ -10,12 +10,9 @@ use crate::cli::{DocArgs, DocFormat, DocSource};
 use crate::error::CliError;
 use crate::input::prepare_documentation;
 use phalcom_compiler_artifact::limits::ValidationLimits;
-use phalcom_compiler_artifact::presentation::{
-    DocumentationRetentionV1, PortableDocDirectiveV1, PortableDocMemberSideV1, PortableDocReferenceV1, PortableDocumentationOwnerV1,
-    PortableDocumentationRecordV1, PresentationSectionV1,
-};
+use phalcom_compiler_artifact::presentation::{DocumentationRetentionV1, PortableDocDirectiveV1, PortableDocumentationRecordV1, PresentationSectionV1};
 use phalcom_core::modules::{ArtifactPresentationPolicy, PackageDocDiagnostic, load_artifact_presentation};
-use phalcom_type_meta::identity::{StableCallableOwnerRef, StableDeclarationRef, StableDispatchSide, StableModuleRef, StableStaticDomainDeclarationRef};
+use telos_doc_site::label::{owner_label, reference_label};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
@@ -39,82 +36,9 @@ struct DocModel {
     diagnostics: Vec<PackageDocDiagnostic>,
 }
 
-fn module_label(module: &StableModuleRef) -> String {
-    if module.path.is_empty() {
-        "<root>".to_owned()
-    } else {
-        module.path.iter().map(|part| part.to_string()).collect::<Vec<_>>().join(".")
-    }
-}
-
-fn declaration_label(declaration: &StableDeclarationRef) -> String {
-    let name = declaration.path.iter().map(|part| part.to_string()).collect::<Vec<_>>().join(".");
-    if declaration.module.path.is_empty() { name } else { format!("{}.{name}", module_label(&declaration.module)) }
-}
-
-fn side_separator(side: StableDispatchSide) -> &'static str {
-    match side {
-        StableDispatchSide::Instance => "#",
-        StableDispatchSide::Class => "::",
-    }
-}
-
-fn domain_label(domain: &StableStaticDomainDeclarationRef) -> String {
-    match domain {
-        StableStaticDomainDeclarationRef::Nominal(declaration) => declaration_label(declaration),
-        StableStaticDomainDeclarationRef::Associated(associated) => format!("{}.{}", declaration_label(&associated.owner), associated.name),
-    }
-}
-
-/// The kind and qualified name a portable owner is shown under.
-fn owner_label(owner: &PortableDocumentationOwnerV1) -> (&'static str, String) {
-    match owner {
-        PortableDocumentationOwnerV1::Module(module) => ("module", module_label(module)),
-        PortableDocumentationOwnerV1::Declaration(declaration) => ("declaration", declaration_label(declaration)),
-        PortableDocumentationOwnerV1::Callable(callable) => {
-            let owner = match &callable.owner {
-                StableCallableOwnerRef::Declaration(declaration) => declaration_label(declaration),
-                StableCallableOwnerRef::Variant(variant) => format!("{}.{}", declaration_label(&variant.owner), variant.selector),
-                StableCallableOwnerRef::Conformance(implementation) => format!("{}.impl{}", module_label(&implementation.module), implementation.local_id),
-            };
-            ("callable", format!("{owner}{}{}", side_separator(callable.side), callable.selector))
-        }
-        PortableDocumentationOwnerV1::Field(field) => ("field", format!("{}{}{}", declaration_label(&field.owner), side_separator(field.side), field.name)),
-        PortableDocumentationOwnerV1::DataComponent(component) => ("component", format!("{}[{}]", declaration_label(&component.owner), component.index)),
-        PortableDocumentationOwnerV1::Variant(variant) => ("variant", format!("{}.{}", declaration_label(&variant.owner), variant.selector)),
-        PortableDocumentationOwnerV1::VariantField(field) => (
-            "variant field",
-            format!("{}.{}[{}]", declaration_label(&field.variant.owner), field.variant.selector, field.index),
-        ),
-        PortableDocumentationOwnerV1::VariantFamily(owner, base) => ("variant family", format!("{}.{base}", declaration_label(owner))),
-        PortableDocumentationOwnerV1::StaticDomainDeclaration(domain) => ("static domain", domain_label(domain)),
-        PortableDocumentationOwnerV1::StaticCase(domain, selector) => ("static case", format!("{}.{selector}", domain_label(domain))),
-        PortableDocumentationOwnerV1::AssociatedType(requirement) => {
-            ("associated type", format!("{}.type#{}", declaration_label(&requirement.owner), requirement.index))
-        }
-        PortableDocumentationOwnerV1::TypeMember(member) => ("type member", format!("{}.{}", declaration_label(&member.owner), member.selector)),
-        PortableDocumentationOwnerV1::Binding(module, name) | PortableDocumentationOwnerV1::ModuleBinding(module, name) => {
-            ("binding", format!("{}.{name}", module_label(module)))
-        }
-    }
-}
-
-fn reference_label(reference: &PortableDocReferenceV1) -> String {
-    match reference {
-        PortableDocReferenceV1::LexicalDeclaration { path } => path.to_string(),
-        PortableDocReferenceV1::Member { owner, side, selector } => {
-            let separator = match side {
-                PortableDocMemberSideV1::Instance => "#",
-                PortableDocMemberSideV1::Class => "::",
-            };
-            format!("{}{separator}{selector}", owner.as_deref().unwrap_or(""))
-        }
-        PortableDocReferenceV1::ExternalUrl { label, url } => format!("{label} <{url}>"),
-    }
-}
-
 fn entry_of(record: &PortableDocumentationRecordV1) -> Entry {
     let (kind, name) = owner_label(&record.owner);
+    let kind = kind.as_str();
     let summary = record.summary.as_deref().filter(|summary| !summary.is_empty()).map(str::to_owned);
     // A body that repeats its own summary is shown once.
     let body = record.body_markdown.trim();
