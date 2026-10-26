@@ -30,9 +30,9 @@ the toolchain specs, and ARTF001 / PERF003.C2 artifact work.
 | ARTF002.S1 | Live Universe source mode | — | COMPLETE (`b1ed9993d`) |
 | ARTF002.S2 | Package `.telos/` state and producer fingerprints | — | COMPLETE (`647f90493`) |
 | ARTF002.S3 | Universe development loop on the engine | S2 | COMPLETE (`098aada2e`) |
-| ARTF002.S4 | Semantic warm start | S3 | PROPOSED |
-| ARTF002.S5 | Executable module products | S4 | PROPOSED (may be deferred by S0) |
-| ARTF002.S6 | Package artifacts through Archon | S4 | PROPOSED |
+| ARTF002.S4 | Semantic warm start | S3 | IN_PROGRESS; implementation and focused verification recorded in STATUS.md |
+| ARTF002.S5 | Executable module products | S4 | DEFERRED under the plan's measured-cost rule |
+| ARTF002.S6 | Package artifacts through Archon | S4 | IN_PROGRESS; package state and CLI integration implemented |
 | ARTF002.S7 | CI lanes and hardening | S3–S6 | PROPOSED |
 
 Gates per slice: [05-implementation-plan.md](../../implementation-spec/incremental-artifacts/05-implementation-plan.md).
@@ -47,4 +47,8 @@ Gates per slice: [05-implementation-plan.md](../../implementation-spec/increment
 - Repository policy for committing `artifacts/universe.telosc` is out of scope
   (open question Q7).
 
-Next action: S4 semantic warm start.
+Latest source delivery is `69df3ee46` on `main`.
+Current execution state belongs to [STATUS.md](STATUS.md). Continue from
+[S4-S6-handoff.md](S4-S6-handoff.md); the walkthrough records the implemented
+boundaries and focused verification. S4 and S6 have remaining acceptance work;
+the program is not release-certified.
