@@ -135,3 +135,47 @@ fn ig_05_unknown_schema_is_rejected() {
     let result = IncrementalQueryGraphV1::decode(&bytes, &PRODUCER, IncrementalGraphBudget::default());
     assert!(matches!(result, Err(IncrementalGraphError::UnsupportedSchema { .. })), "{result:?}");
 }
+
+/// ARTF003 S4 T2: initial persistence policy.
+#[test]
+fn s4_persistence_policy_table() {
+    use phalcom_semantic::db::QueryKind;
+    use phalcom_semantic::incremental::{IncrementalQueryPersistence as P, incremental_query_persistence as policy};
+    for kind in [QueryKind::DeclarationShell, QueryKind::DeclarationSurface, QueryKind::CallableSignature, QueryKind::FieldSignature, QueryKind::CallableDefinition, QueryKind::HierarchyEdge] {
+        assert_eq!(policy(kind), P::ValueAndEvidence, "{kind:?}");
+    }
+    for kind in [QueryKind::ParsedModule, QueryKind::SourceStructure, QueryKind::SourceFormalAttachment] {
+        assert_eq!(policy(kind), P::EvidenceOnly, "{kind:?}");
+    }
+    for kind in [QueryKind::CallableBody, QueryKind::ConformanceDispatch, QueryKind::AdvisoryCallable, QueryKind::AdvisoryModule] {
+        assert_eq!(policy(kind), P::SessionOnly, "{kind:?}");
+    }
+}
+
+/// ARTF003 S4 T3/T4: evidence-only families persist evidence without
+/// becoming canonical roots, and no session-only query leaks into the graph.
+#[test]
+fn s4_evidence_only_families_persist_without_canonical_roots() {
+    use phalcom_compiler_artifact::query::PortableQueryKindV1 as K;
+    use phalcom_semantic::canonical_image::{CanonicalQueryPersistence, canonical_query_persistence};
+    use phalcom_semantic::db::QueryKind;
+    use phalcom_semantic::incremental::incremental_query_persistence;
+
+    let graph = graph_after(None, SOURCE);
+    let kinds = graph.nodes.iter().map(|node| node.key.kind).collect::<std::collections::BTreeSet<_>>();
+    for kind in [K::ParsedModule, K::SourceStructure, K::SourceFormalAttachment, K::DeclarationShell, K::CallableSignature] {
+        assert!(kinds.contains(&kind), "{kind:?} evidence must persist; captured {kinds:?}");
+    }
+    for kind in [K::CallableBody, K::ConformanceDispatch, K::AdvisoryCallable, K::AdvisoryModule] {
+        assert!(!kinds.contains(&kind), "session-only {kind:?} leaked into the graph");
+        assert!(
+            graph.nodes.iter().all(|node| node.dependencies.iter().all(|edge| edge.dependency.kind != kind)),
+            "a node depending on session-only {kind:?} must be excluded"
+        );
+    }
+    // The canonical artifact classification is untouched by evidence policy.
+    for kind in [QueryKind::SourceStructure, QueryKind::SourceFormalAttachment] {
+        assert!(incremental_query_persistence(kind).persists_evidence());
+        assert_ne!(canonical_query_persistence(kind), CanonicalQueryPersistence::EligibleStructural, "{kind:?}");
+    }
+}

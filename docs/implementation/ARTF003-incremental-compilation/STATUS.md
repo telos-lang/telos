@@ -8,7 +8,7 @@ verification: FOCUSED_TESTED
 # ARTF003 Status
 
 **Baseline:** `main` at `d28420746`.
-**Active Slice:** Slice 4 (Evidence-Only Persistence Expansion).
+**Active Slice:** Slice 5 (True `try_mark_green` Evaluator).
 
 ## Checkpoint Ledger
 
@@ -18,7 +18,7 @@ verification: FOCUSED_TESTED
 | S1 | COMPLETE | `manifest.rs` authoritative `PRODUCER_INPUTS` (17 crates), `ProducerImpact` bitflags, `telos-doc` in SEMANTIC, `phalcom-native-surface` in SEMANTIC \| LOWERING, `build.rs` derived from manifest, `family_for_crate` returns `Result`; PROD-01..PROD-08 all pass |
 | S2 | COMPLETE | 128-bit `QueryFingerprint`; every `Input/ProductFingerprint` finish site uses `finish128` (no 64-bit widening left in `phalcom-semantic`); `IdentityDigest`/`PortableIdentity` on declaration shells, binder headers, generic signatures, inherent body contexts; `fingerprints.rs` + `checker_dependencies` + `declaration_authority` 80/80; semantic lib tests compile (420/421, see Known failures); `telos-producer-fingerprint` 8/8; `phalcom-core --test incremental` 11/11 |
 | S3 | COMPLETE | `phalcom-semantic::incremental::format`: `StableQueryKeyV1` (portable kind + stable owner key), `IncrementalQueryEvidenceV1`, `IncrementalDependencyEdgeV1`, `IncrementalQueryGraphV1` with a deterministic `TELOSIQG` v1 codec, canonical-order and decode-budget validation, and `capture_incremental_graph`. `.telos/query-graphs/<digest>` content-addressed store; `GenerationManifest` v2 `incremental_graph_digest` (v1 still decodes); `PriorBuild.incremental_graph` loaded with silent fallback. IG-01..IG-05 (semantic) 5/5; IG-04/06/07 engine test plus manifest compat 2/2; `phalcom-core --test incremental` 12/12 |
-| S4 | PENDING | — |
+| S4 | COMPLETE | `incremental::policy::IncrementalQueryPersistence { ValueAndEvidence, EvidenceOnly, SessionOnly }` with initial table: canonical-eligible structural families keep value and evidence; `ParsedModule`, `SourceStructure`, `SourceFormalAttachment` are evidence-only; open-world, advisory, and unsupported families are session-only. Capture drops session-only nodes and any node with a session-only edge. `ParsedModule` has a graph-local module owner key, so artifact export is untouched. `s4_*` 2/2, evidence graph suite 7/7 |
 | S5 | PENDING | — |
 | S6 | PENDING | — |
 | S7 | PENDING | — |
@@ -59,3 +59,8 @@ verification: FOCUSED_TESTED
 - Advisory (`AdvisoryModule`, `AdvisoryCallable`) evidence is excluded from the graph. It is editor lint output, and it still leaves residue after removal.
 - Capture requires a `ProjectUniverse` that knows every resolved project, because stable identity panics on unknown resolved projects. The production compiler closure does not capture a graph yet: wiring real capture and consumption is S4.
 - Test hygiene: the `phalcom-core --test incremental` `uic_*` tests rewrite `artifacts/universe.telosc` in place. Restore it with `git checkout -- artifacts/universe.telosc` before committing (hard invariant until S13).
+
+## S4 Closeout Notes
+
+- The policy is a separate classification from `canonical_query_persistence`, and the S4 test pins that `SourceStructure` and `SourceFormalAttachment` persist evidence while staying non-canonical. Artifact export code is unchanged, and IG-07 covers artifact byte neutrality.
+- Still open for S5: production compiler closures (`toolchain/execute.rs`, Universe store) do not yet call `capture_incremental_graph` or set `CompiledArtifact.incremental_graph`. S5 wires capture together with consumption (`try_mark_green`).

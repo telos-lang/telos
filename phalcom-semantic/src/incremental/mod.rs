@@ -7,8 +7,10 @@
 //! producer, or budget failure discards the graph and the build continues cold.
 
 pub mod format;
+pub mod policy;
 
 pub use format::{
     INCREMENTAL_GRAPH_MAGIC, INCREMENTAL_GRAPH_SCHEMA_V1, IncrementalDependencyEdgeV1, IncrementalGraphBudget, IncrementalGraphError,
     IncrementalQueryEvidenceV1, IncrementalQueryGraphV1, StableQueryKeyV1, capture_incremental_graph,
 };
+pub use policy::{IncrementalQueryPersistence, incremental_query_persistence};

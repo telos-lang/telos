@@ -6,6 +6,7 @@
 //! semantic state therefore produce identical bytes.
 
 use crate::artifact::portable_query_kind;
+use super::policy::incremental_query_persistence;
 use crate::db::{QueryFingerprint, QueryKey, SemanticDb};
 use crate::metadata::stable_identity::StableIdentityContext;
 use phalcom_compiler_artifact::codec::{BinaryReader, BinaryWriter};
@@ -105,7 +106,15 @@ impl StableQueryKeyV1 {
     /// Builds the stable key for a live query key, or `None` when the kind has
     /// no portable owner encoding.
     pub fn from_query_key(key: &QueryKey, identity: &StableIdentityContext<'_>) -> Option<Self> {
-        let owner = crate::artifact::export::portable_query_owner_key(key, identity).ok()?;
+        let owner = match key {
+            // Parsed modules are never artifact roots, so the artifact owner
+            // encoding omits them; the graph names them by module.
+            QueryKey::ParsedModule(module) => {
+                let module = crate::metadata::stable_identity::to_stable_module_with_context(module, identity);
+                format!("module:{}", serde_json::to_string(&module).ok()?)
+            }
+            _ => crate::artifact::export::portable_query_owner_key(key, identity).ok()?,
+        };
         Some(Self {
             kind: portable_query_kind(key.kind()),
             owner: owner.into_boxed_str(),
@@ -288,27 +297,29 @@ fn read_key(reader: &mut BinaryReader<'_>, budget: IncrementalGraphBudget) -> Re
     Ok(StableQueryKeyV1 { kind, owner: owner.into() })
 }
 
-/// Captures evidence for every ready local query whose key and dependencies
-/// all have portable encodings.
+/// Captures evidence for every ready local query whose family persists
+/// evidence ([`incremental_query_persistence`]) and whose key and
+/// dependencies all have portable encodings.
 ///
-/// A query with any non-portable dependency is omitted: its reuse could not
-/// be validated in another process, so recording it would be unsound.
-///
-/// Advisory (editor lint) queries are excluded.
+/// A query with any session-only or non-portable dependency is omitted: its
+/// reuse could not be validated in another process, so recording it would be
+/// unsound. Advisory (editor lint) families are session-only.
 ///
 /// `projects` must know every resolved project the database names; stable
 /// identity has no portable encoding for an unknown resolved project.
 pub fn capture_incremental_graph(db: &SemanticDb, projects: &ProjectUniverse, producer: [u8; 32]) -> IncrementalQueryGraphV1 {
     let identity = StableIdentityContext::new(projects);
     let nodes = db.ready_query_evidence().filter_map(|(key, input, product, edges)| {
-        // Advisory products are editor lint output, never build inputs.
-        if matches!(key, QueryKey::AdvisoryModule(_) | QueryKey::AdvisoryCallable(_)) {
+        if !incremental_query_persistence(key.kind()).persists_evidence() {
             return None;
         }
         let stable_key = StableQueryKeyV1::from_query_key(key, &identity)?;
         let dependencies = edges
             .iter()
             .map(|edge| {
+                if !incremental_query_persistence(edge.dependency.kind()).persists_evidence() {
+                    return None;
+                }
                 Some(IncrementalDependencyEdgeV1 {
                     dependency: StableQueryKeyV1::from_query_key(&edge.dependency, &identity)?,
                     observed_fingerprint: edge.observed_fingerprint.fingerprint(),
