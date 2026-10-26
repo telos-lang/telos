@@ -1,0 +1,55 @@
+{
+  "coverage": {
+    "documented": 4,
+    "total": 4
+  },
+  "diagnostics": [],
+  "entries": [
+    {
+      "body": "",
+      "directives": [],
+      "examples": [],
+      "kind": "module",
+      "name": "counter",
+      "summary": "Counting helpers."
+    },
+    {
+      "body": "Counts *up* from `start`; see [`Counter#value`].",
+      "directives": [],
+      "examples": [],
+      "kind": "declaration",
+      "name": "counter.Counter",
+      "summary": "A counter that starts at a fixed value."
+    },
+    {
+      "body": "@returns The current count.",
+      "directives": [
+        {
+          "kind": "returns",
+          "name": "",
+          "text": "The current count."
+        }
+      ],
+      "examples": [],
+      "kind": "callable",
+      "name": "counter.Counter#value",
+      "summary": "Reads the count."
+    },
+    {
+      "body": "@param n The initial count.",
+      "directives": [
+        {
+          "kind": "param",
+          "name": "n",
+          "text": "The initial count."
+        }
+      ],
+      "examples": [],
+      "kind": "callable",
+      "name": "counter.Counter::call(_)",
+      "summary": "Creates a counter."
+    }
+  ],
+  "retention": "all",
+  "source": "counting 0.1.0"
+}
