@@ -437,10 +437,21 @@ fn serve_docs(args: &DocArgs, root: &std::path::Path, options: &DocServeArgs, op
             }
         }
         let Ok((mut stream, _)) = listener.accept() else { std::thread::sleep(Duration::from_millis(150)); continue };
+        // Accepted streams inherit the listener's nonblocking mode. A browser may
+        // preconnect before it sends an HTTP request, so use a bounded blocking
+        // read instead of turning that normal `WouldBlock` into a server failure.
+        stream
+            .set_nonblocking(false)
+            .map_err(|error| ArchonError::Documentation(format!("cannot configure client: {error}")))?;
+        stream
+            .set_read_timeout(Some(Duration::from_millis(250)))
+            .map_err(|error| ArchonError::Documentation(format!("cannot configure client: {error}")))?;
         let mut request = [0_u8; 4096];
-        let read = stream
-            .read(&mut request)
-            .map_err(|error| ArchonError::Documentation(format!("server read failed: {error}")))?;
+        let Some(read) = read_request(&mut stream, &mut request)
+            .map_err(|error| ArchonError::Documentation(format!("server read failed: {error}")))?
+        else {
+            continue;
+        };
         let target = std::str::from_utf8(&request[..read])
             .ok()
             .and_then(|text| text.lines().next())
@@ -463,6 +474,16 @@ fn serve_docs(args: &DocArgs, root: &std::path::Path, options: &DocServeArgs, op
         stream
             .write_all(&response)
             .map_err(|error| ArchonError::Documentation(format!("server write failed: {error}")))?;
+    }
+}
+
+/// Reads one HTTP request, accepting browser preconnections that close or time out before sending one.
+fn read_request(stream: &mut std::net::TcpStream, request: &mut [u8]) -> std::io::Result<Option<usize>> {
+    match stream.read(request) {
+        Ok(0) => Ok(None),
+        Ok(read) => Ok(Some(read)),
+        Err(error) if matches!(error.kind(), std::io::ErrorKind::Interrupted | std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock) => Ok(None),
+        Err(error) => Err(error),
     }
 }
 
@@ -534,7 +555,7 @@ fn open_browser(url: &str) -> Result<(), ArchonError> {
 
 #[cfg(test)]
 mod documentation_server_tests {
-    use super::resolve_site_file;
+    use super::{read_request, resolve_site_file};
 
     #[test]
     fn static_server_resolves_prerendered_directory_routes_without_traversal() {
@@ -551,6 +572,23 @@ mod documentation_server_tests {
     fn static_server_marks_modules_and_styles_with_browser_safe_types() {
         assert_eq!(super::content_type(std::path::Path::new("site.js")), "text/javascript; charset=utf-8");
         assert_eq!(super::content_type(std::path::Path::new("site.css")), "text/css; charset=utf-8");
+    }
+
+    #[test]
+    fn static_server_ignores_a_nonblocking_preconnection_without_a_request() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind listener");
+        listener.set_nonblocking(true).expect("make listener nonblocking");
+        let address = listener.local_addr().expect("listener address");
+        let _client = std::net::TcpStream::connect(address).expect("connect client");
+        let (mut stream, _) = loop {
+            match listener.accept() {
+                Ok(connection) => break connection,
+                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => std::thread::yield_now(),
+                Err(error) => panic!("accept connection: {error}"),
+            }
+        };
+        let mut request = [0_u8; 16];
+        assert_eq!(read_request(&mut stream, &mut request).expect("ignore preconnection"), None);
     }
 }
 
