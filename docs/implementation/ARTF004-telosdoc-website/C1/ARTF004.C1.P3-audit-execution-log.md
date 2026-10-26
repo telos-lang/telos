@@ -27,6 +27,7 @@ rich representation canonical rather than retain records-only and rich paths.
 | Check | State | Result |
 |---|---|---|
 | Continuation handoff | PASS | Added `ARTF004.C1.P3-continuation-handoff.md` and linked it from the checkpoint and this log; `git diff --check` passed. |
+| `nanoid` runtime target | FAIL / OPEN | `target/debug/archon test --toolchain . --manifest-path packages/nanoid/Archon.toml --test runtime` passes package check but fails test compilation. Diagnostics include inaccessible `rawSlice` member calls in alphabet tests and unresolved `NanoId` in typed-ID tests. The failure is recorded; no source fix was applied in this continuation. |
 | Repository state and branch | PASS | Clean `main` at `7eafcb17f` before recording this handoff. |
 | `universe` package name behavior | FAIL / OPEN | The current authority check distinguishes the compiler Universe root from ordinary packages, but ordinary packages named `universe` are still rejected. This conflicts with the active user requirement; Archon must accept the package name and must not emit a reserved-package-name diagnostic. |
 | Focused variadic alias semantic test | PASS | `cargo test -p phalcom-semantic --test semantic ordinary_variadic_data_rejects_remainder_syntax_with_user_diagnostic -- --nocapture`; expected `AnnotationUnsupported` diagnostic, with no publication failure. |
