@@ -1657,6 +1657,7 @@ impl ImagePhase {
 }
 
 static IMAGE: OnceLock<Arc<CanonicalUniverseFormalImage>> = OnceLock::new();
+static IMAGE_GRAPH: OnceLock<Arc<crate::incremental::IncrementalQueryGraphV1>> = OnceLock::new();
 static INITIALIZE: Mutex<()> = Mutex::new(());
 static BUILDS: AtomicUsize = AtomicUsize::new(0);
 static COMPLETE_UPDATES: AtomicUsize = AtomicUsize::new(0);
@@ -1711,6 +1712,13 @@ pub fn canonical_universe_formal_image_with_provider(provider: &UniverseSourcePr
     }
     let _guard = BootstrapGuard::enter()?;
     build_catching_panics(provider)
+}
+
+/// Incremental evidence captured from the session that built the builtin
+/// image, with a zero producer the caller stamps before encoding. `None`
+/// until the builtin image has been built in this process.
+pub fn canonical_universe_incremental_graph() -> Option<Arc<crate::incremental::IncrementalQueryGraphV1>> {
+    IMAGE_GRAPH.get().cloned()
 }
 
 /// Successful builtin image constructions, excluding private-world builds.
@@ -1771,7 +1779,13 @@ fn build(provider: &UniverseSourceProvider) -> Result<Arc<CanonicalUniverseForma
     };
     let mut session = SemanticWorkspaceSession::from_baseline(foundation, WorkspaceId::from_raw(1))
         .with_product_request(crate::request::SemanticProductRequest::canonical_compiler_image());
-    build_with_session(provider, &mut session, false)
+    let image = build_with_session(provider, &mut session, false)?;
+    if provider.is_canonical() {
+        // Universe owners are builtin, so an empty project universe suffices.
+        let graph = crate::incremental::capture_incremental_graph(session.db(), &phalcom_modules::project::ProjectUniverse::new(), [0; 32]);
+        let _ = IMAGE_GRAPH.set(Arc::new(graph));
+    }
+    Ok(image)
 }
 
 /// Rebuilds the canonical formal image through an explicitly owned mutable

@@ -186,10 +186,18 @@ impl IncrementalQueryGraphV1 {
 
     /// Encodes the graph into its deterministic byte form.
     pub fn encode(&self) -> Vec<u8> {
+        self.encode_with_producer(&self.producer)
+    }
+
+    /// Encodes the graph as if written by `producer`.
+    ///
+    /// Capture sites deep in the compiler do not know the semantic producer
+    /// fingerprint; the build closure that does stamps it here.
+    pub fn encode_with_producer(&self, producer: &[u8; 32]) -> Vec<u8> {
         let mut writer = BinaryWriter::new();
         writer.write_bytes(INCREMENTAL_GRAPH_MAGIC);
         writer.write_u32(self.schema);
-        writer.write_fixed(&self.producer);
+        writer.write_fixed(producer);
         writer.write_u32(u32::try_from(self.nodes.len()).expect("incremental graph node count fits u32"));
         for node in self.nodes.iter() {
             write_key(&mut writer, &node.key);

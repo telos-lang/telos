@@ -207,6 +207,14 @@ pub struct BuildRequest<'a> {
     pub producer_override: Option<ProducerFingerprints>,
 }
 
+impl BuildRequest<'_> {
+    /// Producer fingerprints this request builds under, honoring
+    /// [`Self::producer_override`].
+    pub fn producer_fingerprints(&self) -> ProducerFingerprints {
+        self.producer_override.unwrap_or(PRODUCER)
+    }
+}
+
 /// Result report produced by a build execution.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct BuildReport {

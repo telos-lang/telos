@@ -284,6 +284,7 @@ fn freeze_full_package(
         bytes,
         summary,
         identity: compiler.identity,
+        incremental_graph: compiler.incremental_graph,
     })
 }
 

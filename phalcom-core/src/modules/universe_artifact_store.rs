@@ -159,8 +159,8 @@ pub fn build_universe_artifact(
         producer_override: None,
     };
     let builder = IncrementalBuilder::new();
-    let report = builder.build_with_validated_incremental_compiler(&request, |_req, _staging, prior| {
-        compile_universe_candidate(prior, &ValidationLimits::default())
+    let report = builder.build_with_validated_incremental_compiler(&request, |req, _staging, prior| {
+        compile_universe_candidate(prior, &ValidationLimits::default(), req.producer_fingerprints().semantic.0)
     }, |manifest, bytes| {
         let loaded = load_universe_telosc_from_bytes(bytes, &ValidationLimits::default()).map_err(|error| error.to_string())?;
         if !loaded.has_portable_executable() || loaded.header().source_digest != manifest.source_digest {
@@ -176,7 +176,7 @@ pub fn build_universe_artifact(
     Ok(report)
 }
 
-fn cold_universe_candidate(limits: &ValidationLimits, rejection: Option<String>) -> Result<CompiledArtifact, String> {
+fn cold_universe_candidate(limits: &ValidationLimits, rejection: Option<String>, producer: [u8; 32]) -> Result<CompiledArtifact, String> {
     let canonical = crate::modules::canonical_universe_program()
         .map_err(|error| format!("canonical Universe build failed: {error}"))?;
     let mut phase_timings = canonical.phase_timings().clone();
@@ -200,26 +200,27 @@ fn cold_universe_candidate(limits: &ValidationLimits, rejection: Option<String>)
         },
         warm_start_rejection: rejection,
         source_digest: None,
-        incremental_graph: None,
+        incremental_graph: phalcom_semantic::canonical_image::canonical_universe_incremental_graph()
+            .map(|graph| graph.encode_with_producer(&producer)),
     })
 }
 
-fn compile_universe_candidate(prior: Option<&PriorBuild<'_>>, limits: &ValidationLimits) -> Result<CompiledArtifact, String> {
+fn compile_universe_candidate(prior: Option<&PriorBuild<'_>>, limits: &ValidationLimits, producer: [u8; 32]) -> Result<CompiledArtifact, String> {
     let Some(prior) = prior else {
-        return cold_universe_candidate(limits, None);
+        return cold_universe_candidate(limits, None, producer);
     };
     // Build state is never authority: use the full consumer reader before
     // exposing reconstructed products to either the semantic or lowering lane.
     let loaded = match load_universe_telosc_from_bytes(prior.bytes, limits) {
         Ok(loaded) if loaded.has_portable_executable()
             && loaded.header().source_digest == prior.manifest.source_digest => loaded,
-        Ok(_) => return cold_universe_candidate(limits, Some("prior artifact disagrees with its manifest or lacks executable products".into())),
-        Err(error) => return cold_universe_candidate(limits, Some(error.to_string())),
+        Ok(_) => return cold_universe_candidate(limits, Some("prior artifact disagrees with its manifest or lacks executable products".into()), producer),
+        Err(error) => return cold_universe_candidate(limits, Some(error.to_string()), producer),
     };
     let mut prior_sources = BTreeMap::new();
     for module in loaded.formal_image.modules().linked().modules.keys() {
         let Some(digest) = prior.manifest.module_fingerprints.get(&module.to_string()) else {
-            return cold_universe_candidate(limits, Some(format!("prior manifest lacks source owner {module}")));
+            return cold_universe_candidate(limits, Some(format!("prior manifest lacks source owner {module}")), producer);
         };
         prior_sources.insert(module.clone(), *digest);
     }
@@ -259,7 +260,7 @@ fn compile_universe_candidate(prior: Option<&PriorBuild<'_>>, limits: &Validatio
             phalcom_semantic::identity::WorkspaceId::from_raw(1),
         ) {
             Ok(session) => session.with_product_request(phalcom_semantic::request::SemanticProductRequest::canonical_compiler_image()),
-            Err(error) => return cold_universe_candidate(limits, Some(error.to_string())),
+            Err(error) => return cold_universe_candidate(limits, Some(error.to_string()), producer),
         };
         if let Some(previous) = prior.incremental_graph {
             session.db_mut().begin_incremental_revision(std::sync::Arc::new(previous.clone()));
@@ -268,13 +269,11 @@ fn compile_universe_candidate(prior: Option<&PriorBuild<'_>>, limits: &Validatio
         let image = phalcom_semantic::canonical_image::rebuild_universe_formal_image(&provider, &mut session, module_graph_changed)
             .map_err(|error| format!("incremental Universe analysis failed: {error}"))?;
         let sem_ns = t_sem.elapsed().as_nanos() as u64;
-        // A prior is offered only under the current semantic producer, so its
-        // manifest names the producer the next load validates against.
         // Universe owners are builtin, so an empty project universe suffices.
         let graph = phalcom_semantic::incremental::capture_incremental_graph(
             session.db(),
             &phalcom_modules::project::ProjectUniverse::new(),
-            prior.manifest.producer_fingerprints.semantic.0,
+            producer,
         );
         incremental_graph = Some(graph.encode());
         stats.phase_timings.semantic_ns = sem_ns;
@@ -492,7 +491,7 @@ mod incremental_regressions {
         for disposition in [Disposition::Reassembled, Disposition::Relowered, Disposition::Incremental] {
             let started = std::time::Instant::now();
             let prior = PriorBuild { manifest: &manifest, bytes: &cold.bytes, disposition: disposition.clone(), incremental_graph: None };
-            let warmed = compile_universe_candidate(Some(&prior), &limits)
+            let warmed = compile_universe_candidate(Some(&prior), &limits, PRODUCER.semantic.0)
                 .unwrap_or_else(|error| panic!("{disposition:?}: {error}"));
             eprintln!("{disposition:?}: {:?}", started.elapsed());
             assert!(warmed.warm_start_rejection.is_none(), "{disposition:?} must use the prior");
