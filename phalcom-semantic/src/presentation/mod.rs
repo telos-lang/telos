@@ -1,5 +1,11 @@
 //! Pure presentation projections over compiler-owned semantic products.
 
+pub mod type_presenter;
+
+pub use type_presenter::{
+    BinderScope, ElementSink, ReferenceTableBuilder, SemanticTypePresenter, SignaturePresentationReport,
+};
+
 use crate::advisory::ValueShape;
 use crate::advisory::{AdvisoryFact, AdvisoryTargetResolution};
 use crate::checker::causal::CausalInvalidity;

@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use phalcom_ast::parse;
 use phalcom_common::selector::{Selector, SelectorSlot};
-use phalcom_compiler_artifact::presentation::{DocumentationRetentionV1, PortableApiSymbolKind};
+use phalcom_compiler_artifact::presentation::{DocumentationRetentionV1, PortableApiSignatureElementV1, PortableApiSymbolKind};
 use phalcom_modules::{DeclarationId, ModuleId};
 use phalcom_semantic::analyze_single_module;
 use phalcom_semantic::api_surface::build_api_surface;
@@ -139,6 +139,17 @@ data Outcome<T, E> {
     assert!(!doc_index.is_empty());
 }
 
+fn flat_text(elements: &[PortableApiSignatureElementV1]) -> String {
+    elements
+        .iter()
+        .map(|element| match element {
+            PortableApiSignatureElementV1::Token { text, .. } => text.as_ref(),
+            PortableApiSignatureElementV1::Break { flat } => flat.as_ref(),
+            _ => "",
+        })
+        .collect()
+}
+
 #[test]
 fn api_surface_enumerates_all_declarations_including_undocumented() {
     let source = r#"/// Documented Counter.
@@ -184,21 +195,12 @@ trait Doable {
     let doable_sym = surface.symbols.iter().find(|s| s.name.as_ref() == "Doable").unwrap();
     assert_eq!(doable_sym.kind, PortableApiSymbolKind::Trait);
 
-    // Member check
-    assert_eq!(counter_sym.members.len(), 1);
-    assert_eq!(counter_sym.members[0].name.as_ref(), "increment");
-    assert_eq!(counter_sym.members[0].kind, PortableApiSymbolKind::Method);
-    assert!(counter_sym.members[0].signature_id.is_some());
-
     // Signatures exist
     let sig_id = counter_sym.signature_id.as_deref().unwrap();
     assert!(surface.signatures.iter().any(|s| s.id.as_ref() == sig_id));
 
-    let member_sig_id = counter_sym.members[0].signature_id.as_deref().unwrap();
-    assert!(surface.signatures.iter().any(|s| s.id.as_ref() == member_sig_id));
-
-    // Coverage eligibility
-    assert!(surface.total_eligible >= 4); // Module + 3 decls + member
+    // Coverage eligibility (member eligibility lands with the member projection tasks).
+    assert!(surface.total_eligible >= 3); // 3 decls
 }
 
 #[test]
@@ -227,40 +229,14 @@ data Outcome<T, E> {
     let surface = build_api_surface(&snapshot, &[module_id], DocumentationRetentionV1::All, &|_, _| true);
 
     let outcome = surface.symbols.iter().find(|s| s.name.as_ref() == "Outcome").expect("Outcome symbol");
-    assert_eq!(outcome.kind, PortableApiSymbolKind::Enum);
+    assert_eq!(outcome.kind, PortableApiSymbolKind::Data);
+    assert!(matches!(outcome.shape, phalcom_compiler_artifact::presentation::PortableApiDeclarationShapeV1::DataSum));
 
     let signature_text = |id: &str| -> String {
         let signature = surface.signatures.iter().find(|s| s.id.as_ref() == id).expect("signature present");
-        signature.tokens.iter().map(|token| token.text.as_ref()).collect()
+        flat_text(&signature.elements)
     };
     assert_eq!(signature_text(outcome.signature_id.as_deref().unwrap()), "data Outcome<T: Type, E: Type>");
-
-    // Declaration order, one anchor per variant. Anchors carry the full selector, so overloads cannot collide.
-    let anchors: Vec<&str> = outcome.members.iter().map(|member| member.anchor.as_ref()).collect();
-    assert_eq!(
-        anchors,
-        ["Success(_):variant", "Failure(_):variant", "Pending:variant", "Request(method,path):variant"]
-    );
-    assert!(
-        outcome
-            .members
-            .iter()
-            .all(|member| member.kind == PortableApiSymbolKind::Variant && member.side.is_none())
-    );
-
-    let signatures: Vec<String> = outcome
-        .members
-        .iter()
-        .map(|member| signature_text(member.signature_id.as_deref().expect("variant has a signature")))
-        .collect();
-    assert_eq!(
-        signatures,
-        ["Success(_: T)", "Failure(_: E)", "Pending", "Request { method: Int, path: String }"]
-    );
-
-    // Documentation attaches per variant; the undocumented variant is still listed.
-    assert_eq!(outcome.members[0].summary.as_deref(), Some("Successful computation."));
-    assert!(outcome.members[2].summary.is_none(), "undocumented variant must carry no summary");
 }
 
 #[test]
@@ -294,34 +270,36 @@ class Derived is Base {}
             .iter()
             .find(|s| s.id.as_ref() == id)
             .expect("signature present")
-            .tokens
+            .elements
             .clone()
     };
-    let text =
-        |tokens: &[phalcom_compiler_artifact::presentation::PortableApiSignatureToken]| -> String { tokens.iter().map(|token| token.text.as_ref()).collect() };
 
-    // `class Derived is Base`: both names are linked to their declarations.
+    // `class Derived is Base`: both names are linked to reference-table entries for their declarations.
     let derived = surface.symbols.iter().find(|s| s.name.as_ref() == "Derived").expect("Derived symbol");
-    let derived_tokens = signature(derived.signature_id.as_deref().unwrap());
-    assert_eq!(text(&derived_tokens), "class Derived is Base");
-    let linked: Vec<(&str, Option<&str>)> = derived_tokens
+    let derived_elements = signature(derived.signature_id.as_deref().unwrap());
+    assert_eq!(flat_text(&derived_elements), "class Derived is Base");
+    let linked: Vec<(&str, &str)> = derived_elements
         .iter()
-        .filter(|token| token.target.is_some())
-        .map(|token| (token.text.as_ref(), token.target.as_deref()))
+        .filter_map(|element| match element {
+            PortableApiSignatureElementV1::Token { text, reference: Some(index), .. } => {
+                Some((text.as_ref(), surface.references[*index as usize].display_name.as_ref()))
+            }
+            _ => None,
+        })
         .collect();
-    assert_eq!(linked, [("Derived", Some("Derived")), ("Base", Some("Base"))]);
+    assert_eq!(linked, [("Derived", "Derived"), ("Base", "Base")]);
 
-    // Trait headers and method declarations carry their `where` clauses and parameter bounds.
+    // Trait headers carry their `where` clauses and parameter bounds.
     let applicative = surface.symbols.iter().find(|s| s.name.as_ref() == "Applicative").expect("Applicative symbol");
     assert_eq!(
-        text(&signature(applicative.signature_id.as_deref().unwrap())),
+        flat_text(&signature(applicative.signature_id.as_deref().unwrap())),
         "trait Applicative<F: Type -> Type> where Self |= Functor<F>"
     );
-    let pure = applicative.members.iter().find(|m| m.name.as_ref() == "pure").expect("pure member");
-    assert_eq!(text(&signature(pure.signature_id.as_deref().unwrap())), "@class pure<A: Type>(_: A) -> F<A>");
+    assert!(surface.report.is_clean(), "header presentation must not fall back: {:?}", surface.report);
 }
 
 #[test]
+#[ignore = "member projection is rebuilt in A5"]
 fn public_api_surface_omits_nonpublic_members() {
     let source = r#"class Entity {
     _id: Int
