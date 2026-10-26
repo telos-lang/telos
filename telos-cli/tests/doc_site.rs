@@ -123,6 +123,10 @@ fn site_is_generated_from_source_and_from_a_source_free_artifact() {
             "no machine-local path leaks into the site"
         );
     }
+    assert_eq!(telos(&["doc", "check-site", path(&from_source)]), 0, "the generated site passes its manifest and link check");
+    std::fs::write(from_source.join("index.html"), "tampered").expect("tamper generated page");
+    assert_eq!(telos(&["doc", "check-site", path(&from_source)]), 1, "a manifest digest mismatch is reported");
+    assert_eq!(run(&["doc", "--format", "site", "--output", path(&from_source), "source"]), 0, "regeneration repairs the owned page");
 
     // `--check` alone evaluates diagnostics and writes nothing.
     let unwritten = scratch.path().join("never");
