@@ -375,6 +375,60 @@ fn reference_index(section: &PresentationSectionV1, ids: &DocIds, resolvable: &B
     entries.into_values().collect()
 }
 
+/// One search document per symbol and member, sorted by doc id (spec 04 §9). `tokens` holds the
+/// searchable names: the declaration, its members, and the type parameters of its header, so
+/// search vocabulary equals link vocabulary.
+fn search_documents(section: &PresentationSectionV1, signatures: &BTreeMap<&str, &PortableApiSignature>) -> Vec<Value> {
+    let mut documents: BTreeMap<String, Value> = BTreeMap::new();
+    for symbol in section.symbols.iter().filter(|s| s.kind != PortableApiSymbolKind::Module) {
+        let mut tokens: BTreeSet<&str> = BTreeSet::new();
+        tokens.insert(symbol.name.as_ref());
+        tokens.extend(symbol.members.iter().map(|member| member.name.as_ref()));
+        if let Some(signature) = symbol.signature_id.as_deref().and_then(|id| signatures.get(id)) {
+            for element in signature.elements.iter() {
+                if let PortableApiSignatureElementV1::Token {
+                    role: PortableApiTokenRoleV1::TypeParameter,
+                    text,
+                    ..
+                } = element
+                {
+                    tokens.insert(text.as_ref());
+                }
+            }
+        }
+        let module: Vec<&str> = symbol.module.iter().map(|part| part.as_ref()).collect();
+        let mut document = Map::new();
+        document.insert("id".into(), json!(symbol.id.as_ref()));
+        document.insert("kind".into(), json!(symbol_kind_name(symbol)));
+        document.insert("displayName".into(), json!(symbol.name.as_ref()));
+        document.insert("qualifiedName".into(), json!(symbol.id.as_ref()));
+        document.insert("module".into(), json!(module));
+        if let Some(summary) = symbol.summary.as_deref().filter(|summary| !summary.is_empty()) {
+            document.insert("summary".into(), json!(summary));
+        }
+        document.insert("tokens".into(), json!(tokens));
+        documents.insert(symbol.id.to_string(), Value::Object(document));
+
+        for member in symbol.members.iter() {
+            let id = format!("{}#{}", symbol.id, member.anchor);
+            let (_, kind) = member_group_and_kind_api(member.kind);
+            let mut document = Map::new();
+            document.insert("id".into(), json!(id));
+            document.insert("kind".into(), json!(kind));
+            document.insert("displayName".into(), json!(member.name.as_ref()));
+            document.insert("qualifiedName".into(), json!(format!("{}.{}", symbol.id, member.name)));
+            document.insert("module".into(), json!(module));
+            document.insert("memberOf".into(), json!(symbol.id.as_ref()));
+            if let Some(summary) = member.summary.as_deref().filter(|summary| !summary.is_empty()) {
+                document.insert("summary".into(), json!(summary));
+            }
+            document.insert("tokens".into(), json!([member.name.as_ref()]));
+            documents.insert(id, Value::Object(document));
+        }
+    }
+    documents.into_values().collect()
+}
+
 fn symbol_kind_name(symbol: &PortableApiSymbol) -> &'static str {
     match symbol.kind {
         PortableApiSymbolKind::Module => "module",
@@ -545,6 +599,7 @@ fn generate_bundle_from_api_surface(input: &SiteInput<'_>) -> Result<Bundle, Sit
         "symbols": symbols.into_values().collect::<Vec<_>>(),
         "relationships": all_rels,
         "referenceIndex": reference_index(section, &ids, &resolvable, &summaries),
+        "searchDocuments": search_documents(section, &signatures_by_id),
     });
     let page = crate::path::SitePath::new("api-docs.json", 200)?;
     let mut json = serde_json::to_string_pretty(&document).map_err(|error| SiteError::Render {

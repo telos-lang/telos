@@ -1309,8 +1309,7 @@ fn bundle_drops_signature_targets_it_cannot_resolve() {
     assert_eq!(tokens[1]["text"], "Error");
 }
 
-#[test]
-fn bundle_projects_rich_compiler_api_surface() {
+fn rich_member_section() -> PresentationSectionV1 {
     let counter = declaration(&["counter"], &["Counter"]);
     let sym_class = PortableApiSymbol {
         signature_id: Some("sig:counter.Counter".into()),
@@ -1391,7 +1390,7 @@ fn bundle_projects_rich_compiler_api_surface() {
         ),
     ];
 
-    let section = PresentationSectionV1::with_api_surface(
+    PresentationSectionV1::with_api_surface(
         DocumentationRetentionV1::All,
         Coverage {
             documented_symbols: 1,
@@ -1402,7 +1401,12 @@ fn bundle_projects_rich_compiler_api_surface() {
         vec![sig_class, sig_method],
         relationships,
         vec![],
-    );
+    )
+}
+
+#[test]
+fn bundle_projects_rich_compiler_api_surface() {
+    let section = rich_member_section();
 
     let bundle = bundle_of_surface(&section, "counting");
     assert_eq!(bundle["schema"], 1);
@@ -1680,4 +1684,47 @@ fn bundle_from_the_same_section_is_byte_identical() {
         telos_doc_site::generate_bundle(&input()).unwrap().json,
         "AT-DET-1"
     );
+}
+
+#[test]
+fn search_documents_share_link_vocabulary_and_carry_member_owners() {
+    let bundle = bundle_of_surface(&reference_section(), "counting");
+    let documents = bundle["searchDocuments"].as_array().unwrap();
+    let ids: Vec<&str> = documents.iter().map(|doc| doc["id"].as_str().unwrap()).collect();
+    assert!(ids.windows(2).all(|pair| pair[0] < pair[1]), "sorted, unique: {ids:?}");
+    let counter = documents.iter().find(|doc| doc["id"] == "counter.Counter").unwrap();
+    assert_eq!(counter["kind"], "class");
+    assert_eq!(counter["displayName"], "Counter");
+    assert_eq!(counter["summary"], "A counter.");
+    assert_eq!(counter["tokens"], serde_json::json!(["Counter"]));
+
+    let section = rich_member_section();
+    let bundle = bundle_of_surface(&section, "counting");
+    let documents = bundle["searchDocuments"].as_array().unwrap();
+    let member = documents.iter().find(|doc| doc["id"] == "counter.Counter#count:instance").unwrap();
+    assert_eq!(member["memberOf"], "counter.Counter");
+    assert_eq!(member["kind"], "method");
+    let owner = documents.iter().find(|doc| doc["id"] == "counter.Counter").unwrap();
+    assert_eq!(owner["tokens"], serde_json::json!(["Counter", "T", "count"]));
+}
+
+#[test]
+fn bundle_contains_no_layout_coordinates() {
+    fn keys(value: &serde_json::Value, out: &mut BTreeSet<String>) {
+        match value {
+            serde_json::Value::Object(map) => {
+                for (key, child) in map {
+                    out.insert(key.clone());
+                    keys(child, out);
+                }
+            }
+            serde_json::Value::Array(items) => items.iter().for_each(|item| keys(item, out)),
+            _ => {}
+        }
+    }
+    let mut found = BTreeSet::new();
+    keys(&bundle_of_surface(&reference_section(), "counting"), &mut found);
+    for forbidden in ["x", "y", "z", "width", "height", "position", "coordinates", "layout", "fx", "fy"] {
+        assert!(!found.contains(forbidden), "AT-DET-4: bundle key `{forbidden}`");
+    }
 }
