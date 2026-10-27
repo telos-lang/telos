@@ -29,6 +29,13 @@ fn universe_declaration(module: &[&str], name: &str) -> Option<DeclarationId> {
     Some(DeclarationId::new(ModuleId::universe(ModulePath::from_components(components)), name.into()))
 }
 
+/// Whether `decl` has a class object: a real class has a superclass, and the one class without
+/// one is the Universe's `Object`. Intrinsic type declarations also reach the surface as classes
+/// but have neither, so they get no metaclass.
+pub(super) fn has_class_object(decl: &DeclarationId, superclass: Option<&DeclarationId>) -> bool {
+    superclass.is_some() || universe_declaration(&["object", "object"], "Object").as_ref() == Some(decl)
+}
+
 /// What the projection adds for one class.
 pub(super) struct MetaclassProjection {
     /// The `Metaclass` symbol, with no members of its own (spec 02 §6 C2).
@@ -122,6 +129,15 @@ mod tests {
 
     use super::*;
     use crate::analyze_single_module;
+
+    #[test]
+    fn only_a_class_with_a_superclass_or_the_universe_object_has_a_class_object() {
+        let object = universe_declaration(&["object", "object"], "Object").unwrap();
+        let record_fields = universe_declaration(&["collections", "record"], "RecordFields").unwrap();
+        assert!(has_class_object(&object, None));
+        assert!(has_class_object(&record_fields, Some(&object)));
+        assert!(!has_class_object(&record_fields, None), "an intrinsic type declaration has no class object");
+    }
 
     /// AT-GRAPH-2: the root class, which has no superclass, gets a metaclass inheriting `Class`.
     #[test]

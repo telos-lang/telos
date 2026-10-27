@@ -271,7 +271,7 @@ pub fn build_api_surface(
                     kind: PortableApiRelationshipKind::Inherits,
                 });
             }
-            if kind == PortableApiSymbolKind::Class {
+            if kind == PortableApiSymbolKind::Class && metaclass::has_class_object(decl_id, hierarchy_superclass) {
                 relationships.push(PortableApiRelationship {
                     source: PortableApiTargetV1::Declaration(source_id.clone()),
                     target: PortableApiTargetV1::Metaclass(source_id.clone()),
@@ -323,7 +323,7 @@ pub fn build_api_surface(
             relationships.extend(projector.relationships);
             let members = projector.members;
 
-            if kind == PortableApiSymbolKind::Class {
+            if kind == PortableApiSymbolKind::Class && metaclass::has_class_object(decl_id, hierarchy_superclass) {
                 let visibility = if exported { PortableApiVisibility::Public } else { PortableApiVisibility::Internal };
                 let projection = metaclass::metaclass_projection(snapshot, &mut refs, decl_id, hierarchy_superclass, &symbol_id, &module_boxed, visibility);
                 relationships.extend(projection.relationships);
