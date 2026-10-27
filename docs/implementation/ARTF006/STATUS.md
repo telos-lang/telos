@@ -9,7 +9,8 @@ verification: BASELINE_BLOCKED
 
 ARTF006.C1.P1 implemented the semantic presentation reclosure and passed its
 focused behavior and real-Universe gates. The workspace formatting check still
-reports existing drift; no release-complete claim is made.
+reports six unchanged files from the starting `main`; no release-complete claim
+is made.
 
 | Checkpoint | State |
 |---|---|

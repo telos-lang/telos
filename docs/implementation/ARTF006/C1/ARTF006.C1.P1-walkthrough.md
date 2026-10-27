@@ -76,6 +76,8 @@ No hidden builtins are added to package projections.
 | API surface | `RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic api_surface` | 5 passed after final cleanup |
 | Runtime/presentation parity | `RUSTFLAGS='' cargo test -p phalcom-core --test core presentation_metaclass_edges_equal_the_runtime_metaclass_chain` | 1 passed |
 | Site bundle | `RUSTFLAGS='' cargo test -p telos-doc-site` | 45 unit, 39 acceptance, and 7 hostile-input tests passed; 1 ignored |
+| Diagnostics formatting regression | `RUSTFLAGS='' cargo test -p phalcom-diagnostics --test primitives` | 7 passed after formatting |
+| Telos inspect formatting regression | `RUSTFLAGS='' cargo test -p telos-cli --test inspect_cli` | 12 passed after formatting |
 | Frontend DOM and schema tests | `corepack pnpm@10.30.1 test` in `apps/telos-docs` | 68 passed, including cross-package collection references |
 | Frontend typecheck | `corepack pnpm@10.30.1 typecheck` in `apps/telos-docs` | Passed after the final verifier-script change |
 | Frontend production build | `TELOS_DOCS_BUNDLE=/tmp/artf006-universe-bundle/api-docs.json corepack pnpm@10.30.1 build` | Build and Universe prerender passed |
@@ -97,11 +99,17 @@ had a 46.9 ms median across reload samples; the first cold startup measured
 
 ## Formatting and deferred verification
 
-`cargo fmt --all -- --check` returned 1. The diff report includes untouched
-workspace files, inherited `feat/telos-inspect` files, and changed Rust
-modules. A workspace-wide format pass would rewrite files outside this plan;
-the formatting gate remains unresolved and is recorded as `FMT-01` in the
-checkpoint.
+The 28 Rust files in formatting commit `147b77a44` pass a direct scoped
+`rustfmt --edition 2024 --check --config skip_children=true` check.
+
+`cargo fmt --all -- --check` still returns 1 for six files unchanged from the
+starting `main`: `phalcom-compiler-artifact/src/codec.rs`,
+`phalcom-compiler-artifact/src/semantic/type_store.rs`,
+`phalcom-core/src/modules/compile.rs`,
+`phalcom-core/src/modules/package_executable.rs`,
+`phalcom-core/src/modules/universe_artifact_store.rs`, and
+`phalcom-core/tests/core/modules/canonical_artifact.rs`. They remain outside
+this patch's scope, so verification remains `BASELINE_BLOCKED` under `FMT-01`.
 
 Workspace tests/build, `-D warnings` workspace Clippy, and release
 certification were not run. The completed checks establish focused behavior,
@@ -109,10 +117,10 @@ not workspace or release certification.
 
 ## Follow-up
 
-The requested branch consolidation is complete: local `main` was fast-forwarded
-through `b7c8571c4`, which includes the ARTF006.C1.P1 lifecycle closeout. No
-push was performed. No successor plan is defined. Revisit `FMT-01` in a
-separately scoped formatting pass.
+The requested branch consolidation is complete. Local `main` contains the
+scoped formatting commit `147b77a44` and the lifecycle closeout. No push was
+performed. No successor plan is defined; the remaining `FMT-01` files are
+unchanged baseline files and outside this patch's scope.
 
 ## Final review
 

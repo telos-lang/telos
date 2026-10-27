@@ -33,7 +33,7 @@ or the canonical presentation type graph.
 
 | Checkpoint | Objective | Status |
 |---|---|---|
-| [ARTF006.C1](C1/CHECKPOINT.md) | Reclose the compiler-to-docsite semantic presentation pipeline | COMPLETE — implemented; workspace format check remains baseline-blocked |
+| [ARTF006.C1](C1/CHECKPOINT.md) | Reclose the compiler-to-docsite semantic presentation pipeline | COMPLETE — implemented; workspace format check remains blocked by six unchanged baseline files |
 
 ## Predecessor
 

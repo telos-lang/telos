@@ -9,8 +9,9 @@ verification: BASELINE_BLOCKED
 
 The checkpoint objective is implemented. Focused wire, semantic projection,
 runtime parity, bundle, frontend, and fresh-Universe gates passed. The
-workspace formatting check remains red because of formatting drift across
-untouched and inherited files; see [CHECKPOINT.md](CHECKPOINT.md) for the
+workspace formatting check remains red on six unchanged files from the
+starting `main`; changed branch sources pass the scoped check. See
+[CHECKPOINT.md](CHECKPOINT.md) for the
 verification ledger, amendment, baselines, and deferred issues.
 
 | Plan | State |

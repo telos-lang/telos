@@ -14,8 +14,9 @@ The ARTF006.C1.P1 semantic presentation reclosure is implemented on local
 consolidate it onto `main`. That branch began from `main@38291f4d3` and included
 Telos inspect commit `5678f3b8e` and plan commit `90dca5b4e`; it was
 fast-forwarded through lifecycle closeout commit `b7c8571c4`. No push was
-performed. Unrelated staged Mosaic example files remain outside the ARTF006
-commits.
+performed. The scoped formatting follow-up is recorded in `147b77a44`.
+Unrelated staged Mosaic example files remain outside the implementation and
+formatting commits.
 
 The plan is `COMPLETE` / `IMPLEMENTED` / `BASELINE_BLOCKED`. Focused behavior
 and real-Universe gates passed. The workspace format check remains unresolved;
@@ -59,14 +60,20 @@ see `FMT-01` and the verification ledger in [CHECKPOINT.md](CHECKPOINT.md).
 
 ## Deferred issue and verification limits
 
-`cargo fmt --all -- --check` exits 1 because formatter differences span
-untouched workspace files, inherited CLI inspect files, and changed modules.
-Do not run a workspace-wide formatter without scoping the resulting diff.
+The 28 Rust files in formatting commit `147b77a44` pass a direct scoped
+`rustfmt` check. `cargo fmt --all -- --check` still exits 1 on six unchanged
+files from the starting `main`: `phalcom-compiler-artifact/src/codec.rs`,
+`phalcom-compiler-artifact/src/semantic/type_store.rs`,
+`phalcom-core/src/modules/compile.rs`,
+`phalcom-core/src/modules/package_executable.rs`,
+`phalcom-core/src/modules/universe_artifact_store.rs`, and
+`phalcom-core/tests/core/modules/canonical_artifact.rs`. They remain outside
+this patch's scope, so verification remains `BASELINE_BLOCKED`.
 Clippy exits 0 with pre-existing warnings. Workspace tests, workspace build,
 workspace Clippy with `-D warnings`, and release certification remain unrun.
 
 ## Next action
 
 The local fast-forward is complete, and no successor plan is currently
-defined. No push was performed. Any remaining format cleanup should be scoped
-separately.
+defined. No push was performed. The six remaining formatting differences are
+in unchanged baseline files and outside this patch's scope.

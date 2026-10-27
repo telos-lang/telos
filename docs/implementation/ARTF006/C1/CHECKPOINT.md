@@ -42,9 +42,10 @@ record of predecessor work; this checkpoint owns the reclosure.
 ## Delivery state
 
 The user-directed `feat/telos-inspect` branch was fast-forwarded onto local
-`main`. The consolidated branch currently ends at `b7c8571c4`, which includes
-the ARTF006.C1.P1 lifecycle closeout. No push was performed. Unrelated staged
-Mosaic example files were preserved outside the ARTF006 commits.
+`main`. The consolidated branch includes the scoped Rust formatting commit
+`147b77a44` after the ARTF006.C1.P1 lifecycle closeout. No push was performed.
+Unrelated staged Mosaic example files were preserved outside the implementation
+and formatting commits.
 
 ## Established invariants
 
@@ -96,7 +97,9 @@ Mosaic example files were preserved outside the ARTF006 commits.
 | Stage 2b: API surface | Focused API-surface invariants | PASS | `RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic api_surface` — 5 passed after final cleanup. |
 | Stage 3: runtime parity | Selected `Base`/`Derived` module fixture | PASS | `RUSTFLAGS='' cargo test -p phalcom-core --test core presentation_metaclass_edges_equal_the_runtime_metaclass_chain` — 1 passed. Root Object edges are asserted separately by Stage 7. |
 | Stage 4: bundle | Rust doc-site unit, acceptance, and hostile-input suites | PASS | `RUSTFLAGS='' cargo test -p telos-doc-site` — 45 unit, 39 acceptance, and 7 hostile-input tests passed; 1 ignored. |
-| Stage 5a: formatting | Workspace formatting check | FAIL — baseline/workspace drift | `cargo fmt --all -- --check` exits 1. It reports formatting differences in untouched workspace files, inherited `feat/telos-inspect` files, and changed large modules. No workspace-wide formatting rewrite was applied. |
+| Stage 5a: formatting | Changed branch Rust sources and workspace check | PARTIAL — baseline-blocked | Direct `rustfmt --edition 2024 --check --config skip_children=true` over the 28 Rust files in formatting commit `147b77a44` passes. `cargo fmt --all -- --check` now reports only six unchanged files from the starting `main`: `phalcom-compiler-artifact/src/codec.rs`, `phalcom-compiler-artifact/src/semantic/type_store.rs`, `phalcom-core/src/modules/compile.rs`, `phalcom-core/src/modules/package_executable.rs`, `phalcom-core/src/modules/universe_artifact_store.rs`, and `phalcom-core/tests/core/modules/canonical_artifact.rs`. |
+| Consolidated diagnostics regression | Formatting-only change to Telos inspect's diagnostics support | PASS | `RUSTFLAGS='' cargo test -p phalcom-diagnostics --test primitives` — 7 passed. |
+| Consolidated Telos inspect regression | Formatting-only change to inspect implementation | PASS | `RUSTFLAGS='' cargo test -p telos-cli --test inspect_cli` — 12 passed. |
 | Stage 5b: Clippy | Named four-crate all-targets gate | PASS WITH WARNINGS | `RUSTFLAGS='' cargo clippy -p phalcom-compiler-artifact -p phalcom-semantic -p telos-doc-site -p telos-doc --all-targets` exits 0. Remaining warnings are in existing decoder/type-graph code, the existing `record_documentation` tuple, and shared dependencies. New projection warnings were corrected. |
 | Stage 5c: Rust documentation | `telos-doc-site` rustdoc with warnings denied | PASS | `RUSTDOCFLAGS="-D warnings" cargo doc -p telos-doc-site --no-deps` exits 0. |
 | Stage 6a: frontend tests | Schema, graph, routes, semantic rendering, and DOM behavior | PASS | `corepack pnpm@10.30.1 test` — 68 passed, including collection reference availability, keyboard access, hover/focus cards, storage facts, and variant-field anchors. |
@@ -130,14 +133,18 @@ Mosaic example files were preserved outside the ARTF006 commits.
 
 ## Deferred and baseline issues
 
-- **FMT-01 — workspace formatting.** The named `cargo fmt --all -- --check`
-  gate returns 1. Its output includes untouched files such as
+- **FMT-01 — workspace formatting.** The 28 Rust files in formatting commit
+  `147b77a44` pass the direct scoped `rustfmt` check. The workspace command
+  `cargo fmt --all -- --check` still returns 1 only for six unchanged files
+  from the starting `main`:
   `phalcom-compiler-artifact/src/codec.rs`,
-  `phalcom-compiler-artifact/src/semantic/type_store.rs`, and shared core and
-  diagnostics files, plus inherited CLI inspect files. It also flags changed
-  modules. A workspace-wide formatter run would rewrite unrelated code, so the
-  formatting gate remains unresolved. Revisit in a dedicated formatting pass
-  that scopes the edits and preserves unrelated work.
+  `phalcom-compiler-artifact/src/semantic/type_store.rs`,
+  `phalcom-core/src/modules/compile.rs`,
+  `phalcom-core/src/modules/package_executable.rs`,
+  `phalcom-core/src/modules/universe_artifact_store.rs`, and
+  `phalcom-core/tests/core/modules/canonical_artifact.rs`. They remain outside
+  this checkpoint's scope; no workspace-wide formatting rewrite was applied.
+  Verification remains `BASELINE_BLOCKED` by this existing workspace drift.
 - Clippy exits 0 but reports existing warnings, including `drop_non_drop` in
   artifact decoders, `items_after_test_module` in the pre-existing semantic
   type-graph code, `type_complexity` in the existing documentation tuple, and
@@ -159,7 +166,8 @@ P1.6 and P1.11 sections record this scope.
 ## Active plan and next action
 
 `ARTF006.C1.P1` is complete as `IMPLEMENTED` with `BASELINE_BLOCKED`
-verification because the repository-wide formatting gate remains red. All
+verification because the repository-wide formatting gate still reports six
+unchanged baseline files. All
 named focused behavior gates and real-Universe checks pass. The authorized
 fast-forward consolidation onto local `main` is complete; no successor plan is
 currently defined. Any remaining format cleanup should be separately scoped.
