@@ -70,6 +70,24 @@ impl CliError {
         }
     }
 
+    /// Artifact consistency check failure when success is required.
+    pub fn consistency(message: impl Into<String>) -> Self {
+        Self {
+            class: ExitClass::Artifact,
+            message: message.into(),
+            cause: None,
+        }
+    }
+
+    /// An input artifact could not be found.
+    pub fn not_found(message: impl Into<String>) -> Self {
+        Self {
+            class: ExitClass::Io,
+            message: message.into(),
+            cause: None,
+        }
+    }
+
     /// An input/output failure.
     pub fn io(message: impl Into<String>) -> Self {
         Self {

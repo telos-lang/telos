@@ -13,6 +13,8 @@ pub enum AnsiColor {
     Default,
     /// ANSI red (SGR `31`) — `severity.error`, `span.primary`.
     Red,
+    /// ANSI green (SGR `32`) — `valid`, `compatible`, `satisfied`, `added`.
+    Green,
     /// ANSI yellow (SGR `33`) — `severity.warn`.
     Yellow,
     /// ANSI blue (SGR `34`) — `location`, `span.secondary`.
@@ -29,6 +31,7 @@ impl AnsiColor {
         match self {
             AnsiColor::Default => 39,
             AnsiColor::Red => 31,
+            AnsiColor::Green => 32,
             AnsiColor::Yellow => 33,
             AnsiColor::Blue => 34,
             AnsiColor::Magenta => 35,
@@ -104,28 +107,63 @@ pub enum Role {
     Elision,
     /// `⤷ raised inside fiber #3, spawned at job.ph:1` fiber/cause boundary links. Magenta.
     Chain,
+    /// `● valid`, `✓`, `+ added`, compatible, satisfied. Bold green.
+    Valid,
+    /// `~ changed`, partial, warning. Bold yellow.
+    Changed,
+    /// `◌ unchecked`, deferred, external. Yellow.
+    Unchecked,
+    /// `× invalid`, `- removed`, missing, incompatible, error. Bold red.
+    Invalid,
+    /// Semantic identities, accents, notes. Bold cyan.
+    Identity,
+    /// Hashes, offsets, internal IDs, secondary metadata. Dim default.
+    Secondary,
+    /// Primary artifact, module, or declaration names. Bold default.
+    PrimaryName,
+    /// Section and topic headings. Bold default.
+    Heading,
 }
 
 impl Role {
     /// This role's fixed color.
     fn color(self) -> AnsiColor {
         match self {
-            Role::SeverityError | Role::SpanPrimary => AnsiColor::Red,
-            Role::SeverityWarn => AnsiColor::Yellow,
-            Role::SeverityHelp => AnsiColor::Cyan,
+            Role::SeverityError | Role::SpanPrimary | Role::Invalid => AnsiColor::Red,
+            Role::Valid => AnsiColor::Green,
+            Role::SeverityWarn | Role::Changed | Role::Unchecked => AnsiColor::Yellow,
+            Role::SeverityHelp | Role::Identity => AnsiColor::Cyan,
             Role::Location | Role::SpanSecondary => AnsiColor::Blue,
             Role::Chain => AnsiColor::Magenta,
-            Role::Identifier | Role::Rail | Role::LineNumber | Role::Source | Role::Label | Role::Elision => AnsiColor::Default,
+            Role::Identifier
+            | Role::Rail
+            | Role::LineNumber
+            | Role::Source
+            | Role::Label
+            | Role::Elision
+            | Role::Secondary
+            | Role::PrimaryName
+            | Role::Heading => AnsiColor::Default,
         }
     }
 
     /// This role's fixed weight.
     fn weight(self) -> Weight {
         match self {
-            Role::SeverityError | Role::SeverityWarn | Role::SeverityHelp | Role::Identifier | Role::SpanPrimary => Weight::BOLD,
-            Role::Rail | Role::LineNumber => Weight::DIM,
+            Role::SeverityError
+            | Role::SeverityWarn
+            | Role::SeverityHelp
+            | Role::Identifier
+            | Role::SpanPrimary
+            | Role::Valid
+            | Role::Changed
+            | Role::Invalid
+            | Role::Identity
+            | Role::PrimaryName
+            | Role::Heading => Weight::BOLD,
+            Role::Rail | Role::LineNumber | Role::Secondary => Weight::DIM,
             Role::Elision => Weight::DIM_ITALIC,
-            Role::Location | Role::Source | Role::SpanSecondary | Role::Label | Role::Chain => Weight::NORMAL,
+            Role::Location | Role::Source | Role::SpanSecondary | Role::Label | Role::Chain | Role::Unchecked => Weight::NORMAL,
         }
     }
 }
@@ -173,6 +211,36 @@ pub struct Glyphs {
     pub error_marker: &'static str,
     /// The chain-link arrow preceding a fiber/cause boundary annotation (`⤷` / `->`).
     pub chain_arrow: &'static str,
+    /// Valid status indicator (`●` / `*`).
+    pub valid_marker: &'static str,
+    /// Changed status indicator (`~` / `~`).
+    pub changed_marker: &'static str,
+    /// Added status indicator (`+` / `+`).
+    pub added_marker: &'static str,
+    /// Removed status indicator (`-` / `-`).
+    pub removed_marker: &'static str,
+    /// Unchecked status indicator (`◌` / `o`).
+    pub unchecked_marker: &'static str,
+    /// Incompatible status indicator (`×` / `x`).
+    pub incompatible_marker: &'static str,
+    /// Partial status indicator (`◐` / `~`).
+    pub partial_marker: &'static str,
+    /// Checkmark indicator (`✓` / `v`).
+    pub check_marker: &'static str,
+    /// Box-drawing top-left corner (`┌─` / `+-`).
+    pub box_top_left: &'static str,
+    /// Box-drawing bottom-left corner (`└─` / `+-`).
+    pub box_bottom_left: &'static str,
+    /// Tree branch tee (`├─ ` / `|- `).
+    pub tree_branch: &'static str,
+    /// Tree branch corner (`└─ ` / "`-- ").
+    pub tree_corner: &'static str,
+    /// Tree vertical rail (`│  ` / `|  `).
+    pub tree_vertical: &'static str,
+    /// Meter fill block (`█` / `#`).
+    pub meter_fill: &'static str,
+    /// Meter empty block (`░` / `-`).
+    pub meter_empty: &'static str,
 }
 
 impl GlyphSet {
@@ -191,6 +259,21 @@ impl GlyphSet {
                 ellipsis: "…",
                 error_marker: "×",
                 chain_arrow: "⤷",
+                valid_marker: "●",
+                changed_marker: "~",
+                added_marker: "+",
+                removed_marker: "-",
+                unchecked_marker: "◌",
+                incompatible_marker: "×",
+                partial_marker: "◐",
+                check_marker: "✓",
+                box_top_left: "┌─",
+                box_bottom_left: "└─",
+                tree_branch: "├─ ",
+                tree_corner: "└─ ",
+                tree_vertical: "│  ",
+                meter_fill: "█",
+                meter_empty: "░",
             },
             GlyphSet::Ascii => Glyphs {
                 rail: "|",
@@ -203,6 +286,21 @@ impl GlyphSet {
                 ellipsis: "...",
                 error_marker: "x",
                 chain_arrow: "->",
+                valid_marker: "*",
+                changed_marker: "~",
+                added_marker: "+",
+                removed_marker: "-",
+                unchecked_marker: "o",
+                incompatible_marker: "x",
+                partial_marker: "~",
+                check_marker: "v",
+                box_top_left: "+-",
+                box_bottom_left: "+-",
+                tree_branch: "|- ",
+                tree_corner: "`-- ",
+                tree_vertical: "|  ",
+                meter_fill: "#",
+                meter_empty: "-",
             },
         }
     }
@@ -318,6 +416,14 @@ mod tests {
             Role::Label,
             Role::Elision,
             Role::Chain,
+            Role::Valid,
+            Role::Changed,
+            Role::Unchecked,
+            Role::Invalid,
+            Role::Identity,
+            Role::Secondary,
+            Role::PrimaryName,
+            Role::Heading,
         ] {
             let text = "does not understand 'negatd'";
             assert_eq!(styler.paint(role, text), text);

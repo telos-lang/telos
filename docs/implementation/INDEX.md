@@ -46,6 +46,7 @@
 | [PERF002](perf/PERF002-inline-caches/PROGRAM.md) | PERF | Inline caches | PROPOSED |
 | [PERF003](perf/PERF003-runtime-performance/PROGRAM.md) | PERF | Runtime performance instrumentation | PROPOSED |
 | [CLIT001](clit/CLIT001-repl/PROGRAM.md) | CLIT | REPL | PROPOSED |
+| [CLIT002](CLIT002-artifact-inspection/PROGRAM.md) | CLIT | Artifact inspection and observability (`telos inspect`) | COMPLETE |
 | [RUNT001](runt/RUNT001-runtime-representation/PROGRAM.md) | RUNT | Runtime representation | PROPOSED |
 | [RUNT002](runt/RUNT002-core-runtime/PROGRAM.md) | RUNT | Core runtime records | COMPLETE |
 | [STDL001](stdl/STDL001-numeric-library/PROGRAM.md) | STDL | Numeric library | IN_PROGRESS |

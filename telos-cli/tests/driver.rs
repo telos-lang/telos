@@ -255,7 +255,7 @@ fn authority_and_usage_failures_have_distinct_statuses() {
 
     // Usage: no subcommand arguments, and options the driver does not own.
     assert_eq!(telos(&["compile"]), 2);
-    assert_eq!(telos(&["inspect", "x.telosc", "modules"]), 2);
+    assert_eq!(telos(&["inspect", "x.telosc", "unsupported"]), 2);
 
     // A Universe digest that is not the named file's is refused before compiling.
     let zero_digest = "11".repeat(32);

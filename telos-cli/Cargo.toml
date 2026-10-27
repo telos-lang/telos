@@ -22,6 +22,8 @@ phalcom-modules = { path = "../phalcom-modules" }
 phalcom-compiler-artifact = { path = "../phalcom-compiler-artifact" }
 phalcom-repl = { path = "../phalcom-repl" }
 telos-doc-site = { path = "../telos-doc-site" }
+phalcom-type-meta = { path = "../phalcom-type-meta" }
+serde = { workspace = true }
 serde_json = { workspace = true }
 blake3 = { workspace = true }
 

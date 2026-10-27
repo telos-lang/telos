@@ -250,7 +250,19 @@ pub struct RunArgs {
     pub program_args: Vec<String>,
 }
 
-/// What `telos inspect` shows.
+/// Inspection detail level.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, ValueEnum)]
+pub enum Detail {
+    /// Compact summary with secondary details removed.
+    Compact,
+    /// Standard presentation (default).
+    #[default]
+    Normal,
+    /// Complete internal details (fingerprints, row indices, internal IDs).
+    Full,
+}
+
+/// What `telos inspect` shows (retained for backward compatibility).
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, ValueEnum)]
 pub enum Topic {
     /// Header and section directory.
@@ -280,17 +292,238 @@ pub enum Format {
     Json,
 }
 
+/// Subcommands of `telos inspect`.
+#[derive(Clone, Debug, Subcommand, PartialEq, Eq)]
+pub enum InspectCommand {
+    /// High-level artifact overview (default).
+    Summary,
+    /// Container/header contract.
+    Header,
+    /// Physical section directory.
+    Sections {
+        /// Optional section name to inspect.
+        section: Option<String>,
+    },
+    /// Artifact size attribution.
+    Size {
+        #[arg(long)]
+        section: Option<String>,
+        #[arg(long)]
+        top: Option<usize>,
+        #[arg(long)]
+        owner: Option<String>,
+    },
+    /// Compare artifact compatibility against current toolchain.
+    Compatibility,
+    /// External package/module requirements.
+    Dependencies,
+    /// Check references against explicitly supplied artifacts.
+    Composition {
+        #[arg(long)]
+        universe: Option<PathBuf>,
+        #[arg(long = "with-artifact")]
+        with_artifact: Vec<PathBuf>,
+    },
+    /// Module inventory and topology.
+    Modules {
+        /// Optional module name to inspect.
+        module: Option<String>,
+        #[arg(long)]
+        tree: bool,
+        #[arg(long)]
+        flat: bool,
+        #[arg(long)]
+        external_only: bool,
+        #[arg(long)]
+        with_fingerprints: bool,
+    },
+    /// Import relationships.
+    Imports {
+        /// Optional module to inspect imports for.
+        module: Option<String>,
+    },
+    /// Exported API surface.
+    Exports {
+        #[arg(long)]
+        module: Option<String>,
+        #[arg(long)]
+        kind: Option<String>,
+        #[arg(long)]
+        public_only: bool,
+    },
+    /// Declaration/API browser.
+    Symbols {
+        /// Symbol name or prefix to search for.
+        symbol: String,
+    },
+    /// Incoming/outgoing semantic references.
+    References {
+        /// Semantic identity to inspect references for.
+        identity: String,
+        #[arg(long)]
+        incoming: bool,
+        #[arg(long)]
+        outgoing: bool,
+        #[arg(long)]
+        kind: Option<String>,
+    },
+    /// Search semantic identities across all retained authority.
+    Find {
+        /// Query string.
+        query: String,
+        #[arg(long)]
+        exact: bool,
+        #[arg(long)]
+        kind: Option<String>,
+        #[arg(long)]
+        module: Option<String>,
+        #[arg(long)]
+        limit: Option<usize>,
+    },
+    /// Retained semantic authority overview.
+    Semantic {
+        #[arg(long)]
+        owner: Option<String>,
+    },
+    /// Type graph and type declarations.
+    Types {
+        /// Optional type name to inspect.
+        r#type: Option<String>,
+    },
+    /// Trait/conformance and witness inspection.
+    Conformances {
+        /// Optional type name to inspect conformances for.
+        target: Option<String>,
+        #[arg(long = "trait")]
+        r#trait: Option<String>,
+    },
+    /// Static/class-level semantic authority.
+    Statics {
+        /// Optional type or module target.
+        target: Option<String>,
+    },
+    /// Portable query roots and dependency evidence.
+    Queries {
+        #[arg(long)]
+        owner: Option<String>,
+        #[arg(long)]
+        kind: Option<String>,
+    },
+    /// Explain artifact-level dependency/change impact.
+    Impact {
+        /// Entity identity.
+        entity: String,
+        #[arg(long)]
+        incoming: bool,
+        #[arg(long)]
+        outgoing: bool,
+        #[arg(long)]
+        depth: Option<usize>,
+        #[arg(long)]
+        queries_only: bool,
+    },
+    /// Runtime/reflection metadata.
+    Metadata {
+        #[arg(long)]
+        owner: Option<String>,
+    },
+    /// Telosdoc/documentation authority.
+    Presentation {
+        #[arg(long)]
+        owner: Option<String>,
+        #[arg(long)]
+        undocumented: bool,
+    },
+    /// Source-map coverage and mappings.
+    #[command(name = "source-maps")]
+    SourceMaps {
+        #[arg(long)]
+        callable: Option<String>,
+    },
+    /// Portable executable image.
+    Executable {
+        #[arg(long)]
+        callable: Option<String>,
+    },
+    /// Disassemble one callable or prototype.
+    Disassemble {
+        /// Callable to disassemble.
+        callable: String,
+        #[arg(long)]
+        offsets: bool,
+        #[arg(long)]
+        source: bool,
+        #[arg(long)]
+        constants: bool,
+        #[arg(long)]
+        raw_operands: bool,
+    },
+    /// Executable/semantic call relationships.
+    Callgraph {
+        /// Callable identity.
+        callable: String,
+        #[arg(long)]
+        incoming: bool,
+        #[arg(long)]
+        outgoing: bool,
+        #[arg(long)]
+        depth: Option<usize>,
+        #[arg(long)]
+        semantic: bool,
+        #[arg(long)]
+        executable: bool,
+    },
+    /// Compare two artifacts.
+    Diff {
+        /// The second artifact to compare against.
+        other: PathBuf,
+        #[arg(long)]
+        owner: Option<String>,
+    },
+    /// Compare exported/API surfaces.
+    #[command(name = "api-diff")]
+    ApiDiff {
+        /// The second artifact to compare against.
+        other: PathBuf,
+    },
+    /// Compare artifact size attribution.
+    #[command(name = "size-diff")]
+    SizeDiff {
+        /// The second artifact to compare against.
+        other: PathBuf,
+    },
+    /// Run non-authoritative inspection consistency checks.
+    Check,
+    /// Explain a selected artifact entity in one consolidated view.
+    Explain {
+        /// Semantic identity to explain.
+        identity: String,
+    },
+}
+
 /// Arguments of `telos inspect`.
 #[derive(Debug, Args)]
 pub struct InspectArgs {
     /// The `.telosc` artifact.
     pub artifact: PathBuf,
-    /// What to show.
-    #[arg(value_enum, default_value = "all")]
-    pub topic: Topic,
+    /// Subcommand to execute (defaults to `summary`).
+    #[command(subcommand)]
+    pub command: Option<InspectCommand>,
     /// Output format.
-    #[arg(long, value_enum, default_value = "human")]
+    #[arg(long, value_enum, default_value = "human", global = true)]
     pub format: Format,
+    /// Level of detail.
+    #[arg(long, value_enum, default_value = "normal", global = true)]
+    pub detail: Detail,
+    /// Color override: auto, always, or never.
+    #[arg(long, value_enum, default_value = "auto", global = true)]
+    pub color: ColorMode,
+    /// Plain ASCII rendering without color or Unicode box drawing.
+    #[arg(long, global = true)]
+    pub plain: bool,
+    /// Emit full 64-char hexadecimal digests instead of truncated ones.
+    #[arg(long, global = true)]
+    pub full_digests: bool,
 }
 
 /// Arguments of `telos verify`.

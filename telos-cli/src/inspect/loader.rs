@@ -1,0 +1,139 @@
+//! Lazy, budgeted decoding of `.telosc` container sections for inspection.
+
+use phalcom_compiler_artifact::container::TeloscContainerView;
+use phalcom_compiler_artifact::executable::image::{ExecutableImageLimitsV1, ExecutableImageV1};
+use phalcom_compiler_artifact::limits::ValidationLimits;
+use phalcom_compiler_artifact::metadata::MetadataSectionV1;
+use phalcom_compiler_artifact::module_world_v5::ModuleWorldV5;
+use phalcom_compiler_artifact::presentation::PresentationSectionV1;
+use phalcom_compiler_artifact::query::QueryImageV4;
+use phalcom_compiler_artifact::section::SectionKind;
+use phalcom_compiler_artifact::semantic::world::SemanticWorldV4;
+use phalcom_type_meta::allocation::AllocationBudget;
+use std::cell::OnceCell;
+
+/// Demand-driven section loader for a `.telosc` artifact.
+pub struct ArtifactLoader<'a> {
+    pub bytes: &'a [u8],
+    pub limits: ValidationLimits,
+    pub view: TeloscContainerView<'a>,
+    module_world: OnceCell<Result<ModuleWorldV5, String>>,
+    semantic_world: OnceCell<Result<SemanticWorldV4, String>>,
+    query_image: OnceCell<Result<QueryImageV4, String>>,
+    metadata: OnceCell<Result<MetadataSectionV1, String>>,
+    presentation: OnceCell<Result<PresentationSectionV1, String>>,
+    executable: OnceCell<Result<ExecutableImageV1, String>>,
+}
+
+impl<'a> ArtifactLoader<'a> {
+    /// Creates a new loader around the container in `bytes`.
+    pub fn new(bytes: &'a [u8], limits: ValidationLimits) -> Result<Self, String> {
+        let view = TeloscContainerView::parse(bytes, &limits).map_err(|e| e.to_string())?;
+        Ok(Self {
+            bytes,
+            limits,
+            view,
+            module_world: OnceCell::new(),
+            semantic_world: OnceCell::new(),
+            query_image: OnceCell::new(),
+            metadata: OnceCell::new(),
+            presentation: OnceCell::new(),
+            executable: OnceCell::new(),
+        })
+    }
+
+    /// Returns the decoded [`ModuleWorldV5`] if present in the artifact.
+    pub fn module_world(&self) -> Result<&ModuleWorldV5, &str> {
+        self.module_world
+            .get_or_init(|| {
+                let bytes = self
+                    .view
+                    .get_section(SectionKind::ModuleWorld)
+                    .ok_or_else(|| "ModuleWorld section not present in artifact".to_string())?;
+                let available = usize::try_from(self.limits.max_decoded_section_bytes)
+                    .map_err(|_| "allocation overflow".to_string())?;
+                let mut budget = AllocationBudget::new(available);
+                ModuleWorldV5::decode_any_with_allocation_budget(bytes, &self.limits, &mut budget)
+                    .map_err(|e| e.to_string())
+            })
+            .as_ref()
+            .map_err(|s| s.as_str())
+    }
+
+    /// Returns the decoded [`SemanticWorldV4`] if present in the artifact.
+    pub fn semantic_world(&self) -> Result<&SemanticWorldV4, &str> {
+        self.semantic_world
+            .get_or_init(|| {
+                let bytes = self
+                    .view
+                    .get_section(SectionKind::SemanticWorld)
+                    .ok_or_else(|| "SemanticWorld section not present in artifact".to_string())?;
+                let mut budget = self.limits.max_decoded_section_bytes;
+                SemanticWorldV4::decode_with_budget(bytes, &self.limits, &mut budget).map_err(|e| e.to_string())
+            })
+            .as_ref()
+            .map_err(|s| s.as_str())
+    }
+
+    /// Returns the decoded [`QueryImageV4`] if present in the artifact.
+    pub fn query_image(&self) -> Result<&QueryImageV4, &str> {
+        self.query_image
+            .get_or_init(|| {
+                let bytes = self
+                    .view
+                    .get_section(SectionKind::QueryImage)
+                    .ok_or_else(|| "QueryImage section not present in artifact".to_string())?;
+                let mut budget = self.limits.max_decoded_section_bytes;
+                QueryImageV4::decode_with_budget(bytes, &self.limits, &mut budget).map_err(|e| e.to_string())
+            })
+            .as_ref()
+            .map_err(|s| s.as_str())
+    }
+
+    /// Returns the decoded [`MetadataSectionV1`] if present in the artifact.
+    pub fn metadata(&self) -> Result<&MetadataSectionV1, &str> {
+        self.metadata
+            .get_or_init(|| {
+                let bytes = self
+                    .view
+                    .get_section(SectionKind::Metadata)
+                    .ok_or_else(|| "Metadata section not present in artifact".to_string())?;
+                let mut budget = self.limits.max_decoded_section_bytes;
+                MetadataSectionV1::decode_with_budget(bytes, &self.limits, &mut budget).map_err(|e| e.to_string())
+            })
+            .as_ref()
+            .map_err(|s| s.as_str())
+    }
+
+    /// Returns the decoded [`PresentationSectionV1`] if present in the artifact.
+    pub fn presentation(&self) -> Result<&PresentationSectionV1, &str> {
+        self.presentation
+            .get_or_init(|| {
+                let bytes = self
+                    .view
+                    .get_section(SectionKind::Presentation)
+                    .ok_or_else(|| "Presentation section not present in artifact".to_string())?;
+                let mut allocations = AllocationBudget::new(32 * 1024 * 1024);
+                PresentationSectionV1::decode_with_allocation_budget(bytes, &self.limits, &mut allocations)
+                    .map_err(|e| e.to_string())
+            })
+            .as_ref()
+            .map_err(|s| s.as_str())
+    }
+
+    /// Returns the decoded [`ExecutableImageV1`] if present in the artifact.
+    pub fn executable(&self) -> Result<&ExecutableImageV1, &str> {
+        self.executable
+            .get_or_init(|| {
+                let bytes = self
+                    .view
+                    .get_section(SectionKind::Executable)
+                    .ok_or_else(|| "Executable section not present in artifact".to_string())?;
+                let caps = ExecutableImageLimitsV1::default();
+                let mut budget = AllocationBudget::new(32 * 1024 * 1024);
+                ExecutableImageV1::decode(bytes, &self.limits, &caps, &mut budget).map_err(|e| e.to_string())
+            })
+            .as_ref()
+            .map_err(|s| s.as_str())
+    }
+}

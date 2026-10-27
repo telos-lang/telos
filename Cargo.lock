@@ -1901,6 +1901,8 @@ dependencies = [
  "phalcom-modules",
  "phalcom-repl",
  "phalcom-semantic",
+ "phalcom-type-meta",
+ "serde",
  "serde_json",
  "telos-doc-site",
  "tempfile",
