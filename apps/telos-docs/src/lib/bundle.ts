@@ -39,7 +39,7 @@ function makePackageView(packageBundle: typeof bundle, basePath = ""): PackageVi
     if (!known.has(slug)) known.set(slug, { path: symbol.module, summary: "", body: "" });
   }
   const modules = [...known.values()].sort((a, b) => moduleLabel(a.path).localeCompare(moduleLabel(b.path)));
-  const searchEntries = packageBundle.symbols.flatMap((symbol) => [
+  const searchEntries = packageBundle.symbols.filter((symbol) => symbol.kind !== "metaclass").flatMap((symbol) => [
     { title: symbol.name, kind: symbol.kind, to: symbol.id, detail: `${moduleLabel(symbol.module)}.${symbol.name}`, summary: symbol.summary },
     ...symbol.members.map((member) => ({
       title: member.name,
@@ -71,7 +71,7 @@ export function href(view: PackageView, suffix = "/"): string {
 
 function symbolsIn(view: PackageView, path: readonly string[]): ApiSymbol[] {
   const slug = moduleSlug(path);
-  return view.bundle.symbols.filter((symbol) => moduleSlug(symbol.module) === slug).sort((a, b) => a.name.localeCompare(b.name));
+  return view.bundle.symbols.filter((symbol) => symbol.kind !== "metaclass" && moduleSlug(symbol.module) === slug).sort((a, b) => a.name.localeCompare(b.name));
 }
 
 function moduleIn(view: PackageView, slug: string): ApiModule | undefined {

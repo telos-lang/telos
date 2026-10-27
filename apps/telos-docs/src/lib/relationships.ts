@@ -5,7 +5,7 @@ export const STRIP_COLLAPSE_AFTER = 5;
 
 /** One row of a class page's relationship strip. */
 export interface StripRow {
-  label: "Conforms to" | "Metaclass" | "Hierarchy";
+  label: "Conforms to" | "Metaclass" | "Instance class" | "Hierarchy";
   /** Doc ids rendered as references; a plain-text row has none. */
   ids: string[];
   /** Plain text for rows that are not references. */
@@ -32,7 +32,9 @@ export function ancestorChain(symbol: ApiSymbol, get: (id: string) => ApiSymbol 
 export function stripRows(symbol: ApiSymbol, get: (id: string) => ApiSymbol | undefined): StripRow[] {
   const rows: StripRow[] = [];
   if (symbol.conformances.length > 0) rows.push({ label: "Conforms to", ids: [...symbol.conformances] });
-  if (symbol.metaclass) rows.push({ label: "Metaclass", ids: [], text: `${symbol.name} class` });
+  if (symbol.metaclass) rows.push({ label: "Metaclass", ids: [symbol.metaclass] });
+  // A metaclass page names the class it is the class object of; its id is the class's plus `:class`.
+  if (symbol.kind === "metaclass") rows.push({ label: "Instance class", ids: [symbol.id.replace(/:class$/, "")] });
   const chain = ancestorChain(symbol, get);
   if (chain.length > 1) rows.push({ label: "Hierarchy", ids: chain });
   return rows;

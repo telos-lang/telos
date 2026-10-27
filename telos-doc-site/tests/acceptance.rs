@@ -1452,6 +1452,93 @@ fn bundle_projects_rich_compiler_api_surface() {
     assert_eq!(relationships[1]["target"], "core.Object");
 }
 
+/// A class `Base` with one instance and one class-side method, its metaclass, and lattice edges.
+fn metaclass_section() -> PresentationSectionV1 {
+    let method = |selector: &str, side: StableDispatchSide, dispatch: PortableDocMemberSideV1, anchor: &str| PortableApiMember {
+        id: PortableApiTargetV1::Callable(StableCallableRef {
+            owner: StableCallableOwnerRef::Declaration(declaration(&["m"], &["Base"])),
+            side,
+            selector: selector.into(),
+        }),
+        anchor: anchor.into(),
+        name: selector.into(),
+        kind: PortableApiMemberKindV1::Method,
+        dispatch_side: Some(dispatch),
+        mutability: None,
+        parent: None,
+        signature_id: None,
+        type_provenance: None,
+        deprecated: None,
+        flags: PortableApiMemberFlagsV1::default(),
+        summary: None,
+        body_markdown: None,
+    };
+    let base = PortableApiSymbol {
+        members: vec![
+            method("make", StableDispatchSide::Class, PortableDocMemberSideV1::Class, "make:class"),
+            method("size", StableDispatchSide::Instance, PortableDocMemberSideV1::Instance, "size:instance"),
+        ]
+        .into_boxed_slice(),
+        ..class_symbol("m", "Base")
+    };
+    let metaclass = PortableApiSymbol {
+        id: "m.Base:class".into(),
+        name: "Base class".into(),
+        kind: PortableApiSymbolKind::Metaclass,
+        ..class_symbol("m", "Base")
+    };
+    let any = PortableApiTargetV1::Foundation(phalcom_compiler_artifact::presentation::PortableApiFoundationV1::Any);
+    let never = PortableApiTargetV1::Foundation(phalcom_compiler_artifact::presentation::PortableApiFoundationV1::Never);
+    let relationships = vec![
+        edge(target(&["m"], &["Base"]), PortableApiTargetV1::Metaclass(declaration(&["m"], &["Base"])), PortableApiRelationshipKind::MetaclassOf),
+        edge(target(&["m"], &["Base"]), any.clone(), PortableApiRelationshipKind::Subtypes),
+        edge(never.clone(), target(&["m"], &["Base"]), PortableApiRelationshipKind::Subtypes),
+    ];
+    PresentationSectionV1::with_api_surface(
+        DocumentationRetentionV1::All,
+        Coverage { documented_symbols: 0, total_symbols: 2 },
+        Vec::new(),
+        vec![base, metaclass],
+        Vec::new(),
+        relationships,
+        Vec::new(),
+    )
+}
+
+#[test]
+fn bundle_metaclass_page_takes_the_class_side_members_and_keeps_their_ids() {
+    // AT-GRAPH-7, bundle half: the metaclass page lists exactly the class-side members, with the
+    // instance class's doc ids; the class page keeps both sides.
+    let bundle = bundle_of_surface(&metaclass_section(), "m");
+    let symbols = bundle["symbols"].as_array().unwrap();
+    let find = |id: &str| symbols.iter().find(|s| s["id"] == id).unwrap_or_else(|| panic!("no symbol {id}"));
+    let meta = find("m.Base:class");
+    assert_eq!(meta["kind"], "metaclass");
+    let ids: Vec<&str> = meta["members"].as_array().unwrap().iter().map(|m| m["id"].as_str().unwrap()).collect();
+    assert_eq!(ids, ["m.Base#make:class"]);
+    assert_eq!(find("m.Base")["members"].as_array().unwrap().len(), 2);
+    assert_eq!(find("m.Base")["metaclass"], "m.Base:class");
+}
+
+#[test]
+fn bundle_graph_flags_the_lattice_and_keeps_dynamic_outside() {
+    // AT-GRAPH-4: `Any` is top, `Never` bottom, `Dynamic` outside with no lattice edge.
+    let bundle = bundle_of_surface(&metaclass_section(), "m");
+    let graph = &bundle["graph"];
+    let node = |id: &str| graph["nodes"].as_array().unwrap().iter().find(|n| n["id"] == id).unwrap_or_else(|| panic!("no node {id}")).clone();
+    assert_eq!(node("foundation::Any")["lattice"], "top");
+    assert_eq!(node("foundation::Never")["lattice"], "bottom");
+    assert_eq!(node("foundation::Dynamic")["lattice"], "outside");
+    assert_eq!(node("m.Base")["lattice"], "inside");
+    assert_eq!(node("m.Base")["counts"], serde_json::json!({ "classMethods": 1, "instanceMethods": 1 }));
+    assert_eq!(node("m.Base:class")["counts"], serde_json::json!({ "classMethods": 1 }));
+    let edges = graph["edges"].as_array().unwrap();
+    assert!(edges.iter().any(|e| e["source"] == "m.Base" && e["target"] == "foundation::Any" && e["kind"] == "subtypes"));
+    assert!(edges.iter().any(|e| e["source"] == "foundation::Never" && e["target"] == "m.Base" && e["kind"] == "subtypes"));
+    assert!(edges.iter().all(|e| e["source"] != "foundation::Dynamic" && e["target"] != "foundation::Dynamic"));
+    assert_eq!(graph["modes"], serde_json::json!(["object", "lattice", "traits", "combined"]));
+}
+
 // ---- ARTF004.C1.P2.T3: search UI -------------------------------------------
 
 #[test]

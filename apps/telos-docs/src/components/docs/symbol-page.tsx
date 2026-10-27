@@ -41,7 +41,10 @@ function Refs({ ids, links, separator = ", " }: { ids: readonly string[]; links:
 }
 
 /** The last segment of a doc id: `collections.iteration.Iterator` is shown as `Iterator`. */
-const shortName = (id: string) => id.split("::").pop()!.split("#")[0]!.split(".").pop()!;
+const shortName = (id: string) => {
+  const name = id.split("::").pop()!.split("#")[0]!;
+  return name.endsWith(":class") ? `${name.slice(0, -":class".length).split(".").pop()!} class` : name.split(".").pop()!;
+};
 
 /** Conformances, metaclass and ancestry of a class, as a quiet definition list (spec 05 §3.2). */
 function RelationshipStrip({ symbol, links }: { symbol: ApiSymbol; links: SymbolPageLinks }) {

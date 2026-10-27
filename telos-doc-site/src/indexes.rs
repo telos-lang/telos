@@ -29,7 +29,7 @@ pub fn derive_indexes(relationships: &[PortableApiRelationship], ids: &DocIds) -
     for relationship in relationships {
         let (Some(source), Some(target)) = (ids.of(&relationship.source), ids.of(&relationship.target)) else { continue };
         match (relationship.kind, &relationship.source, &relationship.target) {
-            (PortableApiRelationshipKind::Inherits, PortableApiTargetV1::Declaration(_), PortableApiTargetV1::Declaration(_)) => {
+            (PortableApiRelationshipKind::Inherits, PortableApiTargetV1::Declaration(_) | PortableApiTargetV1::Metaclass(_), PortableApiTargetV1::Declaration(_) | PortableApiTargetV1::Metaclass(_)) => {
                 indexes.subclasses.entry(target.clone()).or_default().insert(source.clone());
                 indexes.superclass.insert(source, target);
             }

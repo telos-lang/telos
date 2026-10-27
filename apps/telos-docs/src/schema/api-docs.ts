@@ -56,6 +56,9 @@ export const relationshipSchema = z.object({
     "requires",
     "implements",
     "overrides",
+    "metaclassOf",
+    "instanceOf",
+    "subtypes",
   ]),
 });
 
@@ -65,7 +68,7 @@ export const symbolSchema = z.object({
   module: z.array(z.string()),
   name: z.string().min(1),
   /** Canonical declaration forms and kinds. */
-  kind: z.enum(["declaration", "class", "trait", "data", "enum", "alias", "function", "constant", "typeAlias", "module", "property", "method"]),
+  kind: z.enum(["declaration", "class", "metaclass", "trait", "data", "enum", "alias", "function", "constant", "typeAlias", "module", "property", "method"]),
   typeParams: z.array(z.string()).default([]),
   signature: z.array(spanSchema),
   summary: z.string().default(""),
@@ -137,6 +140,36 @@ export const searchDocumentSchema = z.object({
   tokens: z.array(z.string()),
 });
 
+/** One node of the explorer graph; counts and headline are precomputed so the client needs no symbol lookups. */
+export const graphNodeSchema = z.object({
+  id: z.string().min(1),
+  kind: z.enum(referenceKinds),
+  displayName: z.string(),
+  qualifiedName: z.string(),
+  module: z.array(z.string()).default([]),
+  package: z.string(),
+  counts: z
+    .object({
+      storage: z.number(),
+      instanceMethods: z.number(),
+      classMethods: z.number(),
+      components: z.number(),
+      variants: z.number(),
+      requirements: z.number(),
+    })
+    .partial()
+    .optional(),
+  headline: z.string().optional(),
+  /** Published by the compiler; the renderer never decides lattice position. */
+  lattice: z.enum(["top", "bottom", "inside", "outside"]).optional(),
+});
+
+export const graphSchema = z.object({
+  nodes: z.array(graphNodeSchema),
+  edges: z.array(relationshipSchema),
+  modes: z.array(z.enum(["object", "lattice", "traits", "combined"])),
+});
+
 export const apiDocBundleSchema = z.object({
   schema: z.number().int(),
   package: z.object({
@@ -149,6 +182,7 @@ export const apiDocBundleSchema = z.object({
   modules: z.array(moduleSchema),
   symbols: z.array(symbolSchema),
   relationships: z.array(relationshipSchema).default([]),
+  graph: graphSchema.optional(),
   referenceIndex: z.array(referenceSchema).default([]),
   searchDocuments: z.array(searchDocumentSchema).default([]),
 });
@@ -157,6 +191,8 @@ export type Reference = z.infer<typeof referenceSchema>;
 export type SearchDocument = z.infer<typeof searchDocumentSchema>;
 export type Span = z.infer<typeof spanSchema>;
 export type Member = z.infer<typeof memberSchema>;
+export type Graph = z.infer<typeof graphSchema>;
+export type GraphNode = z.infer<typeof graphNodeSchema>;
 export type Relationship = z.infer<typeof relationshipSchema>;
 export type ApiSymbol = z.infer<typeof symbolSchema>;
 export type ApiModule = z.infer<typeof moduleSchema>;

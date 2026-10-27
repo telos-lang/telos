@@ -31,7 +31,7 @@ export function buildTree(modules: readonly ApiModule[], symbols: readonly ApiSy
     return node;
   };
   for (const module of modules) ensure(module.path, true);
-  for (const symbol of symbols) ensure(symbol.module, true).symbols.push({ id: symbol.id, name: symbol.name, kind: symbol.kind });
+  for (const symbol of symbols.filter((candidate) => candidate.kind !== "metaclass")) ensure(symbol.module, true).symbols.push({ id: symbol.id, name: symbol.name, kind: symbol.kind });
   const sort = (list: TreeNode[]) => {
     list.sort((a, b) => a.name.localeCompare(b.name));
     for (const node of list) {

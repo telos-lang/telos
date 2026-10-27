@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { parseBundle } from "../src/schema/api-docs.ts";
 import { ancestorChain, stripRows } from "../src/lib/relationships.ts";
+import { buildTree } from "../src/lib/module-tree.ts";
 
 const small = JSON.parse(readFileSync(new URL("../fixtures/small/api-docs.json", import.meta.url), "utf8"));
 const symbol = (id: string, extra: Record<string, unknown> = {}) => parseBundle({ ...small, symbols: [{ ...small.symbols[0], id, name: id, members: [], ...extra }] }).symbols[0]!;
@@ -29,7 +30,32 @@ test("strip rows appear only when nonempty", () => {
   assert.deepEqual(stripRows(symbol("Plain"), () => undefined), []);
   const rows = stripRows(symbol("C", { superclass: "Object", conformances: ["T"], metaclass: "C:class" }), () => undefined);
   assert.deepEqual(rows.map((row) => row.label), ["Conforms to", "Metaclass", "Hierarchy"]);
-  assert.equal(rows[1]?.text, "C class");
+  assert.deepEqual(rows[1]?.ids, ["C:class"]);
+});
+
+test("a metaclass page names its instance class and its metaclass ancestry (AT-GRAPH-7, UI half)", () => {
+  const meta = symbol("m.C:class", { kind: "metaclass", superclass: "m.B:class" });
+  const parent = symbol("m.B:class", { kind: "metaclass" });
+  const table = new Map([meta, parent].map((s) => [s.id, s]));
+  const rows = stripRows(meta, (id) => table.get(id));
+  assert.deepEqual(rows.map((row) => [row.label, row.ids]), [["Instance class", ["m.C"]], ["Hierarchy", ["m.B:class", "m.C:class"]]]);
+});
+
+test("metaclass pages stay out of module listings and the module tree", () => {
+  const bundle = parseBundle({ ...small, modules: [], symbols: [{ ...small.symbols[0], id: "m.C", module: ["m"], members: [] }, { ...small.symbols[0], id: "m.C:class", name: "C class", kind: "metaclass", module: ["m"], members: [] }] });
+  assert.deepEqual(buildTree(bundle.modules, bundle.symbols)[0]!.symbols.map((s) => s.id), ["m.C"]);
+});
+
+test("the graph section parses with lattice flags and the new relationship kinds", () => {
+  const graph = {
+    nodes: [
+      { id: "foundation::Any", kind: "foundation", displayName: "Any", qualifiedName: "Any", package: "builtin", lattice: "top" },
+      { id: "m.C", kind: "class", displayName: "C", qualifiedName: "m.C", module: ["m"], package: "p", counts: { classMethods: 1 }, headline: "is Object", lattice: "inside" },
+    ],
+    edges: [{ source: "m.C", target: "foundation::Any", kind: "subtypes" }],
+    modes: ["object", "lattice"],
+  };
+  assert.equal(parseBundle({ ...small, graph }).graph?.nodes[0]?.lattice, "top");
 });
 
 test("AT-CLASS-2: no page text contains `Extends:`", () => {

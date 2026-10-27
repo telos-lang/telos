@@ -20,7 +20,7 @@ use crate::model::{Entry, PageModel, SiteModel};
 use crate::page::strip_summary;
 use crate::placement::{MemberGroup, PageKey, Section};
 use phalcom_compiler_artifact::presentation::{
-    PortableApiDeclarationShapeV1, PortableApiMemberKindV1, PortableApiReferenceKindV1, PortableApiReferenceV1, PortableApiRelationshipKind, PortableApiSignature,
+    PortableApiFoundationV1, PortableApiDeclarationShapeV1, PortableApiMember, PortableApiMemberKindV1, PortableApiReferenceKindV1, PortableApiReferenceV1, PortableApiRelationshipKind, PortableApiSignature,
     PortableApiSignatureElementV1, PortableApiSymbol, PortableApiSymbolKind, PortableApiTargetV1, PortableApiTokenRoleV1, PresentationSectionV1, PortableDocDirectiveV1,
     PortableDocMemberSideV1, PortableDocReferenceV1, PortableDocumentationOwnerV1, PortableDocumentationRecordV1,
 };
@@ -278,11 +278,12 @@ fn target_symbol_id(target: &PortableApiTargetV1) -> Option<String> {
         PortableApiTargetV1::Declaration(decl) | PortableApiTargetV1::Metaclass(decl) => {
             let module = decl.module.path.join(".");
             let path = decl.path.join(".");
-            Some(match (module.is_empty(), path.is_empty()) {
+            let id = match (module.is_empty(), path.is_empty()) {
                 (true, _) => path,
                 (false, true) => module,
                 (false, false) => format!("{module}.{path}"),
-            })
+            };
+            Some(if matches!(target, PortableApiTargetV1::Metaclass(_)) { format!("{id}:class") } else { id })
         }
         _ => None,
     }
@@ -424,7 +425,7 @@ fn body_without_summary<'a>(body: Option<&'a str>, summary: Option<&str>) -> &'a
 /// search vocabulary equals link vocabulary.
 fn search_documents(section: &PresentationSectionV1, signatures: &BTreeMap<&str, &PortableApiSignature>) -> Vec<Value> {
     let mut documents: BTreeMap<String, Value> = BTreeMap::new();
-    for symbol in section.symbols.iter().filter(|s| s.kind != PortableApiSymbolKind::Module && s.kind != PortableApiSymbolKind::Metaclass) {
+    for symbol in section.symbols.iter().filter(|s| s.kind != PortableApiSymbolKind::Module) {
         let mut tokens: BTreeSet<&str> = BTreeSet::new();
         tokens.insert(symbol.name.as_ref());
         tokens.extend(symbol.members.iter().map(|member| member.name.as_ref()));
@@ -453,7 +454,8 @@ fn search_documents(section: &PresentationSectionV1, signatures: &BTreeMap<&str,
         document.insert("tokens".into(), json!(tokens));
         documents.insert(symbol.id.to_string(), Value::Object(document));
 
-        for member in symbol.members.iter() {
+        // A metaclass page re-homes members whose identity stays with the instance class.
+        for member in symbol.members.iter().filter(|_| symbol.kind != PortableApiSymbolKind::Metaclass) {
             let id = format!("{}#{}", symbol.id, member.anchor);
             let (_, kind) = member_group_and_kind_api(member.kind);
             let mut document = Map::new();
@@ -476,7 +478,8 @@ fn search_documents(section: &PresentationSectionV1, signatures: &BTreeMap<&str,
 fn symbol_kind_name(symbol: &PortableApiSymbol) -> &'static str {
     match symbol.kind {
         PortableApiSymbolKind::Module => "module",
-        PortableApiSymbolKind::Class | PortableApiSymbolKind::Metaclass => "class",
+        PortableApiSymbolKind::Class => "class",
+        PortableApiSymbolKind::Metaclass => "metaclass",
         PortableApiSymbolKind::Trait => "trait",
         PortableApiSymbolKind::Data if matches!(symbol.shape, PortableApiDeclarationShapeV1::DataSum) => "enum",
         PortableApiSymbolKind::Data => "data",
@@ -502,7 +505,7 @@ fn member_group_and_kind_api(kind: PortableApiMemberKindV1) -> (&'static str, &'
     }
 }
 
-/// The wire name of a relationship kind, or none when the bundle schema has no such edge yet.
+/// The wire name of a relationship kind, or none when the bundle schema has no such edge.
 fn relationship_kind_name(kind: PortableApiRelationshipKind) -> Option<&'static str> {
     Some(match kind {
         PortableApiRelationshipKind::Contains => "contains",
@@ -512,8 +515,110 @@ fn relationship_kind_name(kind: PortableApiRelationshipKind) -> Option<&'static 
         PortableApiRelationshipKind::Requires => "requires",
         PortableApiRelationshipKind::Implements => "implements",
         PortableApiRelationshipKind::Overrides => "overrides",
-        PortableApiRelationshipKind::MetaclassOf | PortableApiRelationshipKind::InstanceOf | PortableApiRelationshipKind::Subtypes => return None,
+        PortableApiRelationshipKind::MetaclassOf => "metaclassOf",
+        PortableApiRelationshipKind::InstanceOf => "instanceOf",
+        PortableApiRelationshipKind::Subtypes => "subtypes",
     })
+}
+
+/// One member of a symbol page, owned by `owner` (the id its doc id is built from).
+fn member_value(owner: &str, m: &PortableApiMember, spans: &dyn Fn(Option<&str>, &str) -> Value) -> Value {
+    let (group, kind) = member_group_and_kind_api(m.kind);
+    let mut m_obj = Map::new();
+    m_obj.insert("id".into(), json!(format!("{owner}#{}", m.anchor)));
+    m_obj.insert("anchor".into(), json!(m.anchor.as_ref()));
+    m_obj.insert("group".into(), json!(group));
+    m_obj.insert("kind".into(), json!(kind));
+    if let Some(side) = m.dispatch_side {
+        m_obj.insert("side".into(), json!(if side == PortableDocMemberSideV1::Class { "class" } else { "instance" }));
+    }
+    m_obj.insert("name".into(), json!(m.name.as_ref()));
+    m_obj.insert("signature".into(), spans(m.signature_id.as_deref(), &m.name));
+    m_obj.insert("summary".into(), json!(m.summary.as_deref().unwrap_or_default()));
+    m_obj.insert("body".into(), json!(body_without_summary(m.body_markdown.as_deref(), m.summary.as_deref())));
+    if let Some(deprecated) = &m.deprecated {
+        m_obj.insert("deprecated".into(), json!(deprecated.as_ref()));
+    }
+    m_obj.insert("params".into(), json!([]));
+    Value::Object(m_obj)
+}
+
+/// The nonzero member counts of a graph node (spec 04 §7). `requirements` are a trait's methods.
+fn member_counts(is_trait: bool, members: &[&PortableApiMember]) -> Map<String, Value> {
+    let mut counts: BTreeMap<&str, u64> = BTreeMap::new();
+    for m in members {
+        let side_is_class = m.dispatch_side == Some(PortableDocMemberSideV1::Class);
+        let key = match m.kind {
+            PortableApiMemberKindV1::InstanceField | PortableApiMemberKindV1::ClassField => "storage",
+            PortableApiMemberKindV1::DataComponent => "components",
+            PortableApiMemberKindV1::Variant => "variants",
+            PortableApiMemberKindV1::Method | PortableApiMemberKindV1::Operator if is_trait && !side_is_class => "requirements",
+            PortableApiMemberKindV1::Method | PortableApiMemberKindV1::Operator if side_is_class => "classMethods",
+            PortableApiMemberKindV1::Method | PortableApiMemberKindV1::Operator => "instanceMethods",
+            _ => continue,
+        };
+        *counts.entry(key).or_default() += 1;
+    }
+    counts.into_iter().map(|(key, count)| (key.to_owned(), json!(count))).collect()
+}
+
+/// The explorer graph (spec 04 §7): the finite declared-and-foundational universe with the edges
+/// between its nodes. `lattice` is what the compiler published; the renderer never decides it.
+fn graph(input: &SiteInput<'_>, ids: &DocIds, resolvable: &BTreeSet<&str>, derived: &Indexes, counts: &BTreeMap<String, Map<String, Value>>, edges: &[Value]) -> Value {
+    let section = &input.section;
+    let mut nodes: BTreeMap<String, Value> = BTreeMap::new();
+    for symbol in section.symbols.iter().filter(|s| resolvable.contains(s.id.as_ref())) {
+        let (kind, lattice, headline) = match (symbol.kind, &symbol.shape) {
+            (PortableApiSymbolKind::Class, _) => ("class", Some("inside"), derived.superclass.get(symbol.id.as_ref()).map(|id| format!("is {}", short_id(id)))),
+            (PortableApiSymbolKind::Metaclass, _) => ("metaclass", None, derived.superclass.get(symbol.id.as_ref()).map(|id| format!("is {}", short_id(id)))),
+            (PortableApiSymbolKind::Trait, _) => ("trait", Some("inside"), Some("trait".to_owned())),
+            (PortableApiSymbolKind::Data, PortableApiDeclarationShapeV1::DataSum) => ("data", Some("inside"), Some("data · sum".to_owned())),
+            (PortableApiSymbolKind::Data, _) => ("data", Some("inside"), Some("data · product".to_owned())),
+            (PortableApiSymbolKind::TypeAlias, _) => ("alias", None, Some("type alias".to_owned())),
+            _ => continue,
+        };
+        let mut node = Map::new();
+        node.insert("id".into(), json!(symbol.id.as_ref()));
+        node.insert("kind".into(), json!(kind));
+        node.insert("displayName".into(), json!(symbol.name.as_ref()));
+        node.insert("qualifiedName".into(), json!(symbol.id.as_ref()));
+        node.insert("module".into(), json!(symbol.module.iter().map(|part| part.as_ref()).collect::<Vec<&str>>()));
+        node.insert("package".into(), json!(input.package.name));
+        if let Some(counts) = counts.get(symbol.id.as_ref()).filter(|counts| !counts.is_empty()) {
+            node.insert("counts".into(), Value::Object(counts.clone()));
+        }
+        if let Some(headline) = headline {
+            node.insert("headline".into(), json!(headline));
+        }
+        if let Some(lattice) = lattice {
+            node.insert("lattice".into(), json!(lattice));
+        }
+        nodes.insert(symbol.id.to_string(), Value::Object(node));
+    }
+    let has_lattice = section.relationships.iter().any(|rel| rel.kind == PortableApiRelationshipKind::Subtypes);
+    if has_lattice {
+        for (foundation, name, lattice) in [
+            (PortableApiFoundationV1::Any, "Any", "top"),
+            (PortableApiFoundationV1::Never, "Never", "bottom"),
+            (PortableApiFoundationV1::Dynamic, "Dynamic", "outside"),
+        ] {
+            let Some(id) = ids.of(&PortableApiTargetV1::Foundation(foundation)) else { continue };
+            nodes.insert(
+                id.clone(),
+                json!({ "id": id, "kind": "foundation", "displayName": name, "qualifiedName": name, "module": [], "package": "builtin", "lattice": lattice }),
+            );
+        }
+    }
+    const GRAPH_KINDS: [&str; 6] = ["inherits", "conformsTo", "refines", "metaclassOf", "instanceOf", "subtypes"];
+    let edges: Vec<&Value> = edges
+        .iter()
+        .filter(|edge| {
+            GRAPH_KINDS.contains(&edge["kind"].as_str().unwrap_or_default())
+                && nodes.contains_key(edge["source"].as_str().unwrap_or_default())
+                && nodes.contains_key(edge["target"].as_str().unwrap_or_default())
+        })
+        .collect();
+    json!({ "nodes": nodes.into_values().collect::<Vec<_>>(), "edges": edges, "modes": ["object", "lattice", "traits", "combined"] })
 }
 
 fn generate_bundle_from_api_surface(input: &SiteInput<'_>) -> Result<Bundle, SiteError> {
@@ -523,7 +628,7 @@ fn generate_bundle_from_api_surface(input: &SiteInput<'_>) -> Result<Bundle, Sit
     let resolvable: BTreeSet<&str> = section
         .symbols
         .iter()
-        .filter(|s| s.kind != PortableApiSymbolKind::Module && s.kind != PortableApiSymbolKind::Metaclass)
+        .filter(|s| s.kind != PortableApiSymbolKind::Module)
         .map(|s| s.id.as_ref())
         .collect();
     let local_project = section.relationships.iter().find_map(|rel| match &rel.source {
@@ -555,14 +660,14 @@ fn generate_bundle_from_api_surface(input: &SiteInput<'_>) -> Result<Bundle, Sit
 
     // Only edges between published declarations reach the bundle; member-level edges stay in the
     // artifact.
+    let endpoint = |target: &PortableApiTargetV1| match target {
+        PortableApiTargetV1::Declaration(_) | PortableApiTargetV1::Metaclass(_) => target_symbol_id(target).filter(|id| resolvable.contains(id.as_str())),
+        PortableApiTargetV1::Foundation(_) => ids.of(target),
+        _ => None,
+    };
     let mut edges: Vec<(String, String, PortableApiRelationshipKind)> = Vec::new();
     for rel in &section.relationships {
-        if let (Some(source), Some(target)) = (target_symbol_id(&rel.source), target_symbol_id(&rel.target))
-            && resolvable.contains(source.as_str())
-            && resolvable.contains(target.as_str())
-            && matches!(rel.source, PortableApiTargetV1::Declaration(_))
-            && matches!(rel.target, PortableApiTargetV1::Declaration(_))
-        {
+        if let (Some(source), Some(target)) = (endpoint(&rel.source), endpoint(&rel.target)) {
             edges.push((source, target, rel.kind));
         }
     }
@@ -582,15 +687,13 @@ fn generate_bundle_from_api_surface(input: &SiteInput<'_>) -> Result<Bundle, Sit
     let derived = derive_indexes(&section.relationships, &ids);
     let sorted = |map: &BTreeMap<String, BTreeSet<String>>, id: &str| map.get(id).map(|set| set.iter().cloned().collect::<Vec<_>>()).unwrap_or_default();
 
+    let classes: BTreeMap<&str, &PortableApiSymbol> = section.symbols.iter().map(|s| (s.id.as_ref(), s)).collect();
+    let mut counts_by_symbol: BTreeMap<String, Map<String, Value>> = BTreeMap::new();
     let summaries: BTreeMap<&str, &str> = section.symbols.iter().filter_map(|s| s.summary.as_deref().map(|summary| (s.id.as_ref(), summary))).collect();
     let mut modules = Vec::new();
     let mut symbols: BTreeMap<String, Value> = BTreeMap::new();
 
     for sym in &section.symbols {
-        // Metaclass pages are materialised from the instance class's class-side members (task D4).
-        if sym.kind == PortableApiSymbolKind::Metaclass {
-            continue;
-        }
         if sym.kind == PortableApiSymbolKind::Module {
             let path_vec: Vec<&str> = sym.module.iter().map(|s| s.as_ref()).collect();
             modules.push(json!({
@@ -603,33 +706,17 @@ fn generate_bundle_from_api_surface(input: &SiteInput<'_>) -> Result<Bundle, Sit
 
         let sig_val = spans(sym.signature_id.as_deref(), &sym.name);
 
-        let mut sorted_members: Vec<_> = sym.members.iter().collect();
+        // A metaclass page lists the instance class's class-side members under their own ids.
+        let (member_owner, mut sorted_members): (&str, Vec<&PortableApiMember>) = if sym.kind == PortableApiSymbolKind::Metaclass {
+            let instance = sym.id.strip_suffix(":class").unwrap_or(&sym.id);
+            let members = classes.get(instance).map(|class| class.members.iter().filter(|m| m.dispatch_side == Some(PortableDocMemberSideV1::Class)).collect()).unwrap_or_default();
+            (instance, members)
+        } else {
+            (sym.id.as_ref(), sym.members.iter().collect())
+        };
         sorted_members.sort_by(|a, b| a.anchor.cmp(&b.anchor));
-        let mut members_val = Vec::new();
-        for m in sorted_members {
-            let (group, kind) = member_group_and_kind_api(m.kind);
-            let side_str = m.dispatch_side.map(|s| match s {
-                PortableDocMemberSideV1::Instance => "instance",
-                PortableDocMemberSideV1::Class => "class",
-            });
-            let mut m_obj = Map::new();
-            m_obj.insert("id".into(), json!(format!("{}#{}", sym.id, m.anchor)));
-            m_obj.insert("anchor".into(), json!(m.anchor.as_ref()));
-            m_obj.insert("group".into(), json!(group));
-            m_obj.insert("kind".into(), json!(kind));
-            if let Some(side) = side_str {
-                m_obj.insert("side".into(), json!(side));
-            }
-            m_obj.insert("name".into(), json!(m.name.as_ref()));
-            m_obj.insert("signature".into(), spans(m.signature_id.as_deref(), &m.name));
-            m_obj.insert("summary".into(), json!(m.summary.as_deref().unwrap_or_default()));
-            m_obj.insert("body".into(), json!(body_without_summary(m.body_markdown.as_deref(), m.summary.as_deref())));
-            if let Some(deprecated) = &m.deprecated {
-                m_obj.insert("deprecated".into(), json!(deprecated.as_ref()));
-            }
-            m_obj.insert("params".into(), json!([]));
-            members_val.push(Value::Object(m_obj));
-        }
+        counts_by_symbol.insert(sym.id.to_string(), member_counts(sym.kind == PortableApiSymbolKind::Trait, &sorted_members));
+        let members_val: Vec<Value> = sorted_members.into_iter().map(|m| member_value(member_owner, m, &spans)).collect();
 
         let id = sym.id.as_ref();
         let mut sym_obj = Map::new();
@@ -669,6 +756,7 @@ fn generate_bundle_from_api_surface(input: &SiteInput<'_>) -> Result<Bundle, Sit
         },
         "modules": modules,
         "symbols": symbols.into_values().collect::<Vec<_>>(),
+        "graph": graph(input, &ids, &resolvable, &derived, &counts_by_symbol, &all_rels),
         "relationships": all_rels,
         "referenceIndex": reference_index(section, &ids, &resolvable, &summaries, &compact, &derived),
         "searchDocuments": search_documents(section, &signatures_by_id),
