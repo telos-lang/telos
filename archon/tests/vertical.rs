@@ -4,6 +4,7 @@
 //! No package here has a `Archon.toml`; the compiler is only ever given the
 //! plan Archon builds.
 
+use archon::build::ProjectGraph;
 use phalcom_compiler_artifact::limits::ValidationLimits;
 use phalcom_core::modules::canonical_artifact::{build_full_universe_telosc, write_full_universe_telosc};
 use phalcom_core::modules::canonical_universe::canonical_universe_program;
@@ -88,6 +89,22 @@ fn standalone_app(root: &Path) -> PathBuf {
     write(root, "solo/src/package.ph", "expose .main\n");
     write(root, "solo/src/main.ph", "System.print(\"solo ran\")\n");
     root.join("solo/Archon.toml")
+}
+
+#[test]
+fn ordinary_package_named_universe_loads_in_archon() {
+    let scratch = tempfile::tempdir().expect("scratch");
+    let manifest = scratch.path().join("universe/Archon.toml");
+    write(
+        scratch.path(),
+        "universe/Archon.toml",
+        "[package]\nname = \"universe\"\nnamespace = \"example_universe\"\nversion = \"0.2.0\"\n\n[lib]\n",
+    );
+
+    let graph = ProjectGraph::load(&manifest).expect("ordinary package name is accepted");
+    let root = &graph.nodes[graph.root()];
+    assert_eq!(root.manifest.package.name.as_str(), "universe");
+    assert_eq!(root.manifest.package.namespace.as_str(), "example_universe");
 }
 
 #[test]

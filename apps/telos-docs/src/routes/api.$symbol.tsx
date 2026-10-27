@@ -1,6 +1,10 @@
 import { Link, createFileRoute, notFound } from "@tanstack/react-router";
 import { ApiSignature } from "~/components/docs/api-signature";
+import { ApiRelationships } from "~/components/docs/api-relationships";
 import { DocumentationBody } from "~/components/docs/documentation-body";
+import { DocumentationDirectives } from "~/components/docs/documentation-directives";
+import { DocumentationExamples } from "~/components/docs/documentation-examples";
+import { DocumentationReferences } from "~/components/docs/documentation-references";
 import { MemberList, memberSections } from "~/components/docs/member-list";
 import { PageToc, type TocItem } from "~/components/docs/page-toc";
 import { SymbolKind } from "~/components/docs/symbol-kind";
@@ -39,100 +43,26 @@ function SymbolPage() {
           {symbol.deprecated && <Badge variant="warning">deprecated</Badge>}
         </div>
         <h1 className="mt-2 font-mono text-3xl font-semibold tracking-tight">{symbol.name}</h1>
-        {symbol.superclass && (
-          <div className="mt-1 text-sm text-muted-foreground">
-            Extends:{" "}
-            {symbolsById.has(symbol.superclass) ? (
-              <Link to="/api/$symbol" params={{ symbol: symbol.superclass }} className="font-mono text-primary hover:underline">
-                {symbol.superclass}
-              </Link>
-            ) : (
-              <span className="font-mono text-foreground">{symbol.superclass}</span>
-            )}
-          </div>
-        )}
-        {symbol.conformances && symbol.conformances.length > 0 && (
-          <div className="mt-1 text-sm text-muted-foreground">
-            Conforms to:{" "}
-            {symbol.conformances.map((c, i) => (
-              <span key={c}>
-                {i > 0 && ", "}
-                {symbolsById.has(c) ? (
-                  <Link to="/api/$symbol" params={{ symbol: c }} className="font-mono text-primary hover:underline">
-                    {c}
-                  </Link>
-                ) : (
-                  <span className="font-mono text-foreground">{c}</span>
-                )}
-              </span>
-            ))}
-          </div>
-        )}
-        {symbol.subclasses.length > 0 && (
-          <div className="mt-1 text-sm text-muted-foreground">
-            Subclasses:{" "}
-            {symbol.subclasses.map((c, i) => (
-              <span key={c}>
-                {i > 0 && ", "}
-                {symbolsById.has(c) ? (
-                  <Link to="/api/$symbol" params={{ symbol: c }} className="font-mono text-primary hover:underline">
-                    {c}
-                  </Link>
-                ) : (
-                  <span className="font-mono text-foreground">{c}</span>
-                )}
-              </span>
-            ))}
-          </div>
-        )}
-        {symbol.implementedBy.length > 0 && (
-          <div className="mt-1 text-sm text-muted-foreground">
-            Implemented by:{" "}
-            {symbol.implementedBy.map((c, i) => (
-              <span key={c}>
-                {i > 0 && ", "}
-                {symbolsById.has(c) ? (
-                  <Link to="/api/$symbol" params={{ symbol: c }} className="font-mono text-primary hover:underline">
-                    {c}
-                  </Link>
-                ) : (
-                  <span className="font-mono text-foreground">{c}</span>
-                )}
-              </span>
-            ))}
-          </div>
-        )}
+        <ApiRelationships symbol={symbol} />
         <div className="mt-3 rounded-lg border bg-muted/50 px-4 py-3"><ApiSignature signature={symbol.signature} /></div>
         <section id="overview" className="mt-5">
           {symbol.deprecated && <p className="mb-3 text-sm text-amber-700 dark:text-amber-300">Deprecated: {symbol.deprecated}</p>}
           {symbol.summary ? <p className="text-base">{symbol.summary}</p> : <p className="italic text-muted-foreground">Undocumented.</p>}
           <div className="mt-3"><DocumentationBody>{symbol.body}</DocumentationBody></div>
+          <DocumentationDirectives params={symbol.params} typeParamDocs={symbol.typeParamDocs} returns={symbol.returns} raises={symbol.raises} />
           {symbol.source && <p className="mt-3 font-mono text-xs text-muted-foreground">{symbol.source.path}:{symbol.source.line}</p>}
         </section>
         {groups.map((group) => <MemberList key={group.id} id={group.id} title={group.title} members={group.members} />)}
         {symbol.examples.length > 0 && (
           <section id="examples" className="mt-10">
             <h2 className="mb-3 border-b pb-2 text-xl font-semibold tracking-tight">Examples</h2>
-            {symbol.examples.map((example, index) => (
-              <figure key={index} className="mb-4">
-                {example.title && <figcaption className="mb-1 text-sm font-medium">{example.title}</figcaption>}
-                <pre className="overflow-x-auto rounded-lg border bg-muted/50 p-4 font-mono text-[13px] leading-6"><code>{example.code}</code></pre>
-              </figure>
-            ))}
+            <DocumentationExamples examples={symbol.examples} />
           </section>
         )}
         {symbol.seeAlso.length > 0 && (
           <section id="see-also" className="mt-10">
             <h2 className="mb-3 border-b pb-2 text-xl font-semibold tracking-tight">See also</h2>
-            <ul className="space-y-1 text-sm">
-              {symbol.seeAlso.map((ref, index) => (
-                <li key={index}>
-                  {ref.target ? <Link to="/api/$symbol" params={{ symbol: ref.target }} className="font-mono text-primary hover:underline">{ref.label}</Link>
-                    : ref.url && /^https?:\/\//.test(ref.url) ? <a href={ref.url} rel="noopener noreferrer" className="text-primary hover:underline">{ref.label}</a>
-                    : <span>{ref.label}</span>}
-                </li>
-              ))}
-            </ul>
+            <DocumentationReferences references={symbol.seeAlso} />
           </section>
         )}
       </article>

@@ -2,6 +2,7 @@ from universe.collections.bytes import Bytes
 from universe.random import SecureRandom
 from universe.time.timestamp import Timestamp
 from universe.crypto.sha1 import SHA1
+from universe.errors.argument import ArgumentError
 from .errors import UUIDParseError, UUIDBytesError, UUIDGenerationError
 from .metadata import UUIDVersion, UUIDVariant
 
@@ -42,8 +43,8 @@ impl UUID {
     let out = Bytes.new(16)
     let mut i = 0
     while i < 8 {
-      out.set(i, (self._high >> ((7 - i) * 8)) & 255)
-      out.set(i + 8, (self._low >> ((7 - i) * 8)) & 255)
+      out.set(i, (self.high >> ((7 - i) * 8)) & 255)
+      out.set(i + 8, (self.low >> ((7 - i) * 8)) & 255)
       i = i + 1
     }
     out
@@ -117,11 +118,11 @@ impl UUID {
   nil -> UUID { UUID(0, 0) }
   @class
   max -> UUID { UUID(0xffffffffffffffff, 0xffffffffffffffff) }
-  isNil -> Bool { self._high == 0 and self._low == 0 }
-  isMax -> Bool { self._high == 0xffffffffffffffff and self._low == 0xffffffffffffffff }
+  isNil -> Bool { self.high == 0 and self.low == 0 }
+  isMax -> Bool { self.high == 0xffffffffffffffff and self.low == 0xffffffffffffffff }
 
   variant -> UUIDVariant {
-    let field = (self._low >> 56) & 255
+    let field = (self.low >> 56) & 255
     if (field & 0x80) == 0 { return UUIDVariant::NCS }
     if (field & 0xc0) == 0x80 { return UUIDVariant::RFC9562 }
     if (field & 0xe0) == 0xc0 { return UUIDVariant::Microsoft }
@@ -130,7 +131,7 @@ impl UUID {
 
   version -> Option<UUIDVersion> {
     if self.isNil or self.isMax or not (self.variant === UUIDVariant::RFC9562) { return None }
-    let field = (self._high >> 12) & 15
+    let field = (self.high >> 12) & 15
     if field == 1 { return Some(UUIDVersion::TimeBased) }
     if field == 2 { return Some(UUIDVersion::DceSecurity) }
     if field == 3 { return Some(UUIDVersion::NameBasedMD5) }
@@ -145,7 +146,7 @@ impl UUID {
   /// Unix milliseconds for RFC-variant version 7; absent for other layouts.
   timestamp -> Option<Int> {
     match self.version {
-      Option::Some(UUIDVersion::UnixTime) => Some(self._high >> 16)
+      Option::Some(UUIDVersion::UnixTime) => Some(self.high >> 16)
       _ => None
     }
   }
@@ -165,9 +166,9 @@ impl UUID {
         position = position + 1
       }
       let nibble = if i < 16 {
-        (self._high >> ((15 - i) * 4)) & 15
+        (self.high >> ((15 - i) * 4)) & 15
       } else {
-        (self._low >> ((31 - i) * 4)) & 15
+        (self.low >> ((31 - i) * 4)) & 15
       }
       out.set(position, UUID.hex(nibble))
       position = position + 1
@@ -183,15 +184,15 @@ impl UUID {
 
   ==(_ other: Dynamic) -> Bool {
     if other is not UUID { return false }
-    self._high == other.high and self._low == other.low
+    self.high == other.high and self.low == other.low
   }
 
-  hash -> Int { ((self._high.hash * 31) + self._low.hash) % 999999937 }
+  hash -> Int { ((self.high.hash * 31) + self.low.hash) % 999999937 }
 
   compare(_ other: UUID) -> Ordering {
-    if self._high < other.high { return Ordering::Less }
-    if self._high > other.high { return Ordering::Greater }
-    self._low.compare(other.low)
+    if self.high < other.high { return Ordering::Less }
+    if self.high > other.high { return Ordering::Greater }
+    self.low.compare(other.low)
   }
 
   <(_ other: UUID) -> Bool { self.compare(other) === Ordering::Less }

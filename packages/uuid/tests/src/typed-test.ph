@@ -1,8 +1,11 @@
 from uuid import UUIDParseError, UUIDv7, UUIDv7ParseError, TaggedUUID, UUIDv7Generator
+from testkit import Suite
 
 data UserTag()
 data OrderTag()
 
+let suite = Suite.new("uuid")
+suite.case("typed") || {
 let user: TaggedUUID<UserTag> = TaggedUUID<UserTag>.v4()
 let parsed: Result<TaggedUUID<UserTag>, UUIDParseError> = TaggedUUID<UserTag>.parse(user.toString)
 if parsed.unwrap.value != user.value { throw Error.new("tagged UUID parse") }
@@ -26,4 +29,6 @@ let first: UUIDv7 = monotonic.generateTyped()
 let next: UUIDv7 = monotonic.generateTyped()
 if not (first < next) { throw Error.new("typed UUIDv7 generator order") }
 
-System.print("PASS uuid-typed")
+}
+
+export suite

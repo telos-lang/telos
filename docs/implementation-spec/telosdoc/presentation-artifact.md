@@ -283,11 +283,41 @@ Required ordering:
 
 - records sorted by portable owner identity;
 - directive/reference/example arrays preserve canonical source order where semantically meaningful;
+- API symbols and their members use a stable semantic order, never source hash-map iteration order;
 - unordered maps converted to deterministic sequences;
 - no process hash iteration;
 - no pointer/debug-derived values.
 
 Tests must assert byte-identical encoding.
+
+### API entity identity
+
+API symbols, members, relationship endpoints, and signature-token targets carry a distinct
+PortableApiEntityRefV1. It is composed from existing stable artifact refs
+(StableModuleRef, StableDeclarationRef, StableCallableRef,
+StableFieldRef, StableDataComponentRef, or StableVariantRef). The
+human-readable id and anchor fields remain route/display keys; they are not
+semantic identity. API refs must use the same StableIdentityContext as the
+rest of artifact publication, and their project owners participate in the
+artifact's external-project closure. Signature tokens may retain a readable
+route key for display, but the renderer resolves links from the stable target
+identity across the package collection. Common applied, union, tuple, and
+callable type forms are currently emitted as ordered signature spans, with a
+stable entity target on each nominal component. PRESENTATION also owns a
+separately projected portable type graph and mappings from retained API owners,
+signature roles, and ordinals to graph-local references. Graph references are
+not semantic identities. Decode validates each mapping and graph before use;
+project references in graph nodes participate in project admission and closure.
+The graph projection and bundle type-expression model remain incomplete: declared
+state and basis, inference origin, parameter contracts, and constraints still
+need representation and source-free rendering.
+
+The API bundle joins directive, example, `@see`, and semantic Markdown records
+to API symbols and members through their shared stable owner identities. A
+renderer must not join those records by display name or route slug.
+
+Do not make API identity depend on documentation ownership or reconstruct it
+from the display key.
 
 ---
 
@@ -337,7 +367,9 @@ This ensures cross-section identity coherence.
 
 A retained semantic documentation link may target a dependency.
 
-The stable external project referenced by that link must be included in the artifact's admitted external-project closure.
+Every stable external project referenced by a documentation link, API entity,
+or signature-token target must be included in the artifact's admitted
+external-project closure.
 
 Package projection must extend existing closure calculation to inspect presentation links.
 

@@ -3591,6 +3591,35 @@ mod artifact_owner_catalog_regressions {
     use phalcom_type_meta::fingerprint::Fingerprint128;
 
     #[test]
+    fn independently_selected_type_graphs_do_not_include_other_roots() {
+        let limits = ValidationLimits::default();
+        let projects = ProjectUniverse::new();
+        let owner = DeclarationId::new(ModuleId::universe_root(), "GraphOwner".into());
+        let key = |ordinal| CanonicalTypeRootKey {
+            family_tag: CanonicalRootFamilyTag::GenericSignature,
+            owner: StableOwnerRef::Declaration(to_stable_declaration_with_context(&owner, &StableIdentityContext::new(&projects))),
+            product_subkey: ordinal,
+        };
+        let mut store = TypeStore::new();
+        let first = store.nominal_type(DeclarationId::new(ModuleId::universe_root(), "First".into()));
+        let second = store.nominal_type(DeclarationId::new(ModuleId::universe_root(), "Second".into()));
+        let project = |roots: &[(u32, TypeId)]| {
+            let mut export = TypeExportContext::new(&store, StableIdentityContext::new(&projects));
+            for &(ordinal, ty) in roots {
+                export.register_type_root(export.expected_lineage(), key(ordinal), ty).unwrap();
+            }
+            export.close_graph(&store, &limits).unwrap();
+            export.project_graph(&store, &limits).unwrap()
+        };
+        let first_graph = project(&[(0, first)]);
+        let both_graph = project(&[(0, first), (1, second)]);
+        assert_eq!(both_graph.types.len(), first_graph.types.len() + 1);
+        assert_eq!(first_graph, project(&[(0, first)]));
+        let bytes = both_graph.encode().unwrap();
+        assert_eq!(TypeGraphV1::decode(&bytes, &limits).unwrap(), both_graph);
+    }
+
+    #[test]
     fn frozen_parameter_selections_reexport_and_retire_by_reachability() {
         let limits = ValidationLimits::default();
         let projects = ProjectUniverse::new();

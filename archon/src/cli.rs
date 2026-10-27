@@ -7,7 +7,7 @@ use crate::manifest::{Manifest, ManifestError, TargetKind};
 use crate::target::{self, TargetError};
 use crate::toolchain::{Toolchain, ToolchainError};
 use clap::{Args, Parser, Subcommand, ValueEnum};
-use phalcom_core::modules::{PackageDocumentation, load_package_telosc};
+use phalcom_core::modules::{ArtifactPresentationPolicy, PackageDocumentation, load_artifact_presentation, load_package_telosc};
 use phalcom_core::toolchain::BuildAction;
 use phalcom_core::vm::RuntimeOutput;
 use phalcom_diagnostics::style::{ColorMode, RenderConfig};
@@ -250,6 +250,9 @@ pub enum ArchonError {
     /// Documentation generation or rendering failed.
     #[error("documentation failed: {0}")]
     Documentation(String),
+    /// Canonical built-in Universe source operation failed.
+    #[error("canonical Universe operation failed: {0}")]
+    CanonicalUniverse(String),
 }
 
 /// Parses `args` and runs the command; failures render once to stderr and map by root cause.
@@ -301,6 +304,7 @@ fn render_archon_error(error: &ArchonError, options: &DiagnosticOptions) -> Stri
         ArchonError::Build(error) => render_archon_generic("toolchain.build.failed", &error.to_string(), options),
         ArchonError::Run(message) => render_archon_generic("toolchain.run.failed", message, options),
         ArchonError::Documentation(message) => render_archon_generic("toolchain.documentation.failed", message, options),
+        ArchonError::CanonicalUniverse(message) => render_archon_generic("toolchain.universe.failed", message, options),
         ArchonError::Toolchain(error) => render_archon_generic("toolchain.selection.failed", &error.to_string(), options),
         ArchonError::Discovery(error) => render_archon_generic("toolchain.project.not_found", &error.to_string(), options),
         ArchonError::Manifest { path, error } => render_archon_generic("toolchain.manifest.invalid", &format!("{}: {error}", path.display()), options),
@@ -517,26 +521,68 @@ fn doc_root(session: &Session, common: &ProjectCommon) -> PathBuf {
         .join("doc")
 }
 
+fn is_canonical_universe_manifest(root_manifest: &Path) -> bool {
+    phalcom_modules::manifest_authority_for(root_manifest) == phalcom_modules::ManifestAuthority::CompilerBuiltin
+}
+
+fn should_include_toolchain_universe(root_manifest: &Path, no_universe: bool, bundles: &[serde_json::Value]) -> bool {
+    if no_universe || is_canonical_universe_manifest(root_manifest) {
+        return false;
+    }
+    // The current renderer routes bundles by package name and version, so it cannot host two entries with the same route key.
+    let universe_version = phalcom_common::identity::BUILTIN_UNIVERSE.version;
+    !bundles
+        .iter()
+        .any(|bundle| bundle["package"]["name"] == "universe" && bundle["package"]["version"] == universe_version)
+}
+
+fn build_canonical_universe_artifact(session: &Session) -> Result<PathBuf, ArchonError> {
+    let root = &session.graph.nodes[session.graph.root()];
+    let artifact = session
+        .output_dir
+        .join(format!("{}-{}.telosc", root.manifest.package.name, root.manifest.package.version));
+    phalcom_core::modules::universe_artifact_store::build_universe_artifact(&root.root_dir.join(".telos"), &artifact, false, false)
+        .map_err(|error| ArchonError::CanonicalUniverse(error.to_string()))?;
+    Ok(artifact)
+}
+
+fn canonical_universe_documentation(session: &Session) -> Result<PackageDocumentation, ArchonError> {
+    let artifact = build_canonical_universe_artifact(session)?;
+    let bytes = std::fs::read(&artifact).map_err(|error| ArchonError::Documentation(format!("{}: {error}", artifact.display())))?;
+    let section = load_artifact_presentation(&bytes, ArtifactPresentationPolicy::Documentation, &session.toolchain.limits)
+        .map_err(|error| ArchonError::Documentation(error.to_string()))?
+        .ok_or_else(|| ArchonError::Documentation("canonical Universe artifact has no documentation presentation".into()))?;
+    Ok(PackageDocumentation {
+        section,
+        diagnostics: Vec::new(),
+    })
+}
+
 /// Builds the current package's modern static documentation website.
 fn doc_build(args: &DocArgs) -> Result<PathBuf, ArchonError> {
     let session = Session::open_project(&args.common)?;
     let renderer = session.toolchain.docsite.as_deref().ok_or_else(|| {
         ArchonError::Documentation("the selected toolchain has no `docsite` renderer; configure `docsite = \"share/telos/docsite\"` in toolchain.toml".into())
     })?;
-    let target = target::select_build_target(session.manifest(), None)?;
     let package = session.manifest().package.name.to_string();
     let version = session.manifest().package.version.to_string();
-    let mut builder = session.builder();
-    let documents = if args.dependencies {
-        builder.document_all()?
+    let root_manifest = session.graph.nodes[session.graph.root()].root_dir.join(discovery::MANIFEST_NAME);
+    let documents = if is_canonical_universe_manifest(&root_manifest) {
+        vec![(package.clone(), version.clone(), canonical_universe_documentation(&session)?)]
     } else {
-        vec![(package.clone(), version.clone(), builder.document(&target)?)]
+        let target = target::select_build_target(session.manifest(), None)?;
+        let mut builder = session.builder();
+        if args.dependencies {
+            builder.document_all()?
+        } else {
+            vec![(package.clone(), version.clone(), builder.document(&target)?)]
+        }
     };
     let mut bundles = Vec::with_capacity(documents.len());
     for (name, version, documentation) in documents {
         bundles.push(bundle_json(name, version, documentation)?);
     }
-    if !args.no_universe && package != "universe" && !bundles.iter().any(|b| b["package"]["name"] == "universe") {
+    if should_include_toolchain_universe(&root_manifest, args.no_universe, &bundles) {
         match universe_bundle(&session)? {
             Some(bundle) => bundles.push(bundle),
             None => eprintln!(
@@ -823,6 +869,22 @@ fn run_program(toolchain: &Toolchain, artifact: &std::path::Path, dependencies: 
 fn act(common: &Common, action: BuildAction) -> Result<(), ArchonError> {
     let session = Session::open(common)?;
     let manifest = session.manifest();
+    let root_manifest = session.graph.nodes[session.graph.root()].root_dir.join(discovery::MANIFEST_NAME);
+    if is_canonical_universe_manifest(&root_manifest) {
+        match action {
+            BuildAction::Check => {
+                phalcom_core::modules::canonical_universe_program().map_err(|error| ArchonError::CanonicalUniverse(error.to_string()))?;
+                println!("checked {} {}: no errors", manifest.package.name, manifest.package.version);
+                return Ok(());
+            }
+            BuildAction::Build => {
+                let artifact = build_canonical_universe_artifact(&session)?;
+                println!("built {} {} -> {}", manifest.package.name, manifest.package.version, artifact.display());
+                return Ok(());
+            }
+            BuildAction::Run | BuildAction::Test | BuildAction::Bench => {}
+        }
+    }
     let target = match explicit_target(manifest, common)? {
         Some(target) => target,
         None => match action {
@@ -942,7 +1004,34 @@ fn bench(common: &Common) -> Result<(), ArchonError> {
 
 #[cfg(test)]
 mod documentation_server_tests {
-    use super::{read_request, resolve_site_file};
+    use super::{is_canonical_universe_manifest, read_request, resolve_site_file, should_include_toolchain_universe};
+
+    #[test]
+    fn universe_documentation_composition_uses_authority_and_renderer_key() {
+        let root = tempfile::tempdir().expect("root");
+        let ordinary_manifest = root.path().join("Archon.toml");
+        std::fs::write(
+            &ordinary_manifest,
+            "[package]\nname = \"universe\"\nnamespace = \"example_universe\"\nversion = \"0.2.0\"\n\n[lib]\n",
+        )
+        .expect("ordinary manifest");
+        let ordinary_bundle = serde_json::json!({"package": {"name": "universe", "version": "0.2.0"}});
+        let builtin_bundle = serde_json::json!({
+            "package": {
+                "name": "universe",
+                "version": phalcom_common::identity::BUILTIN_UNIVERSE.version
+            }
+        });
+
+        assert!(should_include_toolchain_universe(&ordinary_manifest, false, &[ordinary_bundle]));
+        assert!(!is_canonical_universe_manifest(&ordinary_manifest));
+        assert!(!should_include_toolchain_universe(&ordinary_manifest, false, &[builtin_bundle]));
+        assert!(!should_include_toolchain_universe(&ordinary_manifest, true, &[]));
+
+        let builtin_manifest = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../packages/universe/Archon.toml");
+        assert!(is_canonical_universe_manifest(&builtin_manifest));
+        assert!(!should_include_toolchain_universe(&builtin_manifest, false, &[]));
+    }
 
     #[test]
     fn static_server_resolves_prerendered_directory_routes_without_traversal() {

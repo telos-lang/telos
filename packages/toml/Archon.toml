@@ -13,6 +13,9 @@ entry = "toml.main"
 [dependencies]
 parse = { path = "../parse" }
 
+[dev-dependencies]
+testkit = { path = "../testkit" }
+
 [tests]
 namespace = "toml_tests"
 path = "tests/runtime/src"

@@ -1,4 +1,5 @@
 from universe.time.timestamp import Timestamp
+from universe.errors.argument import ArgumentError
 from .errors import SnowflakeGenerationError
 from .layout import SnowflakeLayout
 from .id import SnowflakeId

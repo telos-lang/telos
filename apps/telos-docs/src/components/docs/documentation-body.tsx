@@ -1,4 +1,5 @@
 import ReactMarkdown from "react-markdown";
+import { apiHrefForEntityKey } from "~/lib/bundle";
 import { usePackageView } from "./package-context";
 
 const EXTERNAL = /^https?:\/\//i;
@@ -12,6 +13,17 @@ export function DocumentationBody({ children }: { children: string }) {
       <ReactMarkdown
         components={{
           a({ href = "", children }) {
+            const entityPrefix = "https://telosdoc.invalid/api-entity/";
+            if (href.startsWith(entityPrefix)) {
+              try {
+                const identityKey = decodeURIComponent(href.slice(entityPrefix.length));
+                const target = apiHrefForEntityKey(identityKey, view.basePath);
+                if (target) return <a href={target}>{children}</a>;
+                return <span>{children}</span>;
+              } catch {
+                return <span>{children}</span>;
+              }
+            }
             if (view.symbolsById.has(href)) return <a href={`${view.basePath}/api/${encodeURIComponent(href)}`}>{children}</a>;
             if (EXTERNAL.test(href)) return <a href={href} rel="noopener noreferrer" target="_blank">{children}</a>;
             return <span>{children}</span>;

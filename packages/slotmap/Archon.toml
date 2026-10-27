@@ -23,3 +23,6 @@ namespace = "slotmap_examples"
 [[example]]
 name = "self_key"
 entry = "slotmap_examples.self_key"
+
+[dev-dependencies]
+testkit = { path = "../testkit" }

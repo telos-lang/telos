@@ -19,12 +19,12 @@ impl SnowflakeId {
     SnowflakeId.fromInt(raw).unwrap
   }
 
-  value -> Int { self._raw }
-  toString -> String { self._raw.toString }
-  base2 -> String { self._raw.toString(radix: 2) }
-  base32 -> String { SnowflakeCodec.encode(self._raw, "ybndrfg8ejkmcpqxot1uwisza345h769") }
-  base36 -> String { self._raw.toString(radix: 36) }
-  base58 -> String { SnowflakeCodec.encode(self._raw, "123456789abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ") }
+  value -> Int { self.raw }
+  toString -> String { self.raw.toString }
+  base2 -> String { self.raw.toString(radix: 2) }
+  base32 -> String { SnowflakeCodec.encode(self.raw, "ybndrfg8ejkmcpqxot1uwisza345h769") }
+  base36 -> String { self.raw.toString(radix: 36) }
+  base58 -> String { SnowflakeCodec.encode(self.raw, "123456789abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ") }
   base64 -> String { SnowflakeCodec.encodeBase64(self.toString) }
   json -> String { "\"" + self.toString + "\"" }
 
@@ -33,7 +33,7 @@ impl SnowflakeId {
     let out = Bytes.new(8)
     let mut i = 0
     while i < 8 {
-      out.set(i, (self._raw >> ((7 - i) * 8)) & 255)
+      out.set(i, (self.raw >> ((7 - i) * 8)) & 255)
       i = i + 1
     }
     out
@@ -119,22 +119,22 @@ impl SnowflakeId {
   step -> Int { self.step(using: SnowflakeLayout.twitter) }
 
   timeMillis(using layout: SnowflakeLayout) -> Int {
-    layout.epochMillis + (self._raw >> layout.timeShift)
+    layout.epochMillis + (self.raw >> layout.timeShift)
   }
 
   node(using layout: SnowflakeLayout) -> Int {
-    (self._raw >> layout.sequenceBits) & layout.nodeMax
+    (self.raw >> layout.sequenceBits) & layout.nodeMax
   }
 
-  step(using layout: SnowflakeLayout) -> Int { self._raw & layout.sequenceMax }
+  step(using layout: SnowflakeLayout) -> Int { self.raw & layout.sequenceMax }
 
   ==(_ other: Dynamic) -> Bool {
     if other is not SnowflakeId { return false }
-    self._raw == other.value
+    self.raw == other.value
   }
 
-  hash -> Int { self._raw.hash }
-  compare(_ other: SnowflakeId) -> Ordering { self._raw.compare(other.value) }
+  hash -> Int { self.raw.hash }
+  compare(_ other: SnowflakeId) -> Ordering { self.raw.compare(other.value) }
   <(_ other: SnowflakeId) -> Bool { self.compare(other) === Ordering::Less }
 }
 

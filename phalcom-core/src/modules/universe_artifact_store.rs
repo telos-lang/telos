@@ -37,9 +37,11 @@
 use crate::incremental::engine::{BuildError, BuildReport, BuildRequest, BuildStats, CompiledArtifact, Disposition, IncrementalBuilder, PriorBuild};
 use crate::incremental::state::PackageStateDir;
 use crate::modules::canonical_artifact::{LoadedUniverseArtifact, build_full_universe_telosc, load_universe_telosc, load_universe_telosc_from_bytes};
+use crate::modules::package_documentation::{ArtifactPresentationPolicy, load_artifact_presentation};
 use phalcom_compiler_artifact::container::{TeloscContainerBuilder, TeloscContainerView};
 use phalcom_compiler_artifact::digest::{ArtifactDigest, ArtifactHasher, DOMAIN_SOURCE};
 use phalcom_compiler_artifact::limits::ValidationLimits;
+use phalcom_compiler_artifact::presentation::DocumentationRetentionV1;
 use phalcom_modules::{ModuleComponent, ModuleId, ModulePath, UniverseSourceProvider};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -161,6 +163,13 @@ pub fn build_universe_artifact(state_dir: &Path, output: &Path, force_cold: bool
             let loaded = load_universe_telosc_from_bytes(bytes, &ValidationLimits::default()).map_err(|error| error.to_string())?;
             if !loaded.has_portable_executable() || loaded.header().source_digest != manifest.source_digest {
                 return Err("prior Universe lacks executable products or disagrees with its source manifest".into());
+            }
+            let presentation = load_artifact_presentation(bytes, ArtifactPresentationPolicy::Documentation, &ValidationLimits::default())
+                .map_err(|error| error.to_string())?;
+            if presentation.as_ref().is_none_or(|section| {
+                section.retention != DocumentationRetentionV1::Public || section.records.is_empty()
+            }) {
+                return Err("prior Universe lacks retained public documentation".into());
             }
             Ok(())
         },

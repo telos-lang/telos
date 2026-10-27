@@ -29,14 +29,14 @@ impl<Tag> TaggedUUID<Tag> {
   @class
   v7() -> TaggedUUID<Tag> { TaggedUUID<Tag>(UUID.v7()) }
 
-  toString -> String { self._value.toString }
+  toString -> String { self.value.toString }
 
   ==(_ other: Dynamic) -> Bool {
     if other is not TaggedUUID<Tag> { return false }
-    self._value == other.value
+    self.value == other.value
   }
-  hash -> Int { self._value.hash }
-  compare(_ other: TaggedUUID<Tag>) -> Ordering { self._value.compare(other.value) }
+  hash -> Int { self.value.hash }
+  compare(_ other: TaggedUUID<Tag>) -> Ordering { self.value.compare(other.value) }
   <(_ other: TaggedUUID<Tag>) -> Bool { self.compare(other) === Ordering::Less }
 }
 
@@ -69,15 +69,15 @@ impl UUIDv7 {
   @class
   generate() -> UUIDv7 { UUIDv7(UUID.v7()) }
 
-  timestamp -> Int { self._value.timestamp.unwrap }
-  toString -> String { self._value.toString }
+  timestamp -> Int { self.value.timestamp.unwrap }
+  toString -> String { self.value.toString }
 
   ==(_ other: Dynamic) -> Bool {
     if other is not UUIDv7 { return false }
-    self._value == other.value
+    self.value == other.value
   }
-  hash -> Int { self._value.hash }
-  compare(_ other: UUIDv7) -> Ordering { self._value.compare(other.value) }
+  hash -> Int { self.value.hash }
+  compare(_ other: UUIDv7) -> Ordering { self.value.compare(other.value) }
   <(_ other: UUIDv7) -> Bool { self.compare(other) === Ordering::Less }
 }
 

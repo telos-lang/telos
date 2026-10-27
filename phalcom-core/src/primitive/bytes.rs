@@ -252,7 +252,7 @@ pub fn bytes_raw_utf8(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResul
     match std::str::from_utf8(vm.heap.bytes(id).as_slice()) {
         Ok(text) => {
             let owned = text.to_string();
-            Ok(Value::obj(vm.heap.alloc_string(owned)))
+            Ok(Value::obj(vm.heap.alloc_string(owned)).wrap_some()?)
         }
         Err(_) => Ok(vm.none_value()),
     }

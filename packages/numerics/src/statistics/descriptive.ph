@@ -332,7 +332,7 @@ class Descriptive {
 
   @class
   private heapSort(_ values: List<Float>) -> Unit {
-    let mut start = values.size / 2 - 1
+    let mut start = values.size ~/ 2 - 1
     while start >= 0 {
       Descriptive.siftDown(values, start, values.size)
       start = start - 1

@@ -48,5 +48,6 @@
       "examples": [],
       "seeAlso": []
     }
-  ]
+  ],
+  "signatureTypes": { "graph": null, "roots": [], "facts": [], "parameters": [], "constraints": [] }
 }

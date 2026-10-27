@@ -9,6 +9,7 @@ use std::collections::BTreeSet;
 enum BinaryWriterSink {
     Buffer(Vec<u8>),
     Digest(Box<ArtifactHasher>),
+    Discard,
 }
 
 /// Streaming little-endian serializer.
@@ -16,25 +17,41 @@ enum BinaryWriterSink {
 /// Normal writers retain encoded bytes. Digest writers consume the exact same
 /// canonical wire writes directly into a domain-separated artifact hasher and
 /// therefore require no intermediate allocation.
-#[derive(Clone, Debug)]
-pub struct BinaryWriter {
+#[derive(Clone)]
+pub struct BinaryWriter<'a> {
     sink: BinaryWriterSink,
     len: usize,
     project_inventory: Option<BTreeSet<StableProjectRef>>,
+    project_admission: Option<&'a dyn Fn(&StableProjectRef) -> bool>,
+    rejected_project: bool,
 }
 
-impl Default for BinaryWriter {
+impl std::fmt::Debug for BinaryWriter<'_> {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.debug_struct("BinaryWriter")
+            .field("sink", &self.sink)
+            .field("len", &self.len)
+            .field("project_inventory", &self.project_inventory)
+            .field("checks_project_refs", &self.project_admission.is_some())
+            .field("rejected_project", &self.rejected_project)
+            .finish()
+    }
+}
+
+impl Default for BinaryWriter<'_> {
     fn default() -> Self {
         Self::new()
     }
 }
 
-impl BinaryWriter {
+impl<'a> BinaryWriter<'a> {
     pub fn new() -> Self {
         Self {
             sink: BinaryWriterSink::Buffer(Vec::new()),
             len: 0,
             project_inventory: None,
+            project_admission: None,
+            rejected_project: false,
         }
     }
 
@@ -45,6 +62,8 @@ impl BinaryWriter {
             sink: BinaryWriterSink::Buffer(Vec::new()),
             len: 0,
             project_inventory: Some(BTreeSet::new()),
+            project_admission: None,
+            rejected_project: false,
         }
     }
 
@@ -53,6 +72,8 @@ impl BinaryWriter {
             sink: BinaryWriterSink::Buffer(Vec::with_capacity(capacity)),
             len: 0,
             project_inventory: None,
+            project_admission: None,
+            rejected_project: false,
         }
     }
 
@@ -63,10 +84,33 @@ impl BinaryWriter {
             sink: BinaryWriterSink::Digest(Box::new(ArtifactHasher::new_domain(domain))),
             len: 0,
             project_inventory: None,
+            project_admission: None,
+            rejected_project: false,
         }
     }
 
+    /// Creates a writer that collects project references without retaining wire bytes.
+    pub(crate) fn inventory_project_refs() -> Self {
+        Self { sink: BinaryWriterSink::Discard, len: 0, project_inventory: Some(BTreeSet::new()), project_admission: None, rejected_project: false }
+    }
+
+    pub(crate) fn into_project_refs(self) -> BTreeSet<StableProjectRef> {
+        self.project_inventory.expect("project-reference collection was not enabled")
+    }
+
+    /// Creates a writer that validates project references without retaining wire bytes.
+    pub(crate) fn checking_project_refs(admit: &'a dyn Fn(&StableProjectRef) -> bool) -> Self {
+        Self { sink: BinaryWriterSink::Discard, len: 0, project_inventory: None, project_admission: Some(admit), rejected_project: false }
+    }
+
+    pub(crate) fn rejected_project(&self) -> bool {
+        self.rejected_project
+    }
+
     pub(crate) fn record_project_ref(&mut self, project: &StableProjectRef) {
+        if let Some(admit) = self.project_admission {
+            self.rejected_project |= !admit(project);
+        }
         if let Some(inventory) = &mut self.project_inventory {
             if !inventory.contains(project) {
                 inventory.insert(project.clone());
@@ -78,6 +122,7 @@ impl BinaryWriter {
         match &mut self.sink {
             BinaryWriterSink::Buffer(buffer) => buffer.extend_from_slice(bytes),
             BinaryWriterSink::Digest(hasher) => hasher.write(bytes),
+            BinaryWriterSink::Discard => {},
         }
         self.len = self.len.checked_add(bytes.len()).expect("binary writer length overflow");
     }
@@ -149,14 +194,14 @@ impl BinaryWriter {
     pub fn as_slice(&self) -> &[u8] {
         match &self.sink {
             BinaryWriterSink::Buffer(buffer) => buffer,
-            BinaryWriterSink::Digest(_) => panic!("digest BinaryWriter has no retained byte slice"),
+            BinaryWriterSink::Digest(_) | BinaryWriterSink::Discard => panic!("streaming BinaryWriter has no retained byte slice"),
         }
     }
 
     pub fn into_vec(self) -> Vec<u8> {
         match self.sink {
             BinaryWriterSink::Buffer(buffer) => buffer,
-            BinaryWriterSink::Digest(_) => panic!("digest BinaryWriter cannot produce encoded bytes"),
+            BinaryWriterSink::Digest(_) | BinaryWriterSink::Discard => panic!("streaming BinaryWriter cannot produce encoded bytes"),
         }
     }
 
@@ -167,7 +212,7 @@ impl BinaryWriter {
         let inventory = self.project_inventory.expect("project-reference collection was not enabled");
         let bytes = match self.sink {
             BinaryWriterSink::Buffer(buffer) => buffer,
-            BinaryWriterSink::Digest(_) => panic!("digest BinaryWriter cannot produce encoded bytes"),
+            BinaryWriterSink::Digest(_) | BinaryWriterSink::Discard => panic!("streaming BinaryWriter cannot produce encoded bytes"),
         };
         (bytes, inventory)
     }
@@ -175,7 +220,7 @@ impl BinaryWriter {
     pub fn into_digest(self) -> ArtifactDigest {
         match self.sink {
             BinaryWriterSink::Digest(hasher) => (*hasher).finalize(),
-            BinaryWriterSink::Buffer(_) => panic!("buffer BinaryWriter has no streaming digest"),
+            BinaryWriterSink::Buffer(_) | BinaryWriterSink::Discard => panic!("non-digest BinaryWriter has no streaming digest"),
         }
     }
 }

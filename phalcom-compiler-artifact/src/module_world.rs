@@ -327,9 +327,10 @@ impl Wire for StableStaticDomainDeclarationRef {
     }
 }
 macro_rules! record {
-    ($name:ident { $($field:ident: $ty:ty),* $(,)? }) => { record!($name limit max_semantic_entries_per_family { $($field: $ty),* }); };
-    ($name:ident limit $limit:ident { $($field:ident: $ty:ty),* $(,)? }) => {
+    ($(#[$attr:meta])* $name:ident { $($field:ident: $ty:ty),* $(,)? }) => { record!($(#[$attr])* $name limit max_semantic_entries_per_family { $($field: $ty),* }); };
+    ($(#[$attr:meta])* $name:ident limit $limit:ident { $($field:ident: $ty:ty),* $(,)? }) => {
         #[derive(Clone, Debug, Eq, PartialEq)]
+        $(#[$attr])*
         pub struct $name { $(pub $field: $ty),* }
         impl Wire for $name {
             fn collection_limit(limits: &ValidationLimits) -> usize { limits.$limit }
@@ -341,12 +342,13 @@ macro_rules! record {
     };
 }
 macro_rules! tagged {
-    ($name:ident { $($tag:literal => $variant:ident $( { $($field:ident: $ty:ty),* } )?),* $(,)? }) => { tagged!($name limit max_semantic_entries_per_family { $($tag => $variant $( { $($field: $ty),* } )?),* }); };
-    ($name:ident limit $limit:ident { $($tag:literal => $variant:ident $( { $($field:ident: $ty:ty),* } )?),* $(,)? }) => {
+    ($(#[$attr:meta])* $name:ident { $($tag:literal => $variant:ident $( { $($field:ident: $ty:ty),* } )?),* $(,)? }) => { tagged!($(#[$attr])* $name limit max_semantic_entries_per_family { $($tag => $variant $( { $($field: $ty),* } )?),* }); };
+    ($(#[$attr:meta])* $name:ident limit $limit:ident { $($tag:literal => $variant:ident $( { $($field:ident: $ty:ty),* } )?),* $(,)? }) => {
         // The tagged artifact enum layout is part of the versioned inline wire model.
         // Boxing variants would add per-node allocations and alter decode-budget accounting.
         #[allow(clippy::large_enum_variant)]
         #[derive(Clone, Debug, Eq, PartialEq)]
+        $(#[$attr])*
         pub enum $name { $($variant $( { $($field: $ty),* } )?),* }
         impl Wire for $name {
             fn collection_limit(limits: &ValidationLimits) -> usize { limits.$limit }

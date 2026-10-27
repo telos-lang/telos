@@ -9,6 +9,7 @@ use phalcom_compiler_artifact::container::TeloscContainerView;
 use phalcom_compiler_artifact::error::{ArtifactError, ValidationError};
 use phalcom_compiler_artifact::header::TeloscCapabilities as HeaderCapabilities;
 use phalcom_compiler_artifact::limits::ValidationLimits;
+use phalcom_compiler_artifact::module_world_v5::ModuleWorldV5;
 use phalcom_compiler_artifact::presentation::PresentationSectionV1;
 use phalcom_compiler_artifact::section::SectionKind;
 use phalcom_modules::{ProjectUniverse, ResolvedProjectId};
@@ -51,7 +52,13 @@ pub fn load_artifact_presentation(
     }
     let payload = container.require_section(SectionKind::Presentation).map_err(ArtifactError::from)?;
     let mut budget = AllocationBudget::new(usize::try_from(limits.max_total_allocation_bytes).unwrap_or(usize::MAX));
-    Ok(Some(PresentationSectionV1::decode_with_allocation_budget(payload, limits, &mut budget)?))
+    let section = PresentationSectionV1::decode_with_allocation_budget(payload, limits, &mut budget)?;
+    let module_payload = container.require_section(SectionKind::ModuleWorld).map_err(ArtifactError::from)?;
+    let world = ModuleWorldV5::decode_any_with_allocation_budget(module_payload, limits, &mut budget)?;
+    section.validate_project_admission(|project| {
+        world.modules.iter().any(|module| &module.identity.project == project) || world.external_projects.contains(project)
+    })?;
+    Ok(Some(section))
 }
 
 /// Decodes retained documentation and resolves it to canonical owners.

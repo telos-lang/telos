@@ -2,6 +2,9 @@ import { Badge } from "~/components/ui/badge";
 import type { Member } from "~/schema/api-docs";
 import { ApiSignature } from "./api-signature";
 import { DocumentationBody } from "./documentation-body";
+import { DocumentationDirectives } from "./documentation-directives";
+import { DocumentationExamples } from "./documentation-examples";
+import { DocumentationReferences } from "./documentation-references";
 import { SymbolKind } from "./symbol-kind";
 
 export const GROUPS: { id: Member["group"]; title: string }[] = [
@@ -51,17 +54,9 @@ export function MemberList({ id, title, members }: { id: string; title: string; 
             {member.deprecated && <p className="mt-2 text-sm text-amber-700 dark:text-amber-300">Deprecated: {member.deprecated}</p>}
             {member.summary ? <p className="mt-1.5 text-sm text-muted-foreground">{member.summary}</p> : <p className="mt-1.5 text-sm italic text-muted-foreground/70">Undocumented.</p>}
             {member.body && <div className="mt-2 text-sm"><DocumentationBody>{member.body}</DocumentationBody></div>}
-            {member.params.length > 0 && (
-              <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
-                {member.params.map((param) => (
-                  <div key={param.name} className="contents">
-                    <dt className="font-mono text-[13px]">{param.name}</dt>
-                    <dd className="text-muted-foreground">{param.description}</dd>
-                  </div>
-                ))}
-              </dl>
-            )}
-            {member.returns && <p className="mt-2 text-sm"><span className="font-medium">Returns</span> <span className="text-muted-foreground">{member.returns}</span></p>}
+            <DocumentationDirectives params={member.params} typeParamDocs={member.typeParamDocs} returns={member.returns} raises={member.raises} />
+            {member.examples.length > 0 && <div className="mt-2"><DocumentationExamples examples={member.examples} title="Examples" /></div>}
+            <DocumentationReferences references={member.seeAlso} title="See also" />
           </li>
         ))}
       </ul>

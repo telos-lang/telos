@@ -7,8 +7,8 @@ category: documentation-system
 program: ARTF004
 checkpoint: ARTF004.C1
 kind: implementation-plan
-status: COMPLETE
-completion: IMPLEMENTED
+status: IN_PROGRESS
+completion: PARTIAL
 verification: FOCUSED_TESTED
 depends_on:
   - ARTF004.C1.P1
@@ -81,7 +81,9 @@ Prepared against:
 - `docs/workflow/luna-patch-grade-plan-schema.md`
 - `docs/implementation/ARTF004-telosdoc-website/C1/CHECKPOINT.md`
 - `docs/specs/telosdoc/README.md`
-- `docs/specs/telosdoc/artifact-presentation.md`
+- `docs/specs/telosdoc/artifact-retention.md`
+- `docs/specs/telosdoc/attachment-and-ownership.md`
+- `docs/implementation-spec/telosdoc/presentation-artifact.md` (implementation reference)
 - `phalcom-modules/src/manifest.rs`
 - `phalcom-compiler-artifact/src/presentation.rs`
 - `telos-doc-site/src/bundle.rs`
@@ -93,8 +95,9 @@ Prepared against:
 
 | Authority | Document / Reference | Normative Requirement |
 |---|---|---|
-| Documentation Presentation | `docs/specs/telosdoc/artifact-presentation.md` | PRESENTATION is lazy-decoded presentation data. It does not alter compilation, static proofs, or VM runtime execution. |
-| Documentation Ownership | `docs/specs/telosdoc/ownership.md` | Canonical ownership hierarchy: modules (`//!`), declarations (`///`), members, and conformances. Attachments follow semantic identities. |
+| Documentation retention | `docs/specs/telosdoc/artifact-retention.md` | PRESENTATION is optional, lazy-decoded presentation data. Retention must not alter executable or semantic authority. |
+| Documentation ownership | `docs/specs/telosdoc/attachment-and-ownership.md` | Modules, declarations, members, and conformances attach to canonical semantic identities; display names are not identity. |
+| Portable presentation implementation reference | `docs/implementation-spec/telosdoc/presentation-artifact.md` | Proposed wire design reuses existing stable artifact identities; it remains subordinate to normative Telosdoc ownership and retention rules. |
 | Static Semantic Authority | `phalcom-semantic/src/` | Canonical type expressions, generic parameters, callable selectors, bounds, and conformances reside in the semantic layer. |
 | Toolchain & Universe | `phalcom-modules/src/toolchain.rs` | Universe is compiler-owned built-in infrastructure, not an unprivileged user package. |
 | Package Manifest | `phalcom-modules/src/manifest.rs` | Manifest syntax enforces single production module world; reserved namespaces must be protected against spoofing. |
@@ -239,25 +242,58 @@ flowchart TD
 
 ## 11. Tasks
 
-Status as of 2026-10-26. Slice numbers refer to the Telosdoc 2.0 proposal;
+Status as of 2026-10-27. Slice numbers refer to the Telosdoc 2.0 proposal;
 see [ARTF004.C1.P3-walkthrough.md](ARTF004.C1.P3-walkthrough.md) for evidence.
 
-- **T1: Trusted Universe authority and manifest validation** (PARTIAL). Built-in authority is centralized in `manifest_authority_for`. Blocked from `archon check packages/universe` by a semantic lowering bug (CHECKPOINT blocker 1).
-- **T2: Compiler semantic API surface and signature projection** (PARTIAL). Undocumented declarations are enumerated. Type-expression tree, generic bounds, and visibility policy are not implemented.
-- **T3: Relationship graph and first-class conformances** (PARTIAL). `Inherits` and `ConformsTo` edges and their inverse index are implemented. Overrides, witnesses, member origin, and endpoint validation are not.
-- **T4: In-place PRESENTATION artifact section upgrade** (PARTIAL). Payload is v1 with API fields. A separate v2 payload version is not implemented.
-- **T5: In-place bundle projection and frontend schema** (PARTIAL). Bundle stays schema 1 with the new optional-defaulted `subclasses` and `implementedBy` fields. Schema v2 is not implemented.
-- **T6: React API explorer components** (PARTIAL). Subclass and implementer lists are added to both symbol routes. Not checked in a browser. Shiki highlighting and the rest of the Slice 4 renderer are not implemented.
-- **T7: Archon integration and default Universe documentation** (PARTIAL). Default inclusion is implemented. The committed Universe artifact has no documentation section, so Universe is skipped with a warning (CHECKPOINT blocker 2).
+- **T1: Trusted Universe authority and manifest validation** (FOCUSED PASS). Built-in authority is centralized in `manifest_authority_for`; ordinary package name `universe` with a distinct namespace passes manifest parsing, Archon graph loading, and a focused check. The authorized source root uses canonical Universe check/build at the Archon boundary. A fresh Archon build and `archon check packages/universe` pass.
+- **T2: Compiler semantic API surface and signature projection** (PARTIAL). Undocumented declarations are enumerated; Public retention filters member visibility; overload anchors include complete selectors. Common applied, union, tuple, and callable types now emit component spans with stable targets. Parameter local/external labels and rest modes, generic superclass applications, and non-lambda alias RHS forms are projected. A dedicated `ApiTypeExpr`, complete source signature facts, generic-lambda alias bodies, full constraints, and the `--private` policy remain open.
+- **T3: Relationship graph and first-class conformances** (PARTIAL). `Inherits` and `ConformsTo` edges and their inverse index are implemented. Relationship endpoints carry stable typed API refs. API member ordering is deterministic; presentation table counts are bounded before allocation; duplicate identities and signature references are validated during decode. Overrides, witnesses, member origins, full endpoint/owner validation, and remaining API entity families remain open.
+- **T4: In-place PRESENTATION artifact section upgrade** (PARTIAL). Payload v1 carries stable refs on API symbols, members, relationship endpoints, and signature-token targets. Those project refs enter package closure. A fresh Universe artifact passes container verification. Cross-family validation and complete API coverage remain open.
+- **T5: In-place bundle projection and frontend schema** (PARTIAL). Bundle schema 1 joins authored directives, examples, and semantic body links through stable API owners. The bundle emits stable target keys for signature and prose links; frontend routing covers package-qualified symbol, member, and module targets. `pnpm typecheck` and client/server production compilation pass; static prerender fails when its crawler cannot connect to the local server.
+- **T6: React API explorer components** (PARTIAL). Subclass and implementer lists, signature links, directives, examples, and `@see` references render on symbol and member routes. Semantic links route by stable entity identity across the loaded package collection. Static prerender and browser review remain open; Shiki highlighting, signature wrapping, and the remaining Slice 4 review are also open.
+- **T7: Archon integration and default Universe documentation** (PARTIAL). Default inclusion is implemented. A fresh Universe artifact passes `telos verify`, canonical `archon check packages/universe` passes, and the Rust-rendered site passes `check-site` with 382 files. The API bundle has 2,031 signature target keys and three resolved semantic body links. Record-based static rendering still emits authored-reference warnings.
 
 ---
 
 ## 12. Verification gates
 
 - **G1, Universe manifest authority**: `cargo test -p phalcom-modules --test manifest_authority`. Passes, 7 tests, including spoofed-copy rejection.
-- **G2, semantic API inventory**: `cargo test -p phalcom-semantic --test semantic api_surface`. Passes, 1 test.
-- **G3, presentation and bundle projection**: `cargo test -p phalcom-compiler-artifact --test presentation_test`, `cargo test -p telos-doc-site`, `npm --prefix apps/telos-docs test`, `npm --prefix apps/telos-docs run typecheck`. All pass.
+- **G2, semantic API inventory**: focused historical tests passed before the current type-span, label/rest, superclass, and alias-header changes; no test command was run for this continuation. `cargo check -p phalcom-semantic` passes.
+- **G3, presentation and bundle projection**: `cargo check -p phalcom-compiler-artifact -p phalcom-semantic -p telos-doc-site` passes. The fresh Universe artifact verifies; bundle generation reports 2,031 stable signature target keys and three stable semantic body references. No test command was run for this continuation. Frontend typechecking and client/server compilation pass; static prerender fails at its local crawler connection.
 - **G4, source-free artifact equivalence**: `cargo test -p phalcom-core --test core package_documentation`. Re-run on 2026-10-26; result recorded in the walkthrough.
-- **G5, end-to-end Archon documentation**: `cargo test -p archon --test vertical doc_`. Passes, 5 tests, including default inclusion with warning and `--no-universe`.
+- **G5, end-to-end Archon documentation**: prior focused Archon tests passed. A fresh Archon build and canonical Universe source check pass. The regenerated artifact passes container verification and the 382-file Rust site passes path/anchor checks; React collection rendering is still open.
 
 None of these gates covers the proposal's release gates (Section 16.5 of the proposal). Those remain open.
+
+---
+
+## Amendment — canonical Universe source route (2026-10-27)
+
+The user selected a boundary route for the authorized `packages/universe` source
+root. Archon must call the existing canonical Universe build/check path for that
+manifest, rather than compile the root through the ordinary `ResolvedProjectId`
+package plan. `ManifestAuthority::CompilerBuiltin` is the gate; package name or
+namespace alone must never select this route. Ordinary packages named
+`universe` continue through normal package planning. Universe documentation
+from the source root must be projected from the canonical Universe artifact.
+
+This keeps canonical identity authority in the existing Universe builder and
+does not add path checks to semantic rules or remap ordinary package identity.
+
+## Amendment — structured signature graph (2026-10-27)
+
+Project a separately rooted `TypeGraphV1` into PRESENTATION. Structured
+signature records map stable API owners and roles or ordinals to graph-local
+IDs. Preserve declared state and basis separately from resolved or inferred
+facts and their origins. Keep source binder names in the presentation record;
+unresolved inference variables must not become portable IDs or fabricated
+types. Use the existing stable identity context and include every project
+referenced by the graph in the artifact's admitted closure.
+
+Decode under the enclosing allocation budget and validate graph references,
+cycles, binders, root IDs, and project admission before source-free rendering.
+Do not rely on the existing count-only graph validation. The graph is owned by
+PRESENTATION: changing retention must not change semantic or query products.
+Add focused tests for these boundaries, including lambda, row, projection,
+declared and inferred facts, and source-free bundle rendering. Update the
+existing schema in place as required by this plan.

@@ -394,7 +394,7 @@ pub fn build_universe_telosc(view: &CanonicalCompilerImageView<'_>, limits: &Val
     // 2. SEMANTIC_WORLD
     let snapshot = view.formal.snapshot();
     let identity = phalcom_semantic::metadata::stable_identity::StableIdentityContext::new(&snapshot.module_products.universe);
-    let presentation = project_universe_documentation(snapshot, &view.formal, &module_world, &identity)?;
+    let presentation = project_universe_documentation(snapshot, &view.formal, &module_world, &identity, limits)?;
     let presentation_bytes = presentation
         .encode()
         .map_err(|error| TeloscArtifactError::CanonicalImage(CanonicalImageError::IncompletePublication(error.to_string())))?;
@@ -510,7 +510,20 @@ fn project_universe_documentation(
     formal: &CanonicalUniverseFormalImage,
     module_world: &ModuleWorldV5,
     identity_context: &phalcom_semantic::metadata::stable_identity::StableIdentityContext<'_>,
+    limits: &ValidationLimits,
 ) -> Result<PresentationSectionV1, TeloscArtifactError> {
+    // Canonical compiler-image requests intentionally omit editor presentation
+    // products, including the snapshot's cached documentation index. Rebuild
+    // that presentation product from the retained canonical source units at
+    // the artifact boundary so it is published without changing compiler
+    // authority or requiring the semantic session to retain editor products.
+    let documentation = Arc::new(phalcom_semantic::documentation::DocumentationIndex::build_from_sources(
+        formal.sources().iter(),
+        snapshot.source_index(),
+        snapshot.callable_signatures(),
+    ));
+    let snapshot = snapshot.clone().with_documentation(Arc::clone(&documentation));
+
     let exported = module_world
         .modules
         .iter()
@@ -535,7 +548,7 @@ fn project_universe_documentation(
             ))
             .is_some_and(|names| names.contains(name.as_ref()))
     };
-    let records = project_documentation_records(&snapshot.documentation, identity_context, &keep);
+    let records = project_documentation_records(&documentation, identity_context, &keep);
     let owned_modules = formal.sources().keys().cloned().collect::<Vec<_>>();
     let is_exported = |module: &phalcom_modules::ModuleId, name: &str| -> bool {
         exported
@@ -545,8 +558,13 @@ fn project_universe_documentation(
             ))
             .is_some_and(|names| names.contains(name))
     };
-    let api_surface =
-        phalcom_semantic::api_surface::build_api_surface(snapshot, &owned_modules, DocumentationRetentionV1::Public, &is_exported);
+    let api_surface = phalcom_semantic::api_surface::build_api_surface(
+        &snapshot,
+        &owned_modules,
+        DocumentationRetentionV1::Public,
+        &is_exported,
+        identity_context,
+    );
     let coverage = DocumentationCoverageV1 {
         documented_symbols: u32::try_from(records.len()).map_err(|_| {
             TeloscArtifactError::CanonicalImage(CanonicalImageError::IncompletePublication("Universe documentation record count exceeds u32".into()))
@@ -555,14 +573,18 @@ fn project_universe_documentation(
             TeloscArtifactError::CanonicalImage(CanonicalImageError::IncompletePublication("Universe API symbol count exceeds u32".into()))
         })?,
     };
-    Ok(PresentationSectionV1::with_api_surface(
-        DocumentationRetentionV1::Public,
-        coverage,
-        api_surface.symbols,
-        api_surface.signatures,
-        api_surface.relationships,
-        records,
-    ))
+    let type_projection = phalcom_semantic::api_surface::build_api_declaration_type_graph(
+        &snapshot, &owned_modules, &api_surface.symbols, identity_context, limits,
+    ).map_err(|error| TeloscArtifactError::CanonicalImage(CanonicalImageError::IncompletePublication(error.to_string())))?;
+    let mut section = PresentationSectionV1::with_api_surface(
+        DocumentationRetentionV1::Public, coverage, api_surface.symbols, api_surface.signatures, api_surface.relationships, records,
+    );
+    section.type_graph = type_projection.graph;
+    section.type_roots = type_projection.roots;
+    section.type_facts = type_projection.facts;
+    section.parameters = type_projection.parameters;
+    section.constraints = type_projection.constraints;
+    Ok(section)
 }
 
 fn encode_universe_metadata(metadata: &SemanticMetadataBundle, limits: &ValidationLimits) -> Result<Vec<u8>, TeloscArtifactError> {

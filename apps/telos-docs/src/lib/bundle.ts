@@ -61,6 +61,32 @@ export function packageView(name: string, version: string): PackageView | undefi
   return packageViews.find((view) => view.bundle.package.name === name && view.bundle.package.version === version);
 }
 
+/** Finds an API symbol by its canonical artifact identity across the package collection. */
+export function apiSymbolForEntityKey(identityKey: string): { view: PackageView; symbol: ApiSymbol } | undefined {
+  const views = packageViews.length > 0 ? packageViews : [defaultView];
+  for (const view of views) {
+    const symbol = view.bundle.symbols.find((candidate) => candidate.identityKey === identityKey);
+    if (symbol) return { view, symbol };
+  }
+  return undefined;
+}
+
+/** Returns the package-qualified page route for an API symbol identity. */
+export function apiHrefForEntityKey(identityKey: string, fallbackBasePath = ""): string | undefined {
+  const views = packageViews.length > 0 ? packageViews : [defaultView];
+  for (const view of views) {
+    const module = view.modules.find((candidate) => candidate.identityKey === identityKey);
+    if (module) return `${view.basePath || fallbackBasePath}/modules/${encodeURIComponent(moduleSlug(module.path))}`;
+    for (const symbol of view.bundle.symbols) {
+      const base = (view.basePath || fallbackBasePath) + "/api/" + encodeURIComponent(symbol.id);
+      if (symbol.identityKey === identityKey) return base;
+      const member = symbol.members.find((candidate) => candidate.identityKey === identityKey);
+      if (member) return `${base}#${encodeURIComponent(member.anchor)}`;
+    }
+  }
+  return undefined;
+}
+
 export function href(view: PackageView, suffix = "/"): string {
   return `${view.basePath}${suffix}`;
 }

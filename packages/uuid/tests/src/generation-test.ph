@@ -1,7 +1,10 @@
 from uuid import UUID, UUIDVersion, UUIDVariant, UUIDv7Generator
 from universe.collections.bytes import Bytes
 from universe.time.timestamp import Timestamp
+from testkit import Suite
 
+let suite = Suite.new("uuid")
+suite.case("generation") || {
 let random = UUID.v4()
 if not (random.version === Some(UUIDVersion::Random)) or not (random.variant === UUIDVariant::RFC9562) {
   throw Error.new("UUIDv4 bit layout")
@@ -38,4 +41,6 @@ while i < 20 {
   i = i + 1
 }
 
-System.print("PASS uuid-generation")
+}
+
+export suite

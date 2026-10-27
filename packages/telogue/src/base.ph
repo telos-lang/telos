@@ -13,12 +13,12 @@ impl KnowledgeBase {
   /// Builds a database in the supplied clause order.
   @class
   of<*Clauses>(*clauses: Pack<*Clauses>) -> Self {
-    KnowledgeBase(LogicSequence<Dynamic>.fromView(clauses.positionalView))
+    KnowledgeBase(mut: LogicSequence<Dynamic>.fromView(clauses.positionalView))
   }
 
   /// Creates an empty database.
   @class
-  empty -> Self { KnowledgeBase(LogicSequence<Dynamic>.empty) }
+  empty -> Self { KnowledgeBase(mut: LogicSequence<Dynamic>.empty) }
 
   /// Returns the number of stored entries.
   size -> Int { clauses.size }
@@ -33,16 +33,16 @@ impl KnowledgeBase {
   internal clauseSequence -> LogicSequence<Dynamic> { clauses }
 
   /// Shares immutable storage. Later assertions affect only their own database.
-  snapshot -> Self { KnowledgeBase(clauses) }
+  snapshot -> Self { KnowledgeBase(mut: clauses) }
 
   /// Returns a new database with the clause tried after existing clauses.
   withClause(_ clause: Dynamic) -> Self {
-    KnowledgeBase(clauses.appending(clause))
+    KnowledgeBase(mut: clauses.appending(clause))
   }
 
   /// Returns a new database with the clause tried before existing clauses.
   withFirstClause(_ clause: Dynamic) -> Self {
-    KnowledgeBase(clauses.prepending(clause))
+    KnowledgeBase(mut: clauses.prepending(clause))
   }
 
   /// Updates this database to try the clause before existing clauses.

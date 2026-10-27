@@ -1,5 +1,10 @@
-import .layout_test
-import .typed_test
-import .conversion_test
+from testkit import Harness
+import snowflake_tests.layout_test as LayoutTest
+import snowflake_tests.typed_test as TypedTest
+import snowflake_tests.conversion_test as ConversionTest
 
-System.print("ALL SNOWFLAKE TESTS PASSED")
+let harness = Harness.new()
+harness.register(LayoutTest.suite)
+harness.register(TypedTest.suite)
+harness.register(ConversionTest.suite)
+harness.run

@@ -1,6 +1,9 @@
 from universe.collections.bytes import Bytes
 from universe.crypto.sha1 import SHA1
+from testkit import Suite
 
+let suite = Suite.new("uuid")
+suite.case("sha1") || {
 let emptyExpected: List<Int> = [0xda, 0x39, 0xa3, 0xee, 0x5e, 0x6b, 0x4b, 0x0d,
   0x32, 0x55, 0xbf, 0xef, 0x95, 0x60, 0x18, 0x90, 0xaf, 0xd8, 0x07, 0x09]
 if SHA1.hash(Bytes.fromString("")).toList != emptyExpected {
@@ -18,4 +21,6 @@ if SHA1.hash(Bytes.fromString(long)).toList != longExpected {
   throw Error.new("SHA-1 multi-block vector")
 }
 
-System.print("PASS uuid-sha1")
+}
+
+export suite

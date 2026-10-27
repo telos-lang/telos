@@ -227,7 +227,7 @@ fn project_package_sections(
     )?;
     let metadata_bytes = metadata_section.encode()?;
 
-    let presentation = project_documentation_section(image, &module_world, options.documentation, identity_context)?;
+    let presentation = project_documentation_section(image, &module_world, options.documentation, identity_context, limits)?;
     let presentation_bytes = presentation.as_ref().map(PresentationSectionV1::encode).transpose()?;
     if let Some(bytes) = &presentation_bytes
         && bytes.len() as u64 > limits.max_presentation_bytes
@@ -267,6 +267,7 @@ pub fn project_documentation_section(
     module_world: &ModuleWorldV5,
     retention: DocumentationRetentionV1,
     identity_context: &StableIdentityContext<'_>,
+    limits: &ValidationLimits,
 ) -> Result<Option<PresentationSectionV1>, TeloscArtifactError> {
     if retention == DocumentationRetentionV1::None {
         return Ok(None);
@@ -307,20 +308,24 @@ pub fn project_documentation_section(
             .get(&to_stable_module_with_context(mod_id, identity_context))
             .is_some_and(|names| names.contains(name))
     };
-    let api_surface = phalcom_semantic::api_surface::build_api_surface(&image.snapshot, &owned_modules, retention, &is_exported);
+    let api_surface = phalcom_semantic::api_surface::build_api_surface(&image.snapshot, &owned_modules, retention, &is_exported, identity_context);
     let total_symbols = api_surface.total_eligible;
     let coverage = DocumentationCoverageV1 {
         documented_symbols: u32::try_from(records.len()).map_err(|_| incomplete("documentation record count exceeds u32"))?,
         total_symbols: u32::try_from(total_symbols.max(records.len())).map_err(|_| incomplete("documentable symbol count exceeds u32"))?,
     };
-    Ok(Some(PresentationSectionV1::with_api_surface(
-        retention,
-        coverage,
-        api_surface.symbols,
-        api_surface.signatures,
-        api_surface.relationships,
-        records,
-    )))
+    let type_projection = phalcom_semantic::api_surface::build_api_declaration_type_graph(
+        &image.snapshot, &owned_modules, &api_surface.symbols, identity_context, limits,
+    ).map_err(|error| incomplete(error.to_string()))?;
+    let mut section = PresentationSectionV1::with_api_surface(
+        retention, coverage, api_surface.symbols, api_surface.signatures, api_surface.relationships, records,
+    );
+    section.type_graph = type_projection.graph;
+    section.type_roots = type_projection.roots;
+    section.type_facts = type_projection.facts;
+    section.parameters = type_projection.parameters;
+    section.constraints = type_projection.constraints;
+    Ok(Some(section))
 }
 
 fn build_container(
@@ -428,7 +433,7 @@ fn collect_external_projects(
     let metadata_json = serde_json::to_value(metadata).map_err(|error| incomplete(error.to_string()))?;
     collect_metadata_projects(&metadata_json, &mut projects);
     if let Some(presentation) = presentation {
-        presentation.collect_external_projects(&mut projects);
+        presentation.collect_external_projects(&mut projects)?;
     }
     projects.remove(identity);
     if projects

@@ -22,22 +22,22 @@ impl<Domain, Format> TypedSnowflake<Domain, Format> {
     }
   }
 
-  timeMillis -> Int { self._value.timeMillis(using: self._layout) }
-  node -> Int { self._value.node(using: self._layout) }
-  step -> Int { self._value.step(using: self._layout) }
-  toString -> String { self._value.toString }
+  timeMillis -> Int { self.value.timeMillis(using: self.layout) }
+  node -> Int { self.value.node(using: self.layout) }
+  step -> Int { self.value.step(using: self.layout) }
+  toString -> String { self.value.toString }
 
   ==(_ other: Dynamic) -> Bool {
     if other is not TypedSnowflake<Domain, Format> { return false }
-    self._value == other.value and
-      self._layout.epochMillis == other.layout.epochMillis and
-      self._layout.nodeBits == other.layout.nodeBits and
-      self._layout.sequenceBits == other.layout.sequenceBits
+    self.value == other.value and
+      self.layout.epochMillis == other.layout.epochMillis and
+      self.layout.nodeBits == other.layout.nodeBits and
+      self.layout.sequenceBits == other.layout.sequenceBits
   }
 
   hash -> Int {
-    (((self._value.hash * 31 + self._layout.epochMillis.hash) * 31 +
-      self._layout.nodeBits.hash) * 31 + self._layout.sequenceBits.hash)
+    (((self.value.hash * 31 + self.layout.epochMillis.hash) * 31 +
+      self.layout.nodeBits.hash) * 31 + self.layout.sequenceBits.hash)
   }
 }
 

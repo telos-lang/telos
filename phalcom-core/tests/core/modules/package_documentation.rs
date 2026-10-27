@@ -5,7 +5,8 @@ use phalcom_compiler_artifact::container::{TeloscContainerBuilder, TeloscContain
 use phalcom_compiler_artifact::digest::ArtifactDigest;
 use phalcom_compiler_artifact::header::TeloscCapabilities;
 use phalcom_compiler_artifact::limits::ValidationLimits;
-use phalcom_compiler_artifact::presentation::{DocumentationRetentionV1, PortableDocDirectiveV1, PortableDocumentationOwnerV1};
+use phalcom_compiler_artifact::module_world_v5::ModuleWorldV5;
+use phalcom_compiler_artifact::presentation::{DocumentationRetentionV1, PortableApiEntityRefV1, PortableDocDirectiveV1, PortableDocumentationOwnerV1};
 use phalcom_compiler_artifact::section::SectionKind;
 use phalcom_core::modules::canonical_artifact::{
     LoadedUniverseArtifact, build_full_universe_telosc, load_universe_telosc, load_universe_telosc_from_bytes, write_full_universe_telosc,
@@ -15,6 +16,8 @@ use phalcom_core::modules::{
     ArtifactPresentationPolicy, PackageBuildOptions, build_full_package_telosc_with_options, load_artifact_presentation, load_package_telosc_from_bytes,
 };
 use phalcom_semantic::documentation::{DocumentationOwnerId, ResolvedDocDirective};
+use phalcom_type_meta::fingerprint::Fingerprint128;
+use phalcom_type_meta::identity::{StableDeclarationRef, StableModuleRef, StableProjectRef};
 use std::path::Path;
 use std::sync::Arc;
 
@@ -128,6 +131,55 @@ fn retained_documentation_loads_source_free_and_never_affects_other_sections() {
         .expect("Public retention carries a section");
     assert_eq!(all_section.retention, DocumentationRetentionV1::All);
     assert_eq!(public_section.retention, DocumentationRetentionV1::Public);
+    assert!(all_section.type_graph.is_some(), "retained signatures must carry their source-free type graph");
+    assert!(all_section.type_roots.iter().any(|root| matches!(root.role, phalcom_compiler_artifact::presentation::SignatureRootRoleV1::ParameterDeclared)), "callable parameter roots must survive artifact loading");
+    let parameter = all_section.parameters.iter().find(|parameter| parameter.local_name == "n").expect("source-free constructor parameter");
+    assert_eq!(parameter.external_label, None);
+    assert!(all_section.type_facts.iter().any(|fact| fact.owner == parameter.owner && fact.ordinal == parameter.ordinal
+        && matches!(fact.role, phalcom_compiler_artifact::presentation::SignatureRootRoleV1::ParameterDeclared)
+        && matches!(fact.knowledge, phalcom_compiler_artifact::presentation::SignatureFactKnowledgeV1::Declared {
+            state: phalcom_compiler_artifact::presentation::SignatureTypeStateV1::Canonical,
+            basis: phalcom_compiler_artifact::presentation::SignatureDeclaredBasisV1::SourceAnnotation,
+        })));
+
+    // Admission is checked against the artifact's module world, including
+    // external projects, even when the package source is no longer present.
+    let view = TeloscContainerView::parse(&all, &limits).unwrap();
+    let mut world = ModuleWorldV5::decode(view.require_section(SectionKind::ModuleWorld).unwrap(), &limits).unwrap();
+    let dependency = StableProjectRef::Package {
+        package: "documentation-dependency".into(),
+        version: "1.0.0".into(),
+        artifact_fingerprint: Fingerprint128::ZERO,
+    };
+    let mut targeted = all_section.clone();
+    let token = targeted.signatures.iter_mut().flat_map(|signature| signature.tokens.iter_mut()).next().expect("signature token");
+    token.target_entity = Some(PortableApiEntityRefV1::Declaration(StableDeclarationRef {
+        module: StableModuleRef { project: dependency.clone(), path: Box::new(["dependency".into()]) },
+        path: Box::new(["Element".into()]),
+    }));
+    let presentation = targeted.encode().unwrap();
+    let rebuild = |module_world: &[u8]| {
+        let mut header = view.header().clone();
+        header.artifact_digest = ArtifactDigest::ZERO;
+        let mut builder = TeloscContainerBuilder::new(header);
+        for entry in view.directory() {
+            let payload = match entry.kind {
+                SectionKind::Presentation => presentation.clone(),
+                SectionKind::ModuleWorld => module_world.to_vec(),
+                _ => view.get_section(entry.kind).unwrap().to_vec(),
+            };
+            builder.add_section(entry.kind, entry.schema_version, entry.flags, payload);
+        }
+        builder.build().unwrap()
+    };
+    let unlisted = rebuild(view.require_section(SectionKind::ModuleWorld).unwrap());
+    assert!(load_artifact_presentation(&unlisted, ArtifactPresentationPolicy::Documentation, &limits).is_err());
+    assert!(load_artifact_presentation(&unlisted, ArtifactPresentationPolicy::Ignore, &limits).unwrap().is_none());
+    world.external_projects.push(dependency);
+    world.external_projects.sort_unstable();
+    world.refresh_portable_topology_fingerprint().unwrap();
+    let admitted = rebuild(&world.encode().unwrap());
+    load_artifact_presentation(&admitted, ArtifactPresentationPolicy::Documentation, &limits).expect("admitted dependency target");
 
     let summary_of = |section: &phalcom_compiler_artifact::presentation::PresentationSectionV1, pick: &dyn Fn(&PortableDocumentationOwnerV1) -> bool| {
         section

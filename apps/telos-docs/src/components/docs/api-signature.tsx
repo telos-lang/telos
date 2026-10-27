@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { createContext, useContext } from "react";
 import type { Span } from "~/schema/api-docs";
+import { apiHrefForEntityKey } from "~/lib/bundle";
 import { cn } from "~/lib/utils";
 
 /**
@@ -29,22 +30,36 @@ export function ApiSignature({ signature, className }: { signature: Span[]; clas
   const linkClass = "underline decoration-dotted underline-offset-4 hover:decoration-solid";
   return (
     <code className={cn("block overflow-x-auto whitespace-pre font-mono text-[13px] leading-6", className)}>
-      {signature.map((span, index) =>
-        span.target && basePath !== null ? (
-          // Package routes link inside their own package; the target was validated against this bundle.
-          <a key={index} href={`${basePath}/api/${encodeURIComponent(span.target)}`} className={cn(spanClass[span.kind], linkClass)}>
-            {span.text}
-          </a>
-        ) : span.target ? (
-          <Link key={index} to="/api/$symbol" params={{ symbol: span.target }} className={cn(spanClass[span.kind], linkClass)}>
-            {span.text}
-          </Link>
-        ) : (
+      {signature.map((span, index) => {
+        const entityHref = span.targetEntityKey ? apiHrefForEntityKey(span.targetEntityKey, basePath ?? "") : undefined;
+        if (entityHref) {
+          return (
+            <a key={index} href={entityHref} className={cn(spanClass[span.kind], linkClass)}>
+              {span.text}
+            </a>
+          );
+        }
+        if (span.target && basePath !== null) {
+          // Legacy route targets remain supported for bundles without stable signature references.
+          return (
+            <a key={index} href={`${basePath}/api/${encodeURIComponent(span.target)}`} className={cn(spanClass[span.kind], linkClass)}>
+              {span.text}
+            </a>
+          );
+        }
+        if (span.target) {
+          return (
+            <Link key={index} to="/api/$symbol" params={{ symbol: span.target }} className={cn(spanClass[span.kind], linkClass)}>
+              {span.text}
+            </Link>
+          );
+        }
+        return (
           <span key={index} className={spanClass[span.kind]}>
             {span.text}
           </span>
-        ),
-      )}
+        );
+      })}
     </code>
   );
 }

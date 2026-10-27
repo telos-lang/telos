@@ -1,6 +1,9 @@
 from snowflake import SnowflakeId
 from universe.collections.bytes import Bytes
+from testkit import Suite
 
+let suite = Suite.new("snowflake")
+suite.case("conversion") || {
 let id = SnowflakeId.parse("1116766490855473152").unwrap
 if id.value != 1116766490855473152 or id.toString != "1116766490855473152" {
   throw Error.new("decimal conversion")
@@ -32,7 +35,8 @@ if SnowflakeId.parseBase64("MTExNjgxOTQ5NDY2MDk5NzEyMA==").unwrap.value != 11168
 if SnowflakeId.fromInt(1116819494660997120).unwrap.base64 != "MTExNjgxOTQ5NDY2MDk5NzEyMA==" {
   throw Error.new("Go base-64 encoding")
 }
-if SnowflakeId.fromBytes(Bytes.fromList([0x0f, 0x7f, 0xc0, 0xfc, 0x2f, 0x80, 0, 0])).unwrap.value != 1116823421972381696 {
+let goBytes: List<Int> = [0x0f, 0x7f, 0xc0, 0xfc, 0x2f, 0x80, 0, 0]
+if SnowflakeId.fromBytes(Bytes.fromList(goBytes)).unwrap.value != 1116823421972381696 {
   throw Error.new("Go big-endian integer bytes fixture")
 }
 if SnowflakeId.fromInt(0).unwrap.base32 != "y" or SnowflakeId.fromInt(0).unwrap.base58 != "1" {
@@ -61,8 +65,11 @@ if SnowflakeId.parseBase64("MB==").isOk or SnowflakeId.parseBase64("MA==MA==").i
 if SnowflakeId.parseBase64("MA==").unwrap.value != 0 {
   throw Error.new("Base64 zero")
 }
-if SnowflakeId.fromBytes(Bytes.new(7)).isOk or SnowflakeId.fromBytes(Bytes.fromList([0x80, 0, 0, 0, 0, 0, 0, 0])).isOk {
+let highBytes: List<Int> = [0x80, 0, 0, 0, 0, 0, 0, 0]
+if SnowflakeId.fromBytes(Bytes.new(7)).isOk or SnowflakeId.fromBytes(Bytes.fromList(highBytes)).isOk {
   throw Error.new("out-of-range binary accepted")
 }
 
-System.print("PASS snowflake-conversions")
+}
+
+export suite

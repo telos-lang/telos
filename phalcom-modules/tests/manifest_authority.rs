@@ -22,6 +22,21 @@ version = "0.1.0"
 }
 
 #[test]
+fn ordinary_package_name_may_be_universe() {
+    let manifest_text = r#"[package]
+name = "universe"
+namespace = "example_universe"
+version = "0.1.0"
+
+[lib]
+"#;
+    let manifest = Manifest::parse(manifest_text).expect("the package name is not a reserved namespace");
+
+    assert_eq!(manifest.package.name.as_str(), "universe");
+    assert_eq!(manifest.package.namespace.as_str(), "example_universe");
+}
+
+#[test]
 fn authorized_builtin_universe_succeeds() {
     let manifest_text = r#"[package]
 name = "universe"
