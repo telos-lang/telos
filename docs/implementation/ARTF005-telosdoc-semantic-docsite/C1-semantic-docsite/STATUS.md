@@ -1,7 +1,7 @@
 ---
 id: ARTF005.C1
-status: IN_PROGRESS
-completion: IN_PROGRESS
+status: IMPLEMENTED
+completion: IMPLEMENTED_WITH_RECORDED_DEVIATIONS
 verification: FOCUSED_TESTED
 ---
 
