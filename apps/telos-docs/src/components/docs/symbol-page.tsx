@@ -1,13 +1,14 @@
 import type { ReactNode } from "react";
 import { ApiBasePathContext, ApiSignature } from "~/components/docs/api-signature";
 import { DocumentationBody } from "~/components/docs/documentation-body";
-import { MemberList, memberSections } from "~/components/docs/member-list";
-import { PageToc, type TocItem } from "~/components/docs/page-toc";
+import { MemberList } from "~/components/docs/member-list";
+import { PageToc } from "~/components/docs/page-toc";
 import { SymbolKind } from "~/components/docs/symbol-kind";
 import { Badge } from "~/components/ui/badge";
 import type { ApiSymbol } from "~/schema/api-docs";
 import { moduleLabel } from "~/lib/bundle";
 import { STRIP_COLLAPSE_AFTER, stripRows } from "~/lib/relationships";
+import { memberSections, tocEntries } from "~/lib/sections";
 
 /**
  * How a route reaches other pages. The default-package routes link with the router's client-side
@@ -81,15 +82,8 @@ function RefSection({ id, title, ids, links }: { id: string; title: string; ids:
 
 /** The declaration page of one symbol, shared by the default-package and package routes. */
 export function SymbolPage({ symbol, links }: { symbol: ApiSymbol; links: SymbolPageLinks }) {
-  const groups = memberSections(symbol.members);
-  const toc: TocItem[] = [
-    { id: "overview", label: "Overview" },
-    ...groups.map((group) => ({ id: group.id, label: group.title })),
-    ...(symbol.subclasses.length ? [{ id: "subclasses", label: "Subclasses" }] : []),
-    ...(symbol.implementedBy.length ? [{ id: "implemented-by", label: "Implemented by" }] : []),
-    ...(symbol.examples.length ? [{ id: "examples", label: "Examples" }] : []),
-    ...(symbol.seeAlso.length ? [{ id: "see-also", label: "See also" }] : []),
-  ];
+  const groups = memberSections(symbol);
+  const toc = tocEntries(symbol, groups);
   return (
     <ApiBasePathContext.Provider value={links.basePath}>
       <div className="flex gap-10">

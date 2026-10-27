@@ -3,32 +3,6 @@ import type { Member } from "~/schema/api-docs";
 import { ApiSignature } from "./api-signature";
 import { DocumentationBody } from "./documentation-body";
 
-export const GROUPS: { id: Member["group"]; title: string }[] = [
-  { id: "variants", title: "Variants" },
-  { id: "fields", title: "Fields" },
-  { id: "components", title: "Components" },
-  { id: "constructors", title: "Constructors" },
-  { id: "methods", title: "Methods" },
-  { id: "operators", title: "Operators" },
-  { id: "associatedTypes", title: "Associated types" },
-  { id: "conformances", title: "Conformances" },
-  { id: "bindings", title: "Bindings" },
-  { id: "staticCases", title: "Static domains and cases" },
-  { id: "typeMembers", title: "Type members" },
-];
-
-/** Display sections in order. Methods split by side, so instance and class methods are separate sections. */
-export function memberSections(members: Member[]) {
-  const sections = GROUPS.flatMap((group) => {
-    if (group.id !== "methods") return [{ id: group.id as string, title: group.title, members: members.filter((member) => member.group === group.id) }];
-    return [
-      { id: "instanceMethods", title: "Instance methods", members: members.filter((member) => member.group === "methods" && member.side !== "class") },
-      { id: "classMethods", title: "Class methods", members: members.filter((member) => member.group === "methods" && member.side === "class") },
-    ];
-  });
-  return sections.filter((section) => section.members.length > 0);
-}
-
 /** One group of members, separated by rules rather than cards (spec §14). */
 export function MemberList({ id, title, members }: { id: string; title: string; members: Member[] }) {
   return (
