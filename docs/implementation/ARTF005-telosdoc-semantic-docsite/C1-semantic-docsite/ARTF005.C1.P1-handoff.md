@@ -1,172 +1,113 @@
-# ARTF005.C1.P1 — Continuation Handoff: Semantic Docsite Implementation
+# ARTF005.C1.P1 handoff: Telosdoc semantic docsite
 
-## 1. Current State Anchor
+Written 2026-10-27. Supersedes the earlier handoff. Claims are tagged: [V] verified this session by a
+command, [M] from a ledger or memory, [O] observed but not investigated.
 
-- **Worktree:** `/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/semantic-docsite`
-- **Branch:** `feat/semantic-docsite` (tracking `origin/feat/semantic-docsite`)
-- **Current HEAD Commit:** `95612dd29effea52cb3da07d3c71e09581e94a8d` (`feat(docsite): complete A1 wire foundations and validation tests`)
-- **Lifecycle Metadata:**
-  - Status: `IN_PROGRESS`
-  - Completion: `PARTIAL` (4 of 32 tasks completed: D1, B2, B3, A1)
-  - Verification: `FOCUSED_TESTED`
+## Where to work
 
----
+- Worktree: `/Users/altunhasanli/dev/phalcom/phalcom/.worktrees/semantic-docsite`, branch
+  `feat/semantic-docsite`. Work only here. The main checkout has unrelated dirty files; never touch it.
+- Plan: `C1-semantic-docsite/ARTF005.C1.P1-semantic-docsite-implementation.md` (use its task IDs).
+  Specs: `docs/implementation-spec/docsite/01..10` (02 wire model, 04 bundle, 05 pages, 06 hierarchy,
+  08 acceptance tests). Ledger: `C1-semantic-docsite/CHECKPOINT.md` (long, dated per task) and `STATUS.md`.
+- Head: `66393c713`. Nothing is pushed. All work is local commits.
 
-## 2. Completed Prerequisites
+## Done this session (newest first, all [V] by tests unless noted)
 
-1. **Task D1 (Metaclass Runtime Analysis):**
-   - Read `phalcom-core/src/vm/api.rs` (`VM::create_class`) and `phalcom-core/tests/core/object_model/invariants.rs`.
-   - Proved only nominal `Class` declarations receive runtime class objects / metaclasses. Trait and data declarations do not.
-   - Proved `Object class -> Class` is a direct `Inherits` superclass edge in `VM::create_class`.
-   - Proved `Metaclass` is a stable declaration in `packages/universe/src/object/metaclass.ph` and `Class` is in `packages/universe/src/object/class.ph`. Every metaclass emits `InstanceOf -> Metaclass`.
-   - Settled **OQ-5** and **OQ-11**; updated `docs/implementation-spec/docsite/02-semantic-presentation-model.md` and `10-open-questions.md`.
+| Commit | What |
+|---|---|
+| `66393c713` | `export Object/Class/Metaclass` in `packages/universe/src/object/*.ph`; Universe artifact rebuilt; AT-GRAPH-2 holds on it. Core and language lanes NOT run against the new exports. |
+| `706a605ae` `6ba7cec99` | D2: `phalcom-semantic/src/api_surface/metaclass.rs` derives `X class` Metaclass symbols plus `Inherits` and `InstanceOf` edges. AT-GRAPH-1/3/7 (wire half) pass; AT-GRAPH-1 holds on the Universe (126 edges, 0 missing). |
+| `8802c182d` | Browser pass: removed nested anchors in member rows; bundle `body` drops its leading summary. |
+| `7a1275f3e` `7e3af785c` `cf0800670` `9f289acb9` `21744f7e2` | C5 search, C4 module tree, C3 shape-aware sections and TOC, C2 relationship strip, C1 `SymbolPage` extraction. |
+| `ec3fbc7a6` | B1: schema 2 in TS and Rust (`BUNDLE_SCHEMA`, `SUPPORTED_SCHEMA`, `COLLECTION_SCHEMA` all 2), strict `ref` validation. |
+| `b9a87bb52` `02d93098e` | A10: Universe PRESENTATION now carries documentation (`canonical_artifact.rs` builds the index itself). |
+| `7a56d5046` | A9: package API surface reads the image's documentation index; goldens now `4/6`. |
+| `2df51ea98` .. `9ade58725` | A8: doc ids, `derive_indexes`, `referenceIndex`, `searchDocuments`, member ids, `compactSignature`, `relationLine`, canonical edge/member/module order. |
+| earlier | A3 (AT-ASSOC-1/3/4), A4 AT-CLASS-5, A5 field mutability and trait associated types, A6 AT-SIDE-1/5. |
 
-2. **Task B2 (Syntax Tokens & Contrast Verification):**
-   - Added `--syntax-*` CSS variables in light and dark mode in `apps/telos-docs/src/styles.css` with `@theme inline` mappings (`text-syntax-*`).
-   - Adjusted `--api-type` away from red hue (oklch hue 25) to hue 190.
-   - Created `apps/telos-docs/src/components/docs/semantic/semantic-token.ts` with complete `ALL_TOKEN_ROLES` and `tokenRoleClass` map.
-   - Verified **AT-UI-2** (no error hues in [10, 55]), **AT-UI-3** (WCAG AA contrast >= 4.5:1 against code background), and **AT-UI-4** (all token roles mapped) via `apps/telos-docs/tests/syntax-tokens.test.ts`.
+Task state per plan IDs: A1..A10, B1, B2, B3, C1..C5, D1, D2 are implemented, several with named
+gaps below. Not started: B4..B6, C6, D3, D4, D5, E1..E5. The ledger's "N of 32" counter was not
+updated after the early A tasks; recount from the plan rather than trusting it.
 
-3. **Task B3 (Wadler/Oppen Signature Line Wrapping):**
-   - Implemented `wrap.ts` in `apps/telos-docs/src/components/docs/semantic/wrap.ts` with greedy line breaking and delimiter lookahead (`widthUntilNextBreak`).
-   - Verified **AT-UI-1** golden tests in `apps/telos-docs/tests/wrap.test.ts` across widths 120, 80, and 50.
+## First actions
 
-4. **Task A1 (Wire Foundations & Referential Validation):**
-   - Updated `phalcom-compiler-artifact/src/limits.rs` adding `max_presentation_references`, `max_elements_per_signature`, `max_signature_group_depth`, and `max_presentation_relationships`.
-   - Updated `phalcom-compiler-artifact/src/presentation.rs` with:
-     - Typed targets (`PortableApiTargetV1`, `PortableApiBinderOwnerV1`, `PortableApiFoundationV1`).
-     - Reference table (`PortableApiReferenceV1`, `PortableApiReferenceKindV1`).
-     - Declaration shapes (`PortableApiDeclarationShapeV1`, `PortableApiSuperclassOriginV1`).
-     - Member kinds (`PortableApiMemberKindV1`, `PortableApiMutabilityV1`, `PortableApiTypeProvenanceV1`, `PortableApiMemberFlagsV1`).
-     - Token roles (`PortableApiTokenRoleV1`, 13 roles).
-     - Group roles (`PortableApiGroupRoleV1`, 15 roles).
-     - Elements (`PortableApiSignatureElementV1`: `Token`, `GroupStart`, `GroupEnd`, `Break`).
-     - Signatures (`PortableApiSignature`, `PortableApiSignatureShapeV1`).
-     - Symbol & Member structures (`PortableApiSymbol`, `PortableApiMember`, `PortableApiRelationship`).
-     - Section decoder with referential validation rules W4.1..W4.7 and W5 project collection.
-   - Added comprehensive tests in `phalcom-compiler-artifact/tests/presentation_test.rs`:
-     - **AT-PRES-3:** Byte-identical roundtrip (`encode -> decode -> encode`).
-     - **AT-PRES-4:** Decoder rejects unbalanced groups, break outside active group, out-of-range reference indices, duplicate anchors, duplicate symbol IDs, non-root class without superclass, and group depth over limit.
-     - **AT-PRES-5:** Stale artifact rejection with clear diagnostics (proves **OQ-1** in-place layout change is sound).
-     - **AT-PRES-7:** `collect_external_projects` includes reference targets and relationship endpoints.
-     - **AT-PRES-8:** Exhaustive compile-time assurance that old token kinds (`Identifier`, `Type`, `Constraint`, `Modifier`, `Text`) are completely absent.
-   - Verified passing: `cargo test -p phalcom-compiler-artifact --test presentation_test` (10/10 passed).
+1. `cd` to the worktree. `git log --oneline -3` should show `66393c713` on top; `git status --short` clean.
+2. Verify the last commit before building on it. The new Universe exports are unverified:
+   `scripts/test.sh invariants`, `scripts/test.sh lang <one label>`, `scripts/source-bootstrap-tests.sh`.
+   If anything regresses, the exports are the suspect; revert `packages/universe/src/object/*.ph` and
+   rebuild the artifact (below) rather than patching around it.
+3. claude-mem was signed out (since 2026-10-23), so memory is not saving. If the session-start hook still
+   reports that, tell the user to run `/login` at the start of the first reply. Do not restart the worker.
 
-5. **Task A3 Research Findings Settled:**
-   - **T4 Verification:** Verified against live tree (`packages/universe`) that none of `Any`, `Never`, `Unit`, `Dynamic`, or the kind `Type` are module declarations in Universe. All are intrinsic `Foundation` forms (`PortableApiFoundationV1`). Recorded in `02-semantic-presentation-model.md`.
-   - **Associated Type Name Lookup:** Verified that `AssociatedTypeRequirementId` maps to its source-level name directly via `snapshot.trait_surfaces.get(&req.owner).and_then(|surface| surface.associated_type(req)).map(|r| r.name.clone())`.
+## Next, in order
 
----
+1. **D3** (plan row D3): `Subtypes` covering edges, `Any`/`Never` flags, `Dynamic` outside; AT-GRAPH-4.
+   `PortableApiRelationshipKind::Subtypes` exists on the wire; nothing emits it.
+2. **D4**: bundle metaclass pages built from the instance class's class-side members (spec 04 §5.1), node
+   `counts`/`headline`, graph section; AT-GRAPH-7 bundle half. Today `telos-doc-site/src/bundle.rs` skips
+   `Metaclass` symbols everywhere (symbols, search documents, link targets, `relationship_kind_name` drops
+   `MetaclassOf`/`InstanceOf`/`Subtypes`). Un-skip deliberately.
+3. **D5** UI: metaclass page, hierarchy section (this is where Subclasses / Implemented by and the strip's
+   `View ->` link belong; they are plain interim sections now), plain-list fallback for the static site.
+4. **B4..B6, C6**: hover-card primitive and `SemanticReference` (B4 was blocked on OQ-8, the frontend
+   release-age policy; check before adding dependencies and do not bypass it), `hrefFor`. Read plan rows.
+5. **E1..E5** the `/type-system` explorer.
+6. Keep `CHECKPOINT.md`, `STATUS.md` and the top-level `STATUS.md` in step, same pass, as tasks close.
 
-## 3. Stable Interface & Takeover Map
+## Known gaps and findings (carry forward)
 
-| Area | Symbol / Path | Interface Status |
-|---|---|---|
-| Wire Types | `phalcom_compiler_artifact::presentation::*` | Stable, fully tested, and committed in `95612dd29`. |
-| Validation Limits | `phalcom_compiler_artifact::limits::ValidationLimits` | Stable and committed. |
-| CSS Syntax Tokens | `apps/telos-docs/src/styles.css` (`--syntax-*`) | Stable, satisfies AT-UI-2/3/4. |
-| Token Role Map | `apps/telos-docs/src/components/docs/semantic/semantic-token.ts` | Stable (`ALL_TOKEN_ROLES`, `tokenRoleClass`). |
-| Wrapping Engine | `apps/telos-docs/src/components/docs/semantic/wrap.ts` | Stable, satisfies AT-UI-1. |
+- **Universe artifact is stale after any compiler change.** Rebuild cold, because `ensure` reuses the
+  cache when sources are unchanged and hides compiler changes:
+  `rm -rf /private/tmp/<scratch>/state && mkdir -p ... && target/debug/telos universe build --state <scratch>/state --output <scratch>/universe.telosc`,
+  then copy over `artifacts/universe.telosc`. About 2 minutes, about 1.8 GB. [V]
+- Browser findings not fixed [V]: closure parameter types render as `Any` (`filter(_: Any)`, a producer
+  fallback); long signatures overflow sideways because `wrap.ts` is not wired into `ApiSignature`; sidebar
+  and member links are plain anchors so each navigation is a full page load; a module page with no
+  published symbols shows an empty `Symbols` heading; dev-only 403 on two font files because the worktree's
+  `node_modules` is a symlink outside Vite's allowed paths; tree keyboard navigation never exercised.
+- `intrinsic type data` declarations (`collections.record.RecordFields`, `collections.tuple.CompleteTypePack`)
+  are documented as classes. Wrong, pre-existing; D2 now gives them no metaclass. [V]
+- A fixture that declares its own `Object` gets a different `Object` than the Universe's, so AT-GRAPH-2
+  can only be shown on the Universe artifact or the unit test in `metaclass.rs`. [V]
+- Bundle keeps the producer's flat span shape `{kind,text,target?,ref?}`, not spec 04 §4's `tok/gs/ge/br`
+  union. The `collection` reference state parses but is never produced. Fixtures `small`/`comprehensive`
+  in `apps/telos-docs/fixtures` are hand-written and were migrated by script, not regenerated. [V]
+- Several gates are source-text greps or logic tests, not rendered-DOM tests: AT-UI-5/6/7/8, AT-CLASS-2,
+  AT-SIDE-6. Slice-C pages were seen in a browser once on the Universe bundle.
+- Coverage still mixes definitions: numerator is the record count, denominator is eligible entities
+  (4/6 in goldens). [V]
+- Pre-existing failing test, not ours: `associated_denotation_rejects_member_without_primary_owner_authority`
+  in `phalcom-compiler-artifact/tests/semantic_world_callable_analysis_test.rs`; fails at `c20d620ce` too. [V]
+- A8 leftovers: symbol ids in the bundle JSON are still bare dotted ids (spec doc ids are used only for `ref`,
+  members and search). `TypeMember`, `Function`, `Constant` symbols are not projected (no declaration source
+  or stable target for module consts; `ModuleBinding` is the existing doc owner). Associated-type bounds are
+  not rendered. A5 class-side fields not projected. AT-STOR-3/4/5 and the wire/bundle/DOM layers of AT-STOR-1
+  not run. AT-ASSOC-2 holds on the Universe bundle (no `::<digits>`).
 
----
+## Coordination (needs the user)
 
-## 4. Inherited Architecture & Invariants (Do Not Redesign)
+- Land order agreed 2026-10-27: ARTF005 lands on main first; ARTF004.C1.P3 rebases its uncommitted edits
+  (`api_surface.rs`, `bundle.rs`, `package_artifact.rs`, `acceptance.rs` in the main checkout) onto the new
+  wire. The ARTF004.C1.P3 owner has NOT been told. `artifacts/universe.telosc` also differs in the main
+  checkout; whoever rebases takes this branch's copy or regenerates.
+- Who owns the Universe PRESENTATION projection is still open with ARTF004.C1.P3.
 
-1. **Single Source of Semantic Truth (DS-I1, DS-I9):**
-   - The compiler produces lossless, typed presentation data; the frontend renders it without parsing strings.
-2. **Identity vs Presentation (DS-I2):**
-   - Target (`PortableApiTargetV1`), display name (`Box<str>`), and qualified name (`Box<str>`) are distinct.
-3. **Topology from Relationships Only (DS-I3, G1):**
-   - `superclass`, `conformances`, and `metaclass` fields are removed from symbols. The bundle and frontend derive topology strictly from `relationships`.
-4. **Context-Free Signatures (DS-I5, D5):**
-   - Callables never store `@class` or `Self.`. Receiver qualification is a view decision based on `dispatch_side`.
-5. **No `TypeStore::format_type` in Presentation (AT-PRES-6):**
-   - `store.format_type` must NOT be called for display. The new `SemanticTypePresenter` is the sole source of type signatures.
-6. **No Wildcard Matching on `TypeData` (03 §2.2):**
-   - `SemanticTypePresenter` must match all 28 `TypeData` variants exhaustively without `_ =>`.
-7. **Release-Age Policy (OQ-8):**
-   - `@radix-ui/react-hover-card`, `@xyflow/react`, and `elkjs` must not be installed until they meet the 2-week release age requirement. Tasks B4 and E1 remain deferred; all other tasks proceed without new dependencies.
+## Working rules
 
----
-
-## 5. Known Repository Drift & Build Mode Status
-
-- `phalcom-semantic/src/api_surface.rs` currently does not compile against the new `presentation.rs` wire schema (32 type mismatches from old `PortableApiSignatureToken`, old `PortableApiSymbol` fields, etc.).
-- `phalcom-core/src/modules/canonical_artifact.rs` and `package_artifact.rs` call `PresentationSectionV1::with_api_surface` with 6 arguments instead of 7 (missing `references`).
-- **Policy:** This is expected intermediate BUILD MODE state. Tasks A2 through A7 incrementally rebuild `phalcom-semantic`'s presentation layer:
-  - A2 creates `SemanticTypePresenter`.
-  - A4 updates symbol headers and shapes in `api_surface.rs`.
-  - A5 updates member kinds, storage, and mutability.
-  - A6 updates context-free callables.
-  - A7 updates relationships and adds `references` to `ApiSurfaceProjection`.
-
----
-
-## 6. Next Plan Objective: Task A2
-
-**Goal:** Implement `SemanticTypePresenter` in `phalcom-semantic/src/presentation/type_presenter.rs`.
-
-### Implementation Requirements for A2:
-1. **Module Structure:**
-   - Create `phalcom-semantic/src/presentation/mod.rs` and `phalcom-semantic/src/presentation/type_presenter.rs`.
-   - Add `pub mod presentation;` to `phalcom-semantic/src/lib.rs`.
-
-2. **Types to Implement in `type_presenter.rs`:**
-   - `ElementSink`:
-     - Struct holding `Vec<PortableApiSignatureElementV1>`.
-     - Helpers: `push_token(role, text, reference)`, `push_keyword(text)`, `push_punctuation(text)`, `push_operator(text)`, `push_space()`, `break_flat(flat)`, `group(role, closure)`, `into_boxed_slice()`.
-   - `BinderScope`:
-     - Maps `TypeParameterId` to `(PortableApiBinderOwnerV1, u32, Box<str>)`.
-     - Created per declaration/callable generic signature.
-   - `ReferenceTableBuilder`:
-     - Interns `PortableApiReferenceV1` (target, display_name, qualified_name, kind) and returns `u32` reference index.
-     - Provides a `finish(...)` method that canonicalizes (sorts by target, deduplicates) and remaps any indices if needed.
-   - `SignaturePresentationReport`:
-     - Counters: `unresolved_associated_names`, `unbound_type_parameters`, `fallback_placeholders`.
-     - `is_clean() -> bool`.
-   - `SemanticTypePresenter<'s>`:
-     ```rust
-     pub struct SemanticTypePresenter<'s> {
-         pub store: &'s TypeStore,
-         pub snapshot: &'s SemanticSnapshot,
-         pub scope: BinderScope,
-         pub references: &'s mut ReferenceTableBuilder,
-         pub report: &'s mut SignaturePresentationReport,
-     }
-     ```
-     - Methods:
-       - `pub fn type_term(&mut self, term: &TypeTerm, out: &mut ElementSink)`
-       - `pub fn type_id(&mut self, ty: TypeId, out: &mut ElementSink)`
-       - `pub fn kind(&mut self, kind: KindId, out: &mut ElementSink)`
-       - `pub fn constraint(&mut self, c: &GenericConstraint, out: &mut ElementSink)`
-       - `pub fn generic_parameters(&mut self, g: &GenericSignature, out: &mut ElementSink)`
-       - `pub fn where_clause(&mut self, g: Option<&GenericSignature>, out: &mut ElementSink)`
-
-3. **Exhaustive Matching on `TypeData` (28 variants, NO `_ =>`):**
-   - Nominal, Applied, Never, Unit, ClassObject, StaticDomainForm, ExactCase, Union, Tuple, Record, TypePack, LabeledTypePack, CompleteTypePack, TypePackConcat, LabeledTypePackConcat, TupleFromPacks, Pack, PackFromPacks, CallableFromPacks, Callable, Family, Parameter, Lambda, SelfType, AssociatedProjection, TypeMemberProjection, ConstInt, StaticData.
-   - In `AssociatedProjection`:
-     - Look up source name via `self.snapshot.trait_surfaces.get(&proj.trait_ref.declaration).and_then(|s| s.associated_type(&proj.requirement)).map(|r| r.name.clone())`.
-     - If found: emit `Member` token referencing `PortableApiTargetV1::AssociatedType { owner, name }`.
-     - If missing: increment `report.unresolved_associated_names`, emit `Item#<index>`.
-
-4. **Verification for A2:**
-   - Unit tests covering each `TypeData` variant in `03 §2.3`.
-   - Gate: **AT-ASSOC-5** (no `_ =>` wildcard, associated projection renders `<I as Iterator>::Item`).
-
----
-
-## 7. Recommended First Commands for Next Agent
-
-```sh
-cd /Users/altunhasanli/dev/phalcom/phalcom/.worktrees/semantic-docsite
-# Confirm clean worktree at commit 95612dd29
-git status --short
-
-# Read the presentation spec
-cat docs/implementation-spec/docsite/03-signature-presentation.md
-
-# Verify existing tests still pass
-RUSTFLAGS='' cargo test -p phalcom-compiler-artifact --test presentation_test
-
-# Begin A2 implementation in phalcom-semantic/src/presentation/
-```
+- Rapid, incremental. Targeted tests only. Check `uptime` before heavy builds; another session sometimes
+  runs `cargo test` in the main checkout. One heavy build at a time.
+- Commit per green checkpoint with narrow `git add <paths>`. Never `git add -a`, never `checkout -b`, never
+  commit a non-compiling tree. Trailer: `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`.
+- Rustdoc on every public item. No `cargo fmt` (main is hand-formatted). macOS BSD sed; shell is fish
+  (a glob with no match is an error, e.g. `rm dir/*` on an empty dir).
+- No bare `git stash`. Do not put anything under `.claude/` in the main checkout; `preview_start` looks there,
+  so start the dev server with Bash and open the page with `preview_start` and a `url`.
+- Frontend: from `apps/telos-docs`: `pnpm typecheck`, `pnpm test` (node test runner, `.ts` only, 41 pass),
+  `pnpm build` (prerenders). Real-bundle dev server:
+  `TELOS_DOCS_BUNDLE=<abs>/api-docs.json pnpm dev` and `telos doc --format bundle --output DIR artifact artifacts/universe.telosc`.
+- Rust gates used: `cargo test -p phalcom-semantic --test semantic documentation`,
+  `cargo test -p telos-doc-site`, `cargo test -p phalcom-core --test core package_documentation` (2 min),
+  `cargo test -p telos-cli --test doc_site --test doc_goldens` (2 min each), `cargo check --workspace --all-targets`.
+- Reply style: terse for chatter; code, commits and docs in normal prose. Tag warrant on claims. Per turn keep a
+  task list with `update_plan` and finish with `wrap_up`.
