@@ -17,7 +17,7 @@ pub struct DocMarkdownFragment {
 pub struct DocDocumentSyntax {
     /// Initial summary paragraph, if present.
     pub summary: Option<DocMarkdownFragment>,
-    /// Full documentation body (including headings and prose).
+    /// Markdown body with recognized directive lines removed (including headings and prose).
     pub body: DocMarkdownFragment,
     /// Structured directives (@param, @typeparam, @returns, @raises, @see).
     pub directives: Box<[DocDirectiveSyntax]>,

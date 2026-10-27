@@ -1,6 +1,6 @@
 # counting 0.1.0
 
-Retention: `all`. Coverage: 4/4 symbols documented.
+Retention: `all`. Coverage: 4/6 symbols documented.
 
 ## `counter`
 

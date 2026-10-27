@@ -5,6 +5,8 @@
 
 from universe.collections.iteration import Iterator as CanonicalIterator, Iterable as CanonicalIterable
 
+export Array
+
 /// Fixed-capacity indexed array of elements.
 ///
 /// @typeparam T — Element type contained in this array.

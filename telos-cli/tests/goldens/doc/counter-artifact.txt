@@ -1,4 +1,4 @@
-<ARTIFACT> (public retention, 4/4 symbols documented)
+<ARTIFACT> (public retention, 4/6 symbols documented)
 
 counter [module]
   Counting helpers.

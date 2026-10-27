@@ -5,7 +5,7 @@
 
 use std::collections::BTreeMap;
 
-use phalcom_common::modifier::Visibility;
+use phalcom_common::modifier::{ImplementationKind, Visibility};
 use phalcom_compiler_artifact::presentation::{
     DocumentationRetentionV1, PortableApiEntityRefV1, PortableApiMember, PortableApiRelationship, PortableApiRelationshipKind, PortableApiSignature,
     PortableApiSignatureToken, PortableApiSymbol, PortableApiSymbolKind, PortableApiTokenKind, PortableApiVisibility, PortableDocMemberSideV1,
@@ -58,6 +58,109 @@ fn signature_token(kind: PortableApiTokenKind, text: impl Into<Box<str>>, target
         target: None,
         target_entity,
     }
+}
+
+fn append_keyword(tokens: &mut Vec<PortableApiSignatureToken>, keyword: &str) {
+    tokens.push(signature_token(PortableApiTokenKind::Keyword, keyword, None));
+    tokens.push(signature_token(PortableApiTokenKind::Text, " ", None));
+}
+
+fn declaration_modifiers(snapshot: &SemanticSnapshot, declaration: &crate::identity::DeclarationId) -> (ImplementationKind, bool) {
+    snapshot
+        .sources
+        .get(&declaration.module)
+        .and_then(|unit| {
+            unit.program.statements.iter().find_map(|statement| match statement {
+                phalcom_ast::ast::Statement::Class(definition) if definition.name == declaration.name.as_ref() => {
+                    Some((definition.implementation, definition.is_primitive))
+                }
+                phalcom_ast::ast::Statement::Data(definition) if definition.name == declaration.name.as_ref() => Some((definition.implementation, false)),
+                phalcom_ast::ast::Statement::TypeDefinition(definition) if definition.name == declaration.name.as_ref() => Some((definition.implementation, false)),
+                #[allow(deprecated)]
+                phalcom_ast::ast::Statement::TypeAlias(definition) if definition.name == declaration.name.as_ref() => Some((definition.implementation, false)),
+                _ => None,
+            })
+        })
+        .unwrap_or((ImplementationKind::Phalcom, false))
+}
+
+fn callable_source_modifiers(snapshot: &SemanticSnapshot, callable: &CallableId, native_fallback: bool) -> (ImplementationKind, bool) {
+    let CallableOwnerId::Declaration(owner) = &callable.owner else {
+        return (if native_fallback { ImplementationKind::Native } else { ImplementationKind::Phalcom }, false);
+    };
+    let source_member = snapshot.sources.get(&owner.module).and_then(|unit| {
+        unit.program.statements.iter().find_map(|statement| {
+            let phalcom_ast::ast::Statement::Class(class) = statement else { return None };
+            if class.name != owner.name.as_ref() { return None; }
+            class.members.iter().find_map(|member| {
+                use phalcom_ast::ast::ClassMember;
+                let (name, is_static, kind, implementation, is_primitive, params) = match member {
+                    ClassMember::Method(method) => (method.name.as_str(), method.is_static, phalcom_common::selector::SelectorKind::Method, method.implementation, method.is_primitive, method.params.as_slice()),
+                    ClassMember::Getter(getter) => (getter.name.as_str(), getter.is_static, phalcom_common::selector::SelectorKind::Getter, getter.implementation, getter.is_primitive, &[][..]),
+                    ClassMember::Setter(setter) => (setter.name.as_str(), setter.is_static, phalcom_common::selector::SelectorKind::Setter, setter.implementation, setter.is_primitive, std::slice::from_ref(&setter.param)),
+                    _ => return None,
+                };
+                let phalcom_common::selector::SelectorBase::Named(selector_name) = &callable.selector.base else { return None; };
+                if name != selector_name || is_static != (callable.side == DispatchSide::Class) || kind != callable.selector.kind || params.len() != callable.selector.slots.len() {
+                    return None;
+                }
+                let slots_match = params.iter().zip(callable.selector.slots.iter()).all(|(param, slot)| match (param.label.as_deref(), slot) {
+                    (None, phalcom_common::selector::SelectorSlot::Positional) => true,
+                    (Some(label), phalcom_common::selector::SelectorSlot::Label(slot_label)) => label == slot_label,
+                    _ => false,
+                });
+                slots_match.then_some((implementation, is_primitive))
+            })
+        })
+    });
+    source_member.unwrap_or((if native_fallback { ImplementationKind::Native } else { ImplementationKind::Phalcom }, false))
+}
+
+fn source_type_tokens(source: &str, annotation: &phalcom_ast::ast::TypeAnnotation, binders: &[String]) -> Vec<PortableApiSignatureToken> {
+    let Some(expression) = source.get(annotation.range.start..annotation.range.end) else { return Vec::new(); };
+    let mut tokens = Vec::new();
+    let mut chars = expression.char_indices().peekable();
+    while let Some((start, ch)) = chars.next() {
+        if ch.is_whitespace() {
+            if tokens.last().is_some_and(|token: &PortableApiSignatureToken| !token.text.ends_with(' ')) {
+                tokens.push(signature_token(PortableApiTokenKind::Text, " ", None));
+            }
+            continue;
+        }
+        if ch == '_' || ch.is_alphabetic() {
+            let mut end = start + ch.len_utf8();
+            while let Some(&(next, next_ch)) = chars.peek() {
+                if next_ch == '_' || next_ch.is_alphanumeric() { chars.next(); end = next + next_ch.len_utf8(); } else { break; }
+            }
+            let text = &expression[start..end];
+            let kind = if binders.iter().any(|binder| binder == text) { PortableApiTokenKind::TypeParameter } else { PortableApiTokenKind::Type };
+            tokens.push(signature_token(kind, text, None));
+            continue;
+        }
+        let pair = expression.get(start..start + 2);
+        if pair == Some("::") || pair == Some("->") {
+            chars.next();
+            tokens.push(signature_token(if pair == Some("->") { PortableApiTokenKind::Operator } else { PortableApiTokenKind::Punctuation }, pair.unwrap(), None));
+            continue;
+        }
+        let mut end = start + ch.len_utf8();
+        if ch == '*' || ch == '|' {
+            while let Some(&(next, next_ch)) = chars.peek() { if next_ch == ch { chars.next(); end = next + next_ch.len_utf8(); } else { break; } }
+        }
+        tokens.push(signature_token(if ch == '*' || ch == '|' { PortableApiTokenKind::Operator } else if ch.is_ascii_digit() { PortableApiTokenKind::Literal } else { PortableApiTokenKind::Punctuation }, &expression[start..end], None));
+    }
+    tokens
+}
+
+fn source_type_alias(snapshot: &SemanticSnapshot, declaration: &crate::identity::DeclarationId) -> Option<(String, phalcom_ast::ast::TypeAnnotation, Vec<String>)> {
+    let unit = snapshot.sources.get(&declaration.module)?;
+    let definition = unit.program.statements.iter().find_map(|statement| match statement {
+        phalcom_ast::ast::Statement::TypeDefinition(definition) if definition.name == declaration.name.as_ref() => Some(definition),
+        #[allow(deprecated)]
+        phalcom_ast::ast::Statement::TypeAlias(definition) if definition.name == declaration.name.as_ref() => Some(definition),
+        _ => None,
+    })?;
+    Some((unit.text.to_string(), definition.type_form_body()?.clone(), definition.generic_parameters().iter().map(|parameter| parameter.name.clone()).collect()))
 }
 
 fn row_signature_tokens(row: crate::types::id::RecordRowId, store: &TypeStore, identity_context: &StableIdentityContext<'_>) -> Vec<PortableApiSignatureToken> {
@@ -247,10 +350,19 @@ fn format_callable_signature(
     name: &str,
     sig: &CallableSignature,
     side: DispatchSide,
+    implementation: ImplementationKind,
+    is_primitive: bool,
+    entity: Option<PortableApiEntityRefV1>,
     store: &TypeStore,
     identity_context: &StableIdentityContext<'_>,
 ) -> Vec<PortableApiSignatureToken> {
     let mut tokens = Vec::new();
+    if !implementation.is_phalcom() {
+        append_keyword(&mut tokens, implementation.as_str());
+    }
+    if is_primitive {
+        append_keyword(&mut tokens, "primitive");
+    }
     if side == DispatchSide::Class {
         tokens.push(PortableApiSignatureToken {
             kind: PortableApiTokenKind::Modifier,
@@ -267,7 +379,7 @@ fn format_callable_signature(
         },
         text: name.into(),
         target: None,
-        target_entity: None,
+        target_entity: entity,
     });
 
     if let Some(generics) = &sig.generics {
@@ -382,25 +494,37 @@ fn format_type_parameters(generics: &GenericSignature, store: &TypeStore) -> Vec
                 target_entity: None,
             });
         }
+        let parameter = store.type_parameter(param_id);
+        let (mode, is_pack) = match parameter.mode {
+            crate::types::parameter::GenericParameterMode::Single => ("", false),
+            crate::types::parameter::GenericParameterMode::PositionalPack => ("*", true),
+            crate::types::parameter::GenericParameterMode::LabeledPack => ("**", true),
+            crate::types::parameter::GenericParameterMode::CompletePack => ("***", true),
+        };
+        if !mode.is_empty() {
+            tokens.push(signature_token(PortableApiTokenKind::Operator, mode, None));
+        }
         tokens.push(PortableApiSignatureToken {
             kind: PortableApiTokenKind::TypeParameter,
-            text: store.type_parameter(param_id).name.clone(),
+            text: parameter.name.clone(),
             target: None,
             target_entity: None,
         });
-        if let Some(&kind) = generics.parameter_kinds.get(i) {
-            tokens.push(PortableApiSignatureToken {
-                kind: PortableApiTokenKind::Punctuation,
-                text: ": ".into(),
-                target: None,
-                target_entity: None,
-            });
-            tokens.push(PortableApiSignatureToken {
-                kind: PortableApiTokenKind::Type,
-                text: format_kind_syntax(kind, store).into(),
-                target: None,
-                target_entity: None,
-            });
+        if !is_pack {
+            if let Some(&kind) = generics.parameter_kinds.get(i) {
+                tokens.push(PortableApiSignatureToken {
+                    kind: PortableApiTokenKind::Punctuation,
+                    text: ": ".into(),
+                    target: None,
+                    target_entity: None,
+                });
+                tokens.push(PortableApiSignatureToken {
+                    kind: PortableApiTokenKind::Type,
+                    text: format_kind_syntax(kind, store).into(),
+                    target: None,
+                    target_entity: None,
+                });
+            }
         }
     }
     tokens.push(PortableApiSignatureToken {
@@ -628,6 +752,7 @@ fn format_declaration_signature(
     name: &str,
     symbol_id: &str,
     declaration: &crate::identity::DeclarationId,
+    snapshot: &SemanticSnapshot,
     kind: PortableApiSymbolKind,
     generics: Option<&GenericSignature>,
     superclass: Option<&str>,
@@ -638,6 +763,13 @@ fn format_declaration_signature(
     identity_context: &StableIdentityContext<'_>,
 ) -> Vec<PortableApiSignatureToken> {
     let mut tokens = Vec::new();
+    let (implementation, is_primitive) = declaration_modifiers(snapshot, declaration);
+    if !implementation.is_phalcom() {
+        append_keyword(&mut tokens, implementation.as_str());
+    }
+    if is_primitive {
+        append_keyword(&mut tokens, "primitive");
+    }
     let kw = match kind {
         PortableApiSymbolKind::Class => "class",
         PortableApiSymbolKind::Trait => "trait",
@@ -707,7 +839,15 @@ fn format_declaration_signature(
         }
     }
     if kind == PortableApiSymbolKind::TypeAlias {
-        if let Some(alias_form) = alias_form.filter(|form| !matches!(store.get(*form), TypeData::Lambda(_))) {
+        if let Some((source, annotation, binders)) = source_type_alias(snapshot, declaration) {
+            tokens.push(PortableApiSignatureToken {
+                kind: PortableApiTokenKind::Punctuation,
+                text: " = ".into(),
+                target: None,
+                target_entity: None,
+            });
+            tokens.extend(source_type_tokens(&source, &annotation, &binders));
+        } else if let Some(alias_form) = alias_form.filter(|form| !matches!(store.get(*form), TypeData::Lambda(_))) {
             tokens.push(PortableApiSignatureToken {
                 kind: PortableApiTokenKind::Punctuation,
                 text: " = ".into(),
@@ -753,31 +893,26 @@ fn format_field_signature(name: &str, ty: &TypeKnowledge, store: &TypeStore, ide
     tokens
 }
 
-/// A stored data component, rendered as the field it declares: `let name: T`.
+/// A data component rendered in source form, preserving positional labels and local names.
 fn format_declared_field_signature(
     name: &str,
+    external_label: Option<&str>,
     declared: &DeclaredTypeFact,
+    entity: PortableApiEntityRefV1,
     store: &TypeStore,
     identity_context: &StableIdentityContext<'_>,
 ) -> Vec<PortableApiSignatureToken> {
+    let binding = match external_label {
+        Some(label) if label != name => format!("{label} {name}"),
+        Some(label) => label.to_owned(),
+        None => format!("_ {name}"),
+    };
     let mut tokens = vec![
         PortableApiSignatureToken {
-            kind: PortableApiTokenKind::Keyword,
-            text: "let".into(),
+            kind: PortableApiTokenKind::Parameter,
+            text: binding.into(),
             target: None,
-            target_entity: None,
-        },
-        PortableApiSignatureToken {
-            kind: PortableApiTokenKind::Text,
-            text: " ".into(),
-            target: None,
-            target_entity: None,
-        },
-        PortableApiSignatureToken {
-            kind: PortableApiTokenKind::Identifier,
-            text: name.into(),
-            target: None,
-            target_entity: None,
+            target_entity: Some(entity),
         },
         PortableApiSignatureToken {
             kind: PortableApiTokenKind::Punctuation,
@@ -795,6 +930,7 @@ fn format_declared_field_signature(
 fn format_variant_signature(
     name: &str,
     variant: &VariantInfo,
+    entity: PortableApiEntityRefV1,
     store: &TypeStore,
     identity_context: &StableIdentityContext<'_>,
 ) -> Vec<PortableApiSignatureToken> {
@@ -802,7 +938,7 @@ fn format_variant_signature(
         kind: PortableApiTokenKind::Identifier,
         text: name.into(),
         target: None,
-        target_entity: None,
+        target_entity: Some(entity),
     }];
     let record = variant.payload_kind == AlgebraicCasePayloadKind::Record;
     let (open, close) = match variant.payload_kind {
@@ -831,9 +967,18 @@ fn format_variant_signature(
         } else {
             field.external_label.as_deref().unwrap_or("_")
         };
+        let parameter_name = if record {
+            label.to_owned()
+        } else if field.external_label.as_deref().is_some_and(|external| external != field.local_name.as_ref()) {
+            format!("{label} {}", field.local_name)
+        } else if field.external_label.is_none() {
+            format!("_ {}", field.local_name)
+        } else {
+            label.to_owned()
+        };
         tokens.push(PortableApiSignatureToken {
             kind: PortableApiTokenKind::Parameter,
-            text: label.into(),
+            text: parameter_name.into(),
             target: None,
             target_entity: None,
         });
@@ -1019,6 +1164,7 @@ pub fn build_api_surface(
                 decl_name,
                 &symbol_id,
                 decl_id,
+                snapshot,
                 kind,
                 generics,
                 superclass_name.as_deref(),
@@ -1049,7 +1195,13 @@ pub fn build_api_surface(
                     let anchor = format!("{}:variant", variant_id.selector.encode());
                     let member_sig_id = format!("{symbol_id}#{anchor}");
                     let signature_id: Option<Box<str>> = snapshot.enum_semantics.variant_info(variant_id).map(|variant| {
-                        let member_tokens = format_variant_signature(&member_name, variant, &snapshot.store, identity_context);
+                        let member_tokens = format_variant_signature(
+                            &member_name,
+                            variant,
+                            PortableApiEntityRefV1::Variant(crate::metadata::stable_identity::to_stable_variant_with_context(variant_id, identity_context)),
+                            &snapshot.store,
+                            identity_context,
+                        );
                         signatures.insert(
                             member_sig_id.clone(),
                             PortableApiSignature {
@@ -1080,7 +1232,17 @@ pub fn build_api_surface(
                 for component in data_info.components.iter() {
                     let anchor = format!("{}:field", component.local_name);
                     let member_sig_id = format!("{symbol_id}#{anchor}");
-                    let member_tokens = format_declared_field_signature(&component.local_name, &component.declared_type, &snapshot.store, identity_context);
+                    let member_tokens = format_declared_field_signature(
+                        &component.local_name,
+                        component.external_label.as_deref(),
+                        &component.declared_type,
+                        PortableApiEntityRefV1::DataComponent(crate::metadata::stable_identity::to_stable_data_component_with_context(
+                            &component.id,
+                            identity_context,
+                        )),
+                        &snapshot.store,
+                        identity_context,
+                    );
                     signatures.insert(
                         member_sig_id.clone(),
                         PortableApiSignature {
@@ -1174,7 +1336,21 @@ pub fn build_api_surface(
                     };
                     let anchor = format!("{}:instance", selector.encode());
                     let member_sig_id = format!("{symbol_id}#{anchor}");
-                    let member_tokens = format_callable_signature(&member_name, sig, DispatchSide::Instance, &snapshot.store, identity_context);
+                    let callable_id = surface.instance.callables_by_selector.get(selector).cloned();
+                    let (implementation, is_primitive) = callable_id
+                        .as_ref()
+                        .map(|callable| callable_source_modifiers(snapshot, callable, sig.kind == crate::dispatch::CallableSemanticKind::Native))
+                        .unwrap_or((if sig.kind == crate::dispatch::CallableSemanticKind::Native { ImplementationKind::Native } else { ImplementationKind::Phalcom }, false));
+                    let member_tokens = format_callable_signature(
+                        &member_name,
+                        sig,
+                        DispatchSide::Instance,
+                        implementation,
+                        is_primitive,
+                        callable_id.as_ref().map(|callable| PortableApiEntityRefV1::Callable(crate::metadata::stable_identity::to_stable_callable_with_context(callable, identity_context))),
+                        &snapshot.store,
+                        identity_context,
+                    );
                     signatures.insert(
                         member_sig_id.clone(),
                         PortableApiSignature {
@@ -1183,7 +1359,6 @@ pub fn build_api_surface(
                         },
                     );
 
-                    let callable_id = surface.instance.callables_by_selector.get(selector).cloned();
                     let member_doc = callable_id
                         .as_ref()
                         .and_then(|cid| snapshot.documentation.get(&DocumentationOwnerId::Callable(cid.clone())));
@@ -1219,7 +1394,21 @@ pub fn build_api_surface(
                     };
                     let anchor = format!("{}:class", selector.encode());
                     let member_sig_id = format!("{symbol_id}#{anchor}");
-                    let member_tokens = format_callable_signature(&member_name, sig, DispatchSide::Class, &snapshot.store, identity_context);
+                    let callable_id = surface.class.callables_by_selector.get(selector).cloned();
+                    let (implementation, is_primitive) = callable_id
+                        .as_ref()
+                        .map(|callable| callable_source_modifiers(snapshot, callable, sig.kind == crate::dispatch::CallableSemanticKind::Native))
+                        .unwrap_or((if sig.kind == crate::dispatch::CallableSemanticKind::Native { ImplementationKind::Native } else { ImplementationKind::Phalcom }, false));
+                    let member_tokens = format_callable_signature(
+                        &member_name,
+                        sig,
+                        DispatchSide::Class,
+                        implementation,
+                        is_primitive,
+                        callable_id.as_ref().map(|callable| PortableApiEntityRefV1::Callable(crate::metadata::stable_identity::to_stable_callable_with_context(callable, identity_context))),
+                        &snapshot.store,
+                        identity_context,
+                    );
                     signatures.insert(
                         member_sig_id.clone(),
                         PortableApiSignature {
@@ -1228,7 +1417,6 @@ pub fn build_api_surface(
                         },
                     );
 
-                    let callable_id = surface.class.callables_by_selector.get(selector).cloned();
                     let member_doc = callable_id
                         .as_ref()
                         .and_then(|cid| snapshot.documentation.get(&DocumentationOwnerId::Callable(cid.clone())));

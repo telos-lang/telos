@@ -5,6 +5,8 @@
 
 from universe.collections.iteration import Iterator as CanonicalIterator, Iterable as CanonicalIterable
 
+export MutableBag
+
 /// Mutable multiset collection tracking occurrence counts.
 ///
 /// @typeparam T — Element type.

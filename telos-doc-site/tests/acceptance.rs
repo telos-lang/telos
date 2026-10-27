@@ -1150,7 +1150,7 @@ fn bundle_of(records: Vec<PortableDocumentationRecordV1>) -> serde_json::Value {
 #[test]
 fn bundle_projects_symbols_members_and_resolved_links() {
     let bundle = bundle_of(counter_records());
-    assert_eq!(bundle["schema"], 1);
+    assert_eq!(bundle["schema"], 2);
     assert_eq!(bundle["package"]["name"], "counting");
     let symbols = bundle["symbols"].as_array().unwrap();
     let ids: Vec<&str> = symbols.iter().map(|s| s["id"].as_str().unwrap()).collect();
@@ -1466,7 +1466,7 @@ fn bundle_projects_rich_compiler_api_surface() {
     };
 
     let bundle: serde_json::Value = serde_json::from_str(&telos_doc_site::generate_bundle(&input).unwrap().json).unwrap();
-    assert_eq!(bundle["schema"], 1);
+    assert_eq!(bundle["schema"], 2);
     assert_eq!(bundle["package"]["name"], "counting");
     assert_eq!(bundle["coverage"]["documented"], 1);
     assert_eq!(bundle["coverage"]["total"], 2);

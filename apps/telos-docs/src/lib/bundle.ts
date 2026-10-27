@@ -1,5 +1,6 @@
 import raw from "@bundle";
-import { type ApiSymbol, type ApiModule, parseDocumentationInput } from "~/schema/api-docs";
+import { type ApiSymbol, type ApiModule, type Reference, type SearchDocument, parseDocumentationInput } from "~/schema/api-docs";
+import { documentsFromSymbols } from "~/lib/search";
 
 /** The validated bundle; a bad or mismatched schema fails the build here. */
 const input = parseDocumentationInput(raw);
@@ -21,7 +22,11 @@ export interface PackageView {
   basePath: string;
   modules: ApiModule[];
   symbolsById: Map<string, ApiSymbol>;
+  /** The reference index by doc id, for hover cards. */
+  references: Map<string, Reference>;
   searchEntries: SearchEntry[];
+  /** Documents the search runs over: the bundle's own, or derived from its symbols for an older bundle. */
+  searchDocuments: SearchDocument[];
 }
 
 function packageBase(name: string, version: string) {
@@ -36,7 +41,7 @@ function makePackageView(packageBundle: typeof bundle, basePath = ""): PackageVi
     if (!known.has(slug)) known.set(slug, { path: symbol.module, summary: "", body: "" });
   }
   const modules = [...known.values()].sort((a, b) => moduleLabel(a.path).localeCompare(moduleLabel(b.path)));
-  const searchEntries = packageBundle.symbols.flatMap((symbol) => [
+  const searchEntries = packageBundle.symbols.filter((symbol) => symbol.kind !== "metaclass").flatMap((symbol) => [
     { title: symbol.name, kind: symbol.kind, to: symbol.id, detail: `${moduleLabel(symbol.module)}.${symbol.name}`, summary: symbol.summary },
     ...symbol.members.map((member) => ({
       title: member.name,
@@ -47,7 +52,9 @@ function makePackageView(packageBundle: typeof bundle, basePath = ""): PackageVi
       summary: member.summary,
     })),
   ]);
-  return { bundle: packageBundle, basePath, modules, symbolsById, searchEntries };
+  const searchDocuments = packageBundle.searchDocuments.length > 0 ? packageBundle.searchDocuments : documentsFromSymbols(packageBundle.symbols);
+  const references = new Map(packageBundle.referenceIndex.map((reference) => [reference.id, reference]));
+  return { bundle: packageBundle, basePath, modules, symbolsById, references, searchEntries, searchDocuments };
 }
 
 export const defaultView = makePackageView(bundle);
@@ -93,7 +100,7 @@ export function href(view: PackageView, suffix = "/"): string {
 
 function symbolsIn(view: PackageView, path: readonly string[]): ApiSymbol[] {
   const slug = moduleSlug(path);
-  return view.bundle.symbols.filter((symbol) => moduleSlug(symbol.module) === slug).sort((a, b) => a.name.localeCompare(b.name));
+  return view.bundle.symbols.filter((symbol) => symbol.kind !== "metaclass" && moduleSlug(symbol.module) === slug).sort((a, b) => a.name.localeCompare(b.name));
 }
 
 function moduleIn(view: PackageView, slug: string): ApiModule | undefined {
@@ -102,6 +109,7 @@ function moduleIn(view: PackageView, slug: string): ApiModule | undefined {
 
 /** Compatibility exports for the legacy single-package routes. */
 export const symbolsById = defaultView.symbolsById;
+export const references = defaultView.references;
 
 export function symbolsOf(path: readonly string[]): ApiSymbol[];
 export function symbolsOf(view: PackageView, path: readonly string[]): ApiSymbol[];

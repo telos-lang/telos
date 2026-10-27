@@ -40,6 +40,7 @@ impl<'a> DocParser<'a> {
 
     fn parse(&mut self) -> DocParseResult {
         let text = &self.block.text;
+        let mut body_lines: Vec<String> = text.split('\n').map(str::to_owned).collect();
         let mut lines = text.split('\n').enumerate().peekable();
 
         let mut summary_lines: Vec<String> = Vec::new();
@@ -58,7 +59,7 @@ impl<'a> DocParser<'a> {
         let mut fence_start_offset = 0;
         let mut fence_body = String::new();
 
-        while let Some((_, line)) = lines.next() {
+        while let Some((line_index, line)) = lines.next() {
             let line_start = current_offset;
             let line_end = current_offset + line.len();
             current_offset = line_end + 1; // +1 for '\n'
@@ -118,8 +119,22 @@ impl<'a> DocParser<'a> {
             // Check for directives
             if trimmed.starts_with('@') {
                 in_summary = false;
-                if let Some(directive) = self.parse_directive(line, line_start, line_end, &mut lines, &mut current_offset) {
-                    directives.push(directive);
+                body_lines[line_index].clear();
+                let segments = directive_segments(line);
+                let last_segment = segments.len().saturating_sub(1);
+                for (index, (start, end)) in segments.into_iter().enumerate() {
+                    let segment = &line[start..end];
+                    if let Some(directive) = self.parse_directive(
+                        segment,
+                        line_start + start,
+                        line_start + end,
+                        &mut lines,
+                        &mut current_offset,
+                        &mut body_lines,
+                        index == last_segment,
+                    ) {
+                        directives.push(directive);
+                    }
                 }
                 continue;
             }
@@ -152,13 +167,14 @@ impl<'a> DocParser<'a> {
             _ => None,
         };
 
-        // Extract semantic references from non-fenced body
-        let references = self.extract_references(text);
+        // Keep directive lines in their structured form, not duplicated in prose Markdown.
+        let body_text = body_lines.join("\n");
+        let references = self.extract_references(&body_text);
 
         let document = DocDocumentSyntax {
             summary,
             body: DocMarkdownFragment {
-                text: self.block.text.clone(),
+                text: body_text.into_boxed_str(),
                 source_range: self.block.source_range,
             },
             directives: directives.into_boxed_slice(),
@@ -180,6 +196,8 @@ impl<'a> DocParser<'a> {
         line_end: usize,
         lines: &mut std::iter::Peekable<std::iter::Enumerate<std::str::Split<'_, char>>>,
         current_offset: &mut usize,
+        body_lines: &mut [String],
+        consume_continuations: bool,
     ) -> Option<DocDirectiveSyntax> {
         let trimmed = first_line.trim_start();
         let leading_spaces = first_line.len() - trimmed.len();
@@ -199,7 +217,9 @@ impl<'a> DocParser<'a> {
                 if !clean_desc.is_empty() {
                     desc_lines.push(clean_desc.to_string());
                 }
-                self.consume_continuation_lines(lines, current_offset, &mut desc_lines, &mut final_end);
+                if consume_continuations {
+                    self.consume_continuation_lines(lines, current_offset, &mut desc_lines, &mut final_end, body_lines);
+                }
 
                 let full_desc = desc_lines.join(" ");
                 let dir_range = self.map_range(dir_start, final_end);
@@ -219,7 +239,9 @@ impl<'a> DocParser<'a> {
                 if !clean_desc.is_empty() {
                     desc_lines.push(clean_desc.to_string());
                 }
-                self.consume_continuation_lines(lines, current_offset, &mut desc_lines, &mut final_end);
+                if consume_continuations {
+                    self.consume_continuation_lines(lines, current_offset, &mut desc_lines, &mut final_end, body_lines);
+                }
 
                 let full_desc = desc_lines.join(" ");
                 let dir_range = self.map_range(dir_start, final_end);
@@ -238,7 +260,9 @@ impl<'a> DocParser<'a> {
                 if !clean_desc.is_empty() {
                     desc_lines.push(clean_desc.to_string());
                 }
-                self.consume_continuation_lines(lines, current_offset, &mut desc_lines, &mut final_end);
+                if consume_continuations {
+                    self.consume_continuation_lines(lines, current_offset, &mut desc_lines, &mut final_end, body_lines);
+                }
 
                 let full_desc = desc_lines.join(" ");
                 let dir_range = self.map_range(dir_start, final_end);
@@ -257,7 +281,9 @@ impl<'a> DocParser<'a> {
                 if !clean_desc.is_empty() {
                     desc_lines.push(clean_desc.to_string());
                 }
-                self.consume_continuation_lines(lines, current_offset, &mut desc_lines, &mut final_end);
+                if consume_continuations {
+                    self.consume_continuation_lines(lines, current_offset, &mut desc_lines, &mut final_end, body_lines);
+                }
 
                 let full_desc = desc_lines.join(" ");
                 let dir_range = self.map_range(dir_start, final_end);
@@ -302,8 +328,9 @@ impl<'a> DocParser<'a> {
         current_offset: &mut usize,
         desc_lines: &mut Vec<String>,
         final_end: &mut usize,
+        body_lines: &mut [String],
     ) {
-        while let Some(&(_, next_line)) = lines.peek() {
+        while let Some(&(line_index, next_line)) = lines.peek() {
             let next_trimmed = next_line.trim();
             if next_trimmed.is_empty() || next_trimmed.starts_with('@') || next_trimmed.starts_with('#') || is_fence_delimiter(next_trimmed) {
                 break;
@@ -313,6 +340,7 @@ impl<'a> DocParser<'a> {
             *final_end = *current_offset + next_line_len;
             *current_offset = *final_end + 1;
             desc_lines.push(next_trimmed.to_string());
+            body_lines[line_index].clear();
             lines.next();
         }
     }
@@ -351,6 +379,39 @@ fn parse_single_reference(raw: &str, range: SourceRange) -> DocReferenceSyntax {
         ReferenceTarget::Member { owner, side, selector } => DocReferenceSyntax::Member { owner, side, selector, range },
         ReferenceTarget::LexicalDeclaration { path } => DocReferenceSyntax::LexicalDeclaration { path, range },
     }
+}
+
+/// Splits a directive line containing multiple tags into independent directive spans.
+/// A tag is recognized only at the start of the line or after whitespace, so ordinary
+/// `@` characters in prose (such as email addresses) remain part of the description.
+fn directive_segments(line: &str) -> Vec<(usize, usize)> {
+    const TAGS: [&str; 7] = ["@param", "@typeparam", "@returns", "@return", "@raises", "@throws", "@see"];
+
+    let mut starts = Vec::new();
+    for (index, _) in line.match_indices('@') {
+        if index > 0 && !line[..index].chars().next_back().is_some_and(char::is_whitespace) {
+            continue;
+        }
+        if TAGS
+            .iter()
+            .any(|tag| line[index..].starts_with(tag) && line[index + tag.len()..].chars().next().is_none_or(char::is_whitespace))
+        {
+            starts.push(index);
+        }
+    }
+
+    if starts.is_empty() {
+        return vec![(0, line.len())];
+    }
+
+    let mut segments = Vec::with_capacity(starts.len());
+    for (index, start) in starts.iter().copied().enumerate() {
+        // Preserve any indentation before the first directive for source-range mapping.
+        let segment_start = if index == 0 { 0 } else { start };
+        let end = starts.get(index + 1).copied().unwrap_or(line.len());
+        segments.push((segment_start, end));
+    }
+    segments
 }
 
 fn is_fence_delimiter(trimmed: &str) -> bool {
@@ -401,13 +462,13 @@ fn extract_after_words(s: &str, count: usize) -> &str {
 }
 
 fn strip_directive_separator(s: &str) -> (&str, bool) {
-    let trimmed = s.trim_start();
+    let trimmed = s.trim();
     if let Some(rest) = trimmed.strip_prefix('—') {
-        (rest.trim_start(), true)
+        (rest.trim(), true)
     } else if let Some(rest) = trimmed.strip_prefix('-') {
-        (rest.trim_start(), true)
+        (rest.trim(), true)
     } else if let Some(rest) = trimmed.strip_prefix(':') {
-        (rest.trim_start(), true)
+        (rest.trim(), true)
     } else {
         (trimmed, false)
     }

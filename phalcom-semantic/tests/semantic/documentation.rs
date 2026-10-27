@@ -270,12 +270,43 @@ data Outcome<T, E> {
         .collect();
     assert_eq!(
         signatures,
-        ["Success(_: T)", "Failure(_: E)", "Pending", "Request { method: Int, path: String }"]
+        ["Success(_ value: T)", "Failure(_ err: E)", "Pending", "Request { method: Int, path: String }"]
     );
 
     // Documentation attaches per variant; the undocumented variant is still listed.
     assert_eq!(outcome.members[0].summary.as_deref(), Some("Successful computation."));
     assert!(outcome.members[2].summary.is_none(), "undocumented variant must carry no summary");
+}
+
+#[test]
+fn api_surface_preserves_method_implementation_and_primitive_modifiers() {
+    let source = r#"class Modifiers {
+    native read() -> Int
+    intrinsic evaluate() -> Int
+    native primitive allocate() -> Int
+}
+"#;
+    let parsed = parse(source, 0);
+    assert!(parsed.errors.is_empty(), "parser errors: {:?}", parsed.errors);
+    let module_id = ModuleId::universe_root();
+    let analysis = analyze_single_module(module_id.clone(), Arc::from(source), Arc::new(parsed.program)).expect("analysis succeeds");
+    let snapshot = analysis.snapshot;
+    let surface = build_api_surface(
+        &snapshot,
+        &[module_id],
+        DocumentationRetentionV1::All,
+        &|_, _| true,
+        &phalcom_semantic::metadata::stable_identity::StableIdentityContext::new(&snapshot.module_products.universe),
+    );
+    let symbol = surface.symbols.iter().find(|symbol| symbol.name.as_ref() == "Modifiers").expect("class symbol");
+    let text = |signature_id: &str| {
+        surface.signatures.iter().find(|signature| signature.id.as_ref() == signature_id).expect("member signature")
+            .tokens.iter().map(|token| token.text.as_ref()).collect::<String>()
+    };
+    let signatures = symbol.members.iter().map(|member| text(member.signature_id.as_deref().unwrap())).collect::<Vec<_>>();
+    assert!(signatures.iter().any(|signature| signature.starts_with("native read(")), "{signatures:?}");
+    assert!(signatures.iter().any(|signature| signature.starts_with("intrinsic evaluate(")), "{signatures:?}");
+    assert!(signatures.iter().any(|signature| signature.starts_with("native primitive allocate(")), "{signatures:?}");
 }
 
 #[test]

@@ -21,8 +21,21 @@
   --api-data: oklch(0.55 0.15 70);
   --api-method: oklch(0.5 0.16 300);
   --api-field: oklch(0.5 0.12 220);
-  --api-type: oklch(0.5 0.15 25);
+  --api-type: oklch(0.44 0.12 190);
   --api-static: oklch(0.5 0.02 260);
+
+  /* Semantic syntax tokens (light mode) */
+  --syntax-keyword: oklch(0.46 0.18 290);
+  --syntax-declaration: oklch(0.38 0.14 250);
+  --syntax-type: oklch(0.44 0.12 190);
+  --syntax-type-parameter: oklch(0.46 0.14 315);
+  --syntax-kind: oklch(0.44 0.14 235);
+  --syntax-member: oklch(0.42 0.14 150);
+  --syntax-receiver: oklch(0.44 0.12 270);
+  --syntax-mutability: oklch(0.42 0.14 75);
+  --syntax-operator: oklch(0.42 0.08 250);
+  --syntax-punctuation: oklch(0.42 0.02 260);
+  --syntax-literal: oklch(0.42 0.12 95);
 }
 .dark {
   --background: oklch(0.16 0.008 260);
@@ -41,8 +54,21 @@
   --api-data: oklch(0.8 0.12 80);
   --api-method: oklch(0.78 0.12 300);
   --api-field: oklch(0.78 0.1 220);
-  --api-type: oklch(0.78 0.12 25);
+  --api-type: oklch(0.84 0.10 190);
   --api-static: oklch(0.72 0.02 260);
+
+  /* Semantic syntax tokens (dark mode) */
+  --syntax-keyword: oklch(0.82 0.14 290);
+  --syntax-declaration: oklch(0.88 0.08 250);
+  --syntax-type: oklch(0.84 0.10 190);
+  --syntax-type-parameter: oklch(0.84 0.12 315);
+  --syntax-kind: oklch(0.82 0.12 235);
+  --syntax-member: oklch(0.84 0.12 150);
+  --syntax-receiver: oklch(0.82 0.10 270);
+  --syntax-mutability: oklch(0.84 0.14 75);
+  --syntax-operator: oklch(0.82 0.06 250);
+  --syntax-punctuation: oklch(0.80 0.02 260);
+  --syntax-literal: oklch(0.84 0.12 95);
 }
 
 @theme inline {
@@ -66,6 +92,18 @@
   --color-api-field: var(--api-field);
   --color-api-type: var(--api-type);
   --color-api-static: var(--api-static);
+
+  --color-syntax-keyword: var(--syntax-keyword);
+  --color-syntax-declaration: var(--syntax-declaration);
+  --color-syntax-type: var(--syntax-type);
+  --color-syntax-type-parameter: var(--syntax-type-parameter);
+  --color-syntax-kind: var(--syntax-kind);
+  --color-syntax-member: var(--syntax-member);
+  --color-syntax-receiver: var(--syntax-receiver);
+  --color-syntax-mutability: var(--syntax-mutability);
+  --color-syntax-operator: var(--syntax-operator);
+  --color-syntax-punctuation: var(--syntax-punctuation);
+  --color-syntax-literal: var(--syntax-literal);
 }
 
 @layer base {

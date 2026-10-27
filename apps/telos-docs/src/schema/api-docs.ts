@@ -1,9 +1,12 @@
 import { z } from "zod";
 
 /** The only `ApiDocBundle` schema this renderer accepts. */
-export const SUPPORTED_SCHEMA = 1;
+export const SUPPORTED_SCHEMA = 2;
 
-/** One semantic span of a signature, with a stable entity key when the type resolves. */
+/**
+ * One semantic span of a signature. A `target` is a symbol id the bundle publishes and links to;
+ * a `ref` is a doc id that is always present in `referenceIndex`, at worst as an `external` entry.
+ */
 export const spanSchema = z.object({
   kind: z.enum([
     "keyword",
@@ -17,32 +20,51 @@ export const spanSchema = z.object({
     "literal",
     "operator",
     "text",
+    // Layout structure for width-aware wrapping: a group opens with its role, a break reads as its flat text.
+    "groupStart",
+    "groupEnd",
+    "break",
   ]),
   text: z.string(),
+  group: z.string().optional(),
   target: z.string().optional(),
   targetEntityKey: z.string().min(1).optional(),
+  ref: z.string().optional(),
+  /** Anchor of a member within the current declaration, for source-shaped data signatures. */
+  anchor: z.string().optional(),
 });
 
 export const memberKinds = ["field", "constructor", "method", "operator", "associatedType", "variant", "conformance", "binding", "component", "staticCase", "typeMember", "property"] as const;
 
+const documentationReferenceSchema = z.object({ label: z.string(), target: z.string().optional(), targetEntityKey: z.string().min(1).optional(), url: z.string().optional() });
+const documentationParamSchema = z.object({ name: z.string(), description: z.string() });
+const documentationTypeParamSchema = z.object({ name: z.string(), description: z.string() });
+const documentationRaiseSchema = z.object({ label: z.string(), target: z.string().optional(), targetEntityKey: z.string().min(1).optional(), url: z.string().optional(), description: z.string() });
+const exampleSchema = z.object({ title: z.string().optional(), code: z.string(), language: z.string().default(""), mode: z.enum(["run", "noRun", "compileFail", "ignore"]).optional() });
+
 export const memberSchema = z.object({
   /** Opaque canonical API entity key serialized from the artifact's stable ref. */
   identityKey: z.string().min(1).optional(),
+  /** Doc id: the owner's id, `#`, then the anchor. */
+  id: z.string().min(1),
   /** Stable anchor, unique within the symbol page. */
   anchor: z.string().min(1),
   group: z.enum(["fields", "constructors", "methods", "operators", "associatedTypes", "variants", "conformances", "bindings", "components", "staticCases", "typeMembers", "properties"]),
   kind: z.enum(memberKinds),
   side: z.enum(["instance", "class"]).optional(),
+  /** Set by the compiler for stored fields; the renderer never infers it from signature text. */
+  mutability: z.enum(["mutable", "immutable"]).optional(),
+  typeProvenance: z.enum(["declared", "compilerInferred", "trustedNative", "generated", "unknown", "dynamic"]).optional(),
   name: z.string().min(1),
   signature: z.array(spanSchema),
   summary: z.string().default(""),
   body: z.string().default(""),
-  params: z.array(z.object({ name: z.string(), description: z.string() })).default([]),
-  typeParamDocs: z.array(z.object({ name: z.string(), description: z.string() })).default([]),
+  params: z.array(documentationParamSchema).default([]),
+  typeParamDocs: z.array(documentationTypeParamSchema).default([]),
   returns: z.string().optional(),
-  raises: z.array(z.object({ label: z.string(), target: z.string().optional(), targetEntityKey: z.string().min(1).optional(), url: z.string().optional(), description: z.string() })).default([]),
-  examples: z.array(z.object({ title: z.string().optional(), code: z.string(), language: z.string().default(""), mode: z.enum(["run", "noRun", "compileFail", "ignore"]).optional() })).default([]),
-  seeAlso: z.array(z.object({ label: z.string(), target: z.string().optional(), targetEntityKey: z.string().min(1).optional(), url: z.string().optional() })).default([]),
+  raises: z.array(documentationRaiseSchema).default([]),
+  seeAlso: z.array(documentationReferenceSchema).default([]),
+  examples: z.array(exampleSchema).default([]),
   deprecated: z.string().optional(),
 });
 
@@ -59,6 +81,9 @@ export const relationshipSchema = z.object({
     "requires",
     "implements",
     "overrides",
+    "metaclassOf",
+    "instanceOf",
+    "subtypes",
   ]),
 });
 
@@ -70,22 +95,23 @@ export const symbolSchema = z.object({
   module: z.array(z.string()),
   name: z.string().min(1),
   /** Canonical declaration forms and kinds. */
-  kind: z.enum(["declaration", "class", "trait", "data", "enum", "alias", "function", "constant", "typeAlias", "module", "property", "method"]),
+  kind: z.enum(["declaration", "class", "metaclass", "trait", "data", "enum", "alias", "function", "constant", "typeAlias", "module", "property", "method"]),
   typeParams: z.array(z.string()).default([]),
   signature: z.array(spanSchema),
   summary: z.string().default(""),
   body: z.string().default(""),
-  params: z.array(z.object({ name: z.string(), description: z.string() })).default([]),
-  typeParamDocs: z.array(z.object({ name: z.string(), description: z.string() })).default([]),
+  params: z.array(documentationParamSchema).default([]),
+  typeParamDocs: z.array(documentationTypeParamSchema).default([]),
   returns: z.string().optional(),
-  raises: z.array(z.object({ label: z.string(), target: z.string().optional(), targetEntityKey: z.string().min(1).optional(), url: z.string().optional(), description: z.string() })).default([]),
+  raises: z.array(documentationRaiseSchema).default([]),
   deprecated: z.string().optional(),
   members: z.array(memberSchema).default([]),
-  examples: z.array(z.object({ title: z.string().optional(), code: z.string(), language: z.string().default(""), mode: z.enum(["run", "noRun", "compileFail", "ignore"]).optional() })).default([]),
-  seeAlso: z.array(z.object({ label: z.string(), target: z.string().optional(), targetEntityKey: z.string().min(1).optional(), url: z.string().optional() })).default([]),
+  examples: z.array(exampleSchema).default([]),
+  seeAlso: z.array(documentationReferenceSchema).default([]),
   source: z.object({ path: z.string(), line: z.number().int().positive() }).optional(),
   superclass: z.string().optional(),
-  superclassEntityKey: z.string().min(1).optional(),
+  /** Doc id of the class's metaclass page. */
+  metaclass: z.string().optional(),
   conformances: z.array(z.string()).default([]),
   conformanceEntityKeys: z.array(z.string().min(1)).default([]),
   subclasses: z.array(z.string()).default([]),
@@ -100,6 +126,77 @@ export const moduleSchema = z.object({
   identityKey: z.string().min(1).optional(),
   summary: z.string().default(""),
   body: z.string().default(""),
+});
+
+/** Every kind a signature reference can name. */
+export const referenceKinds = [
+  "module",
+  "class",
+  "metaclass",
+  "trait",
+  "data",
+  "alias",
+  "function",
+  "constant",
+  "field",
+  "component",
+  "variant",
+  "method",
+  "associatedType",
+  "typeParameter",
+  "kind",
+  "foundation",
+] as const;
+
+/** How a reference resolves: `local` is defined in this bundle, `external` is known by identity only. */
+export const referenceStates = ["local", "collection", "external"] as const;
+
+export const referenceSchema = z.object({
+  id: z.string().min(1),
+  displayName: z.string(),
+  qualifiedName: z.string(),
+  kind: z.enum(referenceKinds),
+  state: z.enum(referenceStates),
+  /** Defining package, for declaration-owned targets. */
+  package: z.string().optional(),
+  summary: z.string().optional(),
+  compactSignature: z.array(spanSchema).optional(),
+  relationLine: z.string().optional(),
+});
+
+export const searchDocumentSchema = z.object({
+  id: z.string().min(1),
+  kind: z.string(),
+  displayName: z.string(),
+  qualifiedName: z.string(),
+  module: z.array(z.string()),
+  memberOf: z.string().optional(),
+  summary: z.string().optional(),
+  tokens: z.array(z.string()),
+});
+
+/** One node of the explorer graph; counts and headline are precomputed so the client needs no symbol lookups. */
+export const graphNodeSchema = z.object({
+  id: z.string().min(1),
+  kind: z.enum(referenceKinds),
+  displayName: z.string(),
+  qualifiedName: z.string(),
+  module: z.array(z.string()).default([]),
+  package: z.string(),
+  counts: z
+    .object({
+      storage: z.number(),
+      instanceMethods: z.number(),
+      classMethods: z.number(),
+      components: z.number(),
+      variants: z.number(),
+      requirements: z.number(),
+    })
+    .partial()
+    .optional(),
+  headline: z.string().optional(),
+  /** Published by the compiler; the renderer never decides lattice position. */
+  lattice: z.enum(["top", "bottom", "inside", "outside"]).optional(),
 });
 
 export const signatureGraphRefSchema = z.union([
@@ -238,6 +335,13 @@ export const signatureTypesSchema = z.object({
   }
 });
 
+
+export const graphSchema = z.object({
+  nodes: z.array(graphNodeSchema),
+  edges: z.array(relationshipSchema),
+  modes: z.array(z.enum(["object", "lattice", "traits", "combined"])),
+});
+
 export const apiDocBundleSchema = z.object({
   schema: z.number().int(),
   signatureTypes: signatureTypesSchema,
@@ -251,17 +355,40 @@ export const apiDocBundleSchema = z.object({
   modules: z.array(moduleSchema),
   symbols: z.array(symbolSchema),
   relationships: z.array(relationshipSchema).default([]),
+  graph: graphSchema.optional(),
+  referenceIndex: z.array(referenceSchema).default([]),
+  searchDocuments: z.array(searchDocumentSchema).default([]),
+}).superRefine((bundle, context) => {
+  const owners = new Set<string>();
+  for (const symbol of bundle.symbols) {
+    if (symbol.identityKey) owners.add(symbol.identityKey);
+    for (const member of symbol.members) if (member.identityKey) owners.add(member.identityKey);
+  }
+  for (const [section, records] of Object.entries({
+    roots: bundle.signatureTypes.roots,
+    facts: bundle.signatureTypes.facts,
+    parameters: bundle.signatureTypes.parameters,
+    constraints: bundle.signatureTypes.constraints,
+  })) {
+    for (const [index, record] of records.entries()) {
+      if (!owners.has(record.owner)) context.addIssue({ code: "custom", path: ["signatureTypes", section, index, "owner"], message: "signature record has no retained API owner" });
+    }
+  }
 });
 
+export type Reference = z.infer<typeof referenceSchema>;
+export type SearchDocument = z.infer<typeof searchDocumentSchema>;
 export type Span = z.infer<typeof spanSchema>;
 export type Member = z.infer<typeof memberSchema>;
+export type Graph = z.infer<typeof graphSchema>;
+export type GraphNode = z.infer<typeof graphNodeSchema>;
 export type Relationship = z.infer<typeof relationshipSchema>;
 export type ApiSymbol = z.infer<typeof symbolSchema>;
 export type ApiModule = z.infer<typeof moduleSchema>;
 export type ApiDocBundle = z.infer<typeof apiDocBundleSchema>;
 
 /** Version of the multi-package renderer input owned by the documentation app. */
-export const COLLECTION_SCHEMA = 1;
+export const COLLECTION_SCHEMA = 2;
 
 /** A resolved package bundle in a documentation collection. */
 export const documentationCollectionSchema = z.object({
@@ -280,38 +407,35 @@ export function parseBundle(input: unknown, knownIds?: Set<string>): ApiDocBundl
   }
   const bundle = apiDocBundleSchema.parse(input);
   const ids = new Set<string>();
-  const signatureOwners = new Set<string>();
   for (const symbol of bundle.symbols) {
-    if (symbol.identityKey) signatureOwners.add(symbol.identityKey);
     if (ids.has(symbol.id)) throw new Error(`duplicate symbol id ${symbol.id}`);
     ids.add(symbol.id);
     const anchors = new Set<string>();
     for (const member of symbol.members) {
-      if (member.identityKey) signatureOwners.add(member.identityKey);
       if (anchors.has(member.anchor)) throw new Error(`duplicate anchor ${member.anchor} in ${symbol.id}`);
       anchors.add(member.anchor);
     }
   }
-  for (const record of [...bundle.signatureTypes.roots, ...bundle.signatureTypes.facts, ...bundle.signatureTypes.parameters, ...bundle.signatureTypes.constraints]) {
-    if (!signatureOwners.has(record.owner)) throw new Error("signature record has no retained API owner");
+  const references = new Set<string>();
+  for (const reference of bundle.referenceIndex) {
+    if (references.has(reference.id)) throw new Error(`duplicate reference ${reference.id}`);
+    references.add(reference.id);
   }
   const check = (spans: Span[], where: string) => {
     for (const span of spans) {
-      if (span.target && !ids.has(span.target)) {
-        if (knownIds) {
-          if (!knownIds.has(span.target)) {
-            // Degrade gracefully to unlinked text rather than throwing a validation error
-            delete span.target;
-          }
-        } else {
-          throw new Error(`${where}: unknown link target ${span.target}`);
-        }
+      if (span.target && !ids.has(span.target) && !knownIds?.has(span.target)) {
+        throw new Error(`${where}: unknown link target ${span.target}`);
       }
+      // Every reference has an index entry, at worst `external`; a missing one is a producer bug.
+      if (span.ref && !references.has(span.ref)) throw new Error(`${where}: unknown reference ${span.ref}`);
     }
   };
   for (const symbol of bundle.symbols) {
     check(symbol.signature, symbol.id);
     for (const member of symbol.members) check(member.signature, `${symbol.id}#${member.anchor}`);
+  }
+  for (const reference of bundle.referenceIndex) {
+    if (reference.compactSignature) check(reference.compactSignature, `reference ${reference.id}`);
   }
   return bundle;
 }
@@ -326,17 +450,20 @@ export function parseCollection(input: unknown): DocumentationCollection {
       allIds.add(symbol.id);
     }
   }
-  const entityKeys = new Set<string>();
   for (const bundle of collection.packages) {
     parseBundle(bundle, allIds);
-    for (const symbol of bundle.symbols) {
-      if (!symbol.identityKey) continue;
-      if (entityKeys.has(symbol.identityKey)) throw new Error("duplicate API entity identity across packages");
-      entityKeys.add(symbol.identityKey);
-    }
     const identity = `${bundle.package.name}@${bundle.package.version}`;
     if (identities.has(identity)) throw new Error(`duplicate package ${identity}`);
     identities.add(identity);
+  }
+  const entityIdentities = new Set<string>();
+  for (const bundle of collection.packages) {
+    for (const symbol of bundle.symbols) {
+      for (const identity of [symbol.identityKey, ...symbol.members.map((member) => member.identityKey)].filter((value): value is string => Boolean(value))) {
+        if (entityIdentities.has(identity)) throw new Error(`duplicate API entity identity ${identity}`);
+        entityIdentities.add(identity);
+      }
+    }
   }
   const defaultIdentity = `${collection.defaultPackage.name}@${collection.defaultPackage.version}`;
   if (!identities.has(defaultIdentity)) throw new Error(`default package ${defaultIdentity} is not in the collection`);

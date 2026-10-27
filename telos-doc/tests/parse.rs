@@ -130,6 +130,44 @@ fn parses_directives_with_whitespace_and_em_dash() {
 }
 
 #[test]
+fn parses_multiple_inline_directives_and_removes_them_from_markdown_body() {
+    let source = "/// Draws a sample.\n///\n/// @typeparam G — A concrete [Generator] type. @param generator — Supplies entropy. @returns A sampled value. @raises RandomError — When entropy is unavailable. @see [`Distribution`]";
+    let trivia = scan_comment_trivia(source).expect("lexes trivia");
+    let blocks = form_doc_blocks(source, &trivia);
+    let parsed = parse_documentation(&blocks[0]);
+
+    assert!(parsed.diagnostics.is_empty());
+    assert_eq!(parsed.document.directives.len(), 5);
+    assert!(parsed.document.body.text.contains("Draws a sample."));
+    assert!(!parsed.document.body.text.contains("@typeparam"));
+    assert!(!parsed.document.body.text.contains("@param"));
+    assert!(!parsed.document.body.text.contains("@returns"));
+
+    match &parsed.document.directives[0] {
+        DocDirectiveSyntax::TypeParam { name, description, .. } => {
+            assert_eq!(name.as_ref(), "G");
+            assert_eq!(description.text.as_ref(), "A concrete [Generator] type.");
+        }
+        other => panic!("expected TypeParam, got {other:?}"),
+    }
+    match &parsed.document.directives[1] {
+        DocDirectiveSyntax::Param { name, description, .. } => {
+            assert_eq!(name.as_ref(), "generator");
+            assert_eq!(description.text.as_ref(), "Supplies entropy.");
+        }
+        other => panic!("expected Param, got {other:?}"),
+    }
+    match &parsed.document.directives[2] {
+        DocDirectiveSyntax::Returns { description, .. } => {
+            assert_eq!(description.text.as_ref(), "A sampled value.");
+        }
+        other => panic!("expected Returns, got {other:?}"),
+    }
+    assert!(matches!(parsed.document.directives[3], DocDirectiveSyntax::Raises { .. }));
+    assert!(matches!(parsed.document.directives[4], DocDirectiveSyntax::See { .. }));
+}
+
+#[test]
 fn inert_directives_inside_code_fences() {
     let source = r#"
 /// Demonstrates doc directive syntax.

@@ -1,15 +1,22 @@
 import { Link, createFileRoute, notFound } from "@tanstack/react-router";
-import { ApiSignature } from "~/components/docs/api-signature";
-import { ApiRelationships } from "~/components/docs/api-relationships";
-import { DocumentationBody } from "~/components/docs/documentation-body";
-import { DocumentationDirectives } from "~/components/docs/documentation-directives";
-import { DocumentationExamples } from "~/components/docs/documentation-examples";
-import { DocumentationReferences } from "~/components/docs/documentation-references";
-import { MemberList, memberSections } from "~/components/docs/member-list";
-import { PageToc, type TocItem } from "~/components/docs/page-toc";
-import { SymbolKind } from "~/components/docs/symbol-kind";
-import { Badge } from "~/components/ui/badge";
-import { moduleLabel, moduleSlug, symbolsById } from "~/lib/bundle";
+import { SymbolPage, type SymbolPageLinks } from "~/components/docs/symbol-page";
+import { moduleSlug, references, symbolsById } from "~/lib/bundle";
+
+const links: SymbolPageLinks = {
+  basePath: null,
+  get: (id) => symbolsById.get(id),
+  references,
+  symbol: (id, className, children) => (
+    <Link to="/api/$symbol" params={{ symbol: id }} className={className}>
+      {children}
+    </Link>
+  ),
+  module: (path, className, children) => (
+    <Link to="/modules/$module" params={{ module: moduleSlug(path) }} className={className}>
+      {children}
+    </Link>
+  ),
+};
 
 export const Route = createFileRoute("/api/$symbol")({
   loader: ({ params }) => {
@@ -19,54 +26,10 @@ export const Route = createFileRoute("/api/$symbol")({
     const symbol = symbolsById.get(params.symbol);
     return { meta: [{ title: `${symbol?.name ?? "Not found"} — Telos API` }, { name: "description", content: symbol?.summary ?? "" }] };
   },
-  component: SymbolPage,
+  component: DefaultSymbolRoute,
 });
 
-function SymbolPage() {
-  const { symbol: id } = Route.useParams();
-  const symbol = symbolsById.get(id)!;
-  const groups = memberSections(symbol.members);
-  const toc: TocItem[] = [
-    { id: "overview", label: "Overview" },
-    ...groups.map((group) => ({ id: group.id, label: group.title })),
-    ...(symbol.examples.length ? [{ id: "examples", label: "Examples" }] : []),
-    ...(symbol.seeAlso.length ? [{ id: "see-also", label: "See also" }] : []),
-  ];
-  return (
-    <div className="flex gap-10">
-      <article className="min-w-0 flex-1">
-        <nav aria-label="Breadcrumb" className="text-sm text-muted-foreground">
-          <Link to="/modules/$module" params={{ module: moduleSlug(symbol.module) }} className="font-mono hover:text-foreground">{moduleLabel(symbol.module)}</Link> / <span className="font-mono text-foreground">{symbol.name}</span>
-        </nav>
-        <div className="mt-4 flex items-center gap-2">
-          <SymbolKind kind={symbol.kind} />
-          {symbol.deprecated && <Badge variant="warning">deprecated</Badge>}
-        </div>
-        <h1 className="mt-2 font-mono text-3xl font-semibold tracking-tight">{symbol.name}</h1>
-        <ApiRelationships symbol={symbol} />
-        <div className="mt-3 rounded-lg border bg-muted/50 px-4 py-3"><ApiSignature signature={symbol.signature} /></div>
-        <section id="overview" className="mt-5">
-          {symbol.deprecated && <p className="mb-3 text-sm text-amber-700 dark:text-amber-300">Deprecated: {symbol.deprecated}</p>}
-          {symbol.summary ? <p className="text-base">{symbol.summary}</p> : <p className="italic text-muted-foreground">Undocumented.</p>}
-          <div className="mt-3"><DocumentationBody>{symbol.body}</DocumentationBody></div>
-          <DocumentationDirectives params={symbol.params} typeParamDocs={symbol.typeParamDocs} returns={symbol.returns} raises={symbol.raises} />
-          {symbol.source && <p className="mt-3 font-mono text-xs text-muted-foreground">{symbol.source.path}:{symbol.source.line}</p>}
-        </section>
-        {groups.map((group) => <MemberList key={group.id} id={group.id} title={group.title} members={group.members} />)}
-        {symbol.examples.length > 0 && (
-          <section id="examples" className="mt-10">
-            <h2 className="mb-3 border-b pb-2 text-xl font-semibold tracking-tight">Examples</h2>
-            <DocumentationExamples examples={symbol.examples} />
-          </section>
-        )}
-        {symbol.seeAlso.length > 0 && (
-          <section id="see-also" className="mt-10">
-            <h2 className="mb-3 border-b pb-2 text-xl font-semibold tracking-tight">See also</h2>
-            <DocumentationReferences references={symbol.seeAlso} />
-          </section>
-        )}
-      </article>
-      <PageToc items={toc} />
-    </div>
-  );
+function DefaultSymbolRoute() {
+  const { symbol } = Route.useParams();
+  return <SymbolPage symbol={symbolsById.get(symbol)!} links={links} />;
 }

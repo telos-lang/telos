@@ -3,6 +3,7 @@ import { cn } from "~/lib/utils";
 
 const color: Record<string, string> = {
   class: "text-api-class",
+  metaclass: "text-api-class",
   trait: "text-api-trait",
   data: "text-api-data",
   enum: "text-api-data",

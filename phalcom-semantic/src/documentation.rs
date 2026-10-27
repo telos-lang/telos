@@ -390,6 +390,19 @@ fn collect_documentable_anchors(scope_index: &SourceScopeIndex, ast_program: Opt
                 }
                 Statement::Trait(t) => {
                     decl_attrs.insert(t.range.start, &t.attributes);
+                    // The associated-type site covers only the name, so a doc block above
+                    // `type Item` would not be contiguous with it; anchor the whole declaration.
+                    let owner = DeclarationId::new(scope_index.module.clone(), t.name.clone().into());
+                    let associated = t.members.iter().filter_map(|member| match member {
+                        phalcom_ast::ast::TraitMember::AssociatedType(declaration) => Some(declaration),
+                        _ => None,
+                    });
+                    for (index, declaration) in associated.enumerate() {
+                        anchors.push(DocumentableAnchor {
+                            anchor_start: declaration_documentation_anchor(declaration.range.start, &declaration.attributes),
+                            owner: DocumentationOwnerId::AssociatedType(AssociatedTypeRequirementId::new(owner.clone(), index as u32)),
+                        });
+                    }
                 }
                 Statement::Let(l) => {
                     for (site, binding_info) in &scope_index.bindings {
@@ -580,12 +593,22 @@ fn resolve_directives(
                         description: description.text.clone(),
                         range: *range,
                     }));
+                } else if matches!(owner, DocumentationOwnerId::Variant(_)) {
+                    // A data variant is a constructor declaration. Its payload parameters are
+                    // represented as variant fields rather than CallableParameterIds, but the
+                    // authored directive still belongs on the variant's documentation record.
+                    resolved.push(ResolvedDocDirective::Param(ResolvedParameterDoc {
+                        parameter_id: None,
+                        authored_name: name.clone(),
+                        description: description.text.clone(),
+                        range: *range,
+                    }));
                 } else {
                     diagnostics.push(DocDiagnostic {
                         code: DocDiagnosticCode::InvalidDirective,
                         severity: DocDiagnosticSeverity::Error,
                         range: *range,
-                        message: "`@param` is only valid on callable declarations".into(),
+                        message: "`@param` is only valid on callable or variant constructor declarations".into(),
                         labels: Box::new([]),
                     });
                 }
@@ -607,7 +630,7 @@ fn resolve_directives(
 
                 // Verify that type parameter exists in scope
                 let exists = match owner {
-                    DocumentationOwnerId::Callable(_) | DocumentationOwnerId::Declaration(_) => {
+                    DocumentationOwnerId::Callable(_) | DocumentationOwnerId::Declaration(_) | DocumentationOwnerId::Variant(_) => {
                         // Check if type parameter binder exists in scopes
                         scope_index.scopes.values().any(|s| s.bindings.contains_key(name.as_ref()))
                     }
@@ -631,12 +654,12 @@ fn resolve_directives(
                 }));
             }
             DocDirectiveSyntax::Returns { description, range } => {
-                if !matches!(owner, DocumentationOwnerId::Callable(_)) {
+                if !matches!(owner, DocumentationOwnerId::Callable(_) | DocumentationOwnerId::Variant(_)) {
                     diagnostics.push(DocDiagnostic {
                         code: DocDiagnosticCode::InvalidReturns,
                         severity: DocDiagnosticSeverity::Error,
                         range: *range,
-                        message: "`@returns` is only valid on callable declarations".into(),
+                        message: "`@returns` is only valid on callable or variant constructor declarations".into(),
                         labels: Box::new([]),
                     });
                 }

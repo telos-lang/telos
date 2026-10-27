@@ -5,6 +5,8 @@
 
 from universe.collections.iteration import Iterator as CanonicalIterator, Iterable as CanonicalIterable
 
+export OrderedSet
+
 /// Ordered set supporting position-based access and reordering.
 ///
 /// @typeparam T — Element type.

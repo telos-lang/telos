@@ -5,6 +5,8 @@
 
 from universe.collections.iteration import Iterator as CanonicalIterator, Iterable as CanonicalIterable
 
+export Map
+
 /// Hash map association table preserving insertion order.
 ///
 /// @typeparam K — Key type.

@@ -5,6 +5,8 @@
 
 from universe.collections.iteration import Iterator as CanonicalIterator, Iterable as CanonicalIterable
 
+export IndexedDict
+
 /// Indexable dictionary supporting key lookup and position-based access.
 ///
 /// @typeparam K — Key type.

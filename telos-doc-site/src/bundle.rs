@@ -21,14 +21,14 @@ use crate::path::SitePath;
 use crate::placement::{MemberGroup, PageKey, Section, place};
 use phalcom_compiler_artifact::presentation::{
     PortableApiEntityRefV1, PortableApiRelationshipKind, PortableApiSignature, PortableApiSignatureToken, PortableApiSymbolKind, PortableApiTokenKind,
-    PortableDocDirectiveV1, PortableDocMemberSideV1, PortableDocReferenceV1, PortableDocumentationOwnerV1, PortableDocumentationRecordV1,
+    PortableApiSymbol, PortableDocDirectiveV1, PortableDocMemberSideV1, PortableDocReferenceV1, PortableDocumentationOwnerV1, PortableDocumentationRecordV1,
 };
 use phalcom_type_meta::identity::StableDispatchSide;
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The only bundle schema this crate writes.
-pub const BUNDLE_SCHEMA: u32 = 1;
+pub const BUNDLE_SCHEMA: u32 = 2;
 
 /// A projected bundle.
 #[derive(Debug)]
@@ -346,6 +346,81 @@ fn relationship_kind_name(kind: PortableApiRelationshipKind) -> &'static str {
     }
 }
 
+/// Builds the explorer's navigable graph from the same canonical API symbols and relationships
+/// used by declaration pages. The renderer receives no inferred links of its own.
+fn api_graph(symbols: &[PortableApiSymbol], relationships: &[Value], package: &str) -> Value {
+    let mut counts_by_id = BTreeMap::<&str, BTreeMap<&str, usize>>::new();
+    for symbol in symbols {
+        let is_trait = symbol.kind == PortableApiSymbolKind::Trait;
+        for member in symbol.members.iter() {
+            let key = match member.kind {
+                PortableApiSymbolKind::Field => "storage",
+                PortableApiSymbolKind::Variant => "variants",
+                PortableApiSymbolKind::Method if is_trait => "requirements",
+                PortableApiSymbolKind::Method if member.side == Some(PortableDocMemberSideV1::Class) => "classMethods",
+                PortableApiSymbolKind::Method => "instanceMethods",
+                PortableApiSymbolKind::Data | PortableApiSymbolKind::Enum => "components",
+                _ => continue,
+            };
+            *counts_by_id.entry(symbol.id.as_ref()).or_default().entry(key).or_default() += 1;
+        }
+    }
+
+    let nodes = symbols
+        .iter()
+        .filter_map(|symbol| {
+            let kind = match symbol.kind {
+                PortableApiSymbolKind::Class => "class",
+                PortableApiSymbolKind::Trait => "trait",
+                PortableApiSymbolKind::Data | PortableApiSymbolKind::Enum => "data",
+                PortableApiSymbolKind::TypeAlias => "alias",
+                PortableApiSymbolKind::Module => return None,
+                PortableApiSymbolKind::Function => "function",
+                PortableApiSymbolKind::Method => "method",
+                PortableApiSymbolKind::Property => "field",
+                PortableApiSymbolKind::Variant => "variant",
+                PortableApiSymbolKind::Field => "field",
+                PortableApiSymbolKind::AssociatedType => "associatedType",
+                PortableApiSymbolKind::TypeMember => "associatedType",
+                PortableApiSymbolKind::StaticCase => "constant",
+                PortableApiSymbolKind::Constant => "constant",
+            };
+            let mut node = Map::new();
+            node.insert("id".into(), json!(symbol.id));
+            node.insert("kind".into(), json!(kind));
+            node.insert("displayName".into(), json!(symbol.name));
+            node.insert("qualifiedName".into(), json!(symbol.id));
+            node.insert("module".into(), json!(symbol.module));
+            node.insert("package".into(), json!(package));
+            if let Some(counts) = counts_by_id.get(symbol.id.as_ref()) {
+                if !counts.is_empty() { node.insert("counts".into(), json!(counts)); }
+            }
+            match symbol.kind {
+                PortableApiSymbolKind::Class => { node.insert("headline".into(), json!(symbol.superclass.as_deref().map(|parent| format!("is {}", parent)).unwrap_or_else(|| "class".into()))); }
+                PortableApiSymbolKind::Trait => { node.insert("headline".into(), json!("trait")); }
+                PortableApiSymbolKind::Data | PortableApiSymbolKind::Enum => { node.insert("headline".into(), json!("data declaration")); }
+                PortableApiSymbolKind::TypeAlias => { node.insert("headline".into(), json!("type alias")); }
+                _ => {}
+            }
+            if matches!(symbol.kind, PortableApiSymbolKind::Class | PortableApiSymbolKind::Trait | PortableApiSymbolKind::Data | PortableApiSymbolKind::Enum) {
+                node.insert("lattice".into(), json!("inside"));
+            }
+            Some(Value::Object(node))
+        })
+        .collect::<Vec<_>>();
+    let edges = relationships
+        .iter()
+        .filter(|edge| matches!(edge["kind"].as_str(), Some("inherits" | "conformsTo" | "refines" | "metaclassOf" | "instanceOf" | "subtypes")))
+        .cloned()
+        .collect::<Vec<_>>();
+    let mut modes = Vec::new();
+    if edges.iter().any(|edge| edge["kind"] == "inherits") { modes.push("object"); }
+    if edges.iter().any(|edge| matches!(edge["kind"].as_str(), Some("conformsTo" | "refines"))) { modes.push("traits"); }
+    if edges.iter().any(|edge| edge["kind"] == "subtypes") { modes.push("lattice"); }
+    if !edges.is_empty() { modes.push("combined"); }
+    json!({ "nodes": nodes, "edges": edges, "modes": modes })
+}
+
 fn api_entity_key(entity: &PortableApiEntityRefV1, page: &SitePath) -> Result<String, SiteError> {
     serde_json::to_string(entity).map_err(|error| SiteError::Render {
         page: page.clone(),
@@ -626,6 +701,7 @@ fn generate_bundle_from_api_surface(input: &SiteInput<'_>) -> Result<Bundle, Sit
             });
             let mut m_obj = Map::new();
             m_obj.insert("identityKey".into(), json!(api_entity_key(&m.entity, &json_page)?));
+            m_obj.insert("id".into(), json!(format!("{}#{}", sym.id, m.anchor)));
             m_obj.insert("anchor".into(), json!(m.anchor.as_ref()));
             m_obj.insert("group".into(), json!(group));
             m_obj.insert("kind".into(), json!(kind));
@@ -762,6 +838,7 @@ fn generate_bundle_from_api_surface(input: &SiteInput<'_>) -> Result<Bundle, Sit
         })
         .collect::<Result<_, _>>()?;
 
+    let graph = api_graph(&input.section.symbols, &all_rels, &input.package.name);
     let document = json!({
         "schema": BUNDLE_SCHEMA,
         "signatureTypes": signature_types(input.section)?,
@@ -773,6 +850,7 @@ fn generate_bundle_from_api_surface(input: &SiteInput<'_>) -> Result<Bundle, Sit
         "modules": modules,
         "symbols": symbols.into_values().collect::<Vec<_>>(),
         "relationships": all_rels,
+        "graph": graph,
     });
     let page = crate::path::SitePath::new("api-docs.json", 200)?;
     let mut json = serde_json::to_string_pretty(&document).map_err(|error| SiteError::Render {

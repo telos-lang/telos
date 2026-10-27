@@ -1,5 +1,5 @@
 {
-  "schema": 1,
+  "schema": 2,
   "package": {
     "name": "slotmap",
     "version": "0.4.0",
@@ -96,7 +96,8 @@
           ],
           "summary": "Number of live values.",
           "body": "",
-          "params": []
+          "params": [],
+          "id": "slotmap.SlotMap#field.len"
         },
         {
           "anchor": "constructor.new",
@@ -114,7 +115,7 @@
             },
             {
               "kind": "punctuation",
-              "text": " \u2192 "
+              "text": " → "
             },
             {
               "kind": "type",
@@ -126,7 +127,8 @@
           "body": "",
           "params": [],
           "side": "class",
-          "returns": "An empty map."
+          "returns": "An empty map.",
+          "id": "slotmap.SlotMap#constructor.new"
         },
         {
           "anchor": "constructor.withCapacity",
@@ -160,7 +162,7 @@
             },
             {
               "kind": "punctuation",
-              "text": " \u2192 "
+              "text": " → "
             },
             {
               "kind": "type",
@@ -176,7 +178,8 @@
               "description": "Initial number of slots."
             }
           ],
-          "side": "class"
+          "side": "class",
+          "id": "slotmap.SlotMap#constructor.withCapacity"
         },
         {
           "anchor": "method.insert",
@@ -210,7 +213,7 @@
             },
             {
               "kind": "punctuation",
-              "text": " \u2192 "
+              "text": " → "
             },
             {
               "kind": "type",
@@ -227,7 +230,8 @@
             }
           ],
           "side": "instance",
-          "returns": "The key that now identifies `value`."
+          "returns": "The key that now identifies `value`.",
+          "id": "slotmap.SlotMap#method.insert"
         },
         {
           "anchor": "method.remove",
@@ -262,7 +266,7 @@
             },
             {
               "kind": "punctuation",
-              "text": " \u2192 "
+              "text": " → "
             },
             {
               "kind": "type",
@@ -290,7 +294,8 @@
             }
           ],
           "side": "instance",
-          "returns": "The value, or nothing when the key is stale."
+          "returns": "The value, or nothing when the key is stale.",
+          "id": "slotmap.SlotMap#method.remove"
         },
         {
           "anchor": "method.contains",
@@ -325,7 +330,7 @@
             },
             {
               "kind": "punctuation",
-              "text": " \u2192 "
+              "text": " → "
             },
             {
               "kind": "type",
@@ -335,7 +340,8 @@
           "summary": "Determine whether a key is currently valid.",
           "body": "",
           "params": [],
-          "side": "instance"
+          "side": "instance",
+          "id": "slotmap.SlotMap#method.contains"
         },
         {
           "anchor": "method.legacyClear",
@@ -356,7 +362,8 @@
           "body": "",
           "params": [],
           "side": "instance",
-          "deprecated": "Use `drain` instead."
+          "deprecated": "Use `drain` instead.",
+          "id": "slotmap.SlotMap#method.legacyClear"
         },
         {
           "anchor": "method.undocumented",
@@ -376,7 +383,8 @@
           "summary": "",
           "body": "",
           "params": [],
-          "side": "instance"
+          "side": "instance",
+          "id": "slotmap.SlotMap#method.undocumented"
         },
         {
           "anchor": "operator.index",
@@ -407,7 +415,7 @@
             },
             {
               "kind": "punctuation",
-              "text": " \u2192 "
+              "text": " → "
             },
             {
               "kind": "type",
@@ -417,7 +425,8 @@
           "summary": "Look up a value by key.",
           "body": "",
           "params": [],
-          "side": "instance"
+          "side": "instance",
+          "id": "slotmap.SlotMap#operator.index"
         },
         {
           "anchor": "conformance.container",
@@ -490,7 +499,8 @@
           ],
           "summary": "Treats the map as a container of its values.",
           "body": "",
-          "params": []
+          "params": [],
+          "id": "slotmap.SlotMap#conformance.container"
         },
         {
           "anchor": "assoc.item",
@@ -521,7 +531,8 @@
           ],
           "summary": "The element type produced by iteration.",
           "body": "",
-          "params": []
+          "params": [],
+          "id": "slotmap.SlotMap#assoc.item"
         }
       ],
       "examples": [
@@ -595,7 +606,8 @@
           ],
           "summary": "Slot index.",
           "body": "",
-          "params": []
+          "params": [],
+          "id": "slotmap.SlotKey#field.index"
         },
         {
           "anchor": "field.generation",
@@ -618,7 +630,8 @@
           ],
           "summary": "Slot generation.",
           "body": "",
-          "params": []
+          "params": [],
+          "id": "slotmap.SlotKey#field.generation"
         }
       ],
       "examples": [],
@@ -684,7 +697,7 @@
             },
             {
               "kind": "punctuation",
-              "text": " \u2192 "
+              "text": " → "
             },
             {
               "kind": "type",
@@ -694,7 +707,8 @@
           "summary": "Number of values held.",
           "body": "",
           "params": [],
-          "side": "instance"
+          "side": "instance",
+          "id": "collections.Container#method.size"
         },
         {
           "anchor": "method.isEmpty",
@@ -712,7 +726,7 @@
             },
             {
               "kind": "punctuation",
-              "text": " \u2192 "
+              "text": " → "
             },
             {
               "kind": "type",
@@ -722,7 +736,8 @@
           "summary": "True when `size` is zero.",
           "body": "",
           "params": [],
-          "side": "instance"
+          "side": "instance",
+          "id": "collections.Container#method.isEmpty"
         }
       ],
       "examples": [],
@@ -766,7 +781,8 @@
           ],
           "summary": "Pure red.",
           "body": "",
-          "params": []
+          "params": [],
+          "id": "collections.Color#variant.red"
         },
         {
           "anchor": "variant.rgb",
@@ -809,7 +825,8 @@
           ],
           "summary": "An explicit colour.",
           "body": "",
-          "params": []
+          "params": [],
+          "id": "collections.Color#variant.rgb"
         }
       ],
       "examples": [],
@@ -976,7 +993,7 @@
         },
         {
           "kind": "punctuation",
-          "text": " \u2192 "
+          "text": " → "
         },
         {
           "kind": "type",
@@ -1045,5 +1062,13 @@
       "seeAlso": []
     }
   ],
-  "signatureTypes": { "graph": null, "roots": [], "facts": [], "parameters": [], "constraints": [] }
+  "signatureTypes": {
+    "graph": null,
+    "roots": [],
+    "facts": [],
+    "parameters": [],
+    "constraints": []
+  },
+  "referenceIndex": [],
+  "searchDocuments": []
 }

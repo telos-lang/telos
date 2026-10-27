@@ -1,4 +1,4 @@
-counting 0.1.0 (all retention, 4/4 symbols documented)
+counting 0.1.0 (all retention, 4/6 symbols documented)
 
 counter [module]
   Counting helpers.
