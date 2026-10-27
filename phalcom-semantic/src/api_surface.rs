@@ -9,7 +9,7 @@
 use std::collections::BTreeMap;
 
 use phalcom_compiler_artifact::presentation::{
-    DocumentationRetentionV1, PortableApiDeclarationShapeV1, PortableApiGroupRoleV1, PortableApiReferenceKindV1, PortableApiReferenceV1,
+    DocumentationRetentionV1, PortableApiDeclarationShapeV1, PortableApiFoundationV1, PortableApiGroupRoleV1, PortableApiReferenceKindV1, PortableApiReferenceV1,
     PortableApiRelationship, PortableApiRelationshipKind, PortableApiSignature, PortableApiSignatureShapeV1, PortableApiSuperclassOriginV1, PortableApiSymbol,
     PortableApiSymbolKind, PortableApiTargetV1, PortableApiTokenRoleV1, PortableApiVisibility,
 };
@@ -165,6 +165,8 @@ pub fn build_api_surface(
     let mut refs = ReferenceTableBuilder::new();
     let mut report = SignaturePresentationReport::new();
     let source_index = snapshot.source_index();
+    // Proper types of the finite universe with their nominal parent, for the `Subtypes` lattice.
+    let mut lattice: Vec<(PortableApiTargetV1, Option<PortableApiTargetV1>)> = Vec::new();
 
     for module_id in modules {
         let module_path = module_id.path.components().iter().map(|c| c.as_str().to_string()).collect::<Vec<_>>();
@@ -264,6 +266,12 @@ pub fn build_api_surface(
             // Only classes inherit; data and traits sit under Object implicitly.
             let superclass = if kind == PortableApiSymbolKind::Class { hierarchy_superclass } else { None };
 
+            if matches!(kind, PortableApiSymbolKind::Class | PortableApiSymbolKind::Trait | PortableApiSymbolKind::Data) {
+                lattice.push((
+                    PortableApiTargetV1::Declaration(source_id.clone()),
+                    superclass.map(|s| PortableApiTargetV1::Declaration(to_stable_declaration(s))),
+                ));
+            }
             if let Some(super_id) = superclass {
                 relationships.push(PortableApiRelationship {
                     source: PortableApiTargetV1::Declaration(source_id.clone()),
@@ -347,6 +355,18 @@ pub fn build_api_surface(
         }
     }
 
+    if !lattice.is_empty() {
+        // The bundle draws these as lattice nodes; `Dynamic` is interned so it can be shown as `outside`.
+        for (foundation, name) in [(PortableApiFoundationV1::Any, "Any"), (PortableApiFoundationV1::Never, "Never"), (PortableApiFoundationV1::Dynamic, "Dynamic")] {
+            refs.intern(PortableApiReferenceV1 {
+                display_name: name.into(),
+                qualified_name: name.into(),
+                kind: PortableApiReferenceKindV1::Foundation,
+                target: PortableApiTargetV1::Foundation(foundation),
+            });
+        }
+    }
+    relationships.extend(lattice_edges(&lattice));
     symbols.sort_by(|a, b| a.id.cmp(&b.id));
     relationships.sort();
     relationships.dedup();
@@ -361,6 +381,39 @@ pub fn build_api_surface(
         total_eligible,
         report,
     }
+}
+
+/// The covering `Subtypes` edges of the finite proper-type universe (docsite spec 06 §6.1, OQ-4).
+///
+/// `nodes` pairs each published class, trait and data declaration with its nominal parent.
+/// Class inheritance gives `Child <: Parent`; conformance gives no edge. A node with no
+/// published parent sits directly under `Any`, and a node with no published subtype sits
+/// directly over `Never`, so every edge is a cover. `Dynamic` is a gradual boundary, not a
+/// proper type, and gets no edge.
+fn lattice_edges(nodes: &[(PortableApiTargetV1, Option<PortableApiTargetV1>)]) -> Vec<PortableApiRelationship> {
+    let published: std::collections::BTreeSet<&PortableApiTargetV1> = nodes.iter().map(|(node, _)| node).collect();
+    let mut has_subtype = std::collections::BTreeSet::new();
+    let mut edges = Vec::new();
+    let any = PortableApiTargetV1::Foundation(PortableApiFoundationV1::Any);
+    let never = PortableApiTargetV1::Foundation(PortableApiFoundationV1::Never);
+    for (node, parent) in nodes {
+        let target = match parent {
+            Some(parent) if published.contains(parent) => {
+                has_subtype.insert(parent);
+                parent.clone()
+            }
+            _ => any.clone(),
+        };
+        edges.push(PortableApiRelationship { source: node.clone(), target, kind: PortableApiRelationshipKind::Subtypes });
+    }
+    if !nodes.is_empty() {
+        for (node, _) in nodes {
+            if !has_subtype.contains(node) {
+                edges.push(PortableApiRelationship { source: never.clone(), target: node.clone(), kind: PortableApiRelationshipKind::Subtypes });
+            }
+        }
+    }
+    edges
 }
 
 /// Whether the class declaration's source wrote an `is` clause.

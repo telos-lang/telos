@@ -763,6 +763,7 @@ data Pair(_ left: Int, _ right: Int)
     let name_of = |target: &PortableApiTargetV1| match target {
         PortableApiTargetV1::Declaration(d) => d.path.join("."),
         PortableApiTargetV1::Metaclass(d) => format!("{} class", d.path.join(".")),
+        PortableApiTargetV1::Foundation(f) => format!("{f:?}"),
         other => panic!("unexpected endpoint {other:?}"),
     };
     let edges = |kind: Kind| -> Vec<(String, String)> {
@@ -800,4 +801,42 @@ data Pair(_ left: Int, _ right: Int)
     let bytes = section.encode().expect("encode");
     let mut budget = phalcom_type_meta::allocation::AllocationBudget::new(8 * 1024 * 1024);
     PresentationSectionV1::decode_with_allocation_budget(&bytes, &ValidationLimits::default(), &mut budget).expect("valid section");
+}
+
+#[test]
+fn subtypes_edges_are_the_covering_lattice_with_any_on_top_and_never_below() {
+    use phalcom_compiler_artifact::presentation::{PortableApiRelationshipKind as Kind, PortableApiTargetV1};
+
+    let source = r#"class Base {}
+
+class Derived is Base {}
+
+trait Named {}
+
+data Pair(_ left: Int, _ right: Int)
+"#;
+    let parsed = parse(source, 0);
+    assert!(parsed.errors.is_empty(), "parser errors: {:?}", parsed.errors);
+    let module_id = ModuleId::universe_root();
+    let analysis = analyze_single_module(module_id.clone(), Arc::from(source), Arc::new(parsed.program)).expect("analysis succeeds");
+    let surface = build_api_surface(&analysis.snapshot, &[module_id], DocumentationRetentionV1::All, &|_, _| true);
+
+    let name_of = |target: &PortableApiTargetV1| match target {
+        PortableApiTargetV1::Declaration(d) => d.path.join("."),
+        PortableApiTargetV1::Foundation(f) => format!("{f:?}"),
+        other => panic!("unexpected endpoint {other:?}"),
+    };
+    let subtypes: Vec<(String, String)> =
+        surface.relationships.iter().filter(|r| r.kind == Kind::Subtypes).map(|r| (name_of(&r.source), name_of(&r.target))).collect();
+    let has = |a: &str, b: &str| subtypes.contains(&(a.to_owned(), b.to_owned()));
+
+    // Class inheritance is a cover; conformance is not an edge; roots sit under `Any`.
+    assert!(has("Derived", "Base"), "{subtypes:?}");
+    assert!(!has("Derived", "Any"), "transitive edge published: {subtypes:?}");
+    assert!(has("Named", "Any") && has("Pair", "Any"), "{subtypes:?}");
+    // Only maximal-depth nodes sit over `Never`.
+    assert!(has("Never", "Derived") && has("Never", "Named") && has("Never", "Pair"), "{subtypes:?}");
+    assert!(!has("Never", "Base"), "{subtypes:?}");
+    // `Dynamic` is outside the lattice (AT-GRAPH-4, compiler half).
+    assert!(subtypes.iter().all(|(a, b)| a != "Dynamic" && b != "Dynamic"));
 }
