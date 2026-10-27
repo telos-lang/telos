@@ -4,24 +4,25 @@ import { neighbourhood, viewOf } from "../src/lib/graph.ts";
 import { NODE_HEIGHT, layoutLayers } from "../src/lib/graph-layout.ts";
 import { graphSchema } from "../src/schema/api-docs.ts";
 
-const node = (id: string, kind: string, extra: Record<string, unknown> = {}) => ({ id, kind, displayName: id, qualifiedName: id, module: [], package: "p", ...extra });
+const node = (id: string, kind: string, extra: Record<string, unknown> = {}) => ({ id, identityKey: `key:${id}`, kind, displayName: id, qualifiedName: id, module: [], package: "p", ...extra });
+const edge = (source: string, target: string, kind: "subtypes" | "inherits" | "metaclassOf" | "conformsTo") => ({ source, target, sourceEntityKey: `key:${source}`, targetEntityKey: `key:${target}`, kind });
 const graph = graphSchema.parse({
   nodes: [
     node("Any", "foundation", { lattice: "top" }),
     node("Never", "foundation", { lattice: "bottom" }),
     node("Dynamic", "foundation", { lattice: "outside" }),
-    node("Base", "class", { lattice: "inside" }),
-    node("Derived", "class", { lattice: "inside" }),
+    node("Base", "class"),
+    node("Derived", "class"),
     node("Base:class", "metaclass"),
-    node("Named", "trait", { lattice: "inside" }),
+    node("Named", "trait"),
   ],
   edges: [
-    { source: "Base", target: "Any", kind: "subtypes" },
-    { source: "Derived", target: "Base", kind: "subtypes" },
-    { source: "Never", target: "Derived", kind: "subtypes" },
-    { source: "Derived", target: "Base", kind: "inherits" },
-    { source: "Base", target: "Base:class", kind: "metaclassOf" },
-    { source: "Derived", target: "Named", kind: "conformsTo" },
+    edge("Base", "Any", "subtypes"),
+    edge("Derived", "Base", "subtypes"),
+    edge("Never", "Derived", "subtypes"),
+    edge("Derived", "Base", "inherits"),
+    edge("Base", "Base:class", "metaclassOf"),
+    edge("Derived", "Named", "conformsTo"),
   ],
   modes: ["object", "lattice", "traits", "combined"],
 });
@@ -58,7 +59,7 @@ test("neighbourhood keeps the focus and what is within depth", () => {
 
 test("AT-PERF: laying out a Universe-sized graph is deterministic and fast", () => {
   const nodes = Array.from({ length: 400 }, (_, index) => node(`n${index}`, "class"));
-  const edges = nodes.slice(1).map((n, index) => ({ source: n.id, target: `n${Math.floor(index / 3)}`, kind: "inherits" as const }));
+  const edges = nodes.slice(1).map((n, index) => edge(n.id, `n${Math.floor(index / 3)}`, "inherits"));
   const big = graphSchema.parse({ nodes, edges, modes: ["object"] });
   const view = viewOf(big, "object");
   const started = performance.now();

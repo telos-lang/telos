@@ -7,9 +7,9 @@ import { MemberList } from "~/components/docs/member-list";
 import { PageToc } from "~/components/docs/page-toc";
 import { SymbolKind } from "~/components/docs/symbol-kind";
 import { Badge } from "~/components/ui/badge";
-import type { ApiSymbol, Reference } from "~/schema/api-docs";
+import type { ApiSymbol, Reference, Relationship } from "~/schema/api-docs";
 import { moduleLabel } from "~/lib/bundle";
-import { STRIP_COLLAPSE_AFTER, ancestorChain, stripRows } from "~/lib/relationships";
+import { STRIP_COLLAPSE_AFTER, ancestorChain, instanceClassId, metaclassId, relatedIds, stripRows } from "~/lib/relationships";
 import { hasHierarchy, memberSections, tocEntries } from "~/lib/sections";
 
 /**
@@ -23,6 +23,8 @@ export interface SymbolPageLinks {
   get: (id: string) => ApiSymbol | undefined;
   /** The reference index by doc id; hover cards read it. */
   references: ReadonlyMap<string, Reference>;
+  /** The bundle's typed relationship graph, shared by every page projection. */
+  relationships: readonly Relationship[];
   /** A link to the page of the symbol `id`. */
   symbol: (id: string, className: string, children: ReactNode) => ReactNode;
   /** A link to the page of a module. */
@@ -52,7 +54,7 @@ const shortName = (id: string) => {
 
 /** Conformances, metaclass and ancestry of a class, as a quiet definition list (spec 05 §3.2). */
 function RelationshipStrip({ symbol, links }: { symbol: ApiSymbol; links: SymbolPageLinks }) {
-  const rows = stripRows(symbol, links.get);
+  const rows = stripRows(symbol, links.get, links.relationships);
   if (rows.length === 0) return null;
   return (
     <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-sm">
@@ -82,13 +84,13 @@ function RelationshipStrip({ symbol, links }: { symbol: ApiSymbol; links: Symbol
  * Lists need no script, so the same markup is the static-site fallback for the graph view.
  */
 function HierarchySection({ symbol, links }: { symbol: ApiSymbol; links: SymbolPageLinks }) {
-  if (!hasHierarchy(symbol)) return null;
-  const instanceId = symbol.kind === "metaclass" ? symbol.id.replace(/:class$/, "") : symbol.id;
+  if (!hasHierarchy(symbol, links.relationships)) return null;
+  const instanceId = symbol.kind === "metaclass" ? instanceClassId(symbol, links.relationships) ?? symbol.id : symbol.id;
   const instance = links.get(instanceId);
-  const meta = symbol.kind === "metaclass" ? symbol : instance?.metaclass ? links.get(instance.metaclass) : undefined;
+  const meta = symbol.kind === "metaclass" ? symbol : instance ? links.get(metaclassId(instance, links.relationships) ?? "") : undefined;
   const lanes = [
-    { label: "Instance side", chain: instance ? ancestorChain(instance, links.get) : [] },
-    { label: "Class side", chain: meta ? ancestorChain(meta, links.get) : [] },
+    { label: "Instance side", chain: instance ? ancestorChain(instance, links.get, links.relationships) : [] },
+    { label: "Class side", chain: meta ? ancestorChain(meta, links.get, links.relationships) : [] },
   ].filter((lane) => lane.chain.length > 1);
   if (lanes.length === 0) return null;
   return (
@@ -125,8 +127,10 @@ function RefSection({ id, title, ids, links }: { id: string; title: string; ids:
 /** The declaration page of one symbol, shared by the default-package and package routes. */
 export function SymbolPage({ symbol, links }: { symbol: ApiSymbol; links: SymbolPageLinks }) {
   const groups = memberSections(symbol);
-  const toc = tocEntries(symbol, groups);
-  const inlineDeclarations = (symbol.kind === "data" || symbol.kind === "enum")
+  const toc = tocEntries(symbol, groups, links.relationships);
+  const subclasses = relatedIds(symbol, links.relationships, "inherits", "incoming");
+  const implementers = relatedIds(symbol, links.relationships, "conformsTo", "incoming");
+  const inlineDeclarations = (symbol.shape.kind === "dataProduct" || symbol.shape.kind === "dataSum")
     ? symbol.members.filter((member) => ["variant", "component", "field"].includes(member.kind))
     : [];
   return (
@@ -148,22 +152,38 @@ export function SymbolPage({ symbol, links }: { symbol: ApiSymbol; links: Symbol
               <div className="mt-1 font-mono text-[13px] leading-6">
                 <span className="text-muted-foreground">{inlineDeclarations.some((member) => member.group === "variants") ? "{" : "("}</span>
                 <div className="pl-5">
-                  {inlineDeclarations.map((member) => (
-                    <div key={member.anchor} id={member.anchor} className="scroll-mt-6">
-                      <div className="flex items-baseline gap-2">
-                        <SemanticSignature signature={member.signature} />
-                        <a href={`#${member.anchor}`} className="text-muted-foreground hover:text-foreground" aria-label={`Link to ${member.name}`}>#</a>
-                      </div>
-                      {(member.summary || member.body || member.params.length > 0 || member.typeParamDocs.length > 0 || member.returns || member.raises.length > 0 || member.seeAlso.length > 0 || member.examples.length > 0) && (
-                        <div className="mb-2 ml-5 border-l border-border/60 pl-3 font-sans text-sm">
-                          {member.summary && <p className="text-muted-foreground">{member.summary}</p>}
-                          {member.body && <div className="mt-1"><DocumentationBody>{member.body}</DocumentationBody></div>}
-                          <DocumentationDirectives params={member.params} typeParamDocs={member.typeParamDocs} returns={member.returns} raises={member.raises} seeAlso={member.seeAlso} />
-                          {member.examples.length > 0 && <div className="mt-2"><DocumentationExamples examples={member.examples} title="Examples" /></div>}
+                  {inlineDeclarations.map((member) => {
+                    const variantFields = member.kind === "variant"
+                      ? symbol.members.filter((candidate) => candidate.kind === "variantField" && candidate.parentEntityKey === member.identityKey)
+                      : [];
+                    return (
+                      <div key={member.anchor} id={member.anchor} className="scroll-mt-6">
+                        <div className="flex items-baseline gap-2">
+                          <SemanticSignature signature={member.signature} />
+                          <a href={`#${member.anchor}`} className="text-muted-foreground hover:text-foreground" aria-label={`Link to ${member.name}`}>#</a>
                         </div>
-                      )}
-                    </div>
-                  ))}
+                        {variantFields.length > 0 && (
+                          <div className="ml-5 mt-1 border-l border-border/60 pl-3" aria-label={`${member.name} payload fields`}>
+                            {variantFields.map((field) => (
+                              <div key={field.anchor} id={field.anchor} className="flex scroll-mt-6 items-baseline gap-2 text-sm">
+                                <span className="font-sans text-xs text-muted-foreground">payload</span>
+                                <SemanticSignature signature={field.signature} />
+                                <a href={`#${field.anchor}`} className="text-muted-foreground hover:text-foreground" aria-label={`Link to ${field.name} payload`}>#</a>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                        {(member.summary || member.body || member.params.length > 0 || member.typeParamDocs.length > 0 || member.returns || member.raises.length > 0 || member.seeAlso.length > 0 || member.examples.length > 0) && (
+                          <div className="mb-2 ml-5 border-l border-border/60 pl-3 font-sans text-sm">
+                            {member.summary && <p className="text-muted-foreground">{member.summary}</p>}
+                            {member.body && <div className="mt-1"><DocumentationBody>{member.body}</DocumentationBody></div>}
+                            <DocumentationDirectives params={member.params} typeParamDocs={member.typeParamDocs} returns={member.returns} raises={member.raises} seeAlso={member.seeAlso} />
+                            {member.examples.length > 0 && <div className="mt-2"><DocumentationExamples examples={member.examples} title="Examples" /></div>}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
                 <span className="text-muted-foreground">{inlineDeclarations.some((member) => member.group === "variants") ? "}" : ")"}</span>
               </div>
@@ -179,8 +199,8 @@ export function SymbolPage({ symbol, links }: { symbol: ApiSymbol; links: Symbol
           </section>
           {groups.map((group) => <MemberList key={group.id} id={group.id} title={group.title} members={group.members} selfReceiver={symbol.kind !== "metaclass"} />)}
           <HierarchySection symbol={symbol} links={links} />
-          <RefSection id="subclasses" title="Subclasses" ids={symbol.subclasses} links={links} />
-          <RefSection id="implemented-by" title="Implemented by" ids={symbol.implementedBy} links={links} />
+          <RefSection id="subclasses" title="Subclasses" ids={subclasses} links={links} />
+          <RefSection id="implemented-by" title="Implemented by" ids={implementers} links={links} />
           {symbol.examples.length > 0 && (
             <section id="examples" className="mt-10">
               <h2 className="mb-3 border-b pb-2 text-xl font-semibold tracking-tight">Examples</h2>

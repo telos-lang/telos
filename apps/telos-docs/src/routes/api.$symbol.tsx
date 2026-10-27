@@ -1,11 +1,12 @@
 import { Link, createFileRoute, notFound } from "@tanstack/react-router";
 import { SymbolPage, type SymbolPageLinks } from "~/components/docs/symbol-page";
-import { moduleSlug, references, symbolsById } from "~/lib/bundle";
+import { defaultView, moduleSlug, references, symbolsById } from "~/lib/bundle";
 
 const links: SymbolPageLinks = {
   basePath: null,
   get: (id) => symbolsById.get(id),
   references,
+  relationships: defaultView.relationships,
   symbol: (id, className, children) => (
     <Link to="/api/$symbol" params={{ symbol: id }} className={className}>
       {children}

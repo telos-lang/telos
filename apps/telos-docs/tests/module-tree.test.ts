@@ -1,17 +1,12 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { parseBundle } from "../src/schema/api-docs.ts";
+import type { ApiSymbol } from "../src/schema/api-docs.ts";
 import { branchKeys, buildTree, filterTree, visibleRows } from "../src/lib/module-tree.ts";
 
 const small = JSON.parse(readFileSync(new URL("../fixtures/small/api-docs.json", import.meta.url), "utf8"));
-const sym = (id: string, module: string[]) => ({ ...small.symbols[0], id, name: id.split(".").pop(), module, members: [] });
-const bundle = parseBundle({
-  ...small,
-  modules: [],
-  symbols: [sym("collections.iteration.Iterator", ["collections", "iteration"]), sym("collections.array.Array", ["collections", "array"]), sym("root.Top", [])],
-});
-const tree = buildTree(bundle.modules, bundle.symbols);
+const sym = (id: string, module: string[]) => ({ ...small.symbols[0], id, identityKey: `test:${id}`, name: id.split(".").pop(), module, members: [] }) as ApiSymbol;
+const tree = buildTree([], [sym("collections.iteration.Iterator", ["collections", "iteration"]), sym("collections.array.Array", ["collections", "array"]), sym("root.Top", [])]);
 
 test("modules form a hierarchy with empty intermediate branches", () => {
   assert.deepEqual(tree.map((node) => node.name), ["(root)", "collections"]);

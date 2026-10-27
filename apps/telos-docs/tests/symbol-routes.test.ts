@@ -20,9 +20,11 @@ test("a member row never wraps its signature in an anchor (signatures carry thei
 
 test("AT-REF-1 (source gate): signature atoms with a reference are focusable cards tied by aria-describedby", () => {
   const signature = readFileSync(new URL("../src/components/docs/semantic/semantic-signature.tsx", import.meta.url), "utf8");
+  const token = readFileSync(new URL("../src/components/docs/semantic/semantic-token.ts", import.meta.url), "utf8");
   const card = readFileSync(new URL("../src/components/docs/reference-card.tsx", import.meta.url), "utf8");
-  assert.match(signature, /ReferenceHoverCard/);
-  assert.match(signature, /tabIndex=\{0\}/, "an unlinked reference atom must be focusable");
+  assert.match(signature, /SemanticToken/);
+  assert.match(token, /ReferenceHoverCard/);
+  assert.match(token, /tabIndex: 0/, "an unlinked reference atom must be focusable");
   assert.match(card, /aria-describedby/);
   assert.match(card, /onFocus/);
   assert.match(card, /Escape/);

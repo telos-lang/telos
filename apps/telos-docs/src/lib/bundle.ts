@@ -1,5 +1,5 @@
 import raw from "@bundle";
-import { type ApiSymbol, type ApiModule, type Reference, type SearchDocument, parseDocumentationInput } from "~/schema/api-docs";
+import { type ApiSymbol, type ApiModule, type Reference, type Relationship, type SearchDocument, parseDocumentationInput } from "~/schema/api-docs";
 import { documentsFromSymbols } from "~/lib/search";
 
 /** The validated bundle; a bad or mismatched schema fails the build here. */
@@ -24,6 +24,8 @@ export interface PackageView {
   symbolsById: Map<string, ApiSymbol>;
   /** The reference index by doc id, for hover cards. */
   references: Map<string, Reference>;
+  /** Typed relationship graph across the resolved collection. */
+  relationships: Relationship[];
   searchEntries: SearchEntry[];
   /** Documents the search runs over: the bundle's own, or derived from its symbols for an older bundle. */
   searchDocuments: SearchDocument[];
@@ -33,7 +35,7 @@ function packageBase(name: string, version: string) {
   return `/packages/${encodeURIComponent(name)}/${encodeURIComponent(version)}`;
 }
 
-function makePackageView(packageBundle: typeof bundle, basePath = ""): PackageView {
+function makePackageView(packageBundle: typeof bundle, basePath = "", relationships: Relationship[] = packageBundle.relationships): PackageView {
   const symbolsById = new Map(packageBundle.symbols.map((symbol) => [symbol.id, symbol]));
   const known = new Map(packageBundle.modules.map((module) => [moduleSlug(module.path), module]));
   for (const symbol of packageBundle.symbols) {
@@ -54,13 +56,16 @@ function makePackageView(packageBundle: typeof bundle, basePath = ""): PackageVi
   ]);
   const searchDocuments = packageBundle.searchDocuments.length > 0 ? packageBundle.searchDocuments : documentsFromSymbols(packageBundle.symbols);
   const references = new Map(packageBundle.referenceIndex.map((reference) => [reference.id, reference]));
-  return { bundle: packageBundle, basePath, modules, symbolsById, references, searchEntries, searchDocuments };
+  return { bundle: packageBundle, basePath, modules, symbolsById, references, relationships, searchEntries, searchDocuments };
 }
 
-export const defaultView = makePackageView(bundle);
+const relationshipGraph = (collection?.packages ?? [bundle]).flatMap((packageBundle) => packageBundle.relationships)
+  .sort((a, b) => a.kind.localeCompare(b.kind) || a.sourceEntityKey.localeCompare(b.sourceEntityKey) || a.targetEntityKey.localeCompare(b.targetEntityKey));
+
+export const defaultView = makePackageView(bundle, "", relationshipGraph);
 
 export const packageViews = (collection?.packages ?? []).map((packageBundle) =>
-  makePackageView(packageBundle, packageBase(packageBundle.package.name, packageBundle.package.version)),
+  makePackageView(packageBundle, packageBase(packageBundle.package.name, packageBundle.package.version), relationshipGraph),
 );
 
 /** Finds a package from a collection route, rejecting unknown package/version pairs. */

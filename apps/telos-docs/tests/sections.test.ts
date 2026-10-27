@@ -1,21 +1,34 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { parseBundle } from "../src/schema/api-docs.ts";
+import type { ApiSymbol, Member } from "../src/schema/api-docs.ts";
 import { memberSections, shapeOf, tocEntries } from "../src/lib/sections.ts";
 
 const small = JSON.parse(readFileSync(new URL("../fixtures/small/api-docs.json", import.meta.url), "utf8"));
 const member = (name: string, group: string, extra: Record<string, unknown> = {}) => ({
+  identityKey: `test:${name}`,
   id: `S#${name}`,
   anchor: name,
   group,
-  kind: group === "methods" ? "method" : group === "fields" ? "field" : "variant",
+  kind: group === "methods" ? "method" : group === "fields" ? "field" : group === "components" ? "component" : "variant",
+  flags: { abstract: false, final: false, native: false, primitive: false },
   name,
   signature: [],
   ...extra,
-});
-const symbol = (kind: string, members: unknown[]) =>
-  parseBundle({ ...small, symbols: [{ ...small.symbols[0], id: "S", name: "S", kind, members, subclasses: [], implementedBy: [], examples: [], seeAlso: [] }] }).symbols[0]!;
+}) as unknown as Member;
+const symbol = (kind: ApiSymbol["kind"], members: Member[]) => ({
+  ...small.symbols[0],
+  id: "S",
+  identityKey: "test:S",
+  name: "S",
+  kind,
+  shape: kind === "class" ? { kind: "class", effectiveSuperclass: null, superclassOrigin: "root", metaclass: "test:S:class" }
+    : kind === "trait" ? { kind: "trait", refines: [] }
+    : kind === "data" ? { kind: members.some((m) => m.kind === "variant") ? "dataSum" : "dataProduct" }
+    : { kind: "function" },
+  relationships: [],
+  members,
+} as ApiSymbol);
 
 test("AT-UI-5: empty sections are not rendered and the TOC has no entry for them", () => {
   const s = symbol("class", [member("go", "methods", { side: "instance" })]);
@@ -40,7 +53,6 @@ test("data components and variants stay inline with the declaration while method
   assert.equal(shapeOf(symbol("data", [member("x", "components")])), "product");
   assert.deepEqual(memberSections(symbol("data", [member("go", "methods"), member("A", "variants")])).map((section) => section.id), ["instanceMethods"]);
   assert.deepEqual(memberSections(symbol("data", [member("x", "components")])).map((section) => section.id), []);
-  assert.deepEqual(memberSections(symbol("enum", [member("A", "variants")])).map((section) => section.id), []);
   assert.deepEqual(memberSections(symbol("trait", [member("run", "methods"), member("Item", "associatedTypes")])).map((section) => section.title), ["Associated types", "Requirements"]);
 });
 
@@ -51,7 +63,7 @@ test("a group a shape does not name still renders, after the named ones", () => 
 
 test("the page renders sections from the same list as the TOC", () => {
   const page = readFileSync(new URL("../src/components/docs/symbol-page.tsx", import.meta.url), "utf8");
-  assert.ok(page.includes("tocEntries(symbol, groups)") && page.includes("memberSections(symbol)"));
+  assert.ok(page.includes("tocEntries(symbol, groups, links.relationships)") && page.includes("memberSections(symbol)"));
 });
 
 test("AT-DATA-4: a sum over the threshold folds the remainder and the count equals it", async () => {

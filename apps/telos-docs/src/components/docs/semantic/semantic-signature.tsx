@@ -1,71 +1,15 @@
-import { Link } from "@tanstack/react-router";
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { wrapSignature, type GroupRole, type SignatureElement } from "./wrap";
-import { ReferenceHoverCard } from "../reference-card";
-import type { Reference, Span } from "~/schema/api-docs";
+import type { Span } from "~/schema/api-docs";
 import { cn } from "~/lib/utils";
-import { apiHrefForEntityKey } from "~/lib/bundle";
+import { ApiBasePathContext, ReferencesContext, SemanticToken } from "./semantic-token";
+
+export { ApiBasePathContext, ReferencesContext } from "./semantic-token";
 
 /**
  * Base path of the package whose symbols are being rendered (for example
  * `/packages/util/0.2.0`). Null means the default package at the root routes.
  */
-export const ApiBasePathContext = createContext<string | null>(null);
-
-/** The reference index of the bundle being rendered, keyed by doc id; hover cards read it. */
-export const ReferencesContext = createContext<ReadonlyMap<string, Reference>>(new Map());
-
-const spanClass: Record<Span["kind"], string> = {
-  keyword: "text-api-class font-medium",
-  identifier: "text-foreground font-medium",
-  punctuation: "text-muted-foreground",
-  type: "text-api-type",
-  typeParameter: "text-api-alias italic",
-  parameter: "text-foreground",
-  constraint: "text-api-type font-medium",
-  modifier: "text-api-constant font-medium",
-  literal: "text-api-constant",
-  operator: "text-api-function font-medium",
-  text: "",
-  groupStart: "",
-  groupEnd: "",
-  break: "",
-};
-
-const linkClass = "underline decoration-dotted underline-offset-4 hover:decoration-solid";
-
-/** One signature atom: a link when the bundle publishes its target, a focusable hover card when it only has a reference. */
-export function SemanticToken({ span }: { span: Span }) {
-  const basePath = useContext(ApiBasePathContext);
-  const references = useContext(ReferencesContext);
-  const classes = cn(spanClass[span.kind], (span.targetEntityKey || span.target || span.anchor) && linkClass);
-  const reference = span.ref ? references.get(span.ref) : undefined;
-  const entityHref = span.targetEntityKey ? apiHrefForEntityKey(span.targetEntityKey, basePath ?? "") : undefined;
-  const atom = (extra: object = {}) =>
-    span.anchor ? (
-      <a href={`#${span.anchor}`} className={classes} {...extra}>{span.text}</a>
-    ) : entityHref ? (
-      <a href={entityHref} className={classes} {...extra}>{span.text}</a>
-    ) : span.target && basePath !== null ? (
-      // Package routes link inside their own package; the target was validated against this bundle.
-      <a href={`${basePath}/api/${encodeURIComponent(span.target)}`} className={classes} {...extra}>
-        {span.text}
-      </a>
-    ) : span.target ? (
-      <Link to="/api/$symbol" params={{ symbol: span.target }} className={classes} {...extra}>
-        {span.text}
-      </Link>
-    ) : reference ? (
-      // An external or unlinked reference is still an independently focusable atom.
-      <span tabIndex={0} className={cn(classes, "cursor-help underline decoration-dotted underline-offset-4")} {...extra}>
-        {span.text}
-      </span>
-    ) : (
-      <span className={classes}>{span.text}</span>
-    );
-  return reference ? <ReferenceHoverCard reference={reference}>{(props) => atom(props)}</ReferenceHoverCard> : <span className="contents">{atom()}</span>;
-}
-
 /** Width of one monospace column at the signature's 13px size, in pixels. */
 const COLUMN_PX = 7.8;
 const DEFAULT_COLUMNS = 88;

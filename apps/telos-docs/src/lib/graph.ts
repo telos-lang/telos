@@ -37,12 +37,13 @@ export interface GraphView {
  */
 export function viewOf(graph: Graph, mode: Mode, kinds: readonly EdgeKind[] = MODE_EDGE_KINDS[mode]): GraphView {
   const byId = new Map(graph.nodes.map((node) => [node.id, node]));
+  const latticeMembers = new Set(graph.edges.filter((edge) => edge.kind === "subtypes").flatMap((edge) => [edge.source, edge.target]));
   const wanted = (node: GraphNode) => {
     switch (mode) {
       case "object":
         return node.kind === "class" || node.kind === "metaclass";
       case "lattice":
-        return node.lattice !== undefined;
+        return node.kind === "foundation" || latticeMembers.has(node.id);
       case "traits":
         return node.kind === "trait" || node.kind === "class" || node.kind === "data";
       default:
@@ -52,7 +53,8 @@ export function viewOf(graph: Graph, mode: Mode, kinds: readonly EdgeKind[] = MO
   const edges = graph.edges.filter((edge) => {
     const source = byId.get(edge.source);
     const target = byId.get(edge.target);
-    return kinds.includes(edge.kind) && source !== undefined && target !== undefined && wanted(source) && wanted(target);
+    const properLatticeEdge = mode !== "lattice" || (source?.lattice !== "outside" && target?.lattice !== "outside");
+    return kinds.includes(edge.kind) && source !== undefined && target !== undefined && properLatticeEdge && wanted(source) && wanted(target);
   });
   const used = new Set(edges.flatMap((edge) => [edge.source, edge.target]));
   const nodes = graph.nodes.filter((node) => used.has(node.id) || (mode === "lattice" && node.kind === "foundation"));

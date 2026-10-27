@@ -27,7 +27,7 @@ export function MemberList({ id, title, members, selfReceiver = false }: { id: s
 
 function MemberRow({ member, selfReceiver }: { member: Member; selfReceiver: boolean }) {
   return (
-    <li id={member.anchor} className="group py-4">
+    <li id={member.anchor} data-member-kind={member.kind} data-dispatch-side={member.side} data-mutability={member.mutability} data-type-provenance={member.typeProvenance} className="group py-4">
       <div className="flex flex-wrap items-center gap-2">
         {/* The signature carries its own type links, and an anchor may not contain one; the permalink is a sibling. */}
         <div className="flex min-w-0 flex-1 items-baseline">
@@ -37,6 +37,10 @@ function MemberRow({ member, selfReceiver }: { member: Member; selfReceiver: boo
           </div>
         </div>
         <a href={`#${member.anchor}`} className="text-muted-foreground opacity-0 hover:text-foreground focus:opacity-100 group-hover:opacity-100" aria-label={`Link to ${member.name}`}>#</a>
+        {member.flags.abstract && <Badge>abstract</Badge>}
+        {member.flags.final && <Badge>final</Badge>}
+        {member.flags.native && <Badge>native</Badge>}
+        {member.flags.primitive && <Badge>primitive</Badge>}
         {member.deprecated && <Badge variant="warning">deprecated</Badge>}
       </div>
       {fieldNote(member) && <p className="mt-1 text-xs text-muted-foreground opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">{fieldNote(member)}</p>}

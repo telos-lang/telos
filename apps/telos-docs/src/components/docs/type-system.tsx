@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type WheelEvent } from "react";
-import { EDGE_STYLE, MODES, MODE_EDGE_KINDS, neighbourhood, pageOf, viewOf, type Mode } from "~/lib/graph";
-import { NODE_HEIGHT, NODE_WIDTH, layoutLayers, stepTo, type Direction } from "~/lib/graph-layout";
+import { EDGE_STYLE, MODES, MODE_EDGE_KINDS, neighbourhood, pageOf, viewOf, type GraphView, type Mode } from "~/lib/graph";
+import { NODE_HEIGHT, NODE_WIDTH, layoutLayers, stepTo, type Direction, type Layout } from "~/lib/graph-layout";
 import type { Graph, GraphNode } from "~/schema/api-docs";
 import { cn } from "~/lib/utils";
 
@@ -14,7 +14,10 @@ export interface ExplorerState {
 
 /** Above this many nodes an unfocused graph is too wide to read, so the explorer focuses its busiest node. */
 const WHOLE_GRAPH_LIMIT = 60;
+/** The 6,048-node synthetic Universe-scale probe crossed the 50 ms main-thread layout budget. */
+export const WORKER_LAYOUT_THRESHOLD = 6_048;
 const READABLE_SCALE = 0.45;
+const EMPTY_LAYOUT: Layout = { positions: new Map(), width: 0, height: 0, layers: [] };
 
 const MODE_LABEL: Record<Mode, string> = { object: "Object model", lattice: "Type lattice", traits: "Traits", combined: "Combined" };
 
@@ -67,9 +70,9 @@ function usePanZoom() {
 }
 
 /**
- * The type-system explorer (spec 06): the compiler-published graph drawn as layered SVG. Layout is
- * `layoutLayers`, a deterministic pure function; the lattice flags come from the bundle, never from
- * a renderer rule. Hand-written because the layout and flow libraries are not installable here (OQ-8).
+ * The type-system explorer (spec 06): the compiler-published graph drawn as layered SVG. Small
+ * graphs use deterministic local layout; large graphs load ELK lazily and run it in its worker.
+ * Lattice flags come from the bundle, never from a renderer rule.
  */
 export default function TypeSystemExplorer({ graph, state, onState, hrefFor }: { graph: Graph; state: ExplorerState; onState: (next: ExplorerState) => void; hrefFor: (id: string) => string }) {
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
@@ -95,9 +98,30 @@ export default function TypeSystemExplorer({ graph, state, onState, hrefFor }: {
     const outside = full.nodes.filter((node) => node.lattice === "outside" && !near.nodes.includes(node));
     return { nodes: [...near.nodes, ...outside], edges: near.edges };
   }, [full, focus, state.depth, byId]);
-  const layout = useMemo(() => layoutLayers(shown), [shown]);
+  const [workerLayout, setWorkerLayout] = useState<{ view: GraphView; layout: Layout }>();
+  const [workerFailedView, setWorkerFailedView] = useState<GraphView>();
+  const usesWorker = shown.nodes.length >= WORKER_LAYOUT_THRESHOLD;
+  const localLayout = useMemo(() => usesWorker ? undefined : layoutLayers(shown), [shown, usesWorker]);
+  const failedFallback = useMemo(() => workerFailedView === shown ? layoutLayers(shown) : undefined, [shown, workerFailedView]);
+  const layout = localLayout ?? (workerLayout?.view === shown ? workerLayout.layout : failedFallback ?? EMPTY_LAYOUT);
+  const layoutReady = !usesWorker || workerLayout?.view === shown || workerFailedView === shown;
+  useEffect(() => {
+    if (!usesWorker) return;
+    let current = true;
+    setWorkerFailedView(undefined);
+    void import("~/lib/graph-layout-elk")
+      .then(({ layoutWithElkWorker }) => layoutWithElkWorker(shown))
+      .then(({ layout: result }) => {
+        if (current) setWorkerLayout({ view: shown, layout: result });
+      })
+      .catch(() => {
+        if (current) setWorkerFailedView(shown);
+      });
+    return () => { current = false; };
+  }, [shown, usesWorker]);
   const frame = useRef<SVGSVGElement>(null);
   const fit = () => {
+    if (layout.width === 0 || layout.height === 0) return;
     const box = frame.current?.getBoundingClientRect();
     if (!box) return;
     const whole = Math.min(1, (box.width - 32) / layout.width, (box.height - 32) / layout.height);
@@ -131,6 +155,12 @@ export default function TypeSystemExplorer({ graph, state, onState, hrefFor }: {
 
   return (
     <div className="space-y-4">
+      {!layoutReady ? (
+        <p role="status" className="text-sm text-muted-foreground">
+          Preparing the large graph layout…
+        </p>
+      ) : null}
+      {usesWorker && workerFailedView === shown ? <p role="status" className="text-sm text-muted-foreground">The graph worker is unavailable; using local layout.</p> : null}
       <div role="tablist" aria-label="Explorer mode" className="flex flex-wrap gap-2">
         {MODES.filter((candidate) => graph.modes.includes(candidate)).map((candidate) => (
           <button key={candidate} role="tab" aria-selected={candidate === mode} onClick={() => onState({ ...state, mode: candidate })} className={cn("rounded-md border px-3 py-1 text-sm", candidate === mode ? "bg-accent font-medium" : "hover:bg-accent")}>

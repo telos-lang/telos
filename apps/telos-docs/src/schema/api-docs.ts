@@ -34,27 +34,48 @@ export const spanSchema = z.object({
   anchor: z.string().optional(),
 });
 
-export const memberKinds = ["field", "constructor", "method", "operator", "associatedType", "variant", "conformance", "binding", "component", "staticCase", "typeMember", "property"] as const;
+export const memberKinds = ["field", "variantField", "constructor", "method", "operator", "associatedType", "variant", "component", "staticCase", "typeMember", "property"] as const;
+
+export const declarationShapeSchema = z.discriminatedUnion("kind", [
+  z.strictObject({ kind: z.literal("module") }),
+  z.strictObject({
+    kind: z.literal("class"),
+    effectiveSuperclass: z.string().min(1).nullable(),
+    superclassOrigin: z.enum(["explicit", "implicitObject", "root"]),
+    metaclass: z.string().min(1),
+  }),
+  z.strictObject({ kind: z.literal("metaclass"), instanceClass: z.string().min(1), effectiveSuperclass: z.string().min(1) }),
+  z.strictObject({ kind: z.literal("dataProduct") }),
+  z.strictObject({ kind: z.literal("dataSum") }),
+  z.strictObject({ kind: z.literal("trait"), refines: z.array(z.string().min(1)) }),
+  z.strictObject({ kind: z.literal("typeAlias") }),
+  z.strictObject({ kind: z.literal("constant") }),
+  z.strictObject({ kind: z.literal("function") }),
+]);
 
 const documentationReferenceSchema = z.object({ label: z.string(), target: z.string().optional(), targetEntityKey: z.string().min(1).optional(), url: z.string().optional() });
 const documentationParamSchema = z.object({ name: z.string(), description: z.string() });
 const documentationTypeParamSchema = z.object({ name: z.string(), description: z.string() });
 const documentationRaiseSchema = z.object({ label: z.string(), target: z.string().optional(), targetEntityKey: z.string().min(1).optional(), url: z.string().optional(), description: z.string() });
 const exampleSchema = z.object({ title: z.string().optional(), code: z.string(), language: z.string().default(""), mode: z.enum(["run", "noRun", "compileFail", "ignore"]).optional() });
+const memberFlagsSchema = z.object({ abstract: z.boolean().default(false), final: z.boolean().default(false), native: z.boolean().default(false), primitive: z.boolean().default(false) }).default({ abstract: false, final: false, native: false, primitive: false });
 
 export const memberSchema = z.object({
   /** Opaque canonical API entity key serialized from the artifact's stable ref. */
-  identityKey: z.string().min(1).optional(),
+  identityKey: z.string().min(1),
   /** Doc id: the owner's id, `#`, then the anchor. */
   id: z.string().min(1),
   /** Stable anchor, unique within the symbol page. */
   anchor: z.string().min(1),
-  group: z.enum(["fields", "constructors", "methods", "operators", "associatedTypes", "variants", "conformances", "bindings", "components", "staticCases", "typeMembers", "properties"]),
+  group: z.enum(["fields", "classFields", "constructors", "methods", "operators", "associatedTypes", "variants", "conformances", "bindings", "components", "staticCases", "typeMembers", "properties"]),
   kind: z.enum(memberKinds),
+  /** Canonical semantic parent, used to retain variant-field ownership in the rendered bundle. */
+  parentEntityKey: z.string().min(1).optional(),
   side: z.enum(["instance", "class"]).optional(),
   /** Set by the compiler for stored fields; the renderer never infers it from signature text. */
   mutability: z.enum(["mutable", "immutable"]).optional(),
   typeProvenance: z.enum(["declared", "compilerInferred", "trustedNative", "generated", "unknown", "dynamic"]).optional(),
+  flags: memberFlagsSchema,
   name: z.string().min(1),
   signature: z.array(spanSchema),
   summary: z.string().default(""),
@@ -71,8 +92,8 @@ export const memberSchema = z.object({
 export const relationshipSchema = z.object({
   source: z.string(),
   target: z.string(),
-  sourceEntityKey: z.string().min(1).optional(),
-  targetEntityKey: z.string().min(1).optional(),
+  sourceEntityKey: z.string().min(1),
+  targetEntityKey: z.string().min(1),
   kind: z.enum([
     "contains",
     "inherits",
@@ -89,13 +110,14 @@ export const relationshipSchema = z.object({
 
 export const symbolSchema = z.object({
   /** Opaque canonical API entity key serialized from the artifact's stable ref. */
-  identityKey: z.string().min(1).optional(),
+  identityKey: z.string().min(1),
   id: z.string().min(1),
   /** Module path segments, empty for the root module. */
   module: z.array(z.string()),
   name: z.string().min(1),
   /** Canonical declaration forms and kinds. */
-  kind: z.enum(["declaration", "class", "metaclass", "trait", "data", "enum", "alias", "function", "constant", "typeAlias", "module", "property", "method"]),
+  kind: z.enum(["class", "metaclass", "trait", "data", "alias", "function", "constant"]),
+  shape: declarationShapeSchema,
   typeParams: z.array(z.string()).default([]),
   signature: z.array(spanSchema),
   summary: z.string().default(""),
@@ -109,15 +131,6 @@ export const symbolSchema = z.object({
   examples: z.array(exampleSchema).default([]),
   seeAlso: z.array(documentationReferenceSchema).default([]),
   source: z.object({ path: z.string(), line: z.number().int().positive() }).optional(),
-  superclass: z.string().optional(),
-  /** Doc id of the class's metaclass page. */
-  metaclass: z.string().optional(),
-  conformances: z.array(z.string()).default([]),
-  conformanceEntityKeys: z.array(z.string().min(1)).default([]),
-  subclasses: z.array(z.string()).default([]),
-  subclassEntityKeys: z.array(z.string().min(1)).default([]),
-  implementedBy: z.array(z.string()).default([]),
-  implementedByEntityKeys: z.array(z.string().min(1)).default([]),
   relationships: z.array(relationshipSchema).default([]),
 });
 
@@ -130,6 +143,7 @@ export const moduleSchema = z.object({
 
 /** Every kind a signature reference can name. */
 export const referenceKinds = [
+  "declaration",
   "module",
   "class",
   "metaclass",
@@ -139,16 +153,26 @@ export const referenceKinds = [
   "function",
   "constant",
   "field",
+  "variantField",
   "component",
   "variant",
+  "constructor",
   "method",
+  "operator",
+  "property",
   "associatedType",
+  "typeMember",
+  "staticCase",
+  "staticDomain",
+  "moduleBinding",
   "typeParameter",
   "kind",
   "foundation",
 ] as const;
 
-/** How a reference resolves: `local` is defined in this bundle, `external` is known by identity only. */
+const graphNodeKinds = ["class", "metaclass", "trait", "data", "alias", "function", "constant", "foundation"] as const;
+
+/** How a reference resolves: local page, another package in the collection, or identity only. */
 export const referenceStates = ["local", "collection", "external"] as const;
 
 export const referenceSchema = z.object({
@@ -178,7 +202,8 @@ export const searchDocumentSchema = z.object({
 /** One node of the explorer graph; counts and headline are precomputed so the client needs no symbol lookups. */
 export const graphNodeSchema = z.object({
   id: z.string().min(1),
-  kind: z.enum(referenceKinds),
+  identityKey: z.string().min(1),
+  kind: z.enum(graphNodeKinds),
   displayName: z.string(),
   qualifiedName: z.string(),
   module: z.array(z.string()).default([]),
@@ -196,7 +221,7 @@ export const graphNodeSchema = z.object({
     .optional(),
   headline: z.string().optional(),
   /** Published by the compiler; the renderer never decides lattice position. */
-  lattice: z.enum(["top", "bottom", "inside", "outside"]).optional(),
+  lattice: z.enum(["top", "bottom", "outside"]).optional(),
 });
 
 export const signatureGraphRefSchema = z.union([
@@ -361,8 +386,109 @@ export const apiDocBundleSchema = z.object({
 }).superRefine((bundle, context) => {
   const owners = new Set<string>();
   for (const symbol of bundle.symbols) {
-    if (symbol.identityKey) owners.add(symbol.identityKey);
-    for (const member of symbol.members) if (member.identityKey) owners.add(member.identityKey);
+    if (symbol.identityKey) {
+      owners.add(symbol.identityKey);
+    }
+    const expectedShape = symbol.kind === "class" ? "class"
+      : symbol.kind === "metaclass" ? "metaclass"
+      : symbol.kind === "trait" ? "trait"
+      : symbol.kind === "data" ? ["dataProduct", "dataSum"]
+      : symbol.kind === "alias" ? "typeAlias"
+      : symbol.kind === "constant" ? "constant"
+      : symbol.kind === "function" ? "function"
+      : undefined;
+    if (Array.isArray(expectedShape) ? !expectedShape.includes(symbol.shape.kind) : expectedShape !== symbol.shape.kind) {
+      context.addIssue({ code: "custom", path: ["symbols", bundle.symbols.indexOf(symbol), "shape"], message: "declaration kind and shape disagree" });
+    }
+    const shape = symbol.shape;
+    if (symbol.kind === "class" && shape.kind === "class") {
+      const hasMetaclassEdge = bundle.relationships.some((edge) => edge.kind === "metaclassOf" && edge.sourceEntityKey === symbol.identityKey && edge.targetEntityKey === shape.metaclass);
+      const metaclass = bundle.symbols.find((candidate) => candidate.identityKey === shape.metaclass);
+      if (!hasMetaclassEdge || metaclass?.kind !== "metaclass" || metaclass.shape.kind !== "metaclass" || metaclass.shape.instanceClass !== symbol.identityKey) {
+        context.addIssue({ code: "custom", path: ["symbols", bundle.symbols.indexOf(symbol), "shape", "metaclass"], message: "class metaclass relation is missing or inconsistent" });
+      }
+      const superclass = bundle.relationships.find((edge) => edge.kind === "inherits" && edge.sourceEntityKey === symbol.identityKey);
+      if (shape.effectiveSuperclass ? superclass?.targetEntityKey !== shape.effectiveSuperclass : superclass !== undefined) {
+        context.addIssue({ code: "custom", path: ["symbols", bundle.symbols.indexOf(symbol), "shape", "effectiveSuperclass"], message: "class superclass shape disagrees with inheritance relationships" });
+      }
+      if ((shape.superclassOrigin === "root") !== (shape.effectiveSuperclass === null)) {
+        context.addIssue({ code: "custom", path: ["symbols", bundle.symbols.indexOf(symbol), "shape", "superclassOrigin"], message: "class superclass origin disagrees with effective superclass" });
+      }
+    }
+    if (symbol.kind === "metaclass" && shape.kind === "metaclass") {
+      const hasInstanceClass = bundle.relationships.some((edge) => edge.kind === "metaclassOf" && edge.targetEntityKey === symbol.identityKey && edge.sourceEntityKey === shape.instanceClass);
+      if (!hasInstanceClass) context.addIssue({ code: "custom", path: ["symbols", bundle.symbols.indexOf(symbol), "shape", "instanceClass"], message: "metaclass has no matching instance class relation" });
+      const superclass = bundle.relationships.find((edge) => edge.kind === "inherits" && edge.sourceEntityKey === symbol.identityKey);
+      if (superclass?.targetEntityKey !== shape.effectiveSuperclass) {
+        context.addIssue({ code: "custom", path: ["symbols", bundle.symbols.indexOf(symbol), "shape", "effectiveSuperclass"], message: "metaclass superclass shape disagrees with inheritance relationships" });
+      }
+    }
+    if (symbol.kind === "trait" && shape.kind === "trait") {
+      const refinements = bundle.relationships.filter((edge) => edge.kind === "refines" && edge.sourceEntityKey === symbol.identityKey).map((edge) => edge.targetEntityKey).sort();
+      if (JSON.stringify([...shape.refines].sort()) !== JSON.stringify(refinements)) {
+        context.addIssue({ code: "custom", path: ["symbols", bundle.symbols.indexOf(symbol), "shape", "refines"], message: "trait refinement shape disagrees with relationships" });
+      }
+    }
+    for (const [memberIndex, member] of symbol.members.entries()) {
+      if (member.identityKey) owners.add(member.identityKey);
+      const storage = member.kind === "field" && ["fields", "classFields"].includes(member.group);
+      const component = member.kind === "component" && member.group === "components";
+      if (member.kind === "variantField") {
+        const parent = symbol.members.find((candidate) => candidate.identityKey === member.parentEntityKey);
+        if (member.group !== "fields" || parent?.kind !== "variant") {
+          context.addIssue({ code: "custom", path: ["symbols", bundle.symbols.indexOf(symbol), "members", memberIndex, "parentEntityKey"], message: "variant fields require a typed Variant parent in the same data declaration" });
+        }
+      }
+      if (storage && !member.mutability) context.addIssue({ code: "custom", path: ["symbols", bundle.symbols.indexOf(symbol), "members", memberIndex, "mutability"], message: "stored fields require mutability metadata" });
+      if (component && member.mutability !== "immutable") context.addIssue({ code: "custom", path: ["symbols", bundle.symbols.indexOf(symbol), "members", memberIndex, "mutability"], message: "data components must be immutable" });
+      if (!storage && !component && member.mutability) context.addIssue({ code: "custom", path: ["symbols", bundle.symbols.indexOf(symbol), "members", memberIndex, "mutability"], message: "only stored fields and immutable data components carry mutability metadata" });
+      if (member.group === "classFields" && member.side !== "class") context.addIssue({ code: "custom", path: ["symbols", bundle.symbols.indexOf(symbol), "members", memberIndex, "side"], message: "class fields must be class-side" });
+    }
+  }
+  const referenceIds = new Set(bundle.referenceIndex.map((reference) => reference.id));
+  for (const [symbolIndex, symbol] of bundle.symbols.entries()) {
+    if (symbol.identityKey && !referenceIds.has(symbol.identityKey)) context.addIssue({ code: "custom", path: ["symbols", symbolIndex, "identityKey"], message: "symbol has no reference-index entry" });
+    for (const [memberIndex, member] of symbol.members.entries()) {
+      if (member.identityKey && !referenceIds.has(member.identityKey)) context.addIssue({ code: "custom", path: ["symbols", symbolIndex, "members", memberIndex, "identityKey"], message: "member has no reference-index entry" });
+    }
+  }
+  for (const [index, relationship] of bundle.relationships.entries()) {
+    if (!referenceIds.has(relationship.sourceEntityKey)) context.addIssue({ code: "custom", path: ["relationships", index, "sourceEntityKey"], message: "relationship source has no reference-index entry" });
+    if (!referenceIds.has(relationship.targetEntityKey)) context.addIssue({ code: "custom", path: ["relationships", index, "targetEntityKey"], message: "relationship target has no reference-index entry" });
+  }
+  for (const [index, relationship] of bundle.graph?.edges.entries() ?? []) {
+    if (!referenceIds.has(relationship.sourceEntityKey)) context.addIssue({ code: "custom", path: ["graph", "edges", index, "sourceEntityKey"], message: "graph edge source has no reference-index entry" });
+    if (!referenceIds.has(relationship.targetEntityKey)) context.addIssue({ code: "custom", path: ["graph", "edges", index, "targetEntityKey"], message: "graph edge target has no reference-index entry" });
+  }
+  for (const [index, symbol] of bundle.symbols.entries()) {
+    const shapeReferences = symbol.shape.kind === "class"
+      ? [symbol.shape.metaclass, ...(symbol.shape.effectiveSuperclass ? [symbol.shape.effectiveSuperclass] : [])]
+      : symbol.shape.kind === "metaclass"
+        ? [symbol.shape.instanceClass, symbol.shape.effectiveSuperclass]
+        : symbol.shape.kind === "trait" ? symbol.shape.refines : [];
+    for (const identity of shapeReferences) {
+      if (!referenceIds.has(identity)) context.addIssue({ code: "custom", path: ["symbols", index, "shape"], message: "declaration shape target has no reference-index entry" });
+    }
+  }
+  for (const [index, node] of bundle.graph?.nodes.entries() ?? []) {
+    if (!referenceIds.has(node.identityKey)) context.addIssue({ code: "custom", path: ["graph", "nodes", index, "identityKey"], message: "graph node has no reference-index entry" });
+    if (node.kind === "foundation") {
+      const reference = bundle.referenceIndex.find((candidate) => candidate.id === node.identityKey);
+      const expectedLattice = node.displayName === "Any" ? "top" : node.displayName === "Never" ? "bottom" : node.displayName === "Dynamic" ? "outside" : undefined;
+      if (reference?.kind !== "foundation" || node.lattice !== expectedLattice) {
+        context.addIssue({ code: "custom", path: ["graph", "nodes", index], message: "foundation graph node has an invalid identity or lattice role" });
+      }
+    } else if (node.lattice !== undefined) {
+      context.addIssue({ code: "custom", path: ["graph", "nodes", index, "lattice"], message: "only foundation nodes may declare a lattice role" });
+    }
+  }
+  for (const [index, reference] of bundle.referenceIndex.entries()) {
+    if (reference.state === "local" && !owners.has(reference.id)) context.addIssue({ code: "custom", path: ["referenceIndex", index, "state"], message: "local reference has no documentable symbol or member" });
+  }
+  const searchIds = new Set(bundle.searchDocuments.map((document) => document.id));
+  for (const [index, symbol] of bundle.symbols.entries()) {
+    if (!searchIds.has(symbol.id)) context.addIssue({ code: "custom", path: ["searchDocuments"], message: `symbol ${symbol.id} has no search document` });
+    for (const member of symbol.members) if (!searchIds.has(member.id)) context.addIssue({ code: "custom", path: ["searchDocuments"], message: `member ${member.id} has no search document` });
   }
   for (const [section, records] of Object.entries({
     roots: bundle.signatureTypes.roots,
@@ -414,6 +540,8 @@ export function parseBundle(input: unknown, knownIds?: Set<string>): ApiDocBundl
     for (const member of symbol.members) {
       if (anchors.has(member.anchor)) throw new Error(`duplicate anchor ${member.anchor} in ${symbol.id}`);
       anchors.add(member.anchor);
+      if (ids.has(member.id)) throw new Error(`duplicate API route id ${member.id}`);
+      ids.add(member.id);
     }
   }
   const references = new Set<string>();
@@ -426,6 +554,7 @@ export function parseBundle(input: unknown, knownIds?: Set<string>): ApiDocBundl
       if (span.target && !ids.has(span.target) && !knownIds?.has(span.target)) {
         throw new Error(`${where}: unknown link target ${span.target}`);
       }
+      if (span.targetEntityKey && !references.has(span.targetEntityKey)) throw new Error(`${where}: unknown entity reference ${span.targetEntityKey}`);
       // Every reference has an index entry, at worst `external`; a missing one is a producer bug.
       if (span.ref && !references.has(span.ref)) throw new Error(`${where}: unknown reference ${span.ref}`);
     }
@@ -448,6 +577,7 @@ export function parseCollection(input: unknown): DocumentationCollection {
   for (const bundle of collection.packages) {
     for (const symbol of bundle.symbols) {
       allIds.add(symbol.id);
+      for (const member of symbol.members) allIds.add(member.id);
     }
   }
   for (const bundle of collection.packages) {
@@ -456,17 +586,31 @@ export function parseCollection(input: unknown): DocumentationCollection {
     if (identities.has(identity)) throw new Error(`duplicate package ${identity}`);
     identities.add(identity);
   }
-  const entityIdentities = new Set<string>();
+  const entityPackages = new Map<string, string>();
+  const entityPackageNames = new Map<string, string>();
   for (const bundle of collection.packages) {
+    const packageIdentity = `${bundle.package.name}@${bundle.package.version}`;
     for (const symbol of bundle.symbols) {
       for (const identity of [symbol.identityKey, ...symbol.members.map((member) => member.identityKey)].filter((value): value is string => Boolean(value))) {
-        if (entityIdentities.has(identity)) throw new Error(`duplicate API entity identity ${identity}`);
-        entityIdentities.add(identity);
+        const previousPackage = entityPackages.get(identity);
+        if (previousPackage && previousPackage !== packageIdentity) throw new Error(`duplicate API entity identity ${identity}`);
+        entityPackages.set(identity, packageIdentity);
+        entityPackageNames.set(identity, bundle.package.name);
       }
     }
   }
   const defaultIdentity = `${collection.defaultPackage.name}@${collection.defaultPackage.version}`;
   if (!identities.has(defaultIdentity)) throw new Error(`default package ${defaultIdentity} is not in the collection`);
+  for (const bundle of collection.packages) {
+    const packageIdentity = `${bundle.package.name}@${bundle.package.version}`;
+    for (const reference of bundle.referenceIndex) {
+      const targetPackage = entityPackages.get(reference.id);
+      if (reference.state === "external" && targetPackage && targetPackage !== packageIdentity) {
+        reference.state = "collection";
+        reference.package = entityPackageNames.get(reference.id);
+      }
+    }
+  }
   return collection;
 }
 

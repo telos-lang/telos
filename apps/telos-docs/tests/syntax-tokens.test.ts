@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { ALL_TOKEN_ROLES, tokenRoleClass } from "../src/components/docs/semantic/semantic-token.ts";
+import { ALL_TOKEN_ROLES, tokenRoleClass } from "../src/components/docs/semantic/semantic-token-roles.ts";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);

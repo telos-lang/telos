@@ -13,7 +13,7 @@ export interface ParsedQuery {
 }
 
 /** `type:` is the same operator as `kind:`; `data` also matches enums, which are data. */
-const KIND_ALIASES: Record<string, string[]> = { data: ["data", "enum"], alias: ["alias", "typeAlias"], typealias: ["alias", "typeAlias"] };
+const KIND_ALIASES: Record<string, string[]> = { data: ["data"], alias: ["alias"], typealias: ["alias"] };
 
 /** Splits a query into operators, qualified lookups and words. An unknown `word:` stays a word. */
 export function parseQuery(input: string): ParsedQuery {

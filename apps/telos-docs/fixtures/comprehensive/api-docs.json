@@ -97,7 +97,17 @@
           "summary": "Number of live values.",
           "body": "",
           "params": [],
-          "id": "slotmap.SlotMap#field.len"
+          "id": "slotmap.SlotMap#field.len",
+          "identityKey": "fixture:member:slotmap.SlotMap#field.len",
+          "flags": {
+            "abstract": false,
+            "final": false,
+            "native": false,
+            "primitive": false
+          },
+          "side": "instance",
+          "mutability": "immutable",
+          "typeProvenance": "declared"
         },
         {
           "anchor": "constructor.new",
@@ -128,7 +138,14 @@
           "params": [],
           "side": "class",
           "returns": "An empty map.",
-          "id": "slotmap.SlotMap#constructor.new"
+          "id": "slotmap.SlotMap#constructor.new",
+          "identityKey": "fixture:member:slotmap.SlotMap#constructor.new",
+          "flags": {
+            "abstract": false,
+            "final": false,
+            "native": false,
+            "primitive": false
+          }
         },
         {
           "anchor": "constructor.withCapacity",
@@ -179,7 +196,14 @@
             }
           ],
           "side": "class",
-          "id": "slotmap.SlotMap#constructor.withCapacity"
+          "id": "slotmap.SlotMap#constructor.withCapacity",
+          "identityKey": "fixture:member:slotmap.SlotMap#constructor.withCapacity",
+          "flags": {
+            "abstract": false,
+            "final": false,
+            "native": false,
+            "primitive": false
+          }
         },
         {
           "anchor": "method.insert",
@@ -231,7 +255,14 @@
           ],
           "side": "instance",
           "returns": "The key that now identifies `value`.",
-          "id": "slotmap.SlotMap#method.insert"
+          "id": "slotmap.SlotMap#method.insert",
+          "identityKey": "fixture:member:slotmap.SlotMap#method.insert",
+          "flags": {
+            "abstract": false,
+            "final": false,
+            "native": false,
+            "primitive": false
+          }
         },
         {
           "anchor": "method.remove",
@@ -295,7 +326,14 @@
           ],
           "side": "instance",
           "returns": "The value, or nothing when the key is stale.",
-          "id": "slotmap.SlotMap#method.remove"
+          "id": "slotmap.SlotMap#method.remove",
+          "identityKey": "fixture:member:slotmap.SlotMap#method.remove",
+          "flags": {
+            "abstract": false,
+            "final": false,
+            "native": false,
+            "primitive": false
+          }
         },
         {
           "anchor": "method.contains",
@@ -341,7 +379,14 @@
           "body": "",
           "params": [],
           "side": "instance",
-          "id": "slotmap.SlotMap#method.contains"
+          "id": "slotmap.SlotMap#method.contains",
+          "identityKey": "fixture:member:slotmap.SlotMap#method.contains",
+          "flags": {
+            "abstract": false,
+            "final": false,
+            "native": false,
+            "primitive": false
+          }
         },
         {
           "anchor": "method.legacyClear",
@@ -363,7 +408,14 @@
           "params": [],
           "side": "instance",
           "deprecated": "Use `drain` instead.",
-          "id": "slotmap.SlotMap#method.legacyClear"
+          "id": "slotmap.SlotMap#method.legacyClear",
+          "identityKey": "fixture:member:slotmap.SlotMap#method.legacyClear",
+          "flags": {
+            "abstract": false,
+            "final": false,
+            "native": false,
+            "primitive": false
+          }
         },
         {
           "anchor": "method.undocumented",
@@ -384,7 +436,14 @@
           "body": "",
           "params": [],
           "side": "instance",
-          "id": "slotmap.SlotMap#method.undocumented"
+          "id": "slotmap.SlotMap#method.undocumented",
+          "identityKey": "fixture:member:slotmap.SlotMap#method.undocumented",
+          "flags": {
+            "abstract": false,
+            "final": false,
+            "native": false,
+            "primitive": false
+          }
         },
         {
           "anchor": "operator.index",
@@ -426,81 +485,14 @@
           "body": "",
           "params": [],
           "side": "instance",
-          "id": "slotmap.SlotMap#operator.index"
-        },
-        {
-          "anchor": "conformance.container",
-          "group": "conformances",
-          "kind": "conformance",
-          "name": "Container",
-          "signature": [
-            {
-              "kind": "keyword",
-              "text": "impl"
-            },
-            {
-              "kind": "text",
-              "text": " "
-            },
-            {
-              "kind": "type",
-              "text": "Container",
-              "target": "collections.Container"
-            },
-            {
-              "kind": "punctuation",
-              "text": "["
-            },
-            {
-              "kind": "type",
-              "text": "V"
-            },
-            {
-              "kind": "punctuation",
-              "text": "]"
-            },
-            {
-              "kind": "text",
-              "text": " "
-            },
-            {
-              "kind": "keyword",
-              "text": "for"
-            },
-            {
-              "kind": "text",
-              "text": " "
-            },
-            {
-              "kind": "type",
-              "text": "SlotMap",
-              "target": "slotmap.SlotMap"
-            },
-            {
-              "kind": "punctuation",
-              "text": "["
-            },
-            {
-              "kind": "type",
-              "text": "K"
-            },
-            {
-              "kind": "punctuation",
-              "text": ", "
-            },
-            {
-              "kind": "type",
-              "text": "V"
-            },
-            {
-              "kind": "punctuation",
-              "text": "]"
-            }
-          ],
-          "summary": "Treats the map as a container of its values.",
-          "body": "",
-          "params": [],
-          "id": "slotmap.SlotMap#conformance.container"
+          "id": "slotmap.SlotMap#operator.index",
+          "identityKey": "fixture:member:slotmap.SlotMap#operator.index",
+          "flags": {
+            "abstract": false,
+            "final": false,
+            "native": false,
+            "primitive": false
+          }
         },
         {
           "anchor": "assoc.item",
@@ -532,7 +524,14 @@
           "summary": "The element type produced by iteration.",
           "body": "",
           "params": [],
-          "id": "slotmap.SlotMap#assoc.item"
+          "id": "slotmap.SlotMap#assoc.item",
+          "identityKey": "fixture:member:slotmap.SlotMap#assoc.item",
+          "flags": {
+            "abstract": false,
+            "final": false,
+            "native": false,
+            "primitive": false
+          }
         }
       ],
       "examples": [
@@ -558,7 +557,37 @@
       "source": {
         "path": "slotmap/src/slotmap.tl",
         "line": 12
-      }
+      },
+      "identityKey": "fixture:declaration:slotmap.SlotMap",
+      "shape": {
+        "kind": "class",
+        "effectiveSuperclass": "fixture:external:core.Object",
+        "superclassOrigin": "implicitObject",
+        "metaclass": "fixture:metaclass:slotmap.SlotMap"
+      },
+      "relationships": [
+        {
+          "source": "slotmap.SlotMap",
+          "target": "slotmap.SlotMap:class",
+          "sourceEntityKey": "fixture:declaration:slotmap.SlotMap",
+          "targetEntityKey": "fixture:metaclass:slotmap.SlotMap",
+          "kind": "metaclassOf"
+        },
+        {
+          "source": "slotmap.SlotMap",
+          "target": "core.Object",
+          "sourceEntityKey": "fixture:declaration:slotmap.SlotMap",
+          "targetEntityKey": "fixture:external:core.Object",
+          "kind": "inherits"
+        },
+        {
+          "source": "slotmap.SlotMap",
+          "target": "collections.Container",
+          "sourceEntityKey": "fixture:declaration:slotmap.SlotMap",
+          "targetEntityKey": "fixture:declaration:collections.Container",
+          "kind": "conformsTo"
+        }
+      ]
     },
     {
       "id": "slotmap.SlotKey",
@@ -587,8 +616,9 @@
       "members": [
         {
           "anchor": "field.index",
-          "group": "fields",
-          "kind": "field",
+          "group": "components",
+          "kind": "component",
+          "mutability": "immutable",
           "name": "index",
           "signature": [
             {
@@ -607,12 +637,20 @@
           "summary": "Slot index.",
           "body": "",
           "params": [],
-          "id": "slotmap.SlotKey#field.index"
+          "id": "slotmap.SlotKey#field.index",
+          "identityKey": "fixture:member:slotmap.SlotKey#field.index",
+          "flags": {
+            "abstract": false,
+            "final": false,
+            "native": false,
+            "primitive": false
+          }
         },
         {
           "anchor": "field.generation",
-          "group": "fields",
-          "kind": "field",
+          "group": "components",
+          "kind": "component",
+          "mutability": "immutable",
           "name": "generation",
           "signature": [
             {
@@ -631,7 +669,14 @@
           "summary": "Slot generation.",
           "body": "",
           "params": [],
-          "id": "slotmap.SlotKey#field.generation"
+          "id": "slotmap.SlotKey#field.generation",
+          "identityKey": "fixture:member:slotmap.SlotKey#field.generation",
+          "flags": {
+            "abstract": false,
+            "final": false,
+            "native": false,
+            "primitive": false
+          }
         }
       ],
       "examples": [],
@@ -640,7 +685,12 @@
           "label": "SlotMap",
           "target": "slotmap.SlotMap"
         }
-      ]
+      ],
+      "identityKey": "fixture:declaration:slotmap.SlotKey",
+      "shape": {
+        "kind": "dataProduct"
+      },
+      "relationships": []
     },
     {
       "id": "collections.Container",
@@ -708,7 +758,14 @@
           "body": "",
           "params": [],
           "side": "instance",
-          "id": "collections.Container#method.size"
+          "id": "collections.Container#method.size",
+          "identityKey": "fixture:member:collections.Container#method.size",
+          "flags": {
+            "abstract": false,
+            "final": false,
+            "native": false,
+            "primitive": false
+          }
         },
         {
           "anchor": "method.isEmpty",
@@ -737,11 +794,24 @@
           "body": "",
           "params": [],
           "side": "instance",
-          "id": "collections.Container#method.isEmpty"
+          "id": "collections.Container#method.isEmpty",
+          "identityKey": "fixture:member:collections.Container#method.isEmpty",
+          "flags": {
+            "abstract": false,
+            "final": false,
+            "native": false,
+            "primitive": false
+          }
         }
       ],
       "examples": [],
-      "seeAlso": []
+      "seeAlso": [],
+      "identityKey": "fixture:declaration:collections.Container",
+      "shape": {
+        "kind": "trait",
+        "refines": []
+      },
+      "relationships": []
     },
     {
       "id": "collections.Color",
@@ -749,12 +819,12 @@
         "collections"
       ],
       "name": "Color",
-      "kind": "enum",
+      "kind": "data",
       "typeParams": [],
       "signature": [
         {
           "kind": "keyword",
-          "text": "enum"
+          "text": "data"
         },
         {
           "kind": "text",
@@ -782,7 +852,14 @@
           "summary": "Pure red.",
           "body": "",
           "params": [],
-          "id": "collections.Color#variant.red"
+          "id": "collections.Color#variant.red",
+          "identityKey": "fixture:member:collections.Color#variant.red",
+          "flags": {
+            "abstract": false,
+            "final": false,
+            "native": false,
+            "primitive": false
+          }
         },
         {
           "anchor": "variant.rgb",
@@ -826,11 +903,23 @@
           "summary": "An explicit colour.",
           "body": "",
           "params": [],
-          "id": "collections.Color#variant.rgb"
+          "id": "collections.Color#variant.rgb",
+          "identityKey": "fixture:member:collections.Color#variant.rgb",
+          "flags": {
+            "abstract": false,
+            "final": false,
+            "native": false,
+            "primitive": false
+          }
         }
       ],
       "examples": [],
-      "seeAlso": []
+      "seeAlso": [],
+      "identityKey": "fixture:declaration:collections.Color",
+      "shape": {
+        "kind": "dataSum"
+      },
+      "relationships": []
     },
     {
       "id": "collections.zipWithIndexed",
@@ -1017,7 +1106,12 @@
       "body": "",
       "members": [],
       "examples": [],
-      "seeAlso": []
+      "seeAlso": [],
+      "identityKey": "fixture:declaration:collections.zipWithIndexed",
+      "shape": {
+        "kind": "function"
+      },
+      "relationships": []
     },
     {
       "id": "collections.Iterable",
@@ -1059,7 +1153,53 @@
       "body": "",
       "members": [],
       "examples": [],
-      "seeAlso": []
+      "seeAlso": [],
+      "identityKey": "fixture:declaration:collections.Iterable",
+      "shape": {
+        "kind": "trait",
+        "refines": []
+      },
+      "relationships": []
+    },
+    {
+      "id": "slotmap.SlotMap:class",
+      "identityKey": "fixture:metaclass:slotmap.SlotMap",
+      "module": [
+        "slotmap"
+      ],
+      "name": "SlotMap class",
+      "kind": "metaclass",
+      "shape": {
+        "kind": "metaclass",
+        "instanceClass": "fixture:declaration:slotmap.SlotMap",
+        "effectiveSuperclass": "fixture:external:core.Object:class"
+      },
+      "typeParams": [],
+      "signature": [],
+      "summary": "",
+      "body": "",
+      "members": [],
+      "examples": [],
+      "seeAlso": [],
+      "params": [],
+      "typeParamDocs": [],
+      "raises": [],
+      "relationships": [
+        {
+          "source": "slotmap.SlotMap:class",
+          "target": "core.Object:class",
+          "sourceEntityKey": "fixture:metaclass:slotmap.SlotMap",
+          "targetEntityKey": "fixture:external:core.Object:class",
+          "kind": "inherits"
+        },
+        {
+          "source": "slotmap.SlotMap:class",
+          "target": "runtime.Metaclass",
+          "sourceEntityKey": "fixture:metaclass:slotmap.SlotMap",
+          "targetEntityKey": "fixture:external:runtime.Metaclass",
+          "kind": "instanceOf"
+        }
+      ]
     }
   ],
   "signatureTypes": {
@@ -1069,6 +1209,588 @@
     "parameters": [],
     "constraints": []
   },
-  "referenceIndex": [],
-  "searchDocuments": []
+  "referenceIndex": [
+    {
+      "id": "fixture:declaration:collections.Color",
+      "displayName": "Color",
+      "qualifiedName": "collections.Color",
+      "kind": "data",
+      "state": "local",
+      "package": "slotmap"
+    },
+    {
+      "id": "fixture:declaration:collections.Container",
+      "displayName": "Container",
+      "qualifiedName": "collections.Container",
+      "kind": "trait",
+      "state": "local",
+      "package": "slotmap"
+    },
+    {
+      "id": "fixture:declaration:collections.Iterable",
+      "displayName": "Iterable",
+      "qualifiedName": "collections.Iterable",
+      "kind": "trait",
+      "state": "local",
+      "package": "slotmap"
+    },
+    {
+      "id": "fixture:declaration:collections.zipWithIndexed",
+      "displayName": "zipWithIndexed",
+      "qualifiedName": "collections.zipWithIndexed",
+      "kind": "function",
+      "state": "local",
+      "package": "slotmap"
+    },
+    {
+      "id": "fixture:declaration:slotmap.SlotKey",
+      "displayName": "SlotKey",
+      "qualifiedName": "slotmap.SlotKey",
+      "kind": "data",
+      "state": "local",
+      "package": "slotmap"
+    },
+    {
+      "id": "fixture:declaration:slotmap.SlotMap",
+      "displayName": "SlotMap",
+      "qualifiedName": "slotmap.SlotMap",
+      "kind": "class",
+      "state": "local",
+      "package": "slotmap"
+    },
+    {
+      "id": "fixture:external:core.Object",
+      "displayName": "Object",
+      "qualifiedName": "core.Object",
+      "kind": "class",
+      "state": "external"
+    },
+    {
+      "id": "fixture:external:core.Object:class",
+      "displayName": "Object class",
+      "qualifiedName": "core.Object:class",
+      "kind": "metaclass",
+      "state": "external"
+    },
+    {
+      "id": "fixture:external:runtime.Metaclass",
+      "displayName": "Metaclass",
+      "qualifiedName": "runtime.Metaclass",
+      "kind": "class",
+      "state": "external"
+    },
+    {
+      "id": "fixture:member:collections.Color#variant.red",
+      "displayName": "Red",
+      "qualifiedName": "collections.Color#variant.red",
+      "kind": "variant",
+      "state": "local",
+      "package": "slotmap"
+    },
+    {
+      "id": "fixture:member:collections.Color#variant.rgb",
+      "displayName": "Rgb(_,_,_)",
+      "qualifiedName": "collections.Color#variant.rgb",
+      "kind": "variant",
+      "state": "local",
+      "package": "slotmap"
+    },
+    {
+      "id": "fixture:member:collections.Container#method.isEmpty",
+      "displayName": "isEmpty",
+      "qualifiedName": "collections.Container#method.isEmpty",
+      "kind": "method",
+      "state": "local",
+      "package": "slotmap"
+    },
+    {
+      "id": "fixture:member:collections.Container#method.size",
+      "displayName": "size",
+      "qualifiedName": "collections.Container#method.size",
+      "kind": "method",
+      "state": "local",
+      "package": "slotmap"
+    },
+    {
+      "id": "fixture:member:slotmap.SlotKey#field.generation",
+      "displayName": "generation",
+      "qualifiedName": "slotmap.SlotKey#field.generation",
+      "kind": "component",
+      "state": "local",
+      "package": "slotmap"
+    },
+    {
+      "id": "fixture:member:slotmap.SlotKey#field.index",
+      "displayName": "index",
+      "qualifiedName": "slotmap.SlotKey#field.index",
+      "kind": "component",
+      "state": "local",
+      "package": "slotmap"
+    },
+    {
+      "id": "fixture:member:slotmap.SlotMap#assoc.item",
+      "displayName": "Item",
+      "qualifiedName": "slotmap.SlotMap#assoc.item",
+      "kind": "associatedType",
+      "state": "local",
+      "package": "slotmap"
+    },
+    {
+      "id": "fixture:member:slotmap.SlotMap#constructor.new",
+      "displayName": "new",
+      "qualifiedName": "slotmap.SlotMap#constructor.new",
+      "kind": "constructor",
+      "state": "local",
+      "package": "slotmap"
+    },
+    {
+      "id": "fixture:member:slotmap.SlotMap#constructor.withCapacity",
+      "displayName": "withCapacity(_)",
+      "qualifiedName": "slotmap.SlotMap#constructor.withCapacity",
+      "kind": "constructor",
+      "state": "local",
+      "package": "slotmap"
+    },
+    {
+      "id": "fixture:member:slotmap.SlotMap#field.len",
+      "displayName": "len",
+      "qualifiedName": "slotmap.SlotMap#field.len",
+      "kind": "field",
+      "state": "local",
+      "package": "slotmap"
+    },
+    {
+      "id": "fixture:member:slotmap.SlotMap#method.contains",
+      "displayName": "contains(_)",
+      "qualifiedName": "slotmap.SlotMap#method.contains",
+      "kind": "method",
+      "state": "local",
+      "package": "slotmap"
+    },
+    {
+      "id": "fixture:member:slotmap.SlotMap#method.insert",
+      "displayName": "insert(_)",
+      "qualifiedName": "slotmap.SlotMap#method.insert",
+      "kind": "method",
+      "state": "local",
+      "package": "slotmap"
+    },
+    {
+      "id": "fixture:member:slotmap.SlotMap#method.legacyClear",
+      "displayName": "legacyClear",
+      "qualifiedName": "slotmap.SlotMap#method.legacyClear",
+      "kind": "method",
+      "state": "local",
+      "package": "slotmap"
+    },
+    {
+      "id": "fixture:member:slotmap.SlotMap#method.remove",
+      "displayName": "remove(_)",
+      "qualifiedName": "slotmap.SlotMap#method.remove",
+      "kind": "method",
+      "state": "local",
+      "package": "slotmap"
+    },
+    {
+      "id": "fixture:member:slotmap.SlotMap#method.undocumented",
+      "displayName": "compact",
+      "qualifiedName": "slotmap.SlotMap#method.undocumented",
+      "kind": "method",
+      "state": "local",
+      "package": "slotmap"
+    },
+    {
+      "id": "fixture:member:slotmap.SlotMap#operator.index",
+      "displayName": "[_]",
+      "qualifiedName": "slotmap.SlotMap#operator.index",
+      "kind": "operator",
+      "state": "local",
+      "package": "slotmap"
+    },
+    {
+      "id": "fixture:metaclass:slotmap.SlotMap",
+      "displayName": "SlotMap class",
+      "qualifiedName": "slotmap.SlotMap:class",
+      "kind": "metaclass",
+      "state": "local",
+      "package": "slotmap"
+    }
+  ],
+  "searchDocuments": [
+    {
+      "id": "collections.Color",
+      "kind": "data",
+      "displayName": "Color",
+      "qualifiedName": "collections.Color",
+      "module": [
+        "collections"
+      ],
+      "summary": "",
+      "tokens": [
+        "color",
+        "collections.color"
+      ]
+    },
+    {
+      "id": "collections.Color#variant.red",
+      "kind": "variant",
+      "displayName": "Red",
+      "qualifiedName": "collections.Color#variant.red",
+      "module": [
+        "collections"
+      ],
+      "memberOf": "collections.Color",
+      "summary": "Pure red.",
+      "tokens": [
+        "red",
+        "color"
+      ]
+    },
+    {
+      "id": "collections.Color#variant.rgb",
+      "kind": "variant",
+      "displayName": "Rgb(_,_,_)",
+      "qualifiedName": "collections.Color#variant.rgb",
+      "module": [
+        "collections"
+      ],
+      "memberOf": "collections.Color",
+      "summary": "An explicit colour.",
+      "tokens": [
+        "rgb(_,_,_)",
+        "color"
+      ]
+    },
+    {
+      "id": "collections.Container",
+      "kind": "trait",
+      "displayName": "Container",
+      "qualifiedName": "collections.Container",
+      "module": [
+        "collections"
+      ],
+      "summary": "Anything that holds values of type `T`.",
+      "tokens": [
+        "container",
+        "collections.container"
+      ]
+    },
+    {
+      "id": "collections.Container#method.isEmpty",
+      "kind": "method",
+      "displayName": "isEmpty",
+      "qualifiedName": "collections.Container#method.isEmpty",
+      "module": [
+        "collections"
+      ],
+      "memberOf": "collections.Container",
+      "summary": "True when `size` is zero.",
+      "tokens": [
+        "isempty",
+        "container"
+      ]
+    },
+    {
+      "id": "collections.Container#method.size",
+      "kind": "method",
+      "displayName": "size",
+      "qualifiedName": "collections.Container#method.size",
+      "module": [
+        "collections"
+      ],
+      "memberOf": "collections.Container",
+      "summary": "Number of values held.",
+      "tokens": [
+        "size",
+        "container"
+      ]
+    },
+    {
+      "id": "collections.Iterable",
+      "kind": "trait",
+      "displayName": "Iterable",
+      "qualifiedName": "collections.Iterable",
+      "module": [
+        "collections"
+      ],
+      "summary": "A sequence that can be traversed once.",
+      "tokens": [
+        "iterable",
+        "collections.iterable"
+      ]
+    },
+    {
+      "id": "collections.zipWithIndexed",
+      "kind": "function",
+      "displayName": "zipWithIndexed",
+      "qualifiedName": "collections.zipWithIndexed",
+      "module": [
+        "collections"
+      ],
+      "summary": "Pairs two iterables element-wise with their index.",
+      "tokens": [
+        "zipwithindexed",
+        "collections.zipwithindexed"
+      ]
+    },
+    {
+      "id": "slotmap.SlotKey",
+      "kind": "data",
+      "displayName": "SlotKey",
+      "qualifiedName": "slotmap.SlotKey",
+      "module": [
+        "slotmap"
+      ],
+      "summary": "Opaque handle to a value in a `SlotMap`.",
+      "tokens": [
+        "slotkey",
+        "slotmap.slotkey"
+      ]
+    },
+    {
+      "id": "slotmap.SlotKey#field.generation",
+      "kind": "component",
+      "displayName": "generation",
+      "qualifiedName": "slotmap.SlotKey#field.generation",
+      "module": [
+        "slotmap"
+      ],
+      "memberOf": "slotmap.SlotKey",
+      "summary": "Slot generation.",
+      "tokens": [
+        "generation",
+        "slotkey"
+      ]
+    },
+    {
+      "id": "slotmap.SlotKey#field.index",
+      "kind": "component",
+      "displayName": "index",
+      "qualifiedName": "slotmap.SlotKey#field.index",
+      "module": [
+        "slotmap"
+      ],
+      "memberOf": "slotmap.SlotKey",
+      "summary": "Slot index.",
+      "tokens": [
+        "index",
+        "slotkey"
+      ]
+    },
+    {
+      "id": "slotmap.SlotMap",
+      "kind": "class",
+      "displayName": "SlotMap",
+      "qualifiedName": "slotmap.SlotMap",
+      "module": [
+        "slotmap"
+      ],
+      "summary": "Stable-key collection with generational identity.",
+      "tokens": [
+        "slotmap",
+        "slotmap.slotmap"
+      ]
+    },
+    {
+      "id": "slotmap.SlotMap#assoc.item",
+      "kind": "associatedType",
+      "displayName": "Item",
+      "qualifiedName": "slotmap.SlotMap#assoc.item",
+      "module": [
+        "slotmap"
+      ],
+      "memberOf": "slotmap.SlotMap",
+      "summary": "The element type produced by iteration.",
+      "tokens": [
+        "item",
+        "slotmap"
+      ]
+    },
+    {
+      "id": "slotmap.SlotMap#constructor.new",
+      "kind": "constructor",
+      "displayName": "new",
+      "qualifiedName": "slotmap.SlotMap#constructor.new",
+      "module": [
+        "slotmap"
+      ],
+      "memberOf": "slotmap.SlotMap",
+      "summary": "Creates an empty map.",
+      "tokens": [
+        "new",
+        "slotmap"
+      ]
+    },
+    {
+      "id": "slotmap.SlotMap#constructor.withCapacity",
+      "kind": "constructor",
+      "displayName": "withCapacity(_)",
+      "qualifiedName": "slotmap.SlotMap#constructor.withCapacity",
+      "module": [
+        "slotmap"
+      ],
+      "memberOf": "slotmap.SlotMap",
+      "summary": "Creates a map that can hold `capacity` values without growing.",
+      "tokens": [
+        "withcapacity(_)",
+        "slotmap"
+      ]
+    },
+    {
+      "id": "slotmap.SlotMap#field.len",
+      "kind": "field",
+      "displayName": "len",
+      "qualifiedName": "slotmap.SlotMap#field.len",
+      "module": [
+        "slotmap"
+      ],
+      "memberOf": "slotmap.SlotMap",
+      "summary": "Number of live values.",
+      "tokens": [
+        "len",
+        "slotmap"
+      ]
+    },
+    {
+      "id": "slotmap.SlotMap#method.contains",
+      "kind": "method",
+      "displayName": "contains(_)",
+      "qualifiedName": "slotmap.SlotMap#method.contains",
+      "module": [
+        "slotmap"
+      ],
+      "memberOf": "slotmap.SlotMap",
+      "summary": "Determine whether a key is currently valid.",
+      "tokens": [
+        "contains(_)",
+        "slotmap"
+      ]
+    },
+    {
+      "id": "slotmap.SlotMap#method.insert",
+      "kind": "method",
+      "displayName": "insert(_)",
+      "qualifiedName": "slotmap.SlotMap#method.insert",
+      "module": [
+        "slotmap"
+      ],
+      "memberOf": "slotmap.SlotMap",
+      "summary": "Insert a value and return its stable key.",
+      "tokens": [
+        "insert(_)",
+        "slotmap"
+      ]
+    },
+    {
+      "id": "slotmap.SlotMap#method.legacyClear",
+      "kind": "method",
+      "displayName": "legacyClear",
+      "qualifiedName": "slotmap.SlotMap#method.legacyClear",
+      "module": [
+        "slotmap"
+      ],
+      "memberOf": "slotmap.SlotMap",
+      "summary": "Removes every value.",
+      "tokens": [
+        "legacyclear",
+        "slotmap"
+      ]
+    },
+    {
+      "id": "slotmap.SlotMap#method.remove",
+      "kind": "method",
+      "displayName": "remove(_)",
+      "qualifiedName": "slotmap.SlotMap#method.remove",
+      "module": [
+        "slotmap"
+      ],
+      "memberOf": "slotmap.SlotMap",
+      "summary": "Remove and return the value stored under a key.",
+      "tokens": [
+        "remove(_)",
+        "slotmap"
+      ]
+    },
+    {
+      "id": "slotmap.SlotMap#method.undocumented",
+      "kind": "method",
+      "displayName": "compact",
+      "qualifiedName": "slotmap.SlotMap#method.undocumented",
+      "module": [
+        "slotmap"
+      ],
+      "memberOf": "slotmap.SlotMap",
+      "summary": "",
+      "tokens": [
+        "compact",
+        "slotmap"
+      ]
+    },
+    {
+      "id": "slotmap.SlotMap#operator.index",
+      "kind": "operator",
+      "displayName": "[_]",
+      "qualifiedName": "slotmap.SlotMap#operator.index",
+      "module": [
+        "slotmap"
+      ],
+      "memberOf": "slotmap.SlotMap",
+      "summary": "Look up a value by key.",
+      "tokens": [
+        "[_]",
+        "slotmap"
+      ]
+    },
+    {
+      "id": "slotmap.SlotMap:class",
+      "kind": "metaclass",
+      "displayName": "SlotMap class",
+      "qualifiedName": "slotmap.SlotMap:class",
+      "module": [
+        "slotmap"
+      ],
+      "summary": "",
+      "tokens": [
+        "slotmap class",
+        "slotmap.slotmap:class"
+      ]
+    }
+  ],
+  "relationships": [
+    {
+      "source": "slotmap.SlotMap",
+      "target": "slotmap.SlotMap:class",
+      "sourceEntityKey": "fixture:declaration:slotmap.SlotMap",
+      "targetEntityKey": "fixture:metaclass:slotmap.SlotMap",
+      "kind": "metaclassOf"
+    },
+    {
+      "source": "slotmap.SlotMap",
+      "target": "core.Object",
+      "sourceEntityKey": "fixture:declaration:slotmap.SlotMap",
+      "targetEntityKey": "fixture:external:core.Object",
+      "kind": "inherits"
+    },
+    {
+      "source": "slotmap.SlotMap:class",
+      "target": "core.Object:class",
+      "sourceEntityKey": "fixture:metaclass:slotmap.SlotMap",
+      "targetEntityKey": "fixture:external:core.Object:class",
+      "kind": "inherits"
+    },
+    {
+      "source": "slotmap.SlotMap:class",
+      "target": "runtime.Metaclass",
+      "sourceEntityKey": "fixture:metaclass:slotmap.SlotMap",
+      "targetEntityKey": "fixture:external:runtime.Metaclass",
+      "kind": "instanceOf"
+    },
+    {
+      "source": "slotmap.SlotMap",
+      "target": "collections.Container",
+      "sourceEntityKey": "fixture:declaration:slotmap.SlotMap",
+      "targetEntityKey": "fixture:declaration:collections.Container",
+      "kind": "conformsTo"
+    }
+  ]
 }

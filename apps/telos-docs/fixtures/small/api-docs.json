@@ -46,7 +46,70 @@
       "body": "",
       "members": [],
       "examples": [],
-      "seeAlso": []
+      "seeAlso": [],
+      "identityKey": "fixture:declaration:tiny.Thing",
+      "shape": {
+        "kind": "class",
+        "effectiveSuperclass": "fixture:external:core.Object",
+        "superclassOrigin": "implicitObject",
+        "metaclass": "fixture:metaclass:tiny.Thing"
+      },
+      "relationships": [
+        {
+          "source": "tiny.Thing",
+          "target": "tiny.Thing:class",
+          "sourceEntityKey": "fixture:declaration:tiny.Thing",
+          "targetEntityKey": "fixture:metaclass:tiny.Thing",
+          "kind": "metaclassOf"
+        },
+        {
+          "source": "tiny.Thing",
+          "target": "core.Object",
+          "sourceEntityKey": "fixture:declaration:tiny.Thing",
+          "targetEntityKey": "fixture:external:core.Object",
+          "kind": "inherits"
+        }
+      ]
+    },
+    {
+      "id": "tiny.Thing:class",
+      "identityKey": "fixture:metaclass:tiny.Thing",
+      "module": [
+        "tiny"
+      ],
+      "name": "Thing class",
+      "kind": "metaclass",
+      "shape": {
+        "kind": "metaclass",
+        "instanceClass": "fixture:declaration:tiny.Thing",
+        "effectiveSuperclass": "fixture:external:core.Object:class"
+      },
+      "typeParams": [],
+      "signature": [],
+      "summary": "",
+      "body": "",
+      "members": [],
+      "examples": [],
+      "seeAlso": [],
+      "params": [],
+      "typeParamDocs": [],
+      "raises": [],
+      "relationships": [
+        {
+          "source": "tiny.Thing:class",
+          "target": "core.Object:class",
+          "sourceEntityKey": "fixture:metaclass:tiny.Thing",
+          "targetEntityKey": "fixture:external:core.Object:class",
+          "kind": "inherits"
+        },
+        {
+          "source": "tiny.Thing:class",
+          "target": "runtime.Metaclass",
+          "sourceEntityKey": "fixture:metaclass:tiny.Thing",
+          "targetEntityKey": "fixture:external:runtime.Metaclass",
+          "kind": "instanceOf"
+        }
+      ]
     }
   ],
   "signatureTypes": {
@@ -56,6 +119,103 @@
     "parameters": [],
     "constraints": []
   },
-  "referenceIndex": [],
-  "searchDocuments": []
+  "referenceIndex": [
+    {
+      "id": "fixture:declaration:tiny.Thing",
+      "displayName": "Thing",
+      "qualifiedName": "tiny.Thing",
+      "kind": "class",
+      "state": "local",
+      "package": "tiny"
+    },
+    {
+      "id": "fixture:external:core.Object",
+      "displayName": "Object",
+      "qualifiedName": "core.Object",
+      "kind": "class",
+      "state": "external"
+    },
+    {
+      "id": "fixture:external:core.Object:class",
+      "displayName": "Object class",
+      "qualifiedName": "core.Object:class",
+      "kind": "metaclass",
+      "state": "external"
+    },
+    {
+      "id": "fixture:external:runtime.Metaclass",
+      "displayName": "Metaclass",
+      "qualifiedName": "runtime.Metaclass",
+      "kind": "class",
+      "state": "external"
+    },
+    {
+      "id": "fixture:metaclass:tiny.Thing",
+      "displayName": "Thing class",
+      "qualifiedName": "tiny.Thing:class",
+      "kind": "metaclass",
+      "state": "local",
+      "package": "tiny"
+    }
+  ],
+  "searchDocuments": [
+    {
+      "id": "tiny.Thing",
+      "kind": "class",
+      "displayName": "Thing",
+      "qualifiedName": "tiny.Thing",
+      "module": [
+        "tiny"
+      ],
+      "summary": "A thing.",
+      "tokens": [
+        "thing",
+        "tiny.thing"
+      ]
+    },
+    {
+      "id": "tiny.Thing:class",
+      "kind": "metaclass",
+      "displayName": "Thing class",
+      "qualifiedName": "tiny.Thing:class",
+      "module": [
+        "tiny"
+      ],
+      "summary": "",
+      "tokens": [
+        "thing class",
+        "tiny.thing:class"
+      ]
+    }
+  ],
+  "relationships": [
+    {
+      "source": "tiny.Thing",
+      "target": "tiny.Thing:class",
+      "sourceEntityKey": "fixture:declaration:tiny.Thing",
+      "targetEntityKey": "fixture:metaclass:tiny.Thing",
+      "kind": "metaclassOf"
+    },
+    {
+      "source": "tiny.Thing",
+      "target": "core.Object",
+      "sourceEntityKey": "fixture:declaration:tiny.Thing",
+      "targetEntityKey": "fixture:external:core.Object",
+      "kind": "inherits"
+    },
+    {
+      "source": "tiny.Thing:class",
+      "target": "core.Object:class",
+      "sourceEntityKey": "fixture:metaclass:tiny.Thing",
+      "targetEntityKey": "fixture:external:core.Object:class",
+      "kind": "inherits"
+    },
+    {
+      "source": "tiny.Thing:class",
+      "target": "runtime.Metaclass",
+      "sourceEntityKey": "fixture:metaclass:tiny.Thing",
+      "targetEntityKey": "fixture:external:runtime.Metaclass",
+      "kind": "instanceOf"
+    }
+  ]
 }

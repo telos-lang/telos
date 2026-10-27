@@ -1,73 +1,56 @@
-import React from "react";
+import React, { createContext, useContext } from "react";
+import type { Reference, Span } from "~/schema/api-docs";
+import { apiHrefForEntityKey } from "~/lib/bundle";
+import { cn } from "~/lib/utils";
+import { ReferenceHoverCard } from "../reference-card";
+import { tokenRoleClass, type TokenRole } from "./semantic-token-roles";
 
-export type TokenRole =
-  | "keyword"
-  | "declaration"
-  | "nominalType"
-  | "typeParameter"
-  | "kind"
-  | "member"
-  | "receiver"
-  | "parameter"
-  | "mutability"
-  | "operator"
-  | "punctuation"
-  | "literal"
-  | "space";
+export { ALL_TOKEN_ROLES, tokenRoleClass, type TokenRole } from "./semantic-token-roles";
 
-export const ALL_TOKEN_ROLES: readonly TokenRole[] = [
-  "keyword",
-  "declaration",
-  "nominalType",
-  "typeParameter",
-  "kind",
-  "member",
-  "receiver",
-  "parameter",
-  "mutability",
-  "operator",
-  "punctuation",
-  "literal",
-  "space",
-] as const;
+export const ApiBasePathContext = createContext<string | null>(null);
+export const ReferencesContext = createContext<ReadonlyMap<string, Reference>>(new Map());
 
-/**
- * Maps each semantic token role to its Tailwind utility classes using `--syntax-*` tokens.
- * As required by DS-I11 and AT-UI-4, every token role has an explicit mapping.
- */
-export const tokenRoleClass: Record<TokenRole, string> = {
-  keyword: "text-syntax-keyword font-medium",
-  declaration: "text-syntax-declaration font-semibold",
-  nominalType: "text-syntax-type",
-  typeParameter: "text-syntax-type-parameter italic",
-  kind: "text-syntax-kind font-medium",
-  member: "text-syntax-member",
-  receiver: "text-syntax-receiver font-medium",
-  parameter: "text-foreground",
-  mutability: "text-syntax-mutability font-medium",
-  operator: "text-syntax-operator font-medium",
-  punctuation: "text-syntax-punctuation",
-  literal: "text-syntax-literal",
-  space: "",
+const spanRole: Record<Span["kind"], TokenRole> = {
+  keyword: "keyword",
+  identifier: "declaration",
+  punctuation: "punctuation",
+  type: "nominalType",
+  typeParameter: "typeParameter",
+  parameter: "parameter",
+  constraint: "kind",
+  modifier: "mutability",
+  literal: "literal",
+  operator: "operator",
+  text: "space",
+  groupStart: "space",
+  groupEnd: "space",
+  break: "space",
 };
 
-export interface SemanticTokenProps {
-  role: TokenRole;
-  text: string;
-  reference?: string;
-  className?: string;
-}
+const linkClass = "underline decoration-dotted underline-offset-4 hover:decoration-solid";
 
-/**
- * Renders an individual token styled according to its semantic role.
- */
-export function SemanticToken({ role, text, reference: _reference, className }: SemanticTokenProps): React.JSX.Element {
-  const roleClasses = tokenRoleClass[role] ?? "";
-  const combined = className ? `${roleClasses} ${className}` : roleClasses;
+/** One compiler-authored signature atom, with its route and hover identity taken from typed data. */
+export function SemanticToken({ span }: { span: Span }): React.JSX.Element {
+  const basePath = useContext(ApiBasePathContext);
+  const references = useContext(ReferencesContext);
+  const role = spanRole[span.kind];
+  const classes = cn(tokenRoleClass[role], (span.targetEntityKey || span.target || span.anchor) && linkClass);
+  const reference = span.ref ? references.get(span.ref) : undefined;
+  const href = span.anchor
+    ? `#${span.anchor}`
+    : span.targetEntityKey
+      ? apiHrefForEntityKey(span.targetEntityKey, basePath ?? "")
+      : span.target
+        ? `${basePath ?? ""}/api/${encodeURIComponent(span.target)}`
+        : undefined;
 
-  if (role === "space") {
-    return React.createElement("span", null, text);
-  }
+  const atom = (extra: React.HTMLAttributes<HTMLElement> = {}) => href
+    ? React.createElement("a", { href, className: classes, "data-token-role": role, ...extra }, span.text)
+    : reference
+      ? React.createElement("span", { tabIndex: 0, className: cn(classes, "cursor-help underline decoration-dotted underline-offset-4"), "data-token-role": role, ...extra }, span.text)
+      : React.createElement("span", { className: classes, "data-token-role": role, ...extra }, span.text);
 
-  return React.createElement("span", { className: combined }, text);
+  return reference
+    ? React.createElement(ReferenceHoverCard, { reference, children: (props) => atom(props) })
+    : React.createElement("span", { className: "contents" }, atom());
 }

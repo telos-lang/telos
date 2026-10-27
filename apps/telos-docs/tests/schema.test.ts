@@ -40,10 +40,72 @@ test("schema mismatch reports both versions", () => {
   assert.throws(() => parseBundle({ ...load("small"), schema: 1 }), /expected ApiDocBundle schema 2, received schema 1/);
 });
 
+test("legacy enum declaration kinds are rejected", () => {
+  const bundle = load("comprehensive");
+  const color = bundle.symbols.find((symbol) => symbol.name === "Color")!;
+  (color as { kind: string }).kind = "enum";
+  assert.throws(() => parseBundle(bundle));
+});
+
+test("variant fields retain a typed Variant parent", () => {
+  const bundle = load("comprehensive");
+  const symbol = bundle.symbols.find((candidate) => candidate.shape.kind === "dataSum")!;
+  const variant = symbol.members.find((candidate) => candidate.kind === "variant")!;
+  const field = {
+    identityKey: "variantField:Color:Red:value",
+    parentEntityKey: variant.identityKey,
+    id: `${symbol.id}#Red.value:variantField`,
+    anchor: "Red.value:variantField",
+    group: "fields" as const,
+    kind: "variantField" as const,
+    name: "value",
+    signature: [],
+    summary: "",
+    body: "",
+    params: [],
+    typeParamDocs: [],
+    raises: [],
+    seeAlso: [],
+    examples: [],
+    flags: { abstract: false, final: false, native: false, primitive: false },
+  };
+  symbol.members.push(field);
+  bundle.referenceIndex.push({
+    id: field.identityKey,
+    displayName: field.name,
+    qualifiedName: `${symbol.id}#Red.value`,
+    kind: "variantField",
+    state: "local",
+    package: bundle.package.name,
+  });
+  bundle.searchDocuments.push({
+    id: field.id,
+    kind: field.kind,
+    displayName: field.name,
+    qualifiedName: `${symbol.id}#Red.value`,
+    module: symbol.module,
+    memberOf: symbol.id,
+    tokens: ["value"],
+  });
+  assert.ok(parseBundle(bundle));
+
+  const invalid = structuredClone(bundle);
+  invalid.symbols.find((candidate) => candidate.shape.kind === "dataSum")!.members.at(-1)!.parentEntityKey = symbol.identityKey;
+  assert.throws(() => parseBundle(invalid), /variant fields require a typed Variant parent/);
+});
+
 test("dangling link target is rejected", () => {
   const bundle = load("small");
   bundle.symbols[0]!.signature.push({ kind: "type", text: "X", target: "nope.X" });
   assert.throws(() => parseBundle(bundle), /unknown link target nope.X/);
+});
+
+test("signature links may target a published member route", () => {
+  const bundle = load("comprehensive");
+  const owner = bundle.symbols.find((symbol) => symbol.members.length > 0)!;
+  const member = owner.members[0]!;
+  owner.signature.push({ kind: "identifier", text: member.name, target: member.id });
+  assert.ok(parseBundle(bundle));
 });
 
 test("a signature ref missing from the reference index is rejected (AT-REF-5)", () => {
@@ -80,22 +142,41 @@ test("collection requires a present default package and unique identities", () =
   assert.throws(() => parseCollection({ schema: 2, defaultPackage: small.package, packages: [small, small] }), /duplicate package/);
 });
 
+test("references to another package in the collection are marked collection-local", () => {
+  const source = load("small");
+  const target = load("comprehensive");
+  const targetSymbol = target.symbols.find((symbol) => symbol.kind === "class")!;
+  const targetMember = targetSymbol.members.find((member) => member.identityKey)!;
+  source.referenceIndex.push({
+    id: targetSymbol.identityKey,
+    displayName: targetSymbol.name,
+    qualifiedName: targetSymbol.id,
+    kind: targetSymbol.kind,
+    state: "external",
+  });
+  source.referenceIndex.push({
+    id: targetMember.identityKey,
+    displayName: targetMember.name,
+    qualifiedName: targetMember.id,
+    kind: targetMember.kind,
+    state: "external",
+  });
+
+  const collection = parseCollection({ schema: 2, defaultPackage: source.package, packages: [source, target] });
+  const references = collection.packages[0]!.referenceIndex.filter((candidate) => [targetSymbol.identityKey, targetMember.identityKey].includes(candidate.id));
+  assert.equal(references.length, 2);
+  for (const reference of references) {
+    assert.equal(reference.state, "collection");
+    assert.equal(reference.package, target.package.name);
+  }
+});
+
 test("collection rejects repeated stable API entity identities", () => {
   const small = load("small");
-  const identified = {
-    ...small,
-    symbols: small.symbols.map((symbol, index) => ({ ...symbol, identityKey: "stable-" + index })),
-  };
-  const duplicate = {
-    ...identified,
-    package: { name: "other", version: identified.package.version },
-    symbols: identified.symbols.map((symbol, index) => ({
-      ...symbol,
-      identityKey: index === 0 ? identified.symbols[0]!.identityKey : symbol.identityKey,
-    })),
-  };
+  const duplicate = structuredClone(small);
+  duplicate.package = { ...small.package, name: "other" };
   assert.throws(
-    () => parseCollection({ schema: 2, defaultPackage: identified.package, packages: [identified, duplicate] }),
+    () => parseCollection({ schema: 2, defaultPackage: small.package, packages: [small, duplicate] }),
     /duplicate API entity identity/,
   );
 });
@@ -113,8 +194,7 @@ test("signature graph roots require the correct graph family and index", () => {
     types: [{}], kinds: [], parameters: [], current_parameters: [], rows: [], families: [], variants: [],
     static_domains: [], static_constructors: [], scoped: [], lambdas: [], variance_overrides: [],
   };
-  const root = { owner: "declaration-key", role: "Superclass" as const, ordinal: 0, value: { Type: 0 } };
-  bundle.symbols[0]!.identityKey = root.owner;
+  const root = { owner: bundle.symbols[0]!.identityKey, role: "Superclass" as const, ordinal: 0, value: { Type: 0 } };
   assert.ok(parseBundle({ ...bundle, signatureTypes: { graph, roots: [root], facts: [], parameters: [], constraints: [] } }));
   assert.throws(() => parseBundle({ ...bundle, signatureTypes: { graph, roots: [{ ...root, owner: "missing" }], facts: [], parameters: [], constraints: [] } }), /signature record has no retained API owner/);
   assert.throws(() => parseBundle({ ...bundle, signatureTypes: { graph: null, roots: [root], facts: [], parameters: [], constraints: [] } }), /signature root has no graph/);
@@ -129,7 +209,9 @@ test("signature facts preserve declared state and callable parameter contracts",
   const bundle = load("small");
   const owner = "callable-key";
   const symbol = bundle.symbols[0]!;
-  symbol.members.push({ identityKey: owner, id: "S#f", anchor: "f", group: "methods", kind: "method", name: "f", signature: [], summary: "", body: "", params: [], typeParamDocs: [], raises: [], examples: [], seeAlso: [] });
+  symbol.members.push({ identityKey: owner, id: `${symbol.id}#f`, anchor: "f", group: "methods", kind: "method", name: "f", signature: [], flags: { abstract: false, final: false, native: false, primitive: false }, summary: "", body: "", params: [], typeParamDocs: [], raises: [], examples: [], seeAlso: [] });
+  bundle.referenceIndex.push({ id: owner, displayName: "f", qualifiedName: `${symbol.id}#f`, kind: "method", state: "local", package: bundle.package.name });
+  bundle.searchDocuments.push({ id: `${symbol.id}#f`, kind: "method", displayName: "f", qualifiedName: `${symbol.id}#f`, module: symbol.module, memberOf: symbol.id, tokens: ["f"] });
   const graph = {
     types: [{}], kinds: [], parameters: [], current_parameters: [], rows: [], families: [], variants: [],
     static_domains: [], static_constructors: [], scoped: [], lambdas: [], variance_overrides: [],
