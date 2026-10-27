@@ -16,6 +16,7 @@ use phalcom_compiler_artifact::presentation::{
 use phalcom_modules::ModuleId;
 
 mod members;
+mod metaclass;
 
 use crate::documentation::DocumentationOwnerId;
 use crate::identity::DeclarationId;
@@ -321,6 +322,14 @@ pub fn build_api_surface(
             projector.implements();
             relationships.extend(projector.relationships);
             let members = projector.members;
+
+            if kind == PortableApiSymbolKind::Class {
+                let visibility = if exported { PortableApiVisibility::Public } else { PortableApiVisibility::Internal };
+                let projection = metaclass::metaclass_projection(snapshot, &mut refs, decl_id, hierarchy_superclass, &symbol_id, &module_boxed, visibility);
+                relationships.extend(projection.relationships);
+                signatures.insert(projection.signature.id.to_string(), projection.signature);
+                symbols.push(projection.symbol);
+            }
 
             symbols.push(PortableApiSymbol {
                 id: symbol_id.into(),

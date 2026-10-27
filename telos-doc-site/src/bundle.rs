@@ -424,7 +424,7 @@ fn body_without_summary<'a>(body: Option<&'a str>, summary: Option<&str>) -> &'a
 /// search vocabulary equals link vocabulary.
 fn search_documents(section: &PresentationSectionV1, signatures: &BTreeMap<&str, &PortableApiSignature>) -> Vec<Value> {
     let mut documents: BTreeMap<String, Value> = BTreeMap::new();
-    for symbol in section.symbols.iter().filter(|s| s.kind != PortableApiSymbolKind::Module) {
+    for symbol in section.symbols.iter().filter(|s| s.kind != PortableApiSymbolKind::Module && s.kind != PortableApiSymbolKind::Metaclass) {
         let mut tokens: BTreeSet<&str> = BTreeSet::new();
         tokens.insert(symbol.name.as_ref());
         tokens.extend(symbol.members.iter().map(|member| member.name.as_ref()));
@@ -523,7 +523,7 @@ fn generate_bundle_from_api_surface(input: &SiteInput<'_>) -> Result<Bundle, Sit
     let resolvable: BTreeSet<&str> = section
         .symbols
         .iter()
-        .filter(|s| s.kind != PortableApiSymbolKind::Module)
+        .filter(|s| s.kind != PortableApiSymbolKind::Module && s.kind != PortableApiSymbolKind::Metaclass)
         .map(|s| s.id.as_ref())
         .collect();
     let local_project = section.relationships.iter().find_map(|rel| match &rel.source {
@@ -587,6 +587,10 @@ fn generate_bundle_from_api_surface(input: &SiteInput<'_>) -> Result<Bundle, Sit
     let mut symbols: BTreeMap<String, Value> = BTreeMap::new();
 
     for sym in &section.symbols {
+        // Metaclass pages are materialised from the instance class's class-side members (task D4).
+        if sym.kind == PortableApiSymbolKind::Metaclass {
+            continue;
+        }
         if sym.kind == PortableApiSymbolKind::Module {
             let path_vec: Vec<&str> = sym.module.iter().map(|s| s.as_ref()).collect();
             modules.push(json!({

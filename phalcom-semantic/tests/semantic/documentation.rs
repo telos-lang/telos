@@ -738,3 +738,66 @@ fn same_named_associated_types_of_distinct_traits_have_distinct_targets() {
         .collect();
     assert_eq!(anchors[0], anchors[1], "anchors are per-owner, targets differ");
 }
+
+#[test]
+fn every_class_has_a_derived_metaclass_with_parallel_inheritance() {
+    use phalcom_compiler_artifact::limits::ValidationLimits;
+    use phalcom_compiler_artifact::presentation::{
+        DocumentationCoverageV1, PortableApiRelationshipKind as Kind, PortableApiSymbolKind, PortableApiTargetV1, PresentationSectionV1,
+    };
+
+    let source = r#"class Base {}
+
+class Derived is Base {}
+
+trait Named {}
+
+data Pair(_ left: Int, _ right: Int)
+"#;
+    let parsed = parse(source, 0);
+    assert!(parsed.errors.is_empty(), "parser errors: {:?}", parsed.errors);
+    let module_id = ModuleId::universe_root();
+    let analysis = analyze_single_module(module_id.clone(), Arc::from(source), Arc::new(parsed.program)).expect("analysis succeeds");
+    let surface = build_api_surface(&analysis.snapshot, &[module_id], DocumentationRetentionV1::All, &|_, _| true);
+
+    let name_of = |target: &PortableApiTargetV1| match target {
+        PortableApiTargetV1::Declaration(d) => d.path.join("."),
+        PortableApiTargetV1::Metaclass(d) => format!("{} class", d.path.join(".")),
+        other => panic!("unexpected endpoint {other:?}"),
+    };
+    let edges = |kind: Kind| -> Vec<(String, String)> {
+        surface.relationships.iter().filter(|r| r.kind == kind).map(|r| (name_of(&r.source), name_of(&r.target))).collect()
+    };
+    let inherits = edges(Kind::Inherits);
+
+    // AT-GRAPH-1: X -> Y, X class -> Y class, and X -> X class [MetaclassOf].
+    assert!(inherits.contains(&("Derived".into(), "Base".into())));
+    assert!(inherits.contains(&("Derived class".into(), "Base class".into())));
+    assert!(inherits.contains(&("Base class".into(), "Object class".into())));
+    assert!(edges(Kind::MetaclassOf).contains(&("Derived".into(), "Derived class".into())));
+
+    // Every metaclass is an instance of `Metaclass`.
+    let instance_of = edges(Kind::InstanceOf);
+    for class in ["Base", "Derived"] {
+        assert!(instance_of.contains(&(format!("{class} class"), "Metaclass".into())), "{class}: {instance_of:?}");
+    }
+
+    // Only classes have class objects (OQ-5), and a metaclass symbol carries no members (AT-GRAPH-7, wire half).
+    let metaclasses: Vec<&str> = surface.symbols.iter().filter(|s| s.kind == PortableApiSymbolKind::Metaclass).map(|s| s.name.as_ref()).collect();
+    assert_eq!(metaclasses, ["Base class", "Derived class"]);
+    assert!(surface.symbols.iter().filter(|s| s.kind == PortableApiSymbolKind::Metaclass).all(|s| s.members.is_empty()));
+
+    // The section is referentially valid on the wire.
+    let section = PresentationSectionV1::with_api_surface(
+        DocumentationRetentionV1::All,
+        DocumentationCoverageV1 { documented_symbols: 0, total_symbols: surface.symbols.len() as u32 },
+        surface.references.clone(),
+        surface.symbols.clone(),
+        surface.signatures.clone(),
+        surface.relationships.clone(),
+        Vec::new(),
+    );
+    let bytes = section.encode().expect("encode");
+    let mut budget = phalcom_type_meta::allocation::AllocationBudget::new(8 * 1024 * 1024);
+    PresentationSectionV1::decode_with_allocation_budget(&bytes, &ValidationLimits::default(), &mut budget).expect("valid section");
+}

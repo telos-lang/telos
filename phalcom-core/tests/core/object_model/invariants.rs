@@ -1909,3 +1909,63 @@ fn obj_ref_opaque_round_trip() {
     let v2 = Value::obj(id2);
     assert_ne!(v1.as_obj(), v2.as_obj());
 }
+
+#[test]
+fn presentation_metaclass_edges_equal_the_runtime_metaclass_chain() {
+    // docsite spec 02 §6 C3 / AT-GRAPH-3: the documentation derives the metaclass tower from
+    // superclass edges (`metaclass_projection`); the runtime builds it in `create_class`. Both are
+    // computed from the same fixture source and must agree, so the rule cannot silently diverge.
+    use phalcom_compiler_artifact::presentation::{DocumentationRetentionV1, PortableApiRelationshipKind, PortableApiTargetV1};
+    use std::collections::BTreeSet;
+
+    let source = "class Base {\n}\n\nclass Derived is Base {\n}\n";
+
+    // Runtime side: the metaclass `superclass` of each user class, by the name of the class it names.
+    let mut vm = VM::new();
+    let module = vm.create_module("main", "presentation_metaclass_edges_equal_the_runtime_metaclass_chain");
+    vm.interpret_source(module, source).expect("fixture runs");
+    let mut class_named = |name: &str| {
+        let name = vm.get_or_intern(name);
+        *vm.classes.get(&ClassKey { module, name }).expect("fixture class registered")
+    };
+    let (base, derived) = (class_named("Base"), class_named("Derived"));
+    let object = vm.universe.classes.object_class;
+    let meta = |class: ClassId| vm.heap.class(class).class;
+    let meta_name = |class: ClassId| -> &str {
+        if class == meta(base) {
+            "Base class"
+        } else if class == meta(derived) {
+            "Derived class"
+        } else if class == meta(object) {
+            "Object class"
+        } else {
+            "?"
+        }
+    };
+    let runtime: BTreeSet<(String, String)> = [("Derived class", derived), ("Base class", base)]
+        .into_iter()
+        .map(|(name, class)| {
+            let parent = vm.heap.class(meta(class)).superclass.expect("metaclass has a superclass");
+            (name.to_owned(), meta_name(parent).to_owned())
+        })
+        .collect();
+
+    // The root of the tower: `Object class` inherits `Class`.
+    assert_eq!(vm.heap.class(meta(object)).superclass, Some(vm.universe.classes.class_class));
+
+    // Presentation side.
+    let module_id = phalcom_modules::ModuleId::universe_root();
+    let parsed = phalcom_ast::parse(source, 0);
+    let analysis = phalcom_semantic::analyze_single_module(module_id.clone(), std::sync::Arc::from(source), std::sync::Arc::new(parsed.program)).expect("analysis");
+    let surface = phalcom_semantic::api_surface::build_api_surface(&analysis.snapshot, &[module_id], DocumentationRetentionV1::All, &|_, _| true);
+    let presented: BTreeSet<(String, String)> = surface
+        .relationships
+        .iter()
+        .filter(|r| r.kind == PortableApiRelationshipKind::Inherits)
+        .filter_map(|r| match (&r.source, &r.target) {
+            (PortableApiTargetV1::Metaclass(source), PortableApiTargetV1::Metaclass(target)) => Some((format!("{} class", source.path.join(".")), format!("{} class", target.path.join(".")))),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(presented, runtime, "the presentation's metaclass Inherits edges must equal the runtime chain");
+}
