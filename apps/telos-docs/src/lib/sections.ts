@@ -81,11 +81,26 @@ export function memberSections(symbol: Pick<ApiSymbol, "kind" | "members">): Mem
   return ids.map((id) => ({ id, title: SECTION_TITLES[id] ?? id, members: buckets.get(id)! }));
 }
 
+/** A sum with more variants than this shows the first ones and folds the rest (spec 05 §10, AT-DATA-4). */
+export const VARIANT_ELISION_THRESHOLD = 8;
+
+/** Splits `members` into the visible head and the folded remainder; nothing folds at or under `threshold`. */
+export function elide<T>(members: readonly T[], threshold: number): { shown: T[]; folded: T[] } {
+  return members.length > threshold ? { shown: members.slice(0, threshold), folded: members.slice(threshold) } : { shown: [...members], folded: [] };
+}
+
+/** Whether a member is shown with a `Self.` receiver on a class page: class-side callables only (AT-SIDE-2). */
+export const needsSelfReceiver = (member: Pick<Member, "side" | "kind">): boolean => member.side === "class" && (member.kind === "method" || member.kind === "constructor");
+
+/** Whether a page has a hierarchy section: a class or metaclass with a superclass chain. */
+export const hasHierarchy = (symbol: Pick<ApiSymbol, "kind" | "superclass">): boolean => (symbol.kind === "class" || symbol.kind === "metaclass") && Boolean(symbol.superclass);
+
 /** The right-hand TOC: an entry for every section the page renders and none for an absent one. */
 export function tocEntries(symbol: ApiSymbol, sections: MemberSection[]): TocEntry[] {
   return [
     { id: "overview", label: "Overview" },
     ...sections.map((section) => ({ id: section.id, label: section.title })),
+    ...(hasHierarchy(symbol) ? [{ id: "hierarchy", label: "Hierarchy" }] : []),
     ...(symbol.subclasses.length ? [{ id: "subclasses", label: "Subclasses" }] : []),
     ...(symbol.implementedBy.length ? [{ id: "implemented-by", label: "Implemented by" }] : []),
     ...(symbol.examples.length ? [{ id: "examples", label: "Examples" }] : []),

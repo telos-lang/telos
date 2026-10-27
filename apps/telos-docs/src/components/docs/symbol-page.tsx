@@ -7,8 +7,8 @@ import { SymbolKind } from "~/components/docs/symbol-kind";
 import { Badge } from "~/components/ui/badge";
 import type { ApiSymbol, Reference } from "~/schema/api-docs";
 import { moduleLabel } from "~/lib/bundle";
-import { STRIP_COLLAPSE_AFTER, stripRows } from "~/lib/relationships";
-import { memberSections, tocEntries } from "~/lib/sections";
+import { STRIP_COLLAPSE_AFTER, ancestorChain, stripRows } from "~/lib/relationships";
+import { hasHierarchy, memberSections, tocEntries } from "~/lib/sections";
 
 /**
  * How a route reaches other pages. The default-package routes link with the router's client-side
@@ -75,6 +75,41 @@ function RelationshipStrip({ symbol, links }: { symbol: ApiSymbol; links: Symbol
   );
 }
 
+/**
+ * The local hierarchy as two plain ordered lists, an instance lane and a class lane (spec 06 §8).
+ * Lists need no script, so the same markup is the static-site fallback for the graph view.
+ */
+function HierarchySection({ symbol, links }: { symbol: ApiSymbol; links: SymbolPageLinks }) {
+  if (!hasHierarchy(symbol)) return null;
+  const instanceId = symbol.kind === "metaclass" ? symbol.id.replace(/:class$/, "") : symbol.id;
+  const instance = links.get(instanceId);
+  const meta = symbol.kind === "metaclass" ? symbol : instance?.metaclass ? links.get(instance.metaclass) : undefined;
+  const lanes = [
+    { label: "Instance side", chain: instance ? ancestorChain(instance, links.get) : [] },
+    { label: "Class side", chain: meta ? ancestorChain(meta, links.get) : [] },
+  ].filter((lane) => lane.chain.length > 1);
+  if (lanes.length === 0) return null;
+  return (
+    <section id="hierarchy" className="mt-10">
+      <h2 className="mb-3 border-b pb-2 text-xl font-semibold tracking-tight">Hierarchy</h2>
+      <div className="grid gap-6 sm:grid-cols-2">
+        {lanes.map((lane) => (
+          <div key={lane.label}>
+            <h3 className="mb-1 text-sm text-muted-foreground">{lane.label}</h3>
+            <ol className="text-sm">
+              {lane.chain.map((id, depth) => (
+                <li key={id} style={{ paddingLeft: `${depth * 0.75}rem` }} className={id === symbol.id || id === instanceId ? "font-semibold" : undefined}>
+                  {links.get(id) && id !== symbol.id ? links.symbol(id, linkClass, shortName(id)) : <span className="font-mono">{shortName(id)}</span>}
+                </li>
+              ))}
+            </ol>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 function RefSection({ id, title, ids, links }: { id: string; title: string; ids: readonly string[]; links: SymbolPageLinks }) {
   if (ids.length === 0) return null;
   return (
@@ -110,7 +145,8 @@ export function SymbolPage({ symbol, links }: { symbol: ApiSymbol; links: Symbol
             <div className="mt-3"><DocumentationBody>{symbol.body}</DocumentationBody></div>
             {symbol.source && <p className="mt-3 font-mono text-xs text-muted-foreground">{symbol.source.path}:{symbol.source.line}</p>}
           </section>
-          {groups.map((group) => <MemberList key={group.id} id={group.id} title={group.title} members={group.members} />)}
+          {groups.map((group) => <MemberList key={group.id} id={group.id} title={group.title} members={group.members} selfReceiver={symbol.kind !== "metaclass"} />)}
+          <HierarchySection symbol={symbol} links={links} />
           <RefSection id="subclasses" title="Subclasses" ids={symbol.subclasses} links={links} />
           <RefSection id="implemented-by" title="Implemented by" ids={symbol.implementedBy} links={links} />
           {symbol.examples.length > 0 && (

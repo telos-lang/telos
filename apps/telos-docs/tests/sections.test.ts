@@ -51,3 +51,20 @@ test("the page renders sections from the same list as the TOC", () => {
   const page = readFileSync(new URL("../src/components/docs/symbol-page.tsx", import.meta.url), "utf8");
   assert.ok(page.includes("tocEntries(symbol, groups)") && page.includes("memberSections(symbol)"));
 });
+
+test("AT-DATA-4: a sum over the threshold folds the remainder and the count equals it", async () => {
+  const { elide, VARIANT_ELISION_THRESHOLD } = await import("../src/lib/sections.ts");
+  const variants = Array.from({ length: VARIANT_ELISION_THRESHOLD + 3 }, (_, index) => index);
+  const { shown, folded } = elide(variants, VARIANT_ELISION_THRESHOLD);
+  assert.equal(shown.length, VARIANT_ELISION_THRESHOLD);
+  assert.equal(folded.length, 3);
+  assert.equal(elide([1, 2], VARIANT_ELISION_THRESHOLD).folded.length, 0);
+});
+
+test("AT-SIDE-2: only class-side methods and constructors take a `Self.` receiver", async () => {
+  const { needsSelfReceiver } = await import("../src/lib/sections.ts");
+  assert.ok(needsSelfReceiver({ side: "class", kind: "constructor" }));
+  assert.ok(needsSelfReceiver({ side: "class", kind: "method" }));
+  assert.ok(!needsSelfReceiver({ side: "instance", kind: "method" }));
+  assert.ok(!needsSelfReceiver({ kind: "variant" }));
+});
