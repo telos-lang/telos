@@ -410,6 +410,15 @@ fn reference_index(
     entries.into_values().collect()
 }
 
+/// The documentation body without its leading summary paragraph, which the page shows on its own.
+fn body_without_summary<'a>(body: Option<&'a str>, summary: Option<&str>) -> &'a str {
+    match (body, summary) {
+        (Some(body), Some(summary)) if !summary.is_empty() => strip_summary(body, summary),
+        (Some(body), _) => body,
+        (None, _) => "",
+    }
+}
+
 /// One search document per symbol and member, sorted by doc id (spec 04 §9). `tokens` holds the
 /// searchable names: the declaration, its members, and the type parameters of its header, so
 /// search vocabulary equals link vocabulary.
@@ -610,7 +619,7 @@ fn generate_bundle_from_api_surface(input: &SiteInput<'_>) -> Result<Bundle, Sit
             m_obj.insert("name".into(), json!(m.name.as_ref()));
             m_obj.insert("signature".into(), spans(m.signature_id.as_deref(), &m.name));
             m_obj.insert("summary".into(), json!(m.summary.as_deref().unwrap_or_default()));
-            m_obj.insert("body".into(), json!(m.body_markdown.as_deref().unwrap_or_default()));
+            m_obj.insert("body".into(), json!(body_without_summary(m.body_markdown.as_deref(), m.summary.as_deref())));
             if let Some(deprecated) = &m.deprecated {
                 m_obj.insert("deprecated".into(), json!(deprecated.as_ref()));
             }
@@ -628,7 +637,7 @@ fn generate_bundle_from_api_surface(input: &SiteInput<'_>) -> Result<Bundle, Sit
         sym_obj.insert("typeParams".into(), json!([]));
         sym_obj.insert("signature".into(), sig_val);
         sym_obj.insert("summary".into(), json!(sym.summary.as_deref().unwrap_or_default()));
-        sym_obj.insert("body".into(), json!(sym.body_markdown.as_deref().unwrap_or_default()));
+        sym_obj.insert("body".into(), json!(body_without_summary(sym.body_markdown.as_deref(), sym.summary.as_deref())));
         if let Some(sc) = derived.superclass.get(id) {
             sym_obj.insert("superclass".into(), json!(sc));
         }

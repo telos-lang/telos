@@ -1780,3 +1780,18 @@ fn bundle_is_independent_of_section_order() {
         assert_eq!(bundle_of_surface(&permuted(base.clone(), seed), "counting"), reference, "AT-DET-2 seed {seed}");
     }
 }
+
+#[test]
+fn bundle_body_does_not_repeat_the_summary_paragraph() {
+    let mut section = reference_section();
+    section.symbols[0].body_markdown = Some("A counter.\n\nIt counts up.".into());
+    let bundle = bundle_of_surface(&section, "counting");
+    let counter = bundle["symbols"].as_array().unwrap().iter().find(|s| s["id"] == "counter.Counter").unwrap();
+    assert_eq!(counter["summary"], "A counter.");
+    assert_eq!(counter["body"], "It counts up.");
+
+    section.symbols[0].body_markdown = Some("A counter.".into());
+    let bundle = bundle_of_surface(&section, "counting");
+    let counter = bundle["symbols"].as_array().unwrap().iter().find(|s| s["id"] == "counter.Counter").unwrap();
+    assert_eq!(counter["body"], "", "a body that is only the summary leaves no body");
+}

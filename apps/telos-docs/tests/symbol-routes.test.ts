@@ -12,3 +12,8 @@ test("AT-UI-7: both symbol routes are thin adapters over SymbolPage", () => {
     assert.ok(source.split("\n").length < 50, `${name} is not a thin adapter`);
   }
 });
+
+test("a member row never wraps its signature in an anchor (signatures carry their own links)", () => {
+  const list = readFileSync(new URL("../src/components/docs/member-list.tsx", import.meta.url), "utf8");
+  assert.ok(!/<a [^>]*>\s*<ApiSignature/.test(list), "ApiSignature is nested in an <a>");
+});

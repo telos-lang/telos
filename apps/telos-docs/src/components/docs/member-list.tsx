@@ -14,9 +14,11 @@ export function MemberList({ id, title, members }: { id: string; title: string; 
         {members.map((member) => (
           <li key={member.anchor} id={member.anchor} className="group py-4">
             <div className="flex flex-wrap items-center gap-2">
-              <a href={`#${member.anchor}`} className="min-w-0 flex-1" aria-label={`Link to ${member.name}`}>
+              {/* The signature carries its own type links, and an anchor may not contain one; the permalink is a sibling. */}
+              <div className="min-w-0 flex-1">
                 <ApiSignature signature={member.signature} />
-              </a>
+              </div>
+              <a href={`#${member.anchor}`} className="text-muted-foreground opacity-0 hover:text-foreground focus:opacity-100 group-hover:opacity-100" aria-label={`Link to ${member.name}`}>#</a>
               {member.deprecated && <Badge variant="warning">deprecated</Badge>}
             </div>
             {member.deprecated && <p className="mt-2 text-sm text-amber-700 dark:text-amber-300">Deprecated: {member.deprecated}</p>}
