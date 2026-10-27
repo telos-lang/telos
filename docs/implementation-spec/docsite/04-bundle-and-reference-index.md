@@ -104,6 +104,14 @@ The class-side qualifier `Self.` is not in the bundle; it is added by the render
 ([03](03-signature-presentation.md) §7). The bundle supplies `dispatchSide` on members and
 the page context supplies the rest.
 
+> **Implementation status (2026-10-27).** The shipped span is the flat shape
+> `{kind, text, group?, target?, ref?}`, not the `tok/gs/ge/br` union above. Layout structure is kept
+> as three extra kinds: `groupStart` (with `group`, the role in `wrap.ts` spelling), `groupEnd`, and
+> `break` (`text` is the flat form), so the renderer wraps with `wrap.ts` at its measured width.
+> Consumers that only join `text` still read a correct flat signature. The union remains the
+> target if a second renderer needs it. Members also carry `mutability` and `typeProvenance`
+> (stored fields), which the renderer reads and never infers.
+
 ## 5. Symbols and members in the bundle
 
 ```ts
@@ -217,6 +225,12 @@ const graphSchema = z.object({
   dominate the payload, the projection can write it as a sibling file
   (`graph.json`) referenced by the bundle; the threshold and the file layout are decided in
   task E1 so the client can lazy-load the graph chunk with the route.
+
+> **Implementation status (2026-10-27).** The graph is a section of the bundle; no `graph.json`
+> sibling is written. Measured on the Universe: bundle 7.9 MB (337 KB gzip), `graph` 214 KB (2.7%),
+> 377 nodes, 1035 edges. `lattice` is published for classes, traits and data (`inside`) and for
+> the `Any` (`top`), `Never` (`bottom`) and `Dynamic` (`outside`) foundation nodes; aliases and
+> metaclasses carry none. Metaclass symbols are bundle symbols with kind `metaclass` and id `X:class`.
 
 ## 8. Cross-package behaviour (closes D9)
 

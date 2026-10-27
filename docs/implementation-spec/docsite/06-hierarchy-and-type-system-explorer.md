@@ -135,6 +135,12 @@ compiler decides `Subtypes` for nominal declarations (class inheritance contribu
 subtyping; conformance does not give a proper-type edge in this graph) is specified with the
 compiler task D3; OQ-4 records that default.
 
+> **Implementation status (2026-10-27).** `Subtypes` is emitted over published classes, traits and
+> data: class inheritance is a cover, conformance is not an edge, parentless nodes sit under `Any`,
+> leaves sit over `Never`, `Dynamic` has no edge (OQ-4 default, awaiting the type-system owner's
+> confirmation that data and traits sit directly under `Any`). Type aliases get no edge: an alias
+> adds no lattice element.
+
 ## 7. Node cards and progressive detail
 
 Same card width for almost all nodes so ELK yields clean columns. Cards are compact and
@@ -242,6 +248,14 @@ changes.
 - **Graph chunk loading.** For large packages the graph data is a sibling file
   (`graph.json`) fetched by the route ([04](04-bundle-and-reference-index.md) §7), so the
   symbol pages never pay for it.
+
+> **Implementation status (2026-10-27).** Shipped without React Flow, ELK or a worker (OQ-8: the
+> packages could not be installed here). The explorer is `lib/graph.ts` (modes, relation kinds,
+> neighbourhoods), `lib/graph-layout.ts` (deterministic layered layout, 0.4 to 2.9 ms on the real
+> graphs, so no worker or cache) and `components/docs/type-system.tsx` (SVG, pan and zoom, search,
+> inspector, arrow-key navigation). It is a lazy chunk, so the entry bundle has no graph code.
+> There is no minimap or edge routing around nodes. An unfocused graph over 60 nodes focuses its
+> busiest non-foundation node, because the full object graph is ~18,000 px wide.
 
 ## 12. No-JavaScript and fallback
 

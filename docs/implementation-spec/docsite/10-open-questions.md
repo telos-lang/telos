@@ -20,3 +20,11 @@ blocks starting Slice A.
 | OQ-12 | Threshold values: variant elision count (default 8), local-hierarchy child cap (12), worker layout node threshold (150), tree virtualisation threshold. | Defaults as stated; the last two are set from measurements on the Universe bundle, not guessed. | C4, E3 |
 | OQ-13 | Should `Dynamic` appear in the explorer at all? | Yes, as a separate `outside` node with a legend entry, so the gradual boundary is visible but never mistaken for a lattice element. | D3, E4 |
 | OQ-14 | `:class` suffix for metaclass doc ids; `<project>::<dotted>` for cross-package ids. | As in 04 §2; task A8 checks the lexer keyword set so `class` cannot be a declaration name. | A8 |
+
+## Status notes (2026-10-27)
+
+- **OQ-4:** implemented as the default (see 06 §6.1 status). Owner confirmation still wanted.
+- **OQ-8:** still in force. Hover cards and the explorer were built by hand, so no new dependency was added. Installing in this worktree is impossible while its `node_modules` links to the main checkout.
+- **OQ-9:** static HTML site does not adopt the new shell; the two-lane hierarchy is plain `<ol>` markup and works without script.
+- **OQ-10:** still no DOM test runner; rendered acceptance checks were made by hand in the in-app browser and are recorded in `CHECKPOINT.md`.
+- **OQ-13:** implemented: `Dynamic` is a separate dashed node flagged `outside`, with an inspector note.
