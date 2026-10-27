@@ -10,6 +10,7 @@ intrinsic type data LabeledTypePack
 intrinsic type data CompleteTypePack
 
 export CompleteTypePack
+export Tuple
 
 impl TypePack {
   intrinsic type Map<F: Type -> Type>: TypePack

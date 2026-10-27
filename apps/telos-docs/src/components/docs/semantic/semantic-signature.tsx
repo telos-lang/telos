@@ -37,10 +37,12 @@ const linkClass = "underline decoration-dotted underline-offset-4 hover:decorati
 export function SemanticToken({ span }: { span: Span }) {
   const basePath = useContext(ApiBasePathContext);
   const references = useContext(ReferencesContext);
-  const classes = cn(spanClass[span.kind], span.target && linkClass);
+  const classes = cn(spanClass[span.kind], (span.target || span.anchor) && linkClass);
   const reference = span.ref ? references.get(span.ref) : undefined;
   const atom = (extra: object = {}) =>
-    span.target && basePath !== null ? (
+    span.anchor ? (
+      <a href={`#${span.anchor}`} className={classes} {...extra}>{span.text}</a>
+    ) : span.target && basePath !== null ? (
       // Package routes link inside their own package; the target was validated against this bundle.
       <a href={`${basePath}/api/${encodeURIComponent(span.target)}`} className={classes} {...extra}>
         {span.text}

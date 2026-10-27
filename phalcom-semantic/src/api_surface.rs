@@ -8,10 +8,11 @@
 
 use std::collections::BTreeMap;
 
+use phalcom_common::modifier::ImplementationKind;
 use phalcom_compiler_artifact::presentation::{
-    DocumentationRetentionV1, PortableApiDeclarationShapeV1, PortableApiFoundationV1, PortableApiGroupRoleV1, PortableApiReferenceKindV1, PortableApiReferenceV1,
-    PortableApiRelationship, PortableApiRelationshipKind, PortableApiSignature, PortableApiSignatureShapeV1, PortableApiSuperclassOriginV1, PortableApiSymbol,
-    PortableApiSymbolKind, PortableApiTargetV1, PortableApiTokenRoleV1, PortableApiVisibility,
+    DocumentationRetentionV1, PortableApiDeclarationShapeV1, PortableApiFoundationV1, PortableApiGroupRoleV1, PortableApiReferenceKindV1,
+    PortableApiReferenceV1, PortableApiRelationship, PortableApiRelationshipKind, PortableApiSignature, PortableApiSignatureShapeV1,
+    PortableApiSuperclassOriginV1, PortableApiSymbol, PortableApiSymbolKind, PortableApiTargetV1, PortableApiTokenRoleV1, PortableApiVisibility,
 };
 use phalcom_modules::ModuleId;
 
@@ -26,8 +27,8 @@ use crate::presentation::type_presenter::{
     format_qualified_declaration,
 };
 use crate::snapshot::SemanticSnapshot;
-use crate::types::store::TypeData;
 use crate::types::parameter::{GenericConstraint, GenericSignature, TypeTerm};
+use crate::types::store::TypeData;
 
 /// Product of projecting semantic authority into portable API data.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -128,12 +129,31 @@ fn declaration_header(
 
     let mut sink = ElementSink::new();
     sink.group(PortableApiGroupRoleV1::Declaration, |sink| {
+        let (implementation, is_primitive) = declaration_modifiers(snapshot, decl);
+        if !implementation.is_phalcom() {
+            sink.push_keyword(implementation.as_str());
+            sink.push_space();
+        }
+        if is_primitive {
+            sink.push_keyword("primitive");
+            sink.push_space();
+        }
         sink.push_keyword(keyword);
         sink.push_space();
         sink.push_token(PortableApiTokenRoleV1::Declaration, decl.name.clone(), Some(self_ref));
         let mut presenter = SemanticTypePresenter::new(&snapshot.store, snapshot, scope, refs, report);
         if let Some(generics) = generics {
             presenter.generic_parameters(generics, sink);
+        }
+        if let Some(alias) = snapshot.type_aliases.get(decl) {
+            sink.push_space();
+            sink.push_operator("=");
+            sink.push_space();
+            if let Some((source, annotation, binders)) = source_type_alias(snapshot, decl) {
+                members::source_type_signature(sink, &source, &annotation, &binders);
+            } else {
+                presenter.type_id(alias.form, sink);
+            }
         }
         if let Some((name, index)) = super_ref {
             sink.push_space();
@@ -149,6 +169,40 @@ fn declaration_header(
         }
     });
     sink.into_boxed_slice()
+}
+
+/// The source implementation modifier is presentation data: semantic shape detection alone
+/// cannot distinguish `native data` and `intrinsic data` from their ordinary counterparts.
+fn declaration_modifiers(snapshot: &SemanticSnapshot, decl: &DeclarationId) -> (ImplementationKind, bool) {
+    snapshot
+        .sources
+        .get(&decl.module)
+        .and_then(|unit| {
+            unit.program.statements.iter().find_map(|statement| match statement {
+                phalcom_ast::ast::Statement::Class(definition) if definition.name == decl.name.as_ref() => {
+                    Some((definition.implementation, definition.is_primitive))
+                }
+                phalcom_ast::ast::Statement::Data(definition) if definition.name == decl.name.as_ref() => Some((definition.implementation, false)),
+                phalcom_ast::ast::Statement::TypeDefinition(definition) if definition.name == decl.name.as_ref() => Some((definition.implementation, false)),
+                #[allow(deprecated)]
+                phalcom_ast::ast::Statement::TypeAlias(definition) if definition.name == decl.name.as_ref() => Some((definition.implementation, false)),
+                _ => None,
+            })
+        })
+        .unwrap_or((ImplementationKind::Phalcom, false))
+}
+
+fn source_type_alias(snapshot: &SemanticSnapshot, decl: &DeclarationId) -> Option<(String, phalcom_ast::ast::TypeAnnotation, Vec<String>)> {
+    let unit = snapshot.sources.get(&decl.module)?;
+    let definition = unit.program.statements.iter().find_map(|statement| match statement {
+        phalcom_ast::ast::Statement::TypeDefinition(definition) if definition.name == decl.name.as_ref() => Some(definition),
+        #[allow(deprecated)]
+        phalcom_ast::ast::Statement::TypeAlias(definition) if definition.name == decl.name.as_ref() => Some(definition),
+        _ => None,
+    })?;
+    let annotation = definition.type_form_body()?.clone();
+    let binders = definition.generic_parameters().iter().map(|parameter| parameter.name.clone()).collect();
+    Some((unit.text.to_string(), annotation, binders))
 }
 
 /// Projects module and declaration symbols from a compiler semantic snapshot.
@@ -177,7 +231,11 @@ pub fn build_api_surface(
         if module_doc.is_some() || !module_id_str.is_empty() {
             total_eligible += 1;
             symbols.push(PortableApiSymbol {
-                id: if module_id_str.is_empty() { "root".into() } else { module_id_str.clone().into() },
+                id: if module_id_str.is_empty() {
+                    "root".into()
+                } else {
+                    module_id_str.clone().into()
+                },
                 module: module_boxed.clone(),
                 name: module_path.last().cloned().unwrap_or_else(|| "root".into()).into(),
                 kind: PortableApiSymbolKind::Module,
@@ -237,7 +295,13 @@ pub fn build_api_surface(
                         kind: PortableApiRelationshipKind::Refines,
                     });
                 }
-                (PortableApiSymbolKind::Trait, PortableApiDeclarationShapeV1::Trait { refines: refines.into_boxed_slice() }, "trait")
+                (
+                    PortableApiSymbolKind::Trait,
+                    PortableApiDeclarationShapeV1::Trait {
+                        refines: refines.into_boxed_slice(),
+                    },
+                    "trait",
+                )
             } else if snapshot.type_aliases.get(decl_id).is_some() {
                 (PortableApiSymbolKind::TypeAlias, PortableApiDeclarationShapeV1::TypeAlias, "type")
             } else if snapshot.enum_semantics.enum_info(decl_id).is_some() {
@@ -328,11 +392,16 @@ pub fn build_api_surface(
             projector.trait_requirements();
             projector.surface_members();
             projector.implements();
+            projector.append_data_shape_to_declaration(&sig_id);
             relationships.extend(projector.relationships);
             let members = projector.members;
 
             if kind == PortableApiSymbolKind::Class && metaclass::has_class_object(decl_id, hierarchy_superclass) {
-                let visibility = if exported { PortableApiVisibility::Public } else { PortableApiVisibility::Internal };
+                let visibility = if exported {
+                    PortableApiVisibility::Public
+                } else {
+                    PortableApiVisibility::Internal
+                };
                 let projection = metaclass::metaclass_projection(snapshot, &mut refs, decl_id, hierarchy_superclass, &symbol_id, &module_boxed, visibility);
                 relationships.extend(projection.relationships);
                 signatures.insert(projection.signature.id.to_string(), projection.signature);
@@ -345,7 +414,11 @@ pub fn build_api_surface(
                 name: decl_name.into(),
                 kind,
                 shape,
-                visibility: if exported { PortableApiVisibility::Public } else { PortableApiVisibility::Internal },
+                visibility: if exported {
+                    PortableApiVisibility::Public
+                } else {
+                    PortableApiVisibility::Internal
+                },
                 documented: decl_doc.is_some(),
                 signature_id: Some(sig_id),
                 summary: decl_doc.and_then(|d| d.summary.clone()),
@@ -357,7 +430,11 @@ pub fn build_api_surface(
 
     if !lattice.is_empty() {
         // The bundle draws these as lattice nodes; `Dynamic` is interned so it can be shown as `outside`.
-        for (foundation, name) in [(PortableApiFoundationV1::Any, "Any"), (PortableApiFoundationV1::Never, "Never"), (PortableApiFoundationV1::Dynamic, "Dynamic")] {
+        for (foundation, name) in [
+            (PortableApiFoundationV1::Any, "Any"),
+            (PortableApiFoundationV1::Never, "Never"),
+            (PortableApiFoundationV1::Dynamic, "Dynamic"),
+        ] {
             refs.intern(PortableApiReferenceV1 {
                 display_name: name.into(),
                 qualified_name: name.into(),
@@ -404,12 +481,20 @@ fn lattice_edges(nodes: &[(PortableApiTargetV1, Option<PortableApiTargetV1>)]) -
             }
             _ => any.clone(),
         };
-        edges.push(PortableApiRelationship { source: node.clone(), target, kind: PortableApiRelationshipKind::Subtypes });
+        edges.push(PortableApiRelationship {
+            source: node.clone(),
+            target,
+            kind: PortableApiRelationshipKind::Subtypes,
+        });
     }
     if !nodes.is_empty() {
         for (node, _) in nodes {
             if !has_subtype.contains(node) {
-                edges.push(PortableApiRelationship { source: never.clone(), target: node.clone(), kind: PortableApiRelationshipKind::Subtypes });
+                edges.push(PortableApiRelationship {
+                    source: never.clone(),
+                    target: node.clone(),
+                    kind: PortableApiRelationshipKind::Subtypes,
+                });
             }
         }
     }
@@ -423,9 +508,8 @@ fn lattice_edges(nodes: &[(PortableApiTargetV1, Option<PortableApiTargetV1>)]) -
 /// the only place that still tells them apart.
 fn superclass_clause_written(snapshot: &SemanticSnapshot, decl_id: &DeclarationId) -> bool {
     snapshot.sources.get(&decl_id.module).is_some_and(|unit| {
-        unit.program
-            .statements
-            .iter()
-            .any(|statement| matches!(statement, phalcom_ast::ast::Statement::Class(class) if class.name == decl_id.name.as_ref() && class.superclass.is_some()))
+        unit.program.statements.iter().any(
+            |statement| matches!(statement, phalcom_ast::ast::Statement::Class(class) if class.name == decl_id.name.as_ref() && class.superclass.is_some()),
+        )
     })
 }

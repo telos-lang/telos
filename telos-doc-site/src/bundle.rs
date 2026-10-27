@@ -11,8 +11,8 @@
 
 use crate::doc_id::DocIds;
 use crate::error::SiteError;
-use crate::indexes::{Indexes, derive_indexes};
 use crate::generate::SiteInput;
+use crate::indexes::{Indexes, derive_indexes};
 use crate::label::{OwnerKind, reference_label};
 use crate::links::{LinkContext, LinkIndex, Resolution};
 use crate::markdown::link_semantic_references;
@@ -20,9 +20,10 @@ use crate::model::{Entry, PageModel, SiteModel};
 use crate::page::strip_summary;
 use crate::placement::{MemberGroup, PageKey, Section};
 use phalcom_compiler_artifact::presentation::{
-    PortableApiFoundationV1, PortableApiGroupRoleV1, PortableApiDeclarationShapeV1, PortableApiMember, PortableApiMemberKindV1, PortableApiMutabilityV1, PortableApiTypeProvenanceV1, PortableApiReferenceKindV1, PortableApiReferenceV1, PortableApiRelationshipKind, PortableApiSignature,
-    PortableApiSignatureElementV1, PortableApiSymbol, PortableApiSymbolKind, PortableApiTargetV1, PortableApiTokenRoleV1, PresentationSectionV1, PortableDocDirectiveV1,
-    PortableDocMemberSideV1, PortableDocReferenceV1, PortableDocumentationOwnerV1, PortableDocumentationRecordV1,
+    PortableApiDeclarationShapeV1, PortableApiFoundationV1, PortableApiGroupRoleV1, PortableApiMember, PortableApiMemberKindV1, PortableApiMutabilityV1,
+    PortableApiReferenceKindV1, PortableApiReferenceV1, PortableApiRelationshipKind, PortableApiSignature, PortableApiSignatureElementV1, PortableApiSymbol,
+    PortableApiSymbolKind, PortableApiTargetV1, PortableApiTokenRoleV1, PortableApiTypeProvenanceV1, PortableDocDirectiveV1, PortableDocMemberSideV1,
+    PortableDocReferenceV1, PortableDocumentationOwnerV1, PortableDocumentationRecordV1, PresentationSectionV1,
 };
 use phalcom_type_meta::identity::StableDispatchSide;
 use serde_json::{Map, Value, json};
@@ -90,6 +91,64 @@ impl Resolver<'_> {
     }
 }
 
+#[derive(Default)]
+struct ProjectedDirectives {
+    params: Vec<Value>,
+    type_params: Vec<Value>,
+    returns: Option<String>,
+    raises: Vec<Value>,
+    see_also: Vec<Value>,
+}
+
+fn project_directives(record: Option<&PortableDocumentationRecordV1>, resolver: &Resolver<'_>) -> ProjectedDirectives {
+    let mut projected = ProjectedDirectives::default();
+    let Some(record) = record else { return projected };
+    for directive in &record.directives {
+        match directive {
+            PortableDocDirectiveV1::Param { authored_name, description } => {
+                projected.params.push(json!({
+                    "name": authored_name,
+                    "description": resolver.markdown(description),
+                }));
+            }
+            PortableDocDirectiveV1::Returns { description } => projected.returns = Some(resolver.markdown(description)),
+            PortableDocDirectiveV1::Raises { target, description } => {
+                projected.raises.push(json!({
+                    "reference": resolver.reference(target),
+                    "description": resolver.markdown(description),
+                }));
+            }
+            PortableDocDirectiveV1::TypeParam { authored_name, description } => {
+                projected.type_params.push(json!({
+                    "name": authored_name,
+                    "description": resolver.markdown(description),
+                }));
+            }
+            PortableDocDirectiveV1::See { targets } => {
+                projected.see_also.extend(targets.iter().map(|target| resolver.reference(target)));
+            }
+        }
+    }
+    projected
+}
+
+fn project_record_directives(record: Option<&PortableDocumentationRecordV1>, index: &LinkIndex) -> ProjectedDirectives {
+    let Some(record) = record else { return ProjectedDirectives::default() };
+    let context = LinkContext::of(&record.owner);
+    project_directives(Some(record), &Resolver { index, context: &context })
+}
+
+fn target_for_documentation_owner(owner: &PortableDocumentationOwnerV1) -> Option<PortableApiTargetV1> {
+    match owner {
+        PortableDocumentationOwnerV1::Declaration(declaration) => Some(PortableApiTargetV1::Declaration(declaration.clone())),
+        PortableDocumentationOwnerV1::Callable(callable) => Some(PortableApiTargetV1::Callable(callable.clone())),
+        PortableDocumentationOwnerV1::DataComponent(component) => Some(PortableApiTargetV1::DataComponent(component.clone())),
+        PortableDocumentationOwnerV1::Variant(variant) => Some(PortableApiTargetV1::Variant(variant.clone())),
+        PortableDocumentationOwnerV1::VariantField(field) => Some(PortableApiTargetV1::VariantField(field.clone())),
+        _ => None,
+    }
+}
+
 fn summary_of(record: Option<&PortableDocumentationRecordV1>) -> String {
     record.and_then(|record| record.summary.as_deref()).unwrap_or_default().to_owned()
 }
@@ -148,17 +207,7 @@ fn member(entry: &Entry<'_>, group: MemberGroup, declaration: &str, resolver: &R
     let anchor = entry.placement.anchor.as_deref()?;
     let (group_name, kind, side) = classify(entry, group);
     let name = short_name(&entry.label, declaration);
-    let mut params = Vec::new();
-    let mut returns = None;
-    for directive in &entry.record.directives {
-        match directive {
-            PortableDocDirectiveV1::Param { authored_name, description } => {
-                params.push(json!({ "name": authored_name, "description": description }));
-            }
-            PortableDocDirectiveV1::Returns { description } => returns = Some(description.to_string()),
-            PortableDocDirectiveV1::TypeParam { .. } | PortableDocDirectiveV1::Raises { .. } | PortableDocDirectiveV1::See { .. } => {}
-        }
-    }
+    let directives = project_directives(Some(entry.record), resolver);
     let mut value = Map::new();
     value.insert("anchor".into(), json!(anchor));
     value.insert("group".into(), json!(group_name));
@@ -170,8 +219,11 @@ fn member(entry: &Entry<'_>, group: MemberGroup, declaration: &str, resolver: &R
     value.insert("signature".into(), identifier(&name));
     value.insert("summary".into(), json!(summary_of(Some(entry.record))));
     value.insert("body".into(), json!(body_of(Some(entry.record), resolver)));
-    value.insert("params".into(), Value::Array(params));
-    if let Some(returns) = returns {
+    value.insert("params".into(), json!(directives.params));
+    value.insert("typeParamDocs".into(), json!(directives.type_params));
+    value.insert("raises".into(), json!(directives.raises));
+    value.insert("seeAlso".into(), json!(directives.see_also));
+    if let Some(returns) = directives.returns {
         value.insert("returns".into(), json!(returns));
     }
     Some(Value::Object(value))
@@ -187,14 +239,14 @@ fn symbol(module: &[String], path: &[String], page: &PageModel<'_>, index: &Link
     let context = header.map_or(&default_context, |entry| &entry.context);
     let resolver = Resolver { index, context };
     let record = header.map(|entry| entry.record);
+    let directives = project_directives(record, &resolver);
     let mut type_params = Vec::new();
-    let mut see_also = Vec::new();
     let mut examples = Vec::new();
     if let Some(record) = record {
         for directive in &record.directives {
             match directive {
                 PortableDocDirectiveV1::TypeParam { authored_name, .. } => type_params.push(authored_name.to_string()),
-                PortableDocDirectiveV1::See { targets } => see_also.extend(targets.iter().map(|target| resolver.reference(target))),
+                PortableDocDirectiveV1::See { .. } => {}
                 PortableDocDirectiveV1::Param { .. } | PortableDocDirectiveV1::Returns { .. } | PortableDocDirectiveV1::Raises { .. } => {}
             }
         }
@@ -216,7 +268,7 @@ fn symbol(module: &[String], path: &[String], page: &PageModel<'_>, index: &Link
             Section::Header | Section::Binding | Section::Implementation => None,
         })
         .collect();
-    json!({
+    let mut projected = json!({
         "id": id,
         "module": module,
         "name": path.join("."),
@@ -225,10 +277,17 @@ fn symbol(module: &[String], path: &[String], page: &PageModel<'_>, index: &Link
         "signature": identifier(&path.join(".")),
         "summary": summary_of(record),
         "body": body_of(record, &resolver),
+        "params": directives.params,
+        "typeParamDocs": directives.type_params,
+        "raises": directives.raises,
         "members": members,
         "examples": examples,
-        "seeAlso": see_also,
-    })
+        "seeAlso": directives.see_also,
+    });
+    if let Some(returns) = directives.returns {
+        projected["returns"] = json!(returns);
+    }
+    projected
 }
 
 fn binding_symbol(entry: &Entry<'_>, module: &[String], index: &LinkIndex) -> Option<Value> {
@@ -250,6 +309,8 @@ fn binding_symbol(entry: &Entry<'_>, module: &[String], index: &LinkIndex) -> Op
         "signature": identifier(&name),
         "summary": summary_of(Some(entry.record)),
         "body": body_of(Some(entry.record), &resolver),
+        "params": [],
+        "raises": [],
         "members": [],
         "examples": entry.record.examples.iter().map(|example| json!({ "code": example.source })).collect::<Vec<_>>(),
         "seeAlso": [],
@@ -283,7 +344,11 @@ fn target_symbol_id(target: &PortableApiTargetV1) -> Option<String> {
                 (false, true) => module,
                 (false, false) => format!("{module}.{path}"),
             };
-            Some(if matches!(target, PortableApiTargetV1::Metaclass(_)) { format!("{id}:class") } else { id })
+            Some(if matches!(target, PortableApiTargetV1::Metaclass(_)) {
+                format!("{id}:class")
+            } else {
+                id
+            })
         }
         _ => None,
     }
@@ -291,7 +356,13 @@ fn target_symbol_id(target: &PortableApiTargetV1) -> Option<String> {
 
 /// Flattens an element stream to spans. Groups and breaks stay as `groupStart`, `groupEnd` and
 /// `break` spans so the renderer can wrap; a `break` reads as its flat text. A reference becomes a link only when the bundle publishes its target.
-fn format_api_elements(elements: &[PortableApiSignatureElementV1], references: &[PortableApiReferenceV1], resolvable: &BTreeSet<&str>, ids: &DocIds) -> Value {
+fn format_api_elements(
+    elements: &[PortableApiSignatureElementV1],
+    references: &[PortableApiReferenceV1],
+    resolvable: &BTreeSet<&str>,
+    ids: &DocIds,
+    owner_id: Option<&str>,
+) -> Value {
     Value::Array(
         elements
             .iter()
@@ -307,8 +378,13 @@ fn format_api_elements(elements: &[PortableApiSignatureElementV1], references: &
                     // `ref` addresses the `referenceIndex` entry; every reference has one.
                     if let Some(id) = referenced.and_then(|reference| ids.of(&reference.target)) {
                         map.insert("ref".into(), json!(id));
+                        if let Some(anchor) = owner_id.and_then(|owner| id.strip_prefix(&format!("{owner}#"))) {
+                            map.insert("anchor".into(), json!(anchor));
+                        }
                     }
-                    let target = referenced.and_then(|reference| target_symbol_id(&reference.target)).filter(|id| resolvable.contains(id.as_str()));
+                    let target = referenced
+                        .and_then(|reference| target_symbol_id(&reference.target))
+                        .filter(|id| resolvable.contains(id.as_str()));
                     if let Some(target) = target {
                         map.insert("target".into(), json!(target));
                     }
@@ -369,7 +445,9 @@ fn reference_kind_name(kind: PortableApiReferenceKindV1) -> &'static str {
 /// The defining package of a reference target, when it names a declaration-owned entity.
 fn defining_project(target: &PortableApiTargetV1) -> Option<&phalcom_type_meta::identity::StableProjectRef> {
     match target {
-        PortableApiTargetV1::Declaration(d) | PortableApiTargetV1::Metaclass(d) | PortableApiTargetV1::AssociatedType { owner: d, .. } => Some(&d.module.project),
+        PortableApiTargetV1::Declaration(d) | PortableApiTargetV1::Metaclass(d) | PortableApiTargetV1::AssociatedType { owner: d, .. } => {
+            Some(&d.module.project)
+        }
         _ => None,
     }
 }
@@ -545,8 +623,15 @@ fn relationship_kind_name(kind: PortableApiRelationshipKind) -> Option<&'static 
 }
 
 /// One member of a symbol page, owned by `owner` (the id its doc id is built from).
-fn member_value(owner: &str, m: &PortableApiMember, spans: &dyn Fn(Option<&str>, &str) -> Value) -> Value {
+fn member_value(
+    owner: &str,
+    m: &PortableApiMember,
+    spans: &dyn Fn(Option<&str>, &str, &str) -> Value,
+    documentation: Option<&PortableDocumentationRecordV1>,
+    doc_index: &LinkIndex,
+) -> Value {
     let (group, kind) = member_group_and_kind_api(m.kind);
+    let directives = project_record_directives(documentation, doc_index);
     let mut m_obj = Map::new();
     m_obj.insert("id".into(), json!(format!("{owner}#{}", m.anchor)));
     m_obj.insert("anchor".into(), json!(m.anchor.as_ref()));
@@ -556,7 +641,7 @@ fn member_value(owner: &str, m: &PortableApiMember, spans: &dyn Fn(Option<&str>,
         m_obj.insert("side".into(), json!(if side == PortableDocMemberSideV1::Class { "class" } else { "instance" }));
     }
     m_obj.insert("name".into(), json!(m.name.as_ref()));
-    m_obj.insert("signature".into(), spans(m.signature_id.as_deref(), &m.name));
+    m_obj.insert("signature".into(), spans(m.signature_id.as_deref(), &m.name, owner));
     m_obj.insert("summary".into(), json!(m.summary.as_deref().unwrap_or_default()));
     m_obj.insert("body".into(), json!(body_without_summary(m.body_markdown.as_deref(), m.summary.as_deref())));
     if let Some(deprecated) = &m.deprecated {
@@ -580,7 +665,13 @@ fn member_value(owner: &str, m: &PortableApiMember, spans: &dyn Fn(Option<&str>,
             }),
         );
     }
-    m_obj.insert("params".into(), json!([]));
+    m_obj.insert("params".into(), json!(directives.params));
+    m_obj.insert("typeParamDocs".into(), json!(directives.type_params));
+    m_obj.insert("raises".into(), json!(directives.raises));
+    m_obj.insert("seeAlso".into(), json!(directives.see_also));
+    if let Some(returns) = directives.returns {
+        m_obj.insert("returns".into(), json!(returns));
+    }
     Value::Object(m_obj)
 }
 
@@ -605,13 +696,28 @@ fn member_counts(is_trait: bool, members: &[&PortableApiMember]) -> Map<String, 
 
 /// The explorer graph (spec 04 §7): the finite declared-and-foundational universe with the edges
 /// between its nodes. `lattice` is what the compiler published; the renderer never decides it.
-fn graph(input: &SiteInput<'_>, ids: &DocIds, resolvable: &BTreeSet<&str>, derived: &Indexes, counts: &BTreeMap<String, Map<String, Value>>, edges: &[Value]) -> Value {
+fn graph(
+    input: &SiteInput<'_>,
+    ids: &DocIds,
+    resolvable: &BTreeSet<&str>,
+    derived: &Indexes,
+    counts: &BTreeMap<String, Map<String, Value>>,
+    edges: &[Value],
+) -> Value {
     let section = &input.section;
     let mut nodes: BTreeMap<String, Value> = BTreeMap::new();
     for symbol in section.symbols.iter().filter(|s| resolvable.contains(s.id.as_ref())) {
         let (kind, lattice, headline) = match (symbol.kind, &symbol.shape) {
-            (PortableApiSymbolKind::Class, _) => ("class", Some("inside"), derived.superclass.get(symbol.id.as_ref()).map(|id| format!("is {}", short_id(id)))),
-            (PortableApiSymbolKind::Metaclass, _) => ("metaclass", None, derived.superclass.get(symbol.id.as_ref()).map(|id| format!("is {}", short_id(id)))),
+            (PortableApiSymbolKind::Class, _) => (
+                "class",
+                Some("inside"),
+                derived.superclass.get(symbol.id.as_ref()).map(|id| format!("is {}", short_id(id))),
+            ),
+            (PortableApiSymbolKind::Metaclass, _) => (
+                "metaclass",
+                None,
+                derived.superclass.get(symbol.id.as_ref()).map(|id| format!("is {}", short_id(id))),
+            ),
             (PortableApiSymbolKind::Trait, _) => ("trait", Some("inside"), Some("trait".to_owned())),
             (PortableApiSymbolKind::Data, PortableApiDeclarationShapeV1::DataSum) => ("data", Some("inside"), Some("data · sum".to_owned())),
             (PortableApiSymbolKind::Data, _) => ("data", Some("inside"), Some("data · product".to_owned())),
@@ -643,7 +749,9 @@ fn graph(input: &SiteInput<'_>, ids: &DocIds, resolvable: &BTreeSet<&str>, deriv
             (PortableApiFoundationV1::Never, "Never", "bottom"),
             (PortableApiFoundationV1::Dynamic, "Dynamic", "outside"),
         ] {
-            let Some(id) = ids.of(&PortableApiTargetV1::Foundation(foundation)) else { continue };
+            let Some(id) = ids.of(&PortableApiTargetV1::Foundation(foundation)) else {
+                continue;
+            };
             nodes.insert(
                 id.clone(),
                 json!({ "id": id, "kind": "foundation", "displayName": name, "qualifiedName": name, "module": [], "package": "builtin", "lattice": lattice }),
@@ -677,8 +785,17 @@ fn generate_bundle_from_api_surface(input: &SiteInput<'_>) -> Result<Bundle, Sit
         _ => None,
     });
     let ids = DocIds::new(local_project, &section.symbols);
-    let spans = |signature_id: Option<&str>, fallback: &str| match signature_id.and_then(|id| signatures_by_id.get(id)) {
-        Some(sig) => format_api_elements(&sig.elements, &section.references, &resolvable, &ids),
+    let doc_index = LinkIndex::build(section.records.iter().map(|record| &record.owner));
+    let documentation_by_id: BTreeMap<String, &PortableDocumentationRecordV1> = section
+        .records
+        .iter()
+        .filter_map(|record| {
+            let target = target_for_documentation_owner(&record.owner)?;
+            Some((ids.of(&target)?, record))
+        })
+        .collect();
+    let spans = |signature_id: Option<&str>, fallback: &str, owner_id: &str| match signature_id.and_then(|id| signatures_by_id.get(id)) {
+        Some(sig) => format_api_elements(&sig.elements, &section.references, &resolvable, &ids, Some(owner_id)),
         None => identifier(fallback),
     };
 
@@ -696,7 +813,13 @@ fn generate_bundle_from_api_surface(input: &SiteInput<'_>) -> Result<Bundle, Sit
     }
     let compact = |id: &str| {
         let signature = signatures_by_id.get(signature_of.get(id).copied()?)?;
-        Some(format_api_elements(&signature.elements, &section.references, &resolvable, &ids))
+        Some(format_api_elements(
+            &signature.elements,
+            &section.references,
+            &resolvable,
+            &ids,
+            id.split('#').next(),
+        ))
     };
 
     // Only edges between published declarations reach the bundle; member-level edges stay in the
@@ -730,7 +853,11 @@ fn generate_bundle_from_api_surface(input: &SiteInput<'_>) -> Result<Bundle, Sit
 
     let classes: BTreeMap<&str, &PortableApiSymbol> = section.symbols.iter().map(|s| (s.id.as_ref(), s)).collect();
     let mut counts_by_symbol: BTreeMap<String, Map<String, Value>> = BTreeMap::new();
-    let summaries: BTreeMap<&str, &str> = section.symbols.iter().filter_map(|s| s.summary.as_deref().map(|summary| (s.id.as_ref(), summary))).collect();
+    let summaries: BTreeMap<&str, &str> = section
+        .symbols
+        .iter()
+        .filter_map(|s| s.summary.as_deref().map(|summary| (s.id.as_ref(), summary)))
+        .collect();
     let mut modules = Vec::new();
     let mut symbols: BTreeMap<String, Value> = BTreeMap::new();
 
@@ -745,21 +872,38 @@ fn generate_bundle_from_api_surface(input: &SiteInput<'_>) -> Result<Bundle, Sit
             continue;
         }
 
-        let sig_val = spans(sym.signature_id.as_deref(), &sym.name);
+        let sig_val = spans(sym.signature_id.as_deref(), &sym.name, &sym.id);
 
         // A metaclass page lists the instance class's class-side members under their own ids.
         let (member_owner, mut sorted_members): (&str, Vec<&PortableApiMember>) = if sym.kind == PortableApiSymbolKind::Metaclass {
             let instance = sym.id.strip_suffix(":class").unwrap_or(&sym.id);
-            let members = classes.get(instance).map(|class| class.members.iter().filter(|m| m.dispatch_side == Some(PortableDocMemberSideV1::Class)).collect()).unwrap_or_default();
+            let members = classes
+                .get(instance)
+                .map(|class| {
+                    class
+                        .members
+                        .iter()
+                        .filter(|m| m.dispatch_side == Some(PortableDocMemberSideV1::Class))
+                        .collect()
+                })
+                .unwrap_or_default();
             (instance, members)
         } else {
             (sym.id.as_ref(), sym.members.iter().collect())
         };
         sorted_members.sort_by(|a, b| a.anchor.cmp(&b.anchor));
         counts_by_symbol.insert(sym.id.to_string(), member_counts(sym.kind == PortableApiSymbolKind::Trait, &sorted_members));
-        let members_val: Vec<Value> = sorted_members.into_iter().map(|m| member_value(member_owner, m, &spans)).collect();
+        let members_val: Vec<Value> = sorted_members
+            .into_iter()
+            .map(|m| {
+                let documentation = ids.of(&m.id).and_then(|id| documentation_by_id.get(&id).copied());
+                member_value(member_owner, m, &spans, documentation, &doc_index)
+            })
+            .collect();
 
         let id = sym.id.as_ref();
+        let documentation = documentation_by_id.get(id).copied();
+        let directives = project_record_directives(documentation, &doc_index);
         let mut sym_obj = Map::new();
         sym_obj.insert("id".into(), json!(id));
         sym_obj.insert("module".into(), json!(sym.module.iter().map(|s| s.as_ref()).collect::<Vec<&str>>()));
@@ -770,6 +914,13 @@ fn generate_bundle_from_api_surface(input: &SiteInput<'_>) -> Result<Bundle, Sit
         sym_obj.insert("signature".into(), sig_val);
         sym_obj.insert("summary".into(), json!(sym.summary.as_deref().unwrap_or_default()));
         sym_obj.insert("body".into(), json!(body_without_summary(sym.body_markdown.as_deref(), sym.summary.as_deref())));
+        sym_obj.insert("params".into(), json!(directives.params));
+        sym_obj.insert("typeParamDocs".into(), json!(directives.type_params));
+        sym_obj.insert("raises".into(), json!(directives.raises));
+        sym_obj.insert("seeAlso".into(), json!(directives.see_also));
+        if let Some(returns) = directives.returns {
+            sym_obj.insert("returns".into(), json!(returns));
+        }
         if let Some(sc) = derived.superclass.get(id) {
             sym_obj.insert("superclass".into(), json!(sc));
         }
@@ -782,7 +933,6 @@ fn generate_bundle_from_api_surface(input: &SiteInput<'_>) -> Result<Bundle, Sit
         sym_obj.insert("relationships".into(), Value::Array(relationships_by_source.remove(id).unwrap_or_default()));
         sym_obj.insert("members".into(), Value::Array(members_val));
         sym_obj.insert("examples".into(), json!([]));
-        sym_obj.insert("seeAlso".into(), json!([]));
 
         symbols.insert(sym.id.to_string(), Value::Object(sym_obj));
     }

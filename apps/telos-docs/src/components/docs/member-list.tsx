@@ -3,6 +3,7 @@ import type { Member } from "~/schema/api-docs";
 import { elide, fieldNote, needsSelfReceiver, VARIANT_ELISION_THRESHOLD } from "~/lib/sections";
 import { SemanticSignature } from "./semantic/semantic-signature";
 import { DocumentationBody } from "./documentation-body";
+import { DocumentationDirectives } from "./documentation-directives";
 
 /** One group of members, separated by rules rather than cards (spec §14). */
 export function MemberList({ id, title, members, selfReceiver = false }: { id: string; title: string; members: Member[]; selfReceiver?: boolean }) {
@@ -41,17 +42,7 @@ function MemberRow({ member, selfReceiver }: { member: Member; selfReceiver: boo
       {member.deprecated && <p className="mt-2 text-sm text-amber-700 dark:text-amber-300">Deprecated: {member.deprecated}</p>}
       {member.summary && <p className="mt-1.5 text-sm text-muted-foreground">{member.summary}</p>}
       {member.body && <div className="mt-2 text-sm"><DocumentationBody>{member.body}</DocumentationBody></div>}
-      {member.params.length > 0 && (
-        <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
-          {member.params.map((param) => (
-            <div key={param.name} className="contents">
-              <dt className="font-mono text-[13px]">{param.name}</dt>
-              <dd className="text-muted-foreground">{param.description}</dd>
-            </div>
-          ))}
-        </dl>
-      )}
-      {member.returns && <p className="mt-2 text-sm"><span className="font-medium">Returns</span> <span className="text-muted-foreground">{member.returns}</span></p>}
+      <DocumentationDirectives params={member.params} typeParamDocs={member.typeParamDocs} returns={member.returns} raises={member.raises} seeAlso={member.seeAlso} />
     </li>
   );
 }

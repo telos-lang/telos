@@ -24,6 +24,39 @@ const ITERATION_DECLARATIONS: [&str; 16] = [
     "IndexedIterator",
 ];
 
+const COLLECTION_PUBLIC_EXPORTS: [(&str, &str); 30] = [
+    ("array", "Array"),
+    ("bag", "Bag"),
+    ("bijection", "Bijection"),
+    ("buffer", "Buffer"),
+    ("bytes", "Bytes"),
+    ("collection", "Collection"),
+    ("indexed_dict", "IndexedDict"),
+    ("interval", "Interval"),
+    ("list", "List"),
+    ("map", "Map"),
+    ("mutable_bag", "MutableBag"),
+    ("ordered_set", "OrderedSet"),
+    ("pack", "Pack"),
+    ("pack", "PositionalPackView"),
+    ("pack", "LabeledPackView"),
+    ("pack", "PositionalTypePackView"),
+    ("pack", "LabeledTypePackView"),
+    ("pack", "PositionalPack"),
+    ("pack", "LabeledPack"),
+    ("pack", "CompletePack"),
+    ("range", "Range"),
+    ("range_map", "RangeMap"),
+    ("record", "Record"),
+    ("record", "FieldKey"),
+    ("record", "RecordFields"),
+    ("record", "EmptyRecord"),
+    ("set", "Set"),
+    ("slice", "Slice"),
+    ("vector", "Vector"),
+    ("tuple", "Tuple"),
+];
+
 struct CanonicalModule {
     source_path: PathBuf,
     interface: UnlinkedModuleInterface,
@@ -98,6 +131,21 @@ fn universe_canonical_sources_match_catalog_and_have_valid_unlinked_interfaces()
             vec![iteration_path.clone()]
         };
         assert_eq!(owners, expected_owners, "unexpected canonical source owners for `{name}`");
+    }
+    for (module_name, declaration) in COLLECTION_PUBLIC_EXPORTS {
+        let path = ModulePath::from_components(vec![
+            ModuleComponent::from_identifier("collections").unwrap(),
+            ModuleComponent::from_identifier(module_name).unwrap(),
+        ]);
+        let module = modules.get(&path).unwrap_or_else(|| panic!("collection module `{module_name}` is missing"));
+        assert!(
+            module.interface.declarations.contains_key(declaration),
+            "collection declaration `collections.{module_name}.{declaration}` is missing"
+        );
+        assert!(
+            module.interface.exports.contains_key(declaration),
+            "collection declaration `collections.{module_name}.{declaration}` is not exported"
+        );
     }
     assert!(
         !root.join("collections/iterator_laws.ph").exists(),

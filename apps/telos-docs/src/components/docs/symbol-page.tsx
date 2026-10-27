@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { ApiBasePathContext, SemanticSignature, ReferencesContext } from "~/components/docs/semantic/semantic-signature";
 import { DocumentationBody } from "~/components/docs/documentation-body";
+import { DocumentationDirectives } from "~/components/docs/documentation-directives";
 import { MemberList } from "~/components/docs/member-list";
 import { PageToc } from "~/components/docs/page-toc";
 import { SymbolKind } from "~/components/docs/symbol-kind";
@@ -124,6 +125,9 @@ function RefSection({ id, title, ids, links }: { id: string; title: string; ids:
 export function SymbolPage({ symbol, links }: { symbol: ApiSymbol; links: SymbolPageLinks }) {
   const groups = memberSections(symbol);
   const toc = tocEntries(symbol, groups);
+  const inlineDeclarations = (symbol.kind === "data" || symbol.kind === "enum")
+    ? symbol.members.filter((member) => ["variant", "component", "field"].includes(member.kind))
+    : [];
   return (
     <ApiBasePathContext.Provider value={links.basePath}>
       <ReferencesContext.Provider value={links.references}>
@@ -137,12 +141,27 @@ export function SymbolPage({ symbol, links }: { symbol: ApiSymbol; links: Symbol
             {symbol.deprecated && <Badge variant="warning">deprecated</Badge>}
           </div>
           <h1 className="mt-2 font-mono text-3xl font-semibold tracking-tight">{symbol.name}</h1>
-          <div className="mt-3 rounded-lg border bg-muted/50 px-4 py-3"><SemanticSignature signature={symbol.signature} /></div>
+          <div className="mt-3 rounded-lg border bg-muted/50 px-4 py-3">
+            <SemanticSignature signature={symbol.signature} />
+            {inlineDeclarations.length > 0 && (
+              <div className="mt-4 space-y-4">
+                {inlineDeclarations.map((member) => (
+                  <div key={member.anchor} id={member.anchor} className="scroll-mt-6">
+                    <a href={`#${member.anchor}`} className="font-mono text-sm font-medium text-primary hover:underline">{member.name}</a>
+                    {member.summary && <p className="mt-1 text-sm text-muted-foreground">{member.summary}</p>}
+                    {member.body && <div className="mt-1 text-sm"><DocumentationBody>{member.body}</DocumentationBody></div>}
+                    <DocumentationDirectives params={member.params} typeParamDocs={member.typeParamDocs} returns={member.returns} raises={member.raises} seeAlso={member.seeAlso} />
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
           <RelationshipStrip symbol={symbol} links={links} />
           <section id="overview" className="mt-5">
             {symbol.deprecated && <p className="mb-3 text-sm text-amber-700 dark:text-amber-300">Deprecated: {symbol.deprecated}</p>}
             {symbol.summary ? <p className="text-base">{symbol.summary}</p> : !symbol.body && <p className="text-sm text-muted-foreground">No documentation has been written for this declaration.</p>}
             <div className="mt-3"><DocumentationBody>{symbol.body}</DocumentationBody></div>
+            <DocumentationDirectives params={symbol.params} typeParamDocs={symbol.typeParamDocs} returns={symbol.returns} raises={symbol.raises} seeAlso={symbol.seeAlso} />
             {symbol.source && <p className="mt-3 font-mono text-xs text-muted-foreground">{symbol.source.path}:{symbol.source.line}</p>}
           </section>
           {groups.map((group) => <MemberList key={group.id} id={group.id} title={group.title} members={group.members} selfReceiver={symbol.kind !== "metaclass"} />)}
@@ -158,20 +177,6 @@ export function SymbolPage({ symbol, links }: { symbol: ApiSymbol; links: Symbol
                   <pre className="overflow-x-auto rounded-lg border bg-muted/50 p-4 font-mono text-[13px] leading-6"><code>{example.code}</code></pre>
                 </figure>
               ))}
-            </section>
-          )}
-          {symbol.seeAlso.length > 0 && (
-            <section id="see-also" className="mt-10">
-              <h2 className="mb-3 border-b pb-2 text-xl font-semibold tracking-tight">See also</h2>
-              <ul className="space-y-1 text-sm">
-                {symbol.seeAlso.map((ref, index) => (
-                  <li key={index}>
-                    {ref.target && links.get(ref.target) ? links.symbol(ref.target, linkClass, ref.label)
-                      : ref.url && /^https?:\/\//.test(ref.url) ? <a href={ref.url} rel="noopener noreferrer" className="text-primary hover:underline">{ref.label}</a>
-                      : <span>{ref.label}</span>}
-                  </li>
-                ))}
-              </ul>
             </section>
           )}
         </article>

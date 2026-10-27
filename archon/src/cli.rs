@@ -560,7 +560,7 @@ fn doc_build(args: &DocArgs) -> Result<PathBuf, ArchonError> {
             .map_err(|error| ArchonError::Documentation(format!("{}: {error}", path.display())))?;
     }
     let rendered = if args.dependencies || bundles.len() > 1 {
-        serde_json::json!({"schema": 1, "defaultPackage": {"name": package, "version": version}, "packages": bundles})
+        serde_json::json!({"schema": 2, "defaultPackage": {"name": package, "version": version}, "packages": bundles})
     } else {
         bundle
     };

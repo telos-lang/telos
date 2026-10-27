@@ -232,6 +232,7 @@ data Outcome<T, E> {
     let parsed = parse(source, 0);
     assert!(parsed.errors.is_empty(), "parser errors: {:?}", parsed.errors);
     let module_id = ModuleId::universe_root();
+    let outcome_decl = DeclarationId::new(module_id.clone(), "Outcome".into());
     let analysis = analyze_single_module(module_id.clone(), Arc::from(source), Arc::new(parsed.program)).expect("analysis succeeds");
 
     let snapshot = analysis.snapshot;
@@ -239,16 +240,32 @@ data Outcome<T, E> {
 
     let outcome = surface.symbols.iter().find(|s| s.name.as_ref() == "Outcome").expect("Outcome symbol");
     assert_eq!(outcome.kind, PortableApiSymbolKind::Data);
-    assert!(matches!(outcome.shape, phalcom_compiler_artifact::presentation::PortableApiDeclarationShapeV1::DataSum));
+    assert!(matches!(
+        outcome.shape,
+        phalcom_compiler_artifact::presentation::PortableApiDeclarationShapeV1::DataSum
+    ));
 
     let signature_text = |id: &str| -> String {
         let signature = surface.signatures.iter().find(|s| s.id.as_ref() == id).expect("signature present");
         flat_text(&signature.elements)
     };
-    assert_eq!(signature_text(outcome.signature_id.as_deref().unwrap()), "data Outcome<T: Type, E: Type>");
+    let declaration = signature_text(outcome.signature_id.as_deref().unwrap());
+    assert!(
+        declaration.starts_with("data Outcome<T: Type, E: Type>\n{"),
+        "complete data declaration: {declaration}"
+    );
+    assert!(declaration.contains("Success(_ value: T)"), "variant is retained in declaration: {declaration}");
+    assert!(
+        declaration.contains("Request { method: Int, path: String }"),
+        "record payload is retained in declaration: {declaration}"
+    );
 
     // Declaration order, one anchor per variant. Anchors carry the full selector, so overloads cannot collide.
-    let variants: Vec<_> = outcome.members.iter().filter(|member| member.kind == PortableApiMemberKindV1::Variant).collect();
+    let variants: Vec<_> = outcome
+        .members
+        .iter()
+        .filter(|member| member.kind == PortableApiMemberKindV1::Variant)
+        .collect();
     let anchors: Vec<&str> = variants.iter().map(|member| member.anchor.as_ref()).collect();
     assert_eq!(
         anchors,
@@ -257,7 +274,11 @@ data Outcome<T, E> {
     assert!(variants.iter().all(|member| member.dispatch_side.is_none()));
 
     // Payload fields are members of their variant: Success(1) + Failure(1) + Request(2).
-    let fields: Vec<_> = outcome.members.iter().filter(|member| member.kind == PortableApiMemberKindV1::VariantField).collect();
+    let fields: Vec<_> = outcome
+        .members
+        .iter()
+        .filter(|member| member.kind == PortableApiMemberKindV1::VariantField)
+        .collect();
     assert_eq!(fields.len(), 4);
     assert!(fields.iter().all(|field| field.parent.is_some()));
     let signatures: Vec<String> = variants
@@ -266,12 +287,92 @@ data Outcome<T, E> {
         .collect();
     assert_eq!(
         signatures,
-        ["Success(_: T)", "Failure(_: E)", "Pending", "Request { method: Int, path: String }"]
+        ["Success(_ value: T)", "Failure(_ err: E)", "Pending", "Request { method: Int, path: String }"]
     );
 
     // Documentation attaches per variant; the undocumented variant is still listed.
     assert_eq!(variants[0].summary.as_deref(), Some("Successful computation."));
     assert!(variants[2].summary.is_none(), "undocumented variant must carry no summary");
+    let success_id = snapshot.enum_semantics.enum_info(&outcome_decl).unwrap().variants[0].clone();
+    let success_doc = snapshot.documentation.get(&DocumentationOwnerId::Variant(success_id)).expect("variant docs attach");
+    assert!(success_doc.directives.iter().any(|directive| matches!(directive, ResolvedDocDirective::Param(param) if param.authored_name.as_ref() == "value")));
+}
+
+#[test]
+fn api_surface_preserves_modifiers_pack_modes_and_alias_definitions() {
+    let source = r#"native data Result<T, E> {
+    Ok(_ value: T)
+    Error(_ error: E)
+}
+
+intrinsic data Pack<***Es>(***Es)
+
+type PositionalPack<T> = Pack<*:T>
+
+data PositionalPackView<T> {
+    Empty
+    Entry(_ value: T, _ rest: PositionalPack<T>)
+}
+
+intrinsic data Record<**Fs> {
+    **Fs
+}
+
+type FieldKey = Symbol | String | Int | Bool
+
+class ModifierMethods {
+    native primitive raw() -> Int
+    intrinsic computed() -> Int
+}
+"#;
+    let parsed = parse(source, 0);
+    assert!(parsed.errors.is_empty(), "parser errors: {:?}", parsed.errors);
+    let module_id = ModuleId::universe_root();
+    let analysis = analyze_single_module(module_id.clone(), Arc::from(source), Arc::new(parsed.program)).expect("analysis succeeds");
+    let surface = build_api_surface(&analysis.snapshot, &[module_id], DocumentationRetentionV1::All, &|_, _| true);
+    let signature = |name: &str| {
+        let symbol = surface
+            .symbols
+            .iter()
+            .find(|symbol| symbol.name.as_ref() == name)
+            .unwrap_or_else(|| panic!("{name} symbol"));
+        let signature = surface
+            .signatures
+            .iter()
+            .find(|signature| signature.id.as_ref() == symbol.signature_id.as_deref().unwrap())
+            .expect("signature exists");
+        flat_text(&signature.elements)
+    };
+
+    let result = signature("Result");
+    assert!(
+        result.starts_with("native data Result<T: Type, E: Type>\n{"),
+        "modifier and full data declaration: {result}"
+    );
+    assert!(result.contains("Ok(_ value: T)"), "parameter names are retained: {result}");
+
+    let pack = signature("Pack");
+    assert!(pack.starts_with("intrinsic data Pack<***Es>(***Es)"), "complete pack binder and shape: {pack}");
+
+    let positional_view = signature("PositionalPackView");
+    assert!(positional_view.contains("Entry(_ value: T, _ rest: PositionalPack<T>)"), "source alias spelling is retained: {positional_view}");
+    let record = signature("Record");
+    assert!(record.contains("intrinsic data Record<**Fs>\n{\n**Fs\n}"), "record expansion is source-shaped: {record}");
+
+    let alias = signature("FieldKey");
+    assert_eq!(alias, "type FieldKey = Symbol | String | Int | Bool", "alias definition and source ordering are retained");
+
+    let methods = surface.symbols.iter().find(|symbol| symbol.name.as_ref() == "ModifierMethods").unwrap();
+    for (name, expected, primitive) in [
+        ("raw", "native primitive raw() -> Int", true),
+        ("computed", "intrinsic computed() -> Int", false),
+    ] {
+        let member = methods.members.iter().find(|member| member.name.as_ref() == name).unwrap();
+        let signature_id = member.signature_id.as_deref().unwrap();
+        let signature = surface.signatures.iter().find(|signature| signature.id.as_ref() == signature_id).unwrap();
+        assert_eq!(flat_text(&signature.elements), expected);
+        assert_eq!(member.flags.is_primitive, primitive);
+    }
 }
 
 #[test]
@@ -316,9 +417,9 @@ class Derived is Base {}
     let linked: Vec<(&str, &str)> = derived_elements
         .iter()
         .filter_map(|element| match element {
-            PortableApiSignatureElementV1::Token { text, reference: Some(index), .. } => {
-                Some((text.as_ref(), surface.references[*index as usize].display_name.as_ref()))
-            }
+            PortableApiSignatureElementV1::Token {
+                text, reference: Some(index), ..
+            } => Some((text.as_ref(), surface.references[*index as usize].display_name.as_ref())),
             _ => None,
         })
         .collect();
@@ -392,16 +493,22 @@ fn overloaded_callable_members_have_distinct_anchors_and_signatures() {
     assert_eq!(visits.len(), 2);
     assert_ne!(visits[0].anchor, visits[1].anchor);
     assert_ne!(visits[0].signature_id, visits[1].signature_id);
-    let signature_ids = surface.signatures.iter().map(|signature| signature.id.as_ref()).collect::<std::collections::BTreeSet<_>>();
-    assert!(visits.iter().all(|member| signature_ids.contains(member.signature_id.as_deref().expect("signature id"))));
+    let signature_ids = surface
+        .signatures
+        .iter()
+        .map(|signature| signature.id.as_ref())
+        .collect::<std::collections::BTreeSet<_>>();
+    assert!(
+        visits
+            .iter()
+            .all(|member| signature_ids.contains(member.signature_id.as_deref().expect("signature id")))
+    );
 }
 
 #[test]
 fn api_surface_publishes_structural_relationships_and_survives_wire_validation() {
     use phalcom_compiler_artifact::limits::ValidationLimits;
-    use phalcom_compiler_artifact::presentation::{
-        DocumentationCoverageV1, PortableApiRelationshipKind as Kind, PortableApiTargetV1, PresentationSectionV1,
-    };
+    use phalcom_compiler_artifact::presentation::{DocumentationCoverageV1, PortableApiRelationshipKind as Kind, PortableApiTargetV1, PresentationSectionV1};
 
     let source = r#"trait Named {
     name() -> String
@@ -449,7 +556,10 @@ impl Named for Derived {
     // The wire decoder enforces that every edge endpoint is defined or referenced.
     let section = PresentationSectionV1::with_api_surface(
         DocumentationRetentionV1::All,
-        DocumentationCoverageV1 { documented_symbols: 0, total_symbols: surface.symbols.len() as u32 },
+        DocumentationCoverageV1 {
+            documented_symbols: 0,
+            total_symbols: surface.symbols.len() as u32,
+        },
         surface.references.clone(),
         surface.symbols.clone(),
         surface.signatures.clone(),
@@ -491,8 +601,12 @@ impl Named for Derived {
         let module_id = ModuleId::universe_root();
         let analysis = analyze_single_module(module_id.clone(), Arc::from(source), Arc::new(parsed.program)).expect("analysis succeeds");
         let surface = build_api_surface(&analysis.snapshot, &[module_id], DocumentationRetentionV1::All, &|_, _| true);
-        let (references, mut symbols, mut signatures, mut relationships) =
-            (surface.references.clone(), surface.symbols.clone(), surface.signatures.clone(), surface.relationships.clone());
+        let (references, mut symbols, mut signatures, mut relationships) = (
+            surface.references.clone(),
+            surface.symbols.clone(),
+            surface.signatures.clone(),
+            surface.relationships.clone(),
+        );
         if permute {
             // The reference table is producer-canonical (its indices are carried by signatures);
             // symbol, signature, and relationship order must not leak into bytes.
@@ -502,7 +616,10 @@ impl Named for Derived {
         }
         let section = PresentationSectionV1::with_api_surface(
             DocumentationRetentionV1::All,
-            DocumentationCoverageV1 { documented_symbols: 0, total_symbols: surface.total_eligible as u32 },
+            DocumentationCoverageV1 {
+                documented_symbols: 0,
+                total_symbols: surface.total_eligible as u32,
+            },
             references,
             symbols,
             signatures,
@@ -518,7 +635,11 @@ impl Named for Derived {
 
     let mut budget = phalcom_type_meta::allocation::AllocationBudget::new(8 * 1024 * 1024);
     let decoded = PresentationSectionV1::decode_with_allocation_budget(&first, &ValidationLimits::default(), &mut budget).expect("decode");
-    assert_eq!(decoded.encode().expect("re-encode"), first, "AT-PRES-3: encode -> decode -> encode is byte-identical");
+    assert_eq!(
+        decoded.encode().expect("re-encode"),
+        first,
+        "AT-PRES-3: encode -> decode -> encode is byte-identical"
+    );
     assert!(decoded.symbols.iter().any(|s| s.kind == PortableApiSymbolKind::Class && &*s.name == "Derived"));
 }
 
@@ -599,7 +720,11 @@ fn stored_field_members_carry_mutability_and_render_mut_prefix() {
     let mapper = surface.symbols.iter().find(|symbol| symbol.name.as_ref() == "Mapper").expect("Mapper symbol");
 
     let row = |name: &str| {
-        let member = mapper.members.iter().find(|member| member.name.as_ref() == name).unwrap_or_else(|| panic!("member {name}"));
+        let member = mapper
+            .members
+            .iter()
+            .find(|member| member.name.as_ref() == name)
+            .unwrap_or_else(|| panic!("member {name}"));
         let signature = surface
             .signatures
             .iter()
@@ -631,7 +756,11 @@ fn trait_associated_types_are_projected_as_anchored_members() {
     let surface = build_api_surface(&analysis.snapshot, &[module_id], DocumentationRetentionV1::All, &|_, _| true);
     let source_trait = surface.symbols.iter().find(|symbol| symbol.name.as_ref() == "Source").expect("Source symbol");
 
-    let item = source_trait.members.iter().find(|member| member.kind == PortableApiMemberKindV1::AssociatedType).expect("Item member");
+    let item = source_trait
+        .members
+        .iter()
+        .find(|member| member.kind == PortableApiMemberKindV1::AssociatedType)
+        .expect("Item member");
     assert_eq!(item.name.as_ref(), "Item");
     assert_eq!(item.anchor.as_ref(), "Item:assoc");
     assert!(matches!(&item.id, PortableApiTargetV1::AssociatedType { name, .. } if name.as_ref() == "Item"));
@@ -648,7 +777,10 @@ fn trait_associated_types_are_projected_as_anchored_members() {
     use phalcom_compiler_artifact::presentation::{DocumentationCoverageV1, PresentationSectionV1};
     let section = PresentationSectionV1::with_api_surface(
         DocumentationRetentionV1::All,
-        DocumentationCoverageV1 { documented_symbols: 0, total_symbols: surface.symbols.len() as u32 },
+        DocumentationCoverageV1 {
+            documented_symbols: 0,
+            total_symbols: surface.symbols.len() as u32,
+        },
         surface.references.clone(),
         surface.symbols.clone(),
         surface.signatures.clone(),
@@ -688,7 +820,12 @@ fn sink_signature<'a>(surface: &'a phalcom_semantic::api_surface::ApiSurfaceProj
     let sink = surface.symbols.iter().find(|symbol| symbol.name.as_ref() == "Sink").expect("Sink symbol");
     let member = sink.members.iter().find(|candidate| candidate.name.as_ref() == member).expect("member");
     let id = member.signature_id.as_deref().expect("signature id");
-    &surface.signatures.iter().find(|signature| signature.id.as_ref() == id).expect("signature").elements
+    &surface
+        .signatures
+        .iter()
+        .find(|signature| signature.id.as_ref() == id)
+        .expect("signature")
+        .elements
 }
 
 #[test]
@@ -715,8 +852,14 @@ fn associated_projection_tokens_carry_typed_references() {
         })
     };
     assert!(matches!(target_of("Item", PortableApiTokenRoleV1::Member), Some(PortableApiTargetV1::AssociatedType { name, .. }) if name.as_ref() == "Item"));
-    assert!(matches!(target_of("I", PortableApiTokenRoleV1::TypeParameter), Some(PortableApiTargetV1::TypeParameter { .. })));
-    assert!(matches!(target_of("Source", PortableApiTokenRoleV1::NominalType), Some(PortableApiTargetV1::Declaration(_))));
+    assert!(matches!(
+        target_of("I", PortableApiTokenRoleV1::TypeParameter),
+        Some(PortableApiTargetV1::TypeParameter { .. })
+    ));
+    assert!(matches!(
+        target_of("Source", PortableApiTokenRoleV1::NominalType),
+        Some(PortableApiTargetV1::Declaration(_))
+    ));
 }
 
 #[test]
@@ -767,7 +910,12 @@ data Pair(_ left: Int, _ right: Int)
         other => panic!("unexpected endpoint {other:?}"),
     };
     let edges = |kind: Kind| -> Vec<(String, String)> {
-        surface.relationships.iter().filter(|r| r.kind == kind).map(|r| (name_of(&r.source), name_of(&r.target))).collect()
+        surface
+            .relationships
+            .iter()
+            .filter(|r| r.kind == kind)
+            .map(|r| (name_of(&r.source), name_of(&r.target)))
+            .collect()
     };
     let inherits = edges(Kind::Inherits);
 
@@ -780,18 +928,35 @@ data Pair(_ left: Int, _ right: Int)
     // Every metaclass is an instance of `Metaclass`.
     let instance_of = edges(Kind::InstanceOf);
     for class in ["Base", "Derived"] {
-        assert!(instance_of.contains(&(format!("{class} class"), "Metaclass".into())), "{class}: {instance_of:?}");
+        assert!(
+            instance_of.contains(&(format!("{class} class"), "Metaclass".into())),
+            "{class}: {instance_of:?}"
+        );
     }
 
     // Only classes have class objects (OQ-5), and a metaclass symbol carries no members (AT-GRAPH-7, wire half).
-    let metaclasses: Vec<&str> = surface.symbols.iter().filter(|s| s.kind == PortableApiSymbolKind::Metaclass).map(|s| s.name.as_ref()).collect();
+    let metaclasses: Vec<&str> = surface
+        .symbols
+        .iter()
+        .filter(|s| s.kind == PortableApiSymbolKind::Metaclass)
+        .map(|s| s.name.as_ref())
+        .collect();
     assert_eq!(metaclasses, ["Base class", "Derived class"]);
-    assert!(surface.symbols.iter().filter(|s| s.kind == PortableApiSymbolKind::Metaclass).all(|s| s.members.is_empty()));
+    assert!(
+        surface
+            .symbols
+            .iter()
+            .filter(|s| s.kind == PortableApiSymbolKind::Metaclass)
+            .all(|s| s.members.is_empty())
+    );
 
     // The section is referentially valid on the wire.
     let section = PresentationSectionV1::with_api_surface(
         DocumentationRetentionV1::All,
-        DocumentationCoverageV1 { documented_symbols: 0, total_symbols: surface.symbols.len() as u32 },
+        DocumentationCoverageV1 {
+            documented_symbols: 0,
+            total_symbols: surface.symbols.len() as u32,
+        },
         surface.references.clone(),
         surface.symbols.clone(),
         surface.signatures.clone(),
@@ -826,8 +991,12 @@ data Pair(_ left: Int, _ right: Int)
         PortableApiTargetV1::Foundation(f) => format!("{f:?}"),
         other => panic!("unexpected endpoint {other:?}"),
     };
-    let subtypes: Vec<(String, String)> =
-        surface.relationships.iter().filter(|r| r.kind == Kind::Subtypes).map(|r| (name_of(&r.source), name_of(&r.target))).collect();
+    let subtypes: Vec<(String, String)> = surface
+        .relationships
+        .iter()
+        .filter(|r| r.kind == Kind::Subtypes)
+        .map(|r| (name_of(&r.source), name_of(&r.target)))
+        .collect();
     let has = |a: &str, b: &str| subtypes.contains(&(a.to_owned(), b.to_owned()));
 
     // Class inheritance is a cover; conformance is not an edge; roots sit under `Any`.
@@ -858,8 +1027,16 @@ fn a_field_with_no_known_type_omits_the_annotation_and_never_fabricates_any() {
     let surface = build_api_surface(&analysis.snapshot, &[module_id], DocumentationRetentionV1::All, &|_, _| true);
     let holder = surface.symbols.iter().find(|symbol| symbol.name.as_ref() == "Holder").expect("Holder symbol");
     let row = |name: &str| {
-        let member = holder.members.iter().find(|member| member.name.as_ref() == name).unwrap_or_else(|| panic!("member {name}"));
-        let signature = surface.signatures.iter().find(|signature| Some(signature.id.as_ref()) == member.signature_id.as_deref()).expect("signature");
+        let member = holder
+            .members
+            .iter()
+            .find(|member| member.name.as_ref() == name)
+            .unwrap_or_else(|| panic!("member {name}"));
+        let signature = surface
+            .signatures
+            .iter()
+            .find(|signature| Some(signature.id.as_ref()) == member.signature_id.as_deref())
+            .expect("signature");
         (member.type_provenance, flat_text(&signature.elements))
     };
     let (provenance, text) = row("_mapper");

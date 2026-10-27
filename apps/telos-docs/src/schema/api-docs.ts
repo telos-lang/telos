@@ -29,9 +29,16 @@ export const spanSchema = z.object({
   group: z.string().optional(),
   target: z.string().optional(),
   ref: z.string().optional(),
+  /** Anchor of a member within the current declaration, for source-shaped data signatures. */
+  anchor: z.string().optional(),
 });
 
 export const memberKinds = ["field", "constructor", "method", "operator", "associatedType", "variant", "conformance", "binding", "component", "staticCase", "typeMember", "property"] as const;
+
+const documentationReferenceSchema = z.object({ label: z.string(), target: z.string().optional(), url: z.string().optional() });
+const documentationParamSchema = z.object({ name: z.string(), description: z.string() });
+const documentationTypeParamSchema = z.object({ name: z.string(), description: z.string() });
+const documentationRaiseSchema = z.object({ reference: documentationReferenceSchema, description: z.string() });
 
 export const memberSchema = z.object({
   /** Doc id: the owner's id, `#`, then the anchor. */
@@ -48,8 +55,11 @@ export const memberSchema = z.object({
   signature: z.array(spanSchema),
   summary: z.string().default(""),
   body: z.string().default(""),
-  params: z.array(z.object({ name: z.string(), description: z.string() })).default([]),
+  params: z.array(documentationParamSchema).default([]),
+  typeParamDocs: z.array(documentationTypeParamSchema).default([]),
   returns: z.string().optional(),
+  raises: z.array(documentationRaiseSchema).default([]),
+  seeAlso: z.array(documentationReferenceSchema).default([]),
   deprecated: z.string().optional(),
 });
 
@@ -81,6 +91,10 @@ export const symbolSchema = z.object({
   signature: z.array(spanSchema),
   summary: z.string().default(""),
   body: z.string().default(""),
+  params: z.array(documentationParamSchema).default([]),
+  typeParamDocs: z.array(documentationTypeParamSchema).default([]),
+  returns: z.string().optional(),
+  raises: z.array(documentationRaiseSchema).default([]),
   deprecated: z.string().optional(),
   members: z.array(memberSchema).default([]),
   examples: z.array(z.object({ title: z.string().optional(), code: z.string() })).default([]),

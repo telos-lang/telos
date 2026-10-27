@@ -72,6 +72,9 @@ export function memberSections(symbol: Pick<ApiSymbol, "kind" | "members">): Mem
   const shape = shapeOf(symbol);
   const buckets = new Map<string, Member[]>();
   for (const member of symbol.members) {
+    // Data declarations already contain their components/variants in the formatted source shape.
+    // Keep their documentation attached to that declaration instead of creating duplicate lists.
+    if ((symbol.kind === "data" || symbol.kind === "enum") && ["variants", "components", "fields"].includes(member.group)) continue;
     const id = sectionOf(member, shape);
     buckets.set(id, [...(buckets.get(id) ?? []), member]);
   }
@@ -121,6 +124,5 @@ export function tocEntries(symbol: ApiSymbol, sections: MemberSection[]): TocEnt
     ...(symbol.subclasses.length ? [{ id: "subclasses", label: "Subclasses" }] : []),
     ...(symbol.implementedBy.length ? [{ id: "implemented-by", label: "Implemented by" }] : []),
     ...(symbol.examples.length ? [{ id: "examples", label: "Examples" }] : []),
-    ...(symbol.seeAlso.length ? [{ id: "see-also", label: "See also" }] : []),
   ];
 }

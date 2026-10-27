@@ -5,7 +5,7 @@
 //! compiled Universe.
 
 use phalcom_compiler_artifact::presentation::{
-    DocumentationCoverageV1 as Coverage, DocumentationRetentionV1, PortableApiDeclarationShapeV1, PortableApiMember, PortableApiMemberFlagsV1,
+    DocumentationCoverageV1 as Coverage, DocumentationRetentionV1, PortableApiDeclarationShapeV1, PortableApiGroupRoleV1, PortableApiMember, PortableApiMemberFlagsV1,
     PortableApiMemberKindV1, PortableApiMutabilityV1, PortableApiTypeProvenanceV1, PortableApiReferenceKindV1, PortableApiReferenceV1, PortableApiRelationship, PortableApiRelationshipKind,
     PortableApiSignature, PortableApiSignatureElementV1, PortableApiSignatureShapeV1, PortableApiSymbol, PortableApiSymbolKind, PortableApiTargetV1,
     PortableApiTokenRoleV1, PortableApiVisibility,
@@ -1152,8 +1152,147 @@ fn bundle_projects_symbols_members_and_resolved_links() {
     assert_eq!(value["group"], "methods");
     assert_eq!(value["returns"], "The current count.");
     assert!(value["body"].as_str().unwrap().contains("[`Counter`](counter.Counter)"), "{value}");
+    let call = counter["members"].as_array().unwrap().iter().find(|m| m["name"] == "call(_)").unwrap();
+    assert_eq!(call["params"][0]["name"], "n");
+    assert_eq!(call["params"][0]["description"], "The initial count.");
     let anchors: BTreeSet<&str> = counter["members"].as_array().unwrap().iter().map(|m| m["anchor"].as_str().unwrap()).collect();
     assert_eq!(anchors.len(), counter["members"].as_array().unwrap().len());
+}
+
+#[test]
+fn legacy_bundle_projects_raises_directives() {
+    let counter = declaration(&["counter"], &["Counter"]);
+    let mut call = record(
+        callable(&counter, StableDispatchSide::Instance, "increment(_)"),
+        Some("Increments the counter."),
+        "",
+    );
+    call.directives = Box::new([PortableDocDirectiveV1::Raises {
+        target: PortableDocReferenceV1::ExternalUrl {
+            label: "Counter guide".into(),
+            url: "https://example.test/counter".into(),
+        },
+        description: "When the operation is not supported.".into(),
+    }]);
+
+    let bundle = bundle_of(vec![record(PortableDocumentationOwnerV1::Declaration(counter), Some("A counter."), ""), call]);
+    let symbols = bundle["symbols"].as_array().unwrap();
+    let counter = symbols.iter().find(|symbol| symbol["id"] == "counter.Counter").unwrap();
+    let method = counter["members"].as_array().unwrap().iter().find(|member| member["name"] == "increment(_)").unwrap();
+    assert_eq!(method["raises"][0]["reference"]["label"], "Counter guide <https://example.test/counter>");
+    assert_eq!(method["raises"][0]["reference"]["url"], "https://example.test/counter");
+    assert_eq!(method["raises"][0]["description"], "When the operation is not supported.");
+}
+
+#[test]
+fn api_surface_bundle_preserves_declaration_and_method_directives() {
+    let counter = declaration(&["counter"], &["Counter"]);
+    let make_counter = declaration(&["counter"], &["makeCounter"]);
+    let counter_error = declaration(&["counter"], &["CounterError"]);
+    let method = StableCallableRef {
+        owner: StableCallableOwnerRef::Declaration(counter.clone()),
+        side: StableDispatchSide::Instance,
+        selector: "increment(_)".into(),
+    };
+    let mut function_docs = record(PortableDocumentationOwnerV1::Declaration(make_counter.clone()), Some("Creates a counter."), "");
+    function_docs.directives = Box::new([
+        PortableDocDirectiveV1::TypeParam {
+            authored_name: "T".into(),
+            description: "The value type.".into(),
+        },
+        PortableDocDirectiveV1::Param {
+            authored_name: "start".into(),
+            description: "The starting value.".into(),
+        },
+        PortableDocDirectiveV1::Returns {
+            description: "The new counter.".into(),
+        },
+        PortableDocDirectiveV1::Raises {
+            target: PortableDocReferenceV1::LexicalDeclaration { path: "CounterError".into() },
+            description: "If the starting value is invalid.".into(),
+        },
+        PortableDocDirectiveV1::See {
+            targets: vec![PortableDocReferenceV1::ExternalUrl {
+                label: "Counter guide".into(),
+                url: "https://example.test/counter".into(),
+            }]
+            .into_boxed_slice(),
+        },
+    ]);
+    let mut method_docs = record(PortableDocumentationOwnerV1::Callable(method.clone()), Some("Increments the counter."), "");
+    method_docs.directives = function_docs.directives.clone();
+
+    let class = PortableApiSymbol {
+        members: vec![PortableApiMember {
+            id: PortableApiTargetV1::Callable(method),
+            anchor: "increment:instance".into(),
+            name: "increment(_)".into(),
+            kind: PortableApiMemberKindV1::Method,
+            dispatch_side: Some(PortableDocMemberSideV1::Instance),
+            mutability: None,
+            parent: None,
+            signature_id: None,
+            type_provenance: None,
+            deprecated: None,
+            flags: PortableApiMemberFlagsV1::default(),
+            summary: Some("Increments the counter.".into()),
+            body_markdown: None,
+        }]
+        .into_boxed_slice(),
+        ..class_symbol("counter", "Counter")
+    };
+    let function = PortableApiSymbol {
+        id: "counter.makeCounter".into(),
+        module: vec!["counter".into()].into_boxed_slice(),
+        name: "makeCounter".into(),
+        kind: PortableApiSymbolKind::Function,
+        shape: PortableApiDeclarationShapeV1::Function,
+        visibility: PortableApiVisibility::Public,
+        documented: true,
+        signature_id: None,
+        summary: Some("Creates a counter.".into()),
+        body_markdown: None,
+        members: Box::new([]),
+    };
+    let error = PortableApiSymbol {
+        kind: PortableApiSymbolKind::Class,
+        ..class_symbol("counter", "CounterError")
+    };
+    let section = PresentationSectionV1::with_api_surface(
+        DocumentationRetentionV1::All,
+        Coverage {
+            documented_symbols: 3,
+            total_symbols: 3,
+        },
+        Vec::new(),
+        vec![class, function, error],
+        Vec::new(),
+        Vec::new(),
+        vec![
+            function_docs,
+            method_docs,
+            record(PortableDocumentationOwnerV1::Declaration(counter_error), Some("An invalid counter."), ""),
+        ],
+    );
+
+    let bundle = bundle_of_surface(&section, "counting");
+    let symbols = bundle["symbols"].as_array().unwrap();
+    let function = symbols.iter().find(|symbol| symbol["id"] == "counter.makeCounter").unwrap();
+    assert_eq!(function["params"][0]["name"], "start");
+    assert_eq!(function["typeParamDocs"][0]["name"], "T");
+    assert_eq!(function["typeParamDocs"][0]["description"], "The value type.");
+    assert_eq!(function["returns"], "The new counter.");
+    assert_eq!(function["raises"][0]["reference"]["target"], "counter.CounterError");
+    assert_eq!(function["raises"][0]["description"], "If the starting value is invalid.");
+    assert_eq!(function["seeAlso"][0]["url"], "https://example.test/counter");
+
+    let counter = symbols.iter().find(|symbol| symbol["id"] == "counter.Counter").unwrap();
+    let method = &counter["members"][0];
+    assert_eq!(method["params"][0]["name"], "start");
+    assert_eq!(method["typeParamDocs"][0]["name"], "T");
+    assert_eq!(method["returns"], "The new counter.");
+    assert_eq!(method["raises"][0]["reference"]["target"], "counter.CounterError");
+    assert_eq!(method["seeAlso"][0]["url"], "https://example.test/counter");
 }
 
 #[test]
@@ -1203,6 +1342,73 @@ fn reference_to(target: PortableApiTargetV1, name: &str) -> PortableApiReference
         qualified_name: name.into(),
         kind: PortableApiReferenceKindV1::Class,
     }
+}
+
+#[test]
+fn data_declaration_signature_links_its_variant_tokens_to_inline_member_anchors() {
+    let owner = declaration(&["shapes"], &["Outcome"]);
+    let variant = StableVariantRef { owner: owner.clone(), selector: "Ok".into() };
+    let mut symbol = class_symbol("shapes", "Outcome");
+    symbol.kind = PortableApiSymbolKind::Data;
+    symbol.shape = PortableApiDeclarationShapeV1::DataSum;
+    symbol.signature_id = Some("sig:shapes.Outcome".into());
+    symbol.members = vec![PortableApiMember {
+        id: PortableApiTargetV1::Variant(variant.clone()),
+        anchor: "Ok:variant".into(),
+        name: "Ok".into(),
+        kind: PortableApiMemberKindV1::Variant,
+        dispatch_side: None,
+        mutability: None,
+        parent: None,
+        signature_id: Some("sig:shapes.Outcome#Ok:variant".into()),
+        type_provenance: None,
+        deprecated: None,
+        flags: PortableApiMemberFlagsV1::default(),
+        summary: Some("Successful outcome.".into()),
+        body_markdown: None,
+    }]
+    .into_boxed_slice();
+    let signature = PortableApiSignature {
+        id: "sig:shapes.Outcome".into(),
+        shape: PortableApiSignatureShapeV1::Declaration,
+        elements: vec![
+            PortableApiSignatureElementV1::GroupStart { role: PortableApiGroupRoleV1::Declaration },
+            token(PortableApiTokenRoleV1::Member, "Ok", Some(0)),
+            PortableApiSignatureElementV1::GroupEnd,
+        ]
+        .into_boxed_slice(),
+    };
+    let reference = PortableApiReferenceV1 {
+        target: PortableApiTargetV1::Variant(variant),
+        display_name: "Ok".into(),
+        qualified_name: "Outcome.Ok".into(),
+        kind: PortableApiReferenceKindV1::Variant,
+    };
+    let mut documentation = record(PortableDocumentationOwnerV1::Variant(
+        match &symbol.members[0].id {
+            PortableApiTargetV1::Variant(variant) => variant.clone(),
+            _ => unreachable!(),
+        },
+    ), Some("Successful outcome."), "");
+    documentation.directives = Box::new([PortableDocDirectiveV1::Param {
+        authored_name: "value".into(),
+        description: "The successful value.".into(),
+    }]);
+    let section = PresentationSectionV1::with_api_surface(
+        DocumentationRetentionV1::All,
+        Coverage { documented_symbols: 1, total_symbols: 1 },
+        vec![reference],
+        vec![symbol],
+        vec![signature],
+        Vec::new(),
+        vec![documentation],
+    );
+
+    let bundle = bundle_of_surface(&section, "shapes");
+    let declaration = bundle["symbols"][0]["signature"].as_array().unwrap();
+    assert_eq!(declaration[1]["ref"], "shapes.Outcome#Ok:variant");
+    assert_eq!(declaration[1]["anchor"], "Ok:variant");
+    assert_eq!(bundle["symbols"][0]["members"][0]["params"][0]["name"], "value");
 }
 
 fn bundle_of_surface(section: &PresentationSectionV1, package: &str) -> serde_json::Value {

@@ -9,6 +9,33 @@ test("fixtures validate", () => {
   for (const name of ["small", "comprehensive"]) assert.ok(parseBundle(load(name)).symbols.length > 0);
 });
 
+test("declaration and member documentation directives are preserved", () => {
+  const bundle = load("comprehensive");
+  const symbol = bundle.symbols[0];
+  const member = symbol.members[0];
+  symbol.params = [{ name: "items", description: "Values to insert." }];
+  symbol.typeParamDocs = [{ name: "K", description: "The key type." }];
+  symbol.returns = "The new key.";
+  symbol.raises = [{ reference: { label: "CapacityError", target: "slotmap.CapacityError" }, description: "If the map is full." }];
+  symbol.seeAlso = [{ label: "CapacityError", target: "slotmap.CapacityError" }];
+  member.params = [{ name: "value", description: "The value to insert." }];
+  member.typeParamDocs = [{ name: "V", description: "The value type." }];
+  member.returns = "The inserted key.";
+  member.raises = [{ reference: { label: "CapacityError", target: "slotmap.CapacityError" }, description: "If the map is full." }];
+  member.seeAlso = [{ label: "CapacityError", target: "slotmap.CapacityError" }];
+
+  const parsed = parseBundle(bundle);
+  const parsedSymbol = parsed.symbols[0]!;
+  const parsedMember = parsedSymbol.members[0]!;
+  assert.equal(parsedSymbol.raises[0]?.reference.target, "slotmap.CapacityError");
+  assert.equal(parsedSymbol.typeParamDocs[0]?.name, "K");
+  assert.equal(parsedSymbol.seeAlso[0]?.target, "slotmap.CapacityError");
+  assert.equal(parsedMember.params[0]?.name, "value");
+  assert.equal(parsedMember.typeParamDocs[0]?.name, "V");
+  assert.equal(parsedMember.raises[0]?.description, "If the map is full.");
+  assert.equal(parsedMember.seeAlso[0]?.target, "slotmap.CapacityError");
+});
+
 test("schema mismatch reports both versions", () => {
   assert.throws(() => parseBundle({ ...load("small"), schema: 1 }), /expected ApiDocBundle schema 2, received schema 1/);
 });

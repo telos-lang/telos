@@ -593,12 +593,22 @@ fn resolve_directives(
                         description: description.text.clone(),
                         range: *range,
                     }));
+                } else if matches!(owner, DocumentationOwnerId::Variant(_)) {
+                    // A data variant is a constructor declaration. Its payload parameters are
+                    // represented as variant fields rather than CallableParameterIds, but the
+                    // authored directive still belongs on the variant's documentation record.
+                    resolved.push(ResolvedDocDirective::Param(ResolvedParameterDoc {
+                        parameter_id: None,
+                        authored_name: name.clone(),
+                        description: description.text.clone(),
+                        range: *range,
+                    }));
                 } else {
                     diagnostics.push(DocDiagnostic {
                         code: DocDiagnosticCode::InvalidDirective,
                         severity: DocDiagnosticSeverity::Error,
                         range: *range,
-                        message: "`@param` is only valid on callable declarations".into(),
+                        message: "`@param` is only valid on callable or variant constructor declarations".into(),
                         labels: Box::new([]),
                     });
                 }
@@ -620,7 +630,7 @@ fn resolve_directives(
 
                 // Verify that type parameter exists in scope
                 let exists = match owner {
-                    DocumentationOwnerId::Callable(_) | DocumentationOwnerId::Declaration(_) => {
+                    DocumentationOwnerId::Callable(_) | DocumentationOwnerId::Declaration(_) | DocumentationOwnerId::Variant(_) => {
                         // Check if type parameter binder exists in scopes
                         scope_index.scopes.values().any(|s| s.bindings.contains_key(name.as_ref()))
                     }
@@ -644,12 +654,12 @@ fn resolve_directives(
                 }));
             }
             DocDirectiveSyntax::Returns { description, range } => {
-                if !matches!(owner, DocumentationOwnerId::Callable(_)) {
+                if !matches!(owner, DocumentationOwnerId::Callable(_) | DocumentationOwnerId::Variant(_)) {
                     diagnostics.push(DocDiagnostic {
                         code: DocDiagnosticCode::InvalidReturns,
                         severity: DocDiagnosticSeverity::Error,
                         range: *range,
-                        message: "`@returns` is only valid on callable declarations".into(),
+                        message: "`@returns` is only valid on callable or variant constructor declarations".into(),
                         labels: Box::new([]),
                     });
                 }

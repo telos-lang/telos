@@ -5,6 +5,8 @@
 
 from universe.collections.iteration import Iterator as CanonicalIterator, Iterable as CanonicalIterable
 
+export Vector
+
 /// An immutable homogeneous sequence with an exact static dimension.
 ///
 /// @typeparam T — Element type contained in the vector.

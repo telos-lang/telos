@@ -35,10 +35,12 @@ test("a class lists storage, then constructors, then instance and class methods"
   assert.deepEqual(memberSections(s).map((section) => section.title), ["Storage", "Constructors", "Instance methods", "Class methods"]);
 });
 
-test("a data sum leads with variants and a trait calls its methods requirements", () => {
+test("data components and variants stay inline with the declaration while methods remain sections", () => {
   assert.equal(shapeOf(symbol("data", [member("A", "variants")])), "sum");
   assert.equal(shapeOf(symbol("data", [member("x", "components")])), "product");
-  assert.deepEqual(memberSections(symbol("data", [member("go", "methods"), member("A", "variants")])).map((section) => section.id), ["variants", "instanceMethods"]);
+  assert.deepEqual(memberSections(symbol("data", [member("go", "methods"), member("A", "variants")])).map((section) => section.id), ["instanceMethods"]);
+  assert.deepEqual(memberSections(symbol("data", [member("x", "components")])).map((section) => section.id), []);
+  assert.deepEqual(memberSections(symbol("enum", [member("A", "variants")])).map((section) => section.id), []);
   assert.deepEqual(memberSections(symbol("trait", [member("run", "methods"), member("Item", "associatedTypes")])).map((section) => section.title), ["Associated types", "Requirements"]);
 });
 

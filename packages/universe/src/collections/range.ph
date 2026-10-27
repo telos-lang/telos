@@ -5,6 +5,8 @@
 
 from universe.collections.iteration import Iterator as CanonicalIterator, Iterable as CanonicalIterable, TakeIterator
 
+export Range
+
 /// Describes a bounded or unbounded numeric interval.
 native class Range is Collection {
   internal native rawLower -> Option<Number>

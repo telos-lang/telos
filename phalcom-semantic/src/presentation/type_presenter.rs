@@ -14,9 +14,8 @@ use std::collections::HashMap;
 use phalcom_ast::ast::RestMode;
 use phalcom_common::selector::SelectorKind;
 use phalcom_compiler_artifact::presentation::{
-    PortableApiBinderOwnerV1, PortableApiDeclarationShapeV1, PortableApiFoundationV1, PortableApiGroupRoleV1,
-    PortableApiReferenceKindV1, PortableApiReferenceV1, PortableApiSignature, PortableApiSignatureElementV1,
-    PortableApiSymbol, PortableApiTargetV1, PortableApiTokenRoleV1,
+    PortableApiBinderOwnerV1, PortableApiDeclarationShapeV1, PortableApiFoundationV1, PortableApiGroupRoleV1, PortableApiReferenceKindV1,
+    PortableApiReferenceV1, PortableApiSignature, PortableApiSignatureElementV1, PortableApiSymbol, PortableApiTargetV1, PortableApiTokenRoleV1,
 };
 use phalcom_type_meta::identity::{StableDeclarationRef, StableTypeMemberRef, StableVariantRef};
 
@@ -25,11 +24,8 @@ use crate::metadata::stable_identity::to_stable_declaration;
 use crate::snapshot::SemanticSnapshot;
 use crate::types::id::{KindId, TypeId, TypeParameterId};
 use crate::types::kind::KindData;
-use crate::types::parameter::{GenericConstraint, GenericSignature, TypeTerm};
-use crate::types::store::{
-    AnonymousRecordRemainder, AnonymousTupleRemainder, RecordRowTail, StaticArgument, StaticDomainData, TypeData,
-    TypeStore,
-};
+use crate::types::parameter::{GenericConstraint, GenericParameterMode, GenericSignature, TypeTerm};
+use crate::types::store::{AnonymousRecordRemainder, AnonymousTupleRemainder, RecordRowTail, StaticArgument, StaticDomainData, TypeData, TypeStore};
 
 /// Sink for building flat semantic signature element streams.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -40,18 +36,11 @@ pub struct ElementSink {
 impl ElementSink {
     /// Creates an empty element sink.
     pub fn new() -> Self {
-        Self {
-            elements: Vec::new(),
-        }
+        Self { elements: Vec::new() }
     }
 
     /// Pushes a styled token into the stream.
-    pub fn push_token(
-        &mut self,
-        role: PortableApiTokenRoleV1,
-        text: impl Into<Box<str>>,
-        reference: Option<u32>,
-    ) {
+    pub fn push_token(&mut self, role: PortableApiTokenRoleV1, text: impl Into<Box<str>>, reference: Option<u32>) {
         self.elements.push(PortableApiSignatureElementV1::Token {
             role,
             text: text.into(),
@@ -81,9 +70,7 @@ impl ElementSink {
 
     /// Pushes a line break opportunity rendered as `flat` when unbroken.
     pub fn break_flat(&mut self, flat: impl Into<Box<str>>) {
-        self.elements.push(PortableApiSignatureElementV1::Break {
-            flat: flat.into(),
-        });
+        self.elements.push(PortableApiSignatureElementV1::Break { flat: flat.into() });
     }
 
     /// Encloses the elements produced by `f` in a layout group.
@@ -100,6 +87,11 @@ impl ElementSink {
     /// Appends all elements of `other` to this sink.
     pub fn extend(&mut self, other: ElementSink) {
         self.elements.extend(other.elements);
+    }
+
+    /// Appends a previously presented structural signature fragment.
+    pub fn extend_elements(&mut self, elements: &[PortableApiSignatureElementV1]) {
+        self.elements.extend_from_slice(elements);
     }
 
     /// Returns `true` if the sink contains no elements.
@@ -142,19 +134,11 @@ pub struct BinderScope {
 impl BinderScope {
     /// Creates an empty binder scope.
     pub fn empty() -> Self {
-        Self {
-            bindings: HashMap::new(),
-        }
+        Self { bindings: HashMap::new() }
     }
 
     /// Adds a binding from a [`TypeParameterId`] to its presentation target.
-    pub fn insert(
-        &mut self,
-        param: TypeParameterId,
-        owner: PortableApiBinderOwnerV1,
-        index: u32,
-        name: impl Into<Box<str>>,
-    ) {
+    pub fn insert(&mut self, param: TypeParameterId, owner: PortableApiBinderOwnerV1, index: u32, name: impl Into<Box<str>>) {
         self.bindings.insert(param, (owner, index, name.into()));
     }
 
@@ -164,23 +148,14 @@ impl BinderScope {
     }
 
     /// Constructs a binder scope from a generic signature and owner.
-    pub fn from_generic_signature(
-        owner: PortableApiBinderOwnerV1,
-        generics: &GenericSignature,
-        store: &TypeStore,
-    ) -> Self {
+    pub fn from_generic_signature(owner: PortableApiBinderOwnerV1, generics: &GenericSignature, store: &TypeStore) -> Self {
         let mut scope = Self::empty();
         scope.extend_from_generic_signature(owner, generics, store);
         scope
     }
 
     /// Extends this binder scope with parameters from a generic signature.
-    pub fn extend_from_generic_signature(
-        &mut self,
-        owner: PortableApiBinderOwnerV1,
-        generics: &GenericSignature,
-        store: &TypeStore,
-    ) {
+    pub fn extend_from_generic_signature(&mut self, owner: PortableApiBinderOwnerV1, generics: &GenericSignature, store: &TypeStore) {
         for (index, &param_id) in generics.parameters.iter().enumerate() {
             let name = store.type_parameter(param_id).name.clone();
             self.insert(param_id, owner.clone(), index as u32, name);
@@ -324,11 +299,7 @@ impl ReferenceTableBuilder {
 
     /// Finalizes the builder by sorting and deduplicating references and updating
     /// references in signatures and symbols in-place.
-    pub fn finish(
-        self,
-        signatures: &mut [PortableApiSignature],
-        symbols: &mut [PortableApiSymbol],
-    ) -> Vec<PortableApiReferenceV1> {
+    pub fn finish(self, signatures: &mut [PortableApiSignature], symbols: &mut [PortableApiSymbol]) -> Vec<PortableApiReferenceV1> {
         let (refs, remap) = self.finish_raw();
         Self::remap_signatures(signatures, &remap);
         Self::remap_symbols(symbols, &remap);
@@ -355,9 +326,7 @@ impl SignaturePresentationReport {
 
     /// Returns `true` if no fallbacks, unbound parameters, or unresolved names occurred.
     pub fn is_clean(&self) -> bool {
-        self.unresolved_associated_names == 0
-            && self.unbound_type_parameters == 0
-            && self.fallback_placeholders == 0
+        self.unresolved_associated_names == 0 && self.unbound_type_parameters == 0 && self.fallback_placeholders == 0
     }
 
     /// Total count of all fallback occurrences.
@@ -499,11 +468,7 @@ impl<'s> SemanticTypePresenter<'s> {
                 }
                 None => {
                     self.report.fallback_placeholders += 1;
-                    out.push_token(
-                        PortableApiTokenRoleV1::NominalType,
-                        format!("StaticDomain({domain:?})"),
-                        None,
-                    );
+                    out.push_token(PortableApiTokenRoleV1::NominalType, format!("StaticDomain({domain:?})"), None);
                 }
             },
             TypeData::Applied { origin, arguments } => {
@@ -609,18 +574,14 @@ impl<'s> SemanticTypePresenter<'s> {
                 match tuple.labeled_remainder {
                     AnonymousTupleRemainder::None => {}
                     AnonymousTupleRemainder::Unconstrained => {
-                        if !tuple.elements.is_empty()
-                            || !matches!(tuple.positional_remainder, AnonymousTupleRemainder::None)
-                        {
+                        if !tuple.elements.is_empty() || !matches!(tuple.positional_remainder, AnonymousTupleRemainder::None) {
                             out.push_punctuation(",");
                             out.push_space();
                         }
                         out.push_punctuation("**:");
                     }
                     AnonymousTupleRemainder::Typed(t) => {
-                        if !tuple.elements.is_empty()
-                            || !matches!(tuple.positional_remainder, AnonymousTupleRemainder::None)
-                        {
+                        if !tuple.elements.is_empty() || !matches!(tuple.positional_remainder, AnonymousTupleRemainder::None) {
                             out.push_punctuation(",");
                             out.push_space();
                         }
@@ -901,16 +862,11 @@ impl<'s> SemanticTypePresenter<'s> {
                             phalcom_type_meta::identity::StableCallableOwnerRef::Declaration(d) => {
                                 format!("{}.{}", format_qualified_declaration(d), call.selector).into_boxed_str()
                             }
-                            phalcom_type_meta::identity::StableCallableOwnerRef::Variant(v) => format!(
-                                "{}.{}.{}",
-                                format_qualified_declaration(&v.owner),
-                                v.selector,
-                                call.selector
-                            )
-                            .into_boxed_str(),
+                            phalcom_type_meta::identity::StableCallableOwnerRef::Variant(v) => {
+                                format!("{}.{}.{}", format_qualified_declaration(&v.owner), v.selector, call.selector).into_boxed_str()
+                            }
                             phalcom_type_meta::identity::StableCallableOwnerRef::Conformance(c) => {
-                                format!("{}.impl#{}.{}", c.module.path.join("."), c.local_id, call.selector)
-                                    .into_boxed_str()
+                                format!("{}.impl#{}.{}", c.module.path.join("."), c.local_id, call.selector).into_boxed_str()
                             }
                         },
                     };
@@ -1040,9 +996,7 @@ impl<'s> SemanticTypePresenter<'s> {
                             }
                             match arg {
                                 crate::types::type_member::TypeMemberArgument::Type(ty) => self.type_id(*ty, out),
-                                crate::types::type_member::TypeMemberArgument::Const(
-                                    crate::types::type_member::ConstTerm::Int(i),
-                                ) => {
+                                crate::types::type_member::TypeMemberArgument::Const(crate::types::type_member::ConstTerm::Int(i)) => {
                                     out.push_token(PortableApiTokenRoleV1::Literal, i.to_string(), None);
                                 }
                                 crate::types::type_member::TypeMemberArgument::RecordRow(r) => {
@@ -1147,25 +1101,13 @@ impl<'s> SemanticTypePresenter<'s> {
                     out.push_token(PortableApiTokenRoleV1::Kind, "StaticDomain(ConstInt)", None);
                 }
                 Some(StaticDomainData::Nominal { declaration }) => {
-                    out.push_token(
-                        PortableApiTokenRoleV1::Kind,
-                        format!("StaticDomain({})", declaration.name),
-                        None,
-                    );
+                    out.push_token(PortableApiTokenRoleV1::Kind, format!("StaticDomain({})", declaration.name), None);
                 }
                 Some(StaticDomainData::Associated { declaration, .. }) => {
-                    out.push_token(
-                        PortableApiTokenRoleV1::Kind,
-                        format!("StaticDomain({})", declaration.name),
-                        None,
-                    );
+                    out.push_token(PortableApiTokenRoleV1::Kind, format!("StaticDomain({})", declaration.name), None);
                 }
                 None => {
-                    out.push_token(
-                        PortableApiTokenRoleV1::Kind,
-                        format!("StaticDomain({domain_id:?})"),
-                        None,
-                    );
+                    out.push_token(PortableApiTokenRoleV1::Kind, format!("StaticDomain({domain_id:?})"), None);
                 }
             },
         }
@@ -1237,6 +1179,12 @@ impl<'s> SemanticTypePresenter<'s> {
                     out.break_flat(" ");
                 }
                 out.group(PortableApiGroupRoleV1::GenericParameter, |out| {
+                    match g.parameter_modes.get(index).copied().unwrap_or(GenericParameterMode::Single) {
+                        GenericParameterMode::Single => {}
+                        GenericParameterMode::PositionalPack => out.push_operator("*"),
+                        GenericParameterMode::LabeledPack => out.push_operator("**"),
+                        GenericParameterMode::CompletePack => out.push_operator("***"),
+                    }
                     if let Some((owner, idx, name)) = self.scope.get(&param_id) {
                         let target = PortableApiTargetV1::TypeParameter {
                             owner: owner.clone(),
@@ -1249,16 +1197,11 @@ impl<'s> SemanticTypePresenter<'s> {
                                 phalcom_type_meta::identity::StableCallableOwnerRef::Declaration(d) => {
                                     format!("{}.{}", format_qualified_declaration(d), call.selector).into_boxed_str()
                                 }
-                                phalcom_type_meta::identity::StableCallableOwnerRef::Variant(v) => format!(
-                                    "{}.{}.{}",
-                                    format_qualified_declaration(&v.owner),
-                                    v.selector,
-                                    call.selector
-                                )
-                                .into_boxed_str(),
+                                phalcom_type_meta::identity::StableCallableOwnerRef::Variant(v) => {
+                                    format!("{}.{}.{}", format_qualified_declaration(&v.owner), v.selector, call.selector).into_boxed_str()
+                                }
                                 phalcom_type_meta::identity::StableCallableOwnerRef::Conformance(c) => {
-                                    format!("{}.impl#{}.{}", c.module.path.join("."), c.local_id, call.selector)
-                                        .into_boxed_str()
+                                    format!("{}.impl#{}.{}", c.module.path.join("."), c.local_id, call.selector).into_boxed_str()
                                 }
                             },
                         };
@@ -1276,7 +1219,10 @@ impl<'s> SemanticTypePresenter<'s> {
                         out.push_token(PortableApiTokenRoleV1::TypeParameter, name, None);
                     }
 
-                    if let Some(&param_kind) = g.parameter_kinds.get(index) {
+                    let mode = g.parameter_modes.get(index).copied().unwrap_or(GenericParameterMode::Single);
+                    if mode == GenericParameterMode::Single
+                        && let Some(&param_kind) = g.parameter_kinds.get(index)
+                    {
                         out.push_punctuation(":");
                         out.push_space();
                         self.kind(param_kind, out);
@@ -1339,9 +1285,9 @@ mod tests {
 
     use phalcom_compiler_artifact::presentation::PortableApiTokenRoleV1;
 
+    use crate::TypeParameterOwner;
     use crate::diagnostic::SemanticSourceSpan;
     use crate::identity::{DispatchSide, ModuleComponent, ModuleId, ModulePath};
-    use crate::TypeParameterOwner;
     use crate::traits::{AssociatedTypeRequirementId, TraitAssociatedTypeRequirement, TraitRef, TraitSurface};
     use crate::types::parameter::{SelfRole, SelfTypeTerm, TypeParameterData};
     use crate::types::store::{CallableParameterType, CallableType, TupleTypeElement};
@@ -1456,7 +1402,10 @@ mod tests {
             parameters: Box::new([CallableParameterType::new(int_id), CallableParameterType::new(bool_id).with_label("flag")]),
             return_type: bool_id,
         });
-        let tuple_id = store.tuple(Box::new([TupleTypeElement::unlabeled(int_id), TupleTypeElement::labeled("first".into(), int_id)]));
+        let tuple_id = store.tuple(Box::new([
+            TupleTypeElement::unlabeled(int_id),
+            TupleTypeElement::labeled("first".into(), int_id),
+        ]));
         let pack_id = store.type_pack(Box::new([int_id, int_id])).unwrap();
         let const_id = store.const_int(42);
 
@@ -1526,7 +1475,14 @@ mod tests {
             .iter()
             .find(|e| matches!(e, PortableApiSignatureElementV1::Token { text, .. } if text.as_ref() == "Item"))
             .expect("Item token present");
-        assert!(matches!(item, PortableApiSignatureElementV1::Token { role: PortableApiTokenRoleV1::Member, reference: Some(_), .. }));
+        assert!(matches!(
+            item,
+            PortableApiSignatureElementV1::Token {
+                role: PortableApiTokenRoleV1::Member,
+                reference: Some(_),
+                ..
+            }
+        ));
 
         // Corrupt snapshot: requirement unresolvable.
         snapshot.trait_surfaces = Arc::new(crate::traits::TraitSurfaceTable::default());

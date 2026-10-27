@@ -175,6 +175,8 @@ fn doc_dependencies_emits_a_bundle_for_every_resolved_package() {
     let bundles = scratch.path().join("app/.telos/doc/bundles");
     assert!(bundles.join("app-0.1.0.json").is_file());
     assert!(bundles.join("util-0.2.0.json").is_file());
+    let collection: serde_json::Value = serde_json::from_slice(&std::fs::read(scratch.path().join("app/.telos/doc/site/api-docs.json")).unwrap()).unwrap();
+    assert_eq!(collection["schema"], 2, "Archon emits the collection schema accepted by telos-docs");
     let site = scratch.path().join("app/.telos/doc/site/packages");
     assert!(site.join("app/0.1.0/index.html").is_file(), "the root site links the application package route");
     assert!(

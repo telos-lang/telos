@@ -9,6 +9,8 @@ type FieldKey = Symbol | String | Int | Bool
 
 export FieldKey
 export RecordFields
+export Record
+export EmptyRecord
 
 impl RecordFields {
   intrinsic type Map<F: Type -> Type>: RecordFields

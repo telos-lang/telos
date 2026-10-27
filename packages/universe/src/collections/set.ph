@@ -5,6 +5,8 @@
 
 from universe.collections.iteration import Iterator as CanonicalIterator, Iterable as CanonicalIterable
 
+export Set
+
 /// Hash set collection of unique elements preserving insertion order.
 ///
 /// @typeparam T — Element type.

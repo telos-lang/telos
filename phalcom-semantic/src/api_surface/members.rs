@@ -6,13 +6,15 @@
 use std::collections::BTreeMap;
 
 use phalcom_common::modifier::Visibility;
-use phalcom_common::selector::{Selector, SelectorBase};
+use phalcom_common::selector::{Selector, SelectorBase, SelectorKind};
 use phalcom_compiler_artifact::presentation::{
     DocumentationRetentionV1, PortableApiBinderOwnerV1, PortableApiFoundationV1, PortableApiGroupRoleV1, PortableApiMember, PortableApiMemberFlagsV1,
-    PortableApiMemberKindV1, PortableApiMutabilityV1, PortableApiReferenceKindV1, PortableApiReferenceV1, PortableApiSignature, PortableApiSignatureShapeV1,
-    PortableApiRelationship, PortableApiRelationshipKind, PortableApiTargetV1, PortableApiTokenRoleV1, PortableApiTypeProvenanceV1, PortableDocMemberSideV1,
+    PortableApiMemberKindV1, PortableApiMutabilityV1, PortableApiReferenceKindV1, PortableApiReferenceV1, PortableApiRelationship, PortableApiRelationshipKind,
+    PortableApiSignature, PortableApiSignatureElementV1, PortableApiSignatureShapeV1, PortableApiTargetV1, PortableApiTokenRoleV1, PortableApiTypeProvenanceV1,
+    PortableDocMemberSideV1,
 };
 
+use crate::data_semantics::{DataProductContribution, DataShape};
 use crate::declaration_type::{DeclaredTypeFact, DeclaredTypeState};
 use crate::dispatch::{CallableSemanticKind, CallableSignature};
 use crate::documentation::DocumentationOwnerId;
@@ -27,6 +29,7 @@ use crate::types::evidence::TypeKnowledge;
 use crate::types::id::TypeId;
 use crate::types::parameter::GenericSignature;
 use crate::types::store::TypeData;
+use phalcom_common::modifier::ImplementationKind;
 
 /// A type to render inside a member signature.
 #[derive(Clone, Copy)]
@@ -88,6 +91,15 @@ fn emit_any(presenter: &mut SemanticTypePresenter<'_>, sink: &mut ElementSink) {
     sink.push_token(PortableApiTokenRoleV1::NominalType, "Any", Some(index));
 }
 
+fn intern_member_reference(presenter: &mut SemanticTypePresenter<'_>, target: PortableApiTargetV1, name: &str, kind: PortableApiReferenceKindV1) -> u32 {
+    presenter.references.intern(PortableApiReferenceV1 {
+        target,
+        display_name: name.into(),
+        qualified_name: name.into(),
+        kind,
+    })
+}
+
 fn is_operator(name: &str) -> bool {
     name.chars().next().is_some_and(|c| !c.is_alphanumeric() && c != '_')
 }
@@ -103,6 +115,193 @@ fn side_parts(side: DispatchSide) -> (PortableDocMemberSideV1, &'static str) {
     match side {
         DispatchSide::Instance => (PortableDocMemberSideV1::Instance, "instance"),
         DispatchSide::Class => (PortableDocMemberSideV1::Class, "class"),
+    }
+}
+
+fn callable_source_modifiers(snapshot: &SemanticSnapshot, callable: &CallableId, native_fallback: bool) -> (ImplementationKind, bool) {
+    let crate::identity::CallableOwnerId::Declaration(owner) = &callable.owner else {
+        return (
+            if native_fallback {
+                ImplementationKind::Native
+            } else {
+                ImplementationKind::Phalcom
+            },
+            false,
+        );
+    };
+    let source = snapshot.sources.get(&owner.module);
+    let member = source.and_then(|unit| {
+        unit.program.statements.iter().find_map(|statement| {
+            let phalcom_ast::ast::Statement::Class(class) = statement else { return None };
+            if class.name != owner.name.as_ref() {
+                return None;
+            }
+            class.members.iter().find_map(|member| {
+                use phalcom_ast::ast::ClassMember;
+                let (name, is_static, kind, implementation, is_primitive, params) = match member {
+                    ClassMember::Method(method) => (
+                        method.name.as_str(),
+                        method.is_static,
+                        SelectorKind::Method,
+                        method.implementation,
+                        method.is_primitive,
+                        method.params.as_slice(),
+                    ),
+                    ClassMember::Getter(getter) => (
+                        getter.name.as_str(),
+                        getter.is_static,
+                        SelectorKind::Getter,
+                        getter.implementation,
+                        getter.is_primitive,
+                        &[][..],
+                    ),
+                    ClassMember::Setter(setter) => (
+                        setter.name.as_str(),
+                        setter.is_static,
+                        SelectorKind::Setter,
+                        setter.implementation,
+                        setter.is_primitive,
+                        std::slice::from_ref(&setter.param),
+                    ),
+                    _ => return None,
+                };
+                let SelectorBase::Named(selector_name) = &callable.selector.base else {
+                    return None;
+                };
+                if name != selector_name
+                    || is_static != (callable.side == DispatchSide::Class)
+                    || kind != callable.selector.kind
+                    || params.len() != callable.selector.slots.len()
+                {
+                    return None;
+                }
+                let slots_match = params
+                    .iter()
+                    .zip(callable.selector.slots.iter())
+                    .all(|(param, slot)| match (param.label.as_deref(), slot) {
+                        (None, phalcom_common::selector::SelectorSlot::Positional) => true,
+                        (Some(label), phalcom_common::selector::SelectorSlot::Label(slot_label)) => label == slot_label,
+                        _ => false,
+                    });
+                slots_match.then_some((implementation, is_primitive))
+            })
+        })
+    });
+    member.map_or_else(
+        || {
+            (
+                if native_fallback {
+                    ImplementationKind::Native
+                } else {
+                    ImplementationKind::Phalcom
+                },
+                false,
+            )
+        },
+        |modifiers| modifiers,
+    )
+}
+
+fn source_data_definition<'a>(snapshot: &'a SemanticSnapshot, owner: &DeclarationId) -> Option<(&'a str, &'a phalcom_ast::ast::DataDef)> {
+    let unit = snapshot.sources.get(&owner.module)?;
+    let definition = unit.program.statements.iter().find_map(|statement| match statement {
+        phalcom_ast::ast::Statement::Data(definition) if definition.name == owner.name.as_ref() => Some(definition),
+        _ => None,
+    })?;
+    Some((&unit.text, definition))
+}
+
+fn source_component_type(snapshot: &SemanticSnapshot, owner: &DeclarationId, name: &str) -> Option<(String, phalcom_ast::ast::TypeAnnotation, Vec<String>)> {
+    let (source, definition) = source_data_definition(snapshot, owner)?;
+    let annotation = definition
+        .product_shape()?
+        .contributions()
+        .iter()
+        .find_map(|contribution| match contribution {
+            phalcom_ast::ast::DataProductContributionSyntax::Component(component) if component.local_name == name => Some(component.annotation.clone()),
+            _ => None,
+        })?;
+    let binders = definition.generic_parameters.iter().map(|parameter| parameter.name.clone()).collect();
+    Some((source.to_owned(), annotation, binders))
+}
+
+fn source_variant_types(
+    snapshot: &SemanticSnapshot,
+    owner: &DeclarationId,
+    name: &str,
+) -> Option<(String, Vec<phalcom_ast::ast::TypeAnnotation>, Vec<String>)> {
+    let (source, definition) = source_data_definition(snapshot, owner)?;
+    let case = definition.sum_shape()?.cases.iter().find(|case| case.name == name)?;
+    let annotations = match &case.payload {
+        phalcom_ast::ast::CasePayloadSyntax::Tuple { parameters, .. } => parameters.iter().filter_map(|parameter| parameter.annotation.as_ref()?.as_type().cloned()).collect(),
+        phalcom_ast::ast::CasePayloadSyntax::Record { components, .. } => components.iter().map(|component| component.annotation.clone()).collect(),
+        phalcom_ast::ast::CasePayloadSyntax::Singleton => Vec::new(),
+    };
+    let binders = definition.generic_parameters.iter().map(|parameter| parameter.name.clone()).collect();
+    Some((source.to_owned(), annotations, binders))
+}
+
+/// Retains the authored type expression where semantic normalization would erase an alias or
+/// reinterpret an expansion operand. References still use the semantic presenter when the source
+/// annotation is unavailable.
+pub(super) fn source_type_signature(sink: &mut ElementSink, source: &str, annotation: &phalcom_ast::ast::TypeAnnotation, binders: &[String]) {
+    let range = annotation.range;
+    let Some(expression) = source.get(range.start..range.end) else { return };
+    let mut chars = expression.char_indices().peekable();
+    let mut pending_space = false;
+    while let Some((start, ch)) = chars.next() {
+        if ch.is_whitespace() {
+            pending_space = true;
+            continue;
+        }
+        if pending_space && !sink.is_empty() {
+            sink.push_space();
+        }
+        pending_space = false;
+        if ch == '_' || ch.is_alphabetic() {
+            let mut end = start + ch.len_utf8();
+            while let Some(&(next, next_ch)) = chars.peek() {
+                if next_ch == '_' || next_ch.is_alphanumeric() {
+                    chars.next();
+                    end = next + next_ch.len_utf8();
+                } else {
+                    break;
+                }
+            }
+            let text = &expression[start..end];
+            let role = if text == "Self" {
+                PortableApiTokenRoleV1::Receiver
+            } else if binders.iter().any(|binder| binder == text) {
+                PortableApiTokenRoleV1::TypeParameter
+            } else {
+                PortableApiTokenRoleV1::NominalType
+            };
+            sink.push_token(role, text, None);
+            continue;
+        }
+        let two = expression.get(start..start + 2);
+        let (text, role, consumed) = match two {
+            Some("::") => ("::", PortableApiTokenRoleV1::Punctuation, 2),
+            Some("->") => ("->", PortableApiTokenRoleV1::Operator, 2),
+            _ if ch == '|' || ch == '*' => {
+                let mut end = start + ch.len_utf8();
+                while let Some(&(next, next_ch)) = chars.peek() {
+                    if next_ch == ch {
+                        chars.next();
+                        end = next + next_ch.len_utf8();
+                    } else {
+                        break;
+                    }
+                }
+                (expression.get(start..end).unwrap_or("*"), PortableApiTokenRoleV1::Operator, 1)
+            }
+            _ if ch.is_ascii_digit() => (expression.get(start..start + ch.len_utf8()).unwrap_or("0"), PortableApiTokenRoleV1::Literal, 1),
+            _ => (expression.get(start..start + ch.len_utf8()).unwrap_or("?"), PortableApiTokenRoleV1::Punctuation, 1),
+        };
+        if consumed == 2 {
+            chars.next();
+        }
+        sink.push_token(role, text, None);
     }
 }
 
@@ -162,7 +361,11 @@ impl<'a> MemberProjector<'a> {
         let id: Box<str> = format!("{}#{anchor}", self.symbol_id).into();
         let mut scope = BinderScope::empty();
         if let Some(generics) = super::declaration_generics(self.snapshot, self.owner) {
-            scope.extend_from_generic_signature(PortableApiBinderOwnerV1::Declaration(to_stable_declaration(self.owner)), generics, &self.snapshot.store);
+            scope.extend_from_generic_signature(
+                PortableApiBinderOwnerV1::Declaration(to_stable_declaration(self.owner)),
+                generics,
+                &self.snapshot.store,
+            );
         }
         let mut sink = ElementSink::new();
         {
@@ -196,7 +399,9 @@ impl<'a> MemberProjector<'a> {
     ) {
         *self.total_eligible += 1;
         let parent = self.next_parent.take();
-        let contains_source = parent.clone().unwrap_or_else(|| PortableApiTargetV1::Declaration(to_stable_declaration(self.owner)));
+        let contains_source = parent
+            .clone()
+            .unwrap_or_else(|| PortableApiTargetV1::Declaration(to_stable_declaration(self.owner)));
         self.edge(contains_source, id.clone(), PortableApiRelationshipKind::Contains);
         self.members.push(PortableApiMember {
             id,
@@ -227,7 +432,12 @@ impl<'a> MemberProjector<'a> {
             };
             let name = selector_name(&variant_id.selector);
             let anchor = format!("{}:variant", variant_id.selector.encode());
-            let sig = self.signature(&anchor, PortableApiSignatureShapeV1::Variant, |p, sink| variant_signature(p, sink, &name, variant));
+            let variant_target = PortableApiTargetV1::Variant(to_stable_variant(variant_id));
+            let source_types = source_variant_types(snapshot, self.owner, &name);
+            let sig = self.signature(&anchor, PortableApiSignatureShapeV1::Variant, |p, sink| {
+                let reference = intern_member_reference(p, variant_target.clone(), &name, PortableApiReferenceKindV1::Variant);
+                variant_signature(p, sink, &name, variant, reference, source_types.as_ref())
+            });
             let doc = snapshot.documentation.get(&DocumentationOwnerId::Variant(variant_id.clone()));
             self.push(
                 PortableApiTargetV1::Variant(to_stable_variant(variant_id)),
@@ -241,12 +451,13 @@ impl<'a> MemberProjector<'a> {
                 PortableApiMemberFlagsV1::default(),
                 doc,
             );
-            let variant_target = PortableApiTargetV1::Variant(to_stable_variant(variant_id));
             for (index, field) in variant.fields.iter().enumerate() {
                 let anchor = format!("{}:variant:{index}", variant_id.selector.encode());
                 let field_name = field.local_name.to_string();
                 let source = TypeSource::Declared(&field.declared_type);
-                let sig = self.signature(&anchor, PortableApiSignatureShapeV1::Component, |p, sink| component_signature(p, sink, &field_name, source));
+                let sig = self.signature(&anchor, PortableApiSignatureShapeV1::Component, |p, sink| {
+                    component_signature(p, sink, &field_name, source)
+                });
                 let doc = snapshot.documentation.get(&DocumentationOwnerId::VariantField(field.id.clone()));
                 self.next_parent = Some(variant_target.clone());
                 self.push(
@@ -271,11 +482,18 @@ impl<'a> MemberProjector<'a> {
         let Some(info) = snapshot.data_semantics.get(self.owner) else {
             return;
         };
+        let shape = info.shape;
         for component in info.components.iter() {
             let anchor = format!("{}:field", component.local_name);
             let name = component.local_name.to_string();
             let source = TypeSource::Declared(&component.declared_type);
-            let sig = self.signature(&anchor, PortableApiSignatureShapeV1::Component, |p, sink| field_signature(p, sink, &name, false, source));
+            let external_label = component.external_label.as_deref();
+            let target = PortableApiTargetV1::DataComponent(to_stable_data_component(&component.id));
+            let source_type = source_component_type(snapshot, self.owner, &name);
+            let sig = self.signature(&anchor, PortableApiSignatureShapeV1::Component, |p, sink| {
+                let reference = intern_member_reference(p, target.clone(), &name, PortableApiReferenceKindV1::DataComponent);
+                data_component_signature(p, sink, &name, external_label, shape, source, reference, source_type.as_ref())
+            });
             let doc = snapshot.documentation.get(&DocumentationOwnerId::DataComponent(component.id.clone()));
             self.push(
                 PortableApiTargetV1::DataComponent(to_stable_data_component(&component.id)),
@@ -289,6 +507,131 @@ impl<'a> MemberProjector<'a> {
                 PortableApiMemberFlagsV1::default(),
                 doc,
             );
+        }
+    }
+
+    /// Combines the semantic header with the declaration's ordered data shape so the renderer can
+    /// show one complete, linked declaration instead of a header plus a detached member section.
+    pub fn append_data_shape_to_declaration(&mut self, declaration_signature_id: &str) {
+        let Some(declaration) = self.signatures.get(declaration_signature_id).cloned() else {
+            return;
+        };
+        let mut body = ElementSink::new();
+        let mut inline = false;
+        let source_product = source_data_definition(self.snapshot, self.owner).map(|(source, definition)| {
+            (
+                source.to_owned(),
+                definition.generic_parameters.iter().map(|parameter| parameter.name.clone()).collect::<Vec<_>>(),
+                definition.product_shape().map(|shape| shape.contributions().to_vec()).unwrap_or_default(),
+            )
+        });
+
+        if let Some(info) = self.snapshot.data_semantics.get(self.owner) {
+            let (open, close, role) = match info.shape {
+                DataShape::Tuple => ("(", ")", PortableApiGroupRoleV1::Parameters),
+                DataShape::Record => ("{", "}", PortableApiGroupRoleV1::ProductComponents),
+            };
+            inline = info.shape == DataShape::Tuple;
+            body.group(role, |body| {
+                body.push_punctuation(open);
+                if !inline {
+                    body.break_flat("\n");
+                }
+                let mut first = true;
+                for (index, contribution) in info.shape_template.contributions.iter().enumerate() {
+                    if !first {
+                        body.push_punctuation(",");
+                        body.break_flat(if inline { " " } else { "\n" });
+                    }
+                    first = false;
+                    match contribution {
+                        DataProductContribution::Component(component) => {
+                            let target = PortableApiTargetV1::DataComponent(to_stable_data_component(&component.id));
+                            self.append_member_signature(body, &target);
+                        }
+                        DataProductContribution::Expansion(expansion) => {
+                            let mode = expansion.mode;
+                            let operand = &expansion.operand;
+                            let source_operand = source_product.as_ref().and_then(|(source, binders, contributions)| {
+                                match contributions.get(index)? {
+                                    phalcom_ast::ast::DataProductContributionSyntax::Expansion(expansion) => {
+                                        Some((source.as_str(), expansion.operand.clone(), binders.as_slice()))
+                                    }
+                                    _ => None,
+                                }
+                            });
+                            let signature_id = self.signature(
+                                &format!("{}#shape-expansion:{}", self.symbol_id, body.len()),
+                                PortableApiSignatureShapeV1::Component,
+                                |presenter, sink| {
+                                    sink.group(PortableApiGroupRoleV1::Component, |sink| {
+                                        sink.push_operator(match mode {
+                                            phalcom_ast::ast::ExpansionMode::Positional => "*",
+                                            phalcom_ast::ast::ExpansionMode::Labeled => "**",
+                                            phalcom_ast::ast::ExpansionMode::Complete => "***",
+                                        });
+                                        if let Some((source, annotation, binders)) = source_operand {
+                                            source_type_signature(sink, source, &annotation, binders);
+                                        } else if let DeclaredTypeState::Known(term) = &operand.state {
+                                            presenter.type_term(term, sink);
+                                        }
+                                    });
+                                },
+                            );
+                            if let Some(signature) = self.signatures.get(signature_id.as_ref()) {
+                                body.extend_elements(&signature.elements);
+                            }
+                        }
+                    }
+                }
+                if !inline {
+                    body.break_flat("\n");
+                }
+                body.push_punctuation(close);
+            });
+        } else if let Some(info) = self.snapshot.enum_semantics.enum_info(self.owner) {
+            body.group(PortableApiGroupRoleV1::VariantList, |body| {
+                body.push_punctuation("{");
+                body.break_flat("\n");
+                for (index, variant_id) in info.variants.iter().enumerate() {
+                    if index > 0 {
+                        body.break_flat("\n");
+                    }
+                    let target = PortableApiTargetV1::Variant(to_stable_variant(variant_id));
+                    self.append_member_signature(body, &target);
+                }
+                body.break_flat("\n");
+                body.push_punctuation("}");
+            });
+        } else {
+            return;
+        }
+
+        if let Some(signature) = self.signatures.get_mut(declaration_signature_id) {
+            let mut elements = declaration.elements.into_vec();
+            let Some(PortableApiSignatureElementV1::GroupEnd) = elements.pop() else {
+                return;
+            };
+            if !inline {
+                elements.push(PortableApiSignatureElementV1::Break { flat: "\n".into() });
+            }
+            elements.extend(body.into_boxed_slice().iter().cloned());
+            elements.push(PortableApiSignatureElementV1::GroupEnd);
+            signature.elements = elements.into_boxed_slice();
+        }
+    }
+
+    fn append_member_signature(&self, sink: &mut ElementSink, target: &PortableApiTargetV1) {
+        let Some(signature_id) = self
+            .members
+            .iter()
+            .find(|member| &member.id == target)
+            .and_then(|member| member.signature_id.as_deref())
+        else {
+            return;
+        };
+        if let Some(signature) = self.signatures.get(signature_id) {
+            sink.extend_elements(&signature.elements);
         }
     }
 
@@ -357,8 +700,12 @@ impl<'a> MemberProjector<'a> {
                 owner: to_stable_declaration(self.owner),
                 name: requirement.name.clone(),
             };
-            let signature = self.signature(&anchor, PortableApiSignatureShapeV1::Declaration, |_, sink| associated_type_signature(sink, &name));
-            let doc = snapshot.documentation.get(&DocumentationOwnerId::AssociatedType(requirement.requirement.clone()));
+            let signature = self.signature(&anchor, PortableApiSignatureShapeV1::Declaration, |_, sink| {
+                associated_type_signature(sink, &name)
+            });
+            let doc = snapshot
+                .documentation
+                .get(&DocumentationOwnerId::AssociatedType(requirement.requirement.clone()));
             self.edge(
                 PortableApiTargetV1::Declaration(to_stable_declaration(self.owner)),
                 target.clone(),
@@ -409,7 +756,17 @@ impl<'a> MemberProjector<'a> {
                     })
                     .collect();
                 let ret = Some(TypeSource::Known(&sig.return_type));
+                let (implementation, is_primitive) = callable_source_modifiers(snapshot, &callable_id, sig.kind == CallableSemanticKind::Native);
+                let is_native = implementation == ImplementationKind::Native;
                 let signature = self.signature(&anchor, PortableApiSignatureShapeV1::Callable, |p, sink| {
+                    if !implementation.is_phalcom() {
+                        sink.push_keyword(implementation.as_str());
+                        sink.push_space();
+                    }
+                    if is_primitive {
+                        sink.push_keyword("primitive");
+                        sink.push_space();
+                    }
                     callable_signature(p, sink, &name, sig.generics.as_ref(), &callable_id, &params, ret)
                 });
                 let doc = snapshot.documentation.get(&DocumentationOwnerId::Callable(callable_id.clone()));
@@ -429,7 +786,8 @@ impl<'a> MemberProjector<'a> {
                     signature,
                     TypeSource::Known(&sig.return_type).provenance(),
                     PortableApiMemberFlagsV1 {
-                        is_native: sig.kind == CallableSemanticKind::Native,
+                        is_native,
+                        is_primitive,
                         ..PortableApiMemberFlagsV1::default()
                     },
                     doc,
@@ -448,14 +806,24 @@ impl<'a> MemberProjector<'a> {
                 .cloned()
                 .unwrap_or(TypeKnowledge::Unknown(crate::types::evidence::UnknownReason::NoTypeEvidence));
             // An authored annotation is `Declared`; anything else is what the checker inferred.
-            let declared = snapshot.field_signatures.get(field_id).map(|field| &field.declared_type).filter(|fact| matches!(fact.state, DeclaredTypeState::Known(_)));
+            let declared = snapshot
+                .field_signatures
+                .get(field_id)
+                .map(|field| &field.declared_type)
+                .filter(|fact| matches!(fact.state, DeclaredTypeState::Known(_)));
             let source = declared.map_or(TypeSource::Known(&knowledge), TypeSource::Declared);
             let name = field_name.to_string();
             let mutability = snapshot.field_signatures.get(field_id).map(|field| {
-                if field.mutable { PortableApiMutabilityV1::Mutable } else { PortableApiMutabilityV1::Immutable }
+                if field.mutable {
+                    PortableApiMutabilityV1::Mutable
+                } else {
+                    PortableApiMutabilityV1::Immutable
+                }
             });
             let mutable = mutability == Some(PortableApiMutabilityV1::Mutable);
-            let signature = self.signature(&anchor, PortableApiSignatureShapeV1::Storage, |p, sink| field_signature(p, sink, &name, mutable, source));
+            let signature = self.signature(&anchor, PortableApiSignatureShapeV1::Storage, |p, sink| {
+                field_signature(p, sink, &name, mutable, source)
+            });
             let doc = snapshot.documentation.get(&DocumentationOwnerId::Field(field_id.clone()));
             self.push(
                 PortableApiTargetV1::Field(to_stable_field(field_id)),
@@ -561,6 +929,38 @@ fn field_signature(presenter: &mut SemanticTypePresenter<'_>, sink: &mut Element
     });
 }
 
+/// Source-shaped declaration of one data product component.
+fn data_component_signature(
+    presenter: &mut SemanticTypePresenter<'_>,
+    sink: &mut ElementSink,
+    name: &str,
+    external_label: Option<&str>,
+    shape: DataShape,
+    ty: TypeSource<'_>,
+    reference: u32,
+    source_type: Option<&(String, phalcom_ast::ast::TypeAnnotation, Vec<String>)>,
+) {
+    sink.group(PortableApiGroupRoleV1::Component, |sink| {
+        if shape == DataShape::Tuple {
+            let label = external_label.unwrap_or("_");
+            sink.push_token(PortableApiTokenRoleV1::Parameter, label, Some(reference));
+            if label != name {
+                sink.push_space();
+                sink.push_token(PortableApiTokenRoleV1::Parameter, name, Some(reference));
+            }
+        } else {
+            sink.push_token(PortableApiTokenRoleV1::Member, name, Some(reference));
+        }
+        sink.push_punctuation(":");
+        sink.push_space();
+        if let Some((source, annotation, binders)) = source_type {
+            source_type_signature(sink, source, annotation, binders);
+        } else {
+            ty.emit(presenter, sink);
+        }
+    });
+}
+
 /// `name<G>(label: T, ...) -> R where ...`; dispatch side is member metadata, not signature text.
 #[allow(clippy::too_many_arguments)]
 fn callable_signature(
@@ -636,9 +1036,16 @@ fn returns_unit(presenter: &SemanticTypePresenter<'_>, ret: TypeSource<'_>) -> b
 }
 
 /// `Name`, `Name(label: T)`, or `Name { field: T }` for a record payload.
-fn variant_signature(presenter: &mut SemanticTypePresenter<'_>, sink: &mut ElementSink, name: &str, variant: &VariantInfo) {
+fn variant_signature(
+    presenter: &mut SemanticTypePresenter<'_>,
+    sink: &mut ElementSink,
+    name: &str,
+    variant: &VariantInfo,
+    reference: u32,
+    source_types: Option<&(String, Vec<phalcom_ast::ast::TypeAnnotation>, Vec<String>)>,
+) {
     sink.group(PortableApiGroupRoleV1::Variant, |sink| {
-        sink.push_token(PortableApiTokenRoleV1::Member, name, None);
+        sink.push_token(PortableApiTokenRoleV1::Member, name, Some(reference));
         let record = variant.payload_kind == AlgebraicCasePayloadKind::Record;
         let (open, close) = match variant.payload_kind {
             AlgebraicCasePayloadKind::Singleton => return,
@@ -663,10 +1070,23 @@ fn variant_signature(presenter: &mut SemanticTypePresenter<'_>, sink: &mut Eleme
                 } else {
                     field.external_label.as_deref().unwrap_or("_")
                 };
-                sink.push_token(PortableApiTokenRoleV1::Parameter, label, None);
+                let field_name = field.local_name.to_string();
+                let field_target = PortableApiTargetV1::VariantField(to_stable_variant_field(&field.id));
+                let field_reference = intern_member_reference(presenter, field_target, &field_name, PortableApiReferenceKindV1::Field);
+                sink.push_token(PortableApiTokenRoleV1::Parameter, label, Some(field_reference));
+                if !record && label != field.local_name.as_ref() {
+                    sink.push_space();
+                    sink.push_token(PortableApiTokenRoleV1::Parameter, field.local_name.clone(), Some(field_reference));
+                }
                 sink.push_punctuation(":");
                 sink.push_space();
-                TypeSource::Declared(&field.declared_type).emit(presenter, sink);
+                if let Some((source, annotations, binders)) = source_types
+                    && let Some(annotation) = annotations.get(i)
+                {
+                    source_type_signature(sink, source, annotation, binders);
+                } else {
+                    TypeSource::Declared(&field.declared_type).emit(presenter, sink);
+                }
             }
             if record {
                 sink.push_space();
