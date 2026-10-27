@@ -11,10 +11,12 @@
 
 pub mod bundle;
 pub mod compose;
+pub mod doc_id;
 pub mod error;
 pub mod generate;
 mod highlight;
 pub mod html;
+pub mod indexes;
 mod json;
 pub mod label;
 pub mod limits;

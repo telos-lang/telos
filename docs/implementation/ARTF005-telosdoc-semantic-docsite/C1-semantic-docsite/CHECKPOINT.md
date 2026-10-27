@@ -72,4 +72,5 @@ objective is met only when those gates pass (or are recorded unrun with a blocke
 
 `ARTF005.C1.P1` is IN_PROGRESS.
 - Tasks **D1**, **B2**, **B3**, **A1**, and **A2** are completed and verified (AT-UI-1/2/3/4, AT-PRES-3/4/5/7/8, AT-ASSOC-5 pass). A4, A5, A6, A7 are implemented with the open gates listed above. Baseline: `associated_denotation_rejects_member_without_primary_owner_authority` in `phalcom-compiler-artifact` also fails at c20d620ce, so it predates this work.
+- A8 started (this commit): `telos-doc-site/src/doc_id.rs` (`DocIds`, spec 04 §2) and `indexes.rs` (`derive_indexes`, §6) are pure and tested; `bundle.rs` now derives `superclass`/`subclasses`/`conformances`/`implementedBy`/`metaclass` through `derive_indexes` (AT-GRAPH-5 bundle half, AT-DET-2 for the indexes). Not yet: `referenceIndex`, external reference states (AT-REF-3/5/6), doc ids in the JSON, search documents, `BUNDLE_SCHEMA` 2 and the TS schema (B1).
 - Next action: close the remaining gates (A5 projections and AT-STOR-3/4/5, `Self.` coverage, AT-ASSOC-1/3/4), then A8 (bundle producer schema 2), A9, and A10 (regenerate `artifacts/universe.telosc` with free memory).

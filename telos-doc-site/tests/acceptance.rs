@@ -1415,6 +1415,8 @@ fn bundle_projects_rich_compiler_api_surface() {
     assert_eq!(counter["kind"], "class");
     assert_eq!(counter["superclass"], "core.Object");
     assert_eq!(counter["conformances"].as_array().unwrap(), &vec![serde_json::json!("core.Comparable")]);
+    // AT-GRAPH-5: the metaclass index is derived from the `MetaclassOf` edge.
+    assert_eq!(counter["metaclass"], "counter.Counter:class");
 
     // Check signature tokens
     let tokens = counter["signature"].as_array().unwrap();

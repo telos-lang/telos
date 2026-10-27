@@ -9,7 +9,9 @@
 //! selector as one identifier span and never contains a type link. Documented implementation
 //! callables have no home in the schema yet and are counted in [`Bundle::omitted_implementations`].
 
+use crate::doc_id::DocIds;
 use crate::error::SiteError;
+use crate::indexes::derive_indexes;
 use crate::generate::SiteInput;
 use crate::label::{OwnerKind, reference_label};
 use crate::links::{LinkContext, LinkIndex, Resolution};
@@ -345,11 +347,6 @@ fn member_group_and_kind_api(kind: PortableApiMemberKindV1) -> (&'static str, &'
     }
 }
 
-/// The sorted ids recorded under `key`, or none when the key has no edges.
-fn sorted_ids<'a>(index: &BTreeMap<String, BTreeSet<String>>, key: &str) -> Vec<String> {
-    index.get(key).map(|ids| ids.iter().cloned().collect()).unwrap_or_default()
-}
-
 /// The wire name of a relationship kind, or none when the bundle schema has no such edge yet.
 fn relationship_kind_name(kind: PortableApiRelationshipKind) -> Option<&'static str> {
     Some(match kind {
@@ -394,30 +391,20 @@ fn generate_bundle_from_api_surface(input: &SiteInput<'_>) -> Result<Bundle, Sit
     }
 
     let mut relationships_by_source: BTreeMap<&str, Vec<Value>> = BTreeMap::new();
-    let mut superclass_of: BTreeMap<&str, &str> = BTreeMap::new();
-    let mut conformances_of: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
-    // Inverse edges are derived once from the canonical relationship list: a
-    // superclass lists its direct subclasses, and a trait lists its conformers.
-    let mut subclasses_by_superclass: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-    let mut conformers_by_trait: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     let mut all_rels = Vec::new();
     for (source, target, kind) in &edges {
         let Some(name) = relationship_kind_name(*kind) else { continue };
         let value = json!({ "source": source, "target": target, "kind": name });
         relationships_by_source.entry(source.as_str()).or_default().push(value.clone());
         all_rels.push(value);
-        match kind {
-            PortableApiRelationshipKind::Inherits => {
-                superclass_of.insert(source.as_str(), target.as_str());
-                subclasses_by_superclass.entry(target.clone()).or_default().insert(source.clone());
-            }
-            PortableApiRelationshipKind::ConformsTo => {
-                conformances_of.entry(source.as_str()).or_default().insert(target.as_str());
-                conformers_by_trait.entry(target.clone()).or_default().insert(source.clone());
-            }
-            _ => {}
-        }
     }
+    // The inverse and derived maps come from one function over the raw edges (spec 04 §6).
+    let local_project = section.relationships.iter().find_map(|rel| match &rel.source {
+        PortableApiTargetV1::Declaration(declaration) => Some(declaration.module.project.clone()),
+        _ => None,
+    });
+    let derived = derive_indexes(&section.relationships, &DocIds::new(local_project, &section.symbols));
+    let sorted = |map: &BTreeMap<String, BTreeSet<String>>, id: &str| map.get(id).map(|set| set.iter().cloned().collect::<Vec<_>>()).unwrap_or_default();
 
     let mut modules = Vec::new();
     let mut symbols: BTreeMap<String, Value> = BTreeMap::new();
@@ -471,12 +458,15 @@ fn generate_bundle_from_api_surface(input: &SiteInput<'_>) -> Result<Bundle, Sit
         sym_obj.insert("signature".into(), sig_val);
         sym_obj.insert("summary".into(), json!(sym.summary.as_deref().unwrap_or_default()));
         sym_obj.insert("body".into(), json!(sym.body_markdown.as_deref().unwrap_or_default()));
-        if let Some(sc) = superclass_of.get(id) {
+        if let Some(sc) = derived.superclass.get(id) {
             sym_obj.insert("superclass".into(), json!(sc));
         }
-        sym_obj.insert("conformances".into(), json!(conformances_of.get(id).map(|set| set.iter().collect::<Vec<_>>()).unwrap_or_default()));
-        sym_obj.insert("subclasses".into(), json!(sorted_ids(&subclasses_by_superclass, id)));
-        sym_obj.insert("implementedBy".into(), json!(sorted_ids(&conformers_by_trait, id)));
+        if let Some(metaclass) = derived.metaclass.get(id) {
+            sym_obj.insert("metaclass".into(), json!(metaclass));
+        }
+        sym_obj.insert("conformances".into(), json!(sorted(&derived.conformances, id)));
+        sym_obj.insert("subclasses".into(), json!(sorted(&derived.subclasses, id)));
+        sym_obj.insert("implementedBy".into(), json!(sorted(&derived.implemented_by, id)));
         sym_obj.insert("relationships".into(), Value::Array(relationships_by_source.remove(id).unwrap_or_default()));
         sym_obj.insert("members".into(), Value::Array(members_val));
         sym_obj.insert("examples".into(), json!([]));
