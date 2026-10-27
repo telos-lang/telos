@@ -11,7 +11,7 @@ Updated 2026-10-27.
 
 | Plan | State |
 |---|---|
-| ARTF005.C1.P1 | IN_PROGRESS / IN_PROGRESS / FOCUSED_TESTED. A1-A10, B1-B4, C1-C5, D1-D4 implemented; D5 partial. Not done: B5, B6, C6, D5 remainder, E1-E6 (E and part of B need new frontend dependencies, blocked, see CHECKPOINT). |
+| ARTF005.C1.P1 | IN_PROGRESS / IMPLEMENTED_WITH_GAPS / FOCUSED_TESTED. All plan tasks A1-E5 have an implementation; B5 and E1-E5 deviate (no new dependencies, see CHECKPOINT). E6 (full acceptance, perf baselines, spec reconciliation) and the open gates listed in CHECKPOINT remain. |
 
 Gates passed (added 2026-10-27): AT-GRAPH-1/2/3/4/5/7, AT-REF-2 (browser), AT-REF-1 (source gate plus one manual hover).
 
