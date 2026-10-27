@@ -11,7 +11,7 @@ Updated 2026-10-27.
 
 | Plan | State |
 |---|---|
-| ARTF005.C1.P1 | IN_PROGRESS / IMPLEMENTED_WITH_GAPS / FOCUSED_TESTED. All plan tasks A1-E5 have an implementation; B5 and E1-E5 deviate (no new dependencies, see CHECKPOINT). Perf baselines recorded (E6). Remaining gaps, all listed at the end of CHECKPOINT: no DOM test runner (OQ-10), no React Flow/ELK, the rename in B5, unverified Universe-export lanes. |
+| ARTF005.C1.P1 | IN_PROGRESS / IMPLEMENTED_WITH_GAPS / FOCUSED_TESTED. All plan tasks A1-E5 have an implementation; B5 and E1-E5 deviate (no new dependencies, see CHECKPOINT). Perf baselines recorded (E6). Remaining gaps, all listed at the end of CHECKPOINT: no DOM test runner (OQ-10), no React Flow/ELK. Pre-existing failures (census test, `invariants` x8, `lang concurrency`) are isolated from the Universe exports but not run on the clean base. |
 
 Gates passed (added 2026-10-27): AT-GRAPH-1/2/3/4/5/7, AT-STOR-3/4/5, AT-PERF-1/2 (baseline), AT-REF-2 (browser), AT-REF-1 (source gate plus one manual hover).
 
