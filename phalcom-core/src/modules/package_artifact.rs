@@ -10,7 +10,7 @@ use phalcom_compiler_artifact::identity::{PackageIdentityAbi, TeloscPackageIdent
 use phalcom_compiler_artifact::limits::ValidationLimits;
 use phalcom_compiler_artifact::metadata::{METADATA_SECTION_SCHEMA_V1, MetadataPreflightLimits, MetadataSectionV1};
 use phalcom_compiler_artifact::module_world_v5::{MODULE_WORLD_SCHEMA_V5, ModuleWorldV5};
-use phalcom_compiler_artifact::presentation::{DocumentationCoverageV1, DocumentationRetentionV1, PRESENTATION_SCHEMA_V1, PresentationSectionV1};
+use phalcom_compiler_artifact::presentation::{DocumentationCoverageV1, DocumentationRetentionV1, PRESENTATION_SCHEMA_V2, PresentationSectionV1};
 use phalcom_compiler_artifact::query::QUERY_IMAGE_SCHEMA_V4;
 use phalcom_compiler_artifact::section::{SectionFlags, SectionKind};
 use phalcom_compiler_artifact::semantic::world::SEMANTIC_WORLD_SCHEMA_V4;
@@ -308,7 +308,8 @@ pub fn project_documentation_section(
             .get(&to_stable_module_with_context(mod_id, identity_context))
             .is_some_and(|names| names.contains(name))
     };
-    let api_surface = phalcom_semantic::api_surface::build_api_surface(&image.snapshot, &owned_modules, retention, &is_exported, identity_context);
+    let api_surface = phalcom_semantic::api_surface::build_api_surface(&image.snapshot, &owned_modules, retention, &is_exported, identity_context)
+        .map_err(|error| incomplete(error.to_string()))?;
     let total_symbols = api_surface.total_eligible;
     let coverage = DocumentationCoverageV1 {
         documented_symbols: u32::try_from(records.len()).map_err(|_| incomplete("documentation record count exceeds u32"))?,
@@ -319,7 +320,7 @@ pub fn project_documentation_section(
     ).map_err(|error| incomplete(error.to_string()))?;
     let mut section = PresentationSectionV1::with_api_surface(
         retention, coverage, api_surface.symbols, api_surface.signatures, api_surface.relationships, records,
-    );
+    ).with_references(api_surface.references);
     section.type_graph = type_projection.graph;
     section.type_roots = type_projection.roots;
     section.type_facts = type_projection.facts;
@@ -391,7 +392,7 @@ fn build_container(
     );
     // Optional: a reader that ignores presentation still reads every required section.
     if let Some(bytes) = projection.presentation_bytes {
-        builder.add_section(SectionKind::Presentation, PRESENTATION_SCHEMA_V1, SectionFlags::empty(), bytes);
+        builder.add_section(SectionKind::Presentation, PRESENTATION_SCHEMA_V2, SectionFlags::empty(), bytes);
     }
     let bytes = builder.build().map_err(|error| incomplete(error.to_string()))?;
     let container = TeloscContainerView::parse(&bytes, limits).map_err(|error| incomplete(error.to_string()))?;

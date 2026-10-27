@@ -152,11 +152,19 @@ fn retained_documentation_loads_source_free_and_never_affects_other_sections() {
         artifact_fingerprint: Fingerprint128::ZERO,
     };
     let mut targeted = all_section.clone();
-    let token = targeted.signatures.iter_mut().flat_map(|signature| signature.tokens.iter_mut()).next().expect("signature token");
-    token.target_entity = Some(PortableApiEntityRefV1::Declaration(StableDeclarationRef {
+    let reference_index = targeted
+        .signatures
+        .iter()
+        .flat_map(|signature| signature.elements.iter())
+        .find_map(|element| match element {
+            phalcom_compiler_artifact::presentation::PortableApiSignatureElementV1::Atom { reference: Some(index), .. } => Some(*index),
+            _ => None,
+        })
+        .expect("signature reference");
+    targeted.references[reference_index as usize].target = PortableApiEntityRefV1::Declaration(StableDeclarationRef {
         module: StableModuleRef { project: dependency.clone(), path: Box::new(["dependency".into()]) },
         path: Box::new(["Element".into()]),
-    }));
+    });
     let presentation = targeted.encode().unwrap();
     let rebuild = |module_world: &[u8]| {
         let mut header = view.header().clone();

@@ -25,7 +25,7 @@ use phalcom_compiler_artifact::module_world::{
 };
 use phalcom_compiler_artifact::module_world_v5::ModuleWorldV5;
 use phalcom_compiler_artifact::presentation::{
-    DocumentationCoverageV1, DocumentationRetentionV1, PRESENTATION_SCHEMA_V1, PresentationSectionV1,
+    DocumentationCoverageV1, DocumentationRetentionV1, PRESENTATION_SCHEMA_V2, PresentationSectionV1,
 };
 use phalcom_compiler_artifact::query::{QUERY_IMAGE_SCHEMA_V4, QueryImageV4};
 use phalcom_compiler_artifact::section::{SectionFlags, SectionKind};
@@ -482,7 +482,7 @@ pub fn build_universe_telosc(view: &CanonicalCompilerImageView<'_>, limits: &Val
         SectionFlags::REQUIRED,
         metadata_bytes.clone(),
     );
-    builder.add_section(SectionKind::Presentation, PRESENTATION_SCHEMA_V1, SectionFlags::empty(), presentation_bytes);
+    builder.add_section(SectionKind::Presentation, PRESENTATION_SCHEMA_V2, SectionFlags::empty(), presentation_bytes);
 
     let built_bytes = builder
         .build()
@@ -564,7 +564,7 @@ fn project_universe_documentation(
         DocumentationRetentionV1::Public,
         &is_exported,
         identity_context,
-    );
+    ).map_err(|error| TeloscArtifactError::CanonicalImage(CanonicalImageError::IncompletePublication(error.to_string())))?;
     let coverage = DocumentationCoverageV1 {
         documented_symbols: u32::try_from(records.len()).map_err(|_| {
             TeloscArtifactError::CanonicalImage(CanonicalImageError::IncompletePublication("Universe documentation record count exceeds u32".into()))
@@ -578,7 +578,7 @@ fn project_universe_documentation(
     ).map_err(|error| TeloscArtifactError::CanonicalImage(CanonicalImageError::IncompletePublication(error.to_string())))?;
     let mut section = PresentationSectionV1::with_api_surface(
         DocumentationRetentionV1::Public, coverage, api_surface.symbols, api_surface.signatures, api_surface.relationships, records,
-    );
+    ).with_references(api_surface.references);
     section.type_graph = type_projection.graph;
     section.type_roots = type_projection.roots;
     section.type_facts = type_projection.facts;
@@ -673,7 +673,7 @@ pub(crate) fn relower_full_universe_telosc(
         staged.payload().to_vec(),
     );
     if let Some(bytes) = presentation_bytes {
-        builder.add_section(SectionKind::Presentation, PRESENTATION_SCHEMA_V1, SectionFlags::empty(), bytes.to_vec());
+        builder.add_section(SectionKind::Presentation, PRESENTATION_SCHEMA_V2, SectionFlags::empty(), bytes.to_vec());
     }
     let bytes = builder.build()?;
     let parsed = TeloscContainerView::parse(&bytes, limits)?;

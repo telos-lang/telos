@@ -38,7 +38,8 @@ fn create_sample_header() -> TeloscHeaderV2 {
 
 #[test]
 fn minimal_container_round_trips() {
-    let header = create_sample_header();
+    let mut header = create_sample_header();
+    header.capabilities |= TeloscCapabilities::PRESENTATION;
     let mut builder = TeloscContainerBuilder::new(header);
 
     builder.add_section(
@@ -60,6 +61,12 @@ fn minimal_container_round_trips() {
         b"query-image-bytes".to_vec(),
     );
     builder.add_section(SectionKind::Metadata, 1, SectionFlags::REQUIRED, b"metadata-bytes".to_vec());
+    builder.add_section(
+        SectionKind::Presentation,
+        phalcom_compiler_artifact::presentation::PRESENTATION_SCHEMA_V2,
+        SectionFlags::empty(),
+        b"presentation-bytes".to_vec(),
+    );
 
     let bytes = builder.build().expect("build container");
     let limits = ValidationLimits::default();
@@ -71,6 +78,7 @@ fn minimal_container_round_trips() {
     assert_eq!(view.get_section(SectionKind::SemanticWorld), Some(&b"semantic-world-bytes"[..]));
     assert_eq!(view.get_section(SectionKind::QueryImage), Some(&b"query-image-bytes"[..]));
     assert_eq!(view.get_section(SectionKind::Metadata), Some(&b"metadata-bytes"[..]));
+    assert_eq!(view.get_section(SectionKind::Presentation), Some(&b"presentation-bytes"[..]));
 }
 
 #[test]

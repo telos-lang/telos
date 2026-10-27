@@ -20,8 +20,10 @@ use crate::page::strip_summary;
 use crate::path::SitePath;
 use crate::placement::{MemberGroup, PageKey, Section, place};
 use phalcom_compiler_artifact::presentation::{
-    PortableApiEntityRefV1, PortableApiRelationshipKind, PortableApiSignature, PortableApiSignatureToken, PortableApiSymbolKind, PortableApiTokenKind,
-    PortableApiSymbol, PortableDocDirectiveV1, PortableDocMemberSideV1, PortableDocReferenceV1, PortableDocumentationOwnerV1, PortableDocumentationRecordV1,
+    PortableApiBinderOwnerV1, PortableApiDeclarationShapeV1, PortableApiEntityRefV1, PortableApiGroupRoleV1, PortableApiMemberKindV1, PortableApiMutabilityV1,
+    PortableApiReferenceKindV1, PortableApiReferenceV1, PortableApiRelationshipKind, PortableApiSignature, PortableApiSignatureElementV1,
+    PortableApiSymbol, PortableApiSymbolKind, PortableApiTokenRoleV1, PortableDocDirectiveV1, PortableDocReferenceV1,
+    PortableDocumentationOwnerV1, PortableDocumentationRecordV1,
 };
 use phalcom_type_meta::identity::StableDispatchSide;
 use serde_json::{Map, Value, json};
@@ -104,10 +106,6 @@ fn body_of(record: Option<&PortableDocumentationRecordV1>, resolver: &Resolver<'
     resolver.markdown(body)
 }
 
-fn is_operator(selector: &str) -> bool {
-    selector.chars().next().is_some_and(|first| !(first.is_alphanumeric() || first == '_'))
-}
-
 /// `(group, kind, side)` of a member entry in the bundle vocabulary.
 fn classify(entry: &Entry<'_>, group: MemberGroup) -> (&'static str, &'static str, Option<&'static str>) {
     let side = |side: StableDispatchSide| match side {
@@ -116,12 +114,7 @@ fn classify(entry: &Entry<'_>, group: MemberGroup) -> (&'static str, &'static st
     };
     match (&entry.record.owner, group) {
         (PortableDocumentationOwnerV1::Callable(callable), _) => {
-            let kind = if is_operator(&format!("{}", callable.selector)) {
-                ("operators", "operator")
-            } else {
-                ("methods", "method")
-            };
-            (kind.0, kind.1, Some(side(callable.side)))
+            ("methods", "method", Some(side(callable.side)))
         }
         (_, MemberGroup::TypeMember) => ("typeMembers", "typeMember", None),
         (_, MemberGroup::AssociatedType) => ("associatedTypes", "associatedType", None),
@@ -255,38 +248,50 @@ fn binding_symbol(entry: &Entry<'_>, module: &[String], index: &LinkIndex) -> Op
     }))
 }
 
-fn format_api_tokens(tokens: &[PortableApiSignatureToken], resolvable: &BTreeSet<&str>, page: &SitePath) -> Result<Value, SiteError> {
-    let values = tokens
-        .iter()
-        .map(|t| {
-            let mut map = Map::new();
-            let kind_str = match t.kind {
-                PortableApiTokenKind::Keyword => "keyword",
-                PortableApiTokenKind::Identifier => "identifier",
-                PortableApiTokenKind::Punctuation => "punctuation",
-                PortableApiTokenKind::Type => "type",
-                PortableApiTokenKind::TypeParameter => "typeParameter",
-                PortableApiTokenKind::Parameter => "parameter",
-                PortableApiTokenKind::Constraint => "constraint",
-                PortableApiTokenKind::Modifier => "modifier",
-                PortableApiTokenKind::Literal => "literal",
-                PortableApiTokenKind::Operator => "operator",
-                PortableApiTokenKind::Text => "text",
-            };
-            map.insert("kind".into(), json!(kind_str));
-            map.insert("text".into(), json!(t.text.as_ref()));
-            if let Some(target_entity) = &t.target_entity {
-                map.insert("targetEntityKey".into(), json!(api_entity_key(target_entity, page)?));
+fn format_api_tokens(
+    elements: &[PortableApiSignatureElementV1],
+    references: &[PortableApiReferenceV1],
+    route_by_entity: &BTreeMap<PortableApiEntityRefV1, String>,
+    page: &SitePath,
+) -> Result<Value, SiteError> {
+    let values = elements.iter().map(|element| {
+        let mut map = Map::new();
+        match element {
+            PortableApiSignatureElementV1::Atom { role, text, reference, anchor } => {
+                let kind = match role {
+                    PortableApiTokenRoleV1::Keyword => "keyword",
+                    PortableApiTokenRoleV1::Declaration | PortableApiTokenRoleV1::Member => "identifier",
+                    PortableApiTokenRoleV1::NominalType | PortableApiTokenRoleV1::Receiver => "type",
+                    PortableApiTokenRoleV1::TypeParameter => "typeParameter",
+                    PortableApiTokenRoleV1::Kind => "constraint",
+                    PortableApiTokenRoleV1::Parameter => "parameter",
+                    PortableApiTokenRoleV1::Mutability => "modifier",
+                    PortableApiTokenRoleV1::Operator => "operator",
+                    PortableApiTokenRoleV1::Punctuation => "punctuation",
+                    PortableApiTokenRoleV1::Literal => "literal",
+                    PortableApiTokenRoleV1::Text => "text",
+                };
+                map.insert("kind".into(), json!(kind));
+                map.insert("text".into(), json!(text.as_ref()));
+                if let Some(anchor) = anchor { map.insert("anchor".into(), json!(anchor.as_ref())); }
+                if let Some(index) = reference {
+                    let reference = references.get(*index as usize).ok_or_else(|| SiteError::Render { page: page.clone(), reason: "signature reference is out of range".into() })?;
+                    let key = api_entity_key(&reference.target, page)?;
+                    map.insert("targetEntityKey".into(), json!(key));
+                    map.insert("ref".into(), json!(key));
+                    if let Some(route) = route_by_entity.get(&reference.target) { map.insert("target".into(), json!(route)); }
+                }
             }
-            // A bundle is self-contained: a target it does not publish (another
-            // package, or a Universe declaration the toolchain carries without
-            // documentation) is unlinked text, not a dangling link.
-            if let Some(target) = t.target.as_deref().filter(|target| resolvable.contains(target)) {
-                map.insert("target".into(), json!(target));
+            PortableApiSignatureElementV1::GroupStart(role) => {
+                map.insert("kind".into(), json!("groupStart"));
+                map.insert("text".into(), json!(""));
+                map.insert("group".into(), json!(match role { PortableApiGroupRoleV1::Declaration => "declaration", PortableApiGroupRoleV1::GenericParameters => "genericParameters", PortableApiGroupRoleV1::Parameters => "parameters", PortableApiGroupRoleV1::ReturnType => "returnType", PortableApiGroupRoleV1::WhereClause => "whereClause", PortableApiGroupRoleV1::Constraint => "constraint", PortableApiGroupRoleV1::Member => "member" }));
             }
-            Ok(Value::Object(map))
-        })
-        .collect::<Result<Vec<_>, SiteError>>()?;
+            PortableApiSignatureElementV1::GroupEnd => { map.insert("kind".into(), json!("groupEnd")); map.insert("text".into(), json!("")); }
+            PortableApiSignatureElementV1::Break { flat } => { map.insert("kind".into(), json!("break")); map.insert("text".into(), json!(flat.as_ref())); }
+        }
+        Ok(Value::Object(map))
+    }).collect::<Result<Vec<_>, SiteError>>()?;
     Ok(Value::Array(values))
 }
 
@@ -294,44 +299,104 @@ fn symbol_kind_name(kind: PortableApiSymbolKind) -> &'static str {
     match kind {
         PortableApiSymbolKind::Module => "module",
         PortableApiSymbolKind::Class => "class",
+        PortableApiSymbolKind::Metaclass => "metaclass",
         PortableApiSymbolKind::Trait => "trait",
         PortableApiSymbolKind::Data => "data",
-        PortableApiSymbolKind::Enum => "enum",
         PortableApiSymbolKind::TypeAlias => "alias",
-        PortableApiSymbolKind::Function => "function",
-        PortableApiSymbolKind::Method => "method",
-        PortableApiSymbolKind::Property => "property",
-        PortableApiSymbolKind::Variant => "variant",
-        PortableApiSymbolKind::Field => "field",
-        PortableApiSymbolKind::AssociatedType => "associatedType",
-        PortableApiSymbolKind::TypeMember => "typeMember",
-        PortableApiSymbolKind::StaticCase => "staticCase",
         PortableApiSymbolKind::Constant => "constant",
+        PortableApiSymbolKind::Function => "function",
     }
 }
 
-fn member_group_and_kind_api(kind: PortableApiSymbolKind, side: Option<PortableDocMemberSideV1>) -> (&'static str, &'static str) {
+fn member_group_and_kind_api(kind: PortableApiMemberKindV1) -> (&'static str, &'static str) {
     match kind {
-        PortableApiSymbolKind::Method => ("methods", "method"),
-        PortableApiSymbolKind::Field => ("fields", "field"),
-        PortableApiSymbolKind::Variant => ("variants", "variant"),
-        PortableApiSymbolKind::Property => ("properties", "property"),
-        PortableApiSymbolKind::AssociatedType => ("associatedTypes", "associatedType"),
-        PortableApiSymbolKind::TypeMember => ("typeMembers", "typeMember"),
-        PortableApiSymbolKind::StaticCase => ("staticCases", "staticCase"),
-        _ => {
-            if side.is_some() {
-                ("methods", "method")
-            } else {
-                ("fields", "field")
+        PortableApiMemberKindV1::InstanceField => ("fields", "field"),
+        PortableApiMemberKindV1::VariantField => ("fields", "variantField"),
+        PortableApiMemberKindV1::ClassField => ("classFields", "field"),
+        PortableApiMemberKindV1::DataComponent => ("components", "component"),
+        PortableApiMemberKindV1::Variant => ("variants", "variant"),
+        PortableApiMemberKindV1::Constructor => ("constructors", "constructor"),
+        PortableApiMemberKindV1::Method => ("methods", "method"),
+        PortableApiMemberKindV1::Operator => ("operators", "operator"),
+        PortableApiMemberKindV1::Property => ("properties", "property"),
+        PortableApiMemberKindV1::AssociatedType => ("associatedTypes", "associatedType"),
+        PortableApiMemberKindV1::TypeMember => ("typeMembers", "typeMember"),
+        PortableApiMemberKindV1::StaticCase => ("staticCases", "staticCase"),
+    }
+}
+
+#[derive(Default)]
+struct DerivedIndexes {
+    by_entity: BTreeMap<PortableApiEntityRefV1, String>,
+    symbol_by_entity: BTreeMap<PortableApiEntityRefV1, usize>,
+    relationships_from: BTreeMap<PortableApiEntityRefV1, Vec<usize>>,
+    relationships_to: BTreeMap<PortableApiEntityRefV1, Vec<usize>>,
+    superclass: BTreeMap<PortableApiEntityRefV1, PortableApiEntityRefV1>,
+    subclasses: BTreeMap<PortableApiEntityRefV1, BTreeSet<PortableApiEntityRefV1>>,
+    conformances: BTreeMap<PortableApiEntityRefV1, BTreeSet<PortableApiEntityRefV1>>,
+    conformers: BTreeMap<PortableApiEntityRefV1, BTreeSet<PortableApiEntityRefV1>>,
+    refinements: BTreeMap<PortableApiEntityRefV1, BTreeSet<PortableApiEntityRefV1>>,
+    refined_by: BTreeMap<PortableApiEntityRefV1, BTreeSet<PortableApiEntityRefV1>>,
+    metaclass: BTreeMap<PortableApiEntityRefV1, PortableApiEntityRefV1>,
+    instance_class: BTreeMap<PortableApiEntityRefV1, PortableApiEntityRefV1>,
+    implementations: BTreeMap<PortableApiEntityRefV1, BTreeSet<PortableApiEntityRefV1>>,
+    overrides: BTreeMap<PortableApiEntityRefV1, BTreeSet<PortableApiEntityRefV1>>,
+}
+
+fn derive_indexes(
+    symbols: &[PortableApiSymbol],
+    relationships: &[phalcom_compiler_artifact::presentation::PortableApiRelationship],
+) -> Result<DerivedIndexes, SiteError> {
+    let page = SitePath::new("api-docs.json", 200)?;
+    let mut indexes = DerivedIndexes::default();
+    for (symbol_index, symbol) in symbols.iter().enumerate() {
+        if symbol.kind != PortableApiSymbolKind::Module {
+            if indexes.by_entity.insert(symbol.entity.clone(), symbol.id.to_string()).is_some() {
+                return Err(SiteError::Render { page, reason: format!("duplicate API entity {:?}", symbol.entity) });
+            }
+            indexes.symbol_by_entity.insert(symbol.entity.clone(), symbol_index);
+        }
+        for member in symbol.members.iter() {
+            let route = format!("{}#{}", symbol.id, member.anchor);
+            if indexes.by_entity.insert(member.entity.clone(), route).is_some() {
+                return Err(SiteError::Render { page, reason: format!("duplicate API entity {:?}", member.entity) });
             }
         }
     }
-}
-
-/// The sorted ids recorded under `key`, or none when the key has no edges.
-fn sorted_ids<'a>(index: &BTreeMap<&'a str, BTreeSet<&'a str>>, key: &str) -> Vec<&'a str> {
-    index.get(key).map(|ids| ids.iter().copied().collect()).unwrap_or_default()
+    for (relationship_index, relationship) in relationships.iter().enumerate() {
+        indexes.relationships_from.entry(relationship.source_entity.clone()).or_default().push(relationship_index);
+        indexes.relationships_to.entry(relationship.target_entity.clone()).or_default().push(relationship_index);
+        match relationship.kind {
+            PortableApiRelationshipKind::Inherits => {
+                if indexes.superclass.insert(relationship.source_entity.clone(), relationship.target_entity.clone()).is_some() {
+                    return Err(SiteError::Render { page, reason: format!("multiple superclass edges for {:?}", relationship.source_entity) });
+                }
+                indexes.subclasses.entry(relationship.target_entity.clone()).or_default().insert(relationship.source_entity.clone());
+            }
+            PortableApiRelationshipKind::ConformsTo => {
+                indexes.conformances.entry(relationship.source_entity.clone()).or_default().insert(relationship.target_entity.clone());
+                indexes.conformers.entry(relationship.target_entity.clone()).or_default().insert(relationship.source_entity.clone());
+            }
+            PortableApiRelationshipKind::Refines => {
+                indexes.refinements.entry(relationship.source_entity.clone()).or_default().insert(relationship.target_entity.clone());
+                indexes.refined_by.entry(relationship.target_entity.clone()).or_default().insert(relationship.source_entity.clone());
+            }
+            PortableApiRelationshipKind::MetaclassOf => {
+                if indexes.metaclass.insert(relationship.source_entity.clone(), relationship.target_entity.clone()).is_some() {
+                    return Err(SiteError::Render { page, reason: format!("multiple metaclass edges for {:?}", relationship.source_entity) });
+                }
+                indexes.instance_class.insert(relationship.target_entity.clone(), relationship.source_entity.clone());
+            }
+            PortableApiRelationshipKind::Implements => {
+                indexes.implementations.entry(relationship.source_entity.clone()).or_default().insert(relationship.target_entity.clone());
+            }
+            PortableApiRelationshipKind::Overrides => {
+                indexes.overrides.entry(relationship.source_entity.clone()).or_default().insert(relationship.target_entity.clone());
+            }
+            PortableApiRelationshipKind::Contains | PortableApiRelationshipKind::Requires | PortableApiRelationshipKind::InstanceOf | PortableApiRelationshipKind::Subtypes => {}
+        }
+    }
+    Ok(indexes)
 }
 
 fn relationship_kind_name(kind: PortableApiRelationshipKind) -> &'static str {
@@ -343,23 +408,34 @@ fn relationship_kind_name(kind: PortableApiRelationshipKind) -> &'static str {
         PortableApiRelationshipKind::Requires => "requires",
         PortableApiRelationshipKind::Implements => "implements",
         PortableApiRelationshipKind::Overrides => "overrides",
+        PortableApiRelationshipKind::MetaclassOf => "metaclassOf",
+        PortableApiRelationshipKind::InstanceOf => "instanceOf",
+        PortableApiRelationshipKind::Subtypes => "subtypes",
     }
 }
 
 /// Builds the explorer's navigable graph from the same canonical API symbols and relationships
 /// used by declaration pages. The renderer receives no inferred links of its own.
-fn api_graph(symbols: &[PortableApiSymbol], relationships: &[Value], package: &str) -> Value {
+fn api_graph(
+    symbols: &[PortableApiSymbol],
+    references: &BTreeMap<PortableApiEntityRefV1, PortableApiReferenceV1>,
+    relationships: &[phalcom_compiler_artifact::presentation::PortableApiRelationship],
+    indexes: &DerivedIndexes,
+    package: &str,
+    page: &SitePath,
+) -> Result<Value, SiteError> {
     let mut counts_by_id = BTreeMap::<&str, BTreeMap<&str, usize>>::new();
     for symbol in symbols {
         let is_trait = symbol.kind == PortableApiSymbolKind::Trait;
         for member in symbol.members.iter() {
             let key = match member.kind {
-                PortableApiSymbolKind::Field => "storage",
-                PortableApiSymbolKind::Variant => "variants",
-                PortableApiSymbolKind::Method if is_trait => "requirements",
-                PortableApiSymbolKind::Method if member.side == Some(PortableDocMemberSideV1::Class) => "classMethods",
-                PortableApiSymbolKind::Method => "instanceMethods",
-                PortableApiSymbolKind::Data | PortableApiSymbolKind::Enum => "components",
+                PortableApiMemberKindV1::InstanceField => "storage",
+                PortableApiMemberKindV1::ClassField => "storage",
+                PortableApiMemberKindV1::Variant => "variants",
+                PortableApiMemberKindV1::Method if is_trait => "requirements",
+                PortableApiMemberKindV1::Method if member.dispatch_side == Some(StableDispatchSide::Class) => "classMethods",
+                PortableApiMemberKindV1::Method => "instanceMethods",
+                PortableApiMemberKindV1::DataComponent => "components",
                 _ => continue,
             };
             *counts_by_id.entry(symbol.id.as_ref()).or_default().entry(key).or_default() += 1;
@@ -371,22 +447,18 @@ fn api_graph(symbols: &[PortableApiSymbol], relationships: &[Value], package: &s
         .filter_map(|symbol| {
             let kind = match symbol.kind {
                 PortableApiSymbolKind::Class => "class",
+                PortableApiSymbolKind::Metaclass => "metaclass",
                 PortableApiSymbolKind::Trait => "trait",
-                PortableApiSymbolKind::Data | PortableApiSymbolKind::Enum => "data",
+                PortableApiSymbolKind::Data => "data",
                 PortableApiSymbolKind::TypeAlias => "alias",
                 PortableApiSymbolKind::Module => return None,
                 PortableApiSymbolKind::Function => "function",
-                PortableApiSymbolKind::Method => "method",
-                PortableApiSymbolKind::Property => "field",
-                PortableApiSymbolKind::Variant => "variant",
-                PortableApiSymbolKind::Field => "field",
-                PortableApiSymbolKind::AssociatedType => "associatedType",
-                PortableApiSymbolKind::TypeMember => "associatedType",
-                PortableApiSymbolKind::StaticCase => "constant",
                 PortableApiSymbolKind::Constant => "constant",
             };
             let mut node = Map::new();
             node.insert("id".into(), json!(symbol.id));
+            let identity_key = match api_entity_key(&symbol.entity, page) { Ok(key) => key, Err(_) => return None };
+            node.insert("identityKey".into(), json!(identity_key));
             node.insert("kind".into(), json!(kind));
             node.insert("displayName".into(), json!(symbol.name));
             node.insert("qualifiedName".into(), json!(symbol.id));
@@ -396,29 +468,108 @@ fn api_graph(symbols: &[PortableApiSymbol], relationships: &[Value], package: &s
                 if !counts.is_empty() { node.insert("counts".into(), json!(counts)); }
             }
             match symbol.kind {
-                PortableApiSymbolKind::Class => { node.insert("headline".into(), json!(symbol.superclass.as_deref().map(|parent| format!("is {}", parent)).unwrap_or_else(|| "class".into()))); }
+                PortableApiSymbolKind::Class => {
+                    let headline = match &symbol.shape {
+                        PortableApiDeclarationShapeV1::Class { effective_superclass: Some(_), .. } => indexes.superclass.get(&symbol.entity).and_then(|entity| references.get(entity)).map(|reference| format!("is {}", reference.qualified_name)),
+                        _ => None,
+                    }.unwrap_or_else(|| "class".into());
+                    node.insert("headline".into(), json!(headline));
+                }
                 PortableApiSymbolKind::Trait => { node.insert("headline".into(), json!("trait")); }
-                PortableApiSymbolKind::Data | PortableApiSymbolKind::Enum => { node.insert("headline".into(), json!("data declaration")); }
+                PortableApiSymbolKind::Data => { node.insert("headline".into(), json!("data declaration")); }
                 PortableApiSymbolKind::TypeAlias => { node.insert("headline".into(), json!("type alias")); }
                 _ => {}
-            }
-            if matches!(symbol.kind, PortableApiSymbolKind::Class | PortableApiSymbolKind::Trait | PortableApiSymbolKind::Data | PortableApiSymbolKind::Enum) {
-                node.insert("lattice".into(), json!("inside"));
             }
             Some(Value::Object(node))
         })
         .collect::<Vec<_>>();
-    let edges = relationships
+    let mut nodes = nodes;
+    for reference in references.values() {
+        let PortableApiEntityRefV1::Foundation(foundation) = &reference.target else { continue };
+        let display_name = api_entity_display_name(&reference.target);
+        let mut node = Map::new();
+        node.insert("id".into(), json!(display_name));
+        node.insert("identityKey".into(), json!(api_entity_key(&reference.target, page)?));
+        node.insert("kind".into(), json!("foundation"));
+        node.insert("displayName".into(), json!(display_name));
+        node.insert("qualifiedName".into(), json!(api_entity_qualified_name(&reference.target)));
+        node.insert("module".into(), json!([]));
+        node.insert("package".into(), json!(package));
+        let lattice = match foundation {
+            phalcom_compiler_artifact::presentation::PortableApiFoundationV1::Any => Some("top"),
+            phalcom_compiler_artifact::presentation::PortableApiFoundationV1::Never => Some("bottom"),
+            phalcom_compiler_artifact::presentation::PortableApiFoundationV1::Dynamic => Some("outside"),
+            phalcom_compiler_artifact::presentation::PortableApiFoundationV1::Unit | phalcom_compiler_artifact::presentation::PortableApiFoundationV1::Type => None,
+        };
+        if let Some(lattice) = lattice { node.insert("lattice".into(), json!(lattice)); }
+        nodes.push(Value::Object(node));
+    }
+    nodes.sort_by(|left, right| left["id"].as_str().cmp(&right["id"].as_str()));
+
+    let mut edges = relationships
         .iter()
-        .filter(|edge| matches!(edge["kind"].as_str(), Some("inherits" | "conformsTo" | "refines" | "metaclassOf" | "instanceOf" | "subtypes")))
-        .cloned()
-        .collect::<Vec<_>>();
+        .filter(|edge| matches!(edge.kind, PortableApiRelationshipKind::Inherits | PortableApiRelationshipKind::ConformsTo | PortableApiRelationshipKind::Refines | PortableApiRelationshipKind::MetaclassOf | PortableApiRelationshipKind::InstanceOf | PortableApiRelationshipKind::Subtypes))
+        .map(|edge| Ok(json!({
+            "source": edge.source.as_ref(),
+            "target": edge.target.as_ref(),
+            "kind": relationship_kind_name(edge.kind),
+            "sourceEntityKey": api_entity_key(&edge.source_entity, page)?,
+            "targetEntityKey": api_entity_key(&edge.target_entity, page)?,
+        })))
+        .collect::<Result<Vec<_>, SiteError>>()?;
+    edges.sort_by(|left, right| {
+        left["kind"].as_str().cmp(&right["kind"].as_str())
+            .then_with(|| left["sourceEntityKey"].as_str().cmp(&right["sourceEntityKey"].as_str()))
+            .then_with(|| left["targetEntityKey"].as_str().cmp(&right["targetEntityKey"].as_str()))
+    });
+    let has_lattice = nodes.iter().any(|node| node["lattice"].is_string());
     let mut modes = Vec::new();
     if edges.iter().any(|edge| edge["kind"] == "inherits") { modes.push("object"); }
     if edges.iter().any(|edge| matches!(edge["kind"].as_str(), Some("conformsTo" | "refines"))) { modes.push("traits"); }
-    if edges.iter().any(|edge| edge["kind"] == "subtypes") { modes.push("lattice"); }
+    if edges.iter().any(|edge| edge["kind"] == "subtypes") || has_lattice { modes.push("lattice"); }
     if !edges.is_empty() { modes.push("combined"); }
-    json!({ "nodes": nodes, "edges": edges, "modes": modes })
+    Ok(json!({ "nodes": nodes, "edges": edges, "modes": modes }))
+}
+
+fn api_shape(shape: &PortableApiDeclarationShapeV1, references: &[PortableApiReferenceV1], page: &SitePath) -> Result<Value, SiteError> {
+    let entity_key = |index: u32| -> Result<String, SiteError> {
+        references.get(index as usize).ok_or_else(|| SiteError::Render {
+            page: page.clone(),
+            reason: format!("declaration shape reference {index} is out of range"),
+        }).and_then(|reference| api_entity_key(&reference.target, page))
+    };
+    Ok(match shape {
+        PortableApiDeclarationShapeV1::Module => json!({ "kind": "module" }),
+        PortableApiDeclarationShapeV1::Class { effective_superclass, superclass_origin, metaclass } => json!({
+            "kind": "class",
+            "effectiveSuperclass": effective_superclass.map(&entity_key).transpose()?,
+            "superclassOrigin": match superclass_origin {
+                phalcom_compiler_artifact::presentation::PortableApiSuperclassOriginV1::Explicit => "explicit",
+                phalcom_compiler_artifact::presentation::PortableApiSuperclassOriginV1::ImplicitObject => "implicitObject",
+                phalcom_compiler_artifact::presentation::PortableApiSuperclassOriginV1::Root => "root",
+            },
+            "metaclass": entity_key(*metaclass)?,
+        }),
+        PortableApiDeclarationShapeV1::Metaclass { instance_class, effective_superclass } => json!({
+            "kind": "metaclass", "instanceClass": entity_key(*instance_class)?, "effectiveSuperclass": entity_key(*effective_superclass)?,
+        }),
+        PortableApiDeclarationShapeV1::DataProduct => json!({ "kind": "dataProduct" }),
+        PortableApiDeclarationShapeV1::DataSum => json!({ "kind": "dataSum" }),
+        PortableApiDeclarationShapeV1::Trait { refines } => json!({
+            "kind": "trait", "refines": refines.iter().map(|index| entity_key(*index)).collect::<Result<Vec<_>, _>>()?,
+        }),
+        PortableApiDeclarationShapeV1::TypeAlias => json!({ "kind": "typeAlias" }),
+        PortableApiDeclarationShapeV1::Constant => json!({ "kind": "constant" }),
+        PortableApiDeclarationShapeV1::Function => json!({ "kind": "function" }),
+    })
+}
+
+fn search_tokens(values: &[&str]) -> Vec<String> {
+    let mut tokens = BTreeSet::new();
+    for value in values {
+        tokens.extend(value.split(|character: char| !character.is_alphanumeric()).filter(|token| !token.is_empty()).map(str::to_lowercase));
+    }
+    tokens.into_iter().collect()
 }
 
 fn api_entity_key(entity: &PortableApiEntityRefV1, page: &SitePath) -> Result<String, SiteError> {
@@ -428,30 +579,158 @@ fn api_entity_key(entity: &PortableApiEntityRefV1, page: &SitePath) -> Result<St
     })
 }
 
-fn documentation_owner_for_api_entity(entity: &PortableApiEntityRefV1) -> PortableDocumentationOwnerV1 {
-    match entity {
+fn documentation_owner_for_api_entity(entity: &PortableApiEntityRefV1) -> Option<PortableDocumentationOwnerV1> {
+    Some(match entity {
         PortableApiEntityRefV1::Module(reference) => PortableDocumentationOwnerV1::Module(reference.clone()),
-        PortableApiEntityRefV1::Declaration(reference) => PortableDocumentationOwnerV1::Declaration(reference.clone()),
+        PortableApiEntityRefV1::Declaration(reference) | PortableApiEntityRefV1::Metaclass(reference) => PortableDocumentationOwnerV1::Declaration(reference.clone()),
         PortableApiEntityRefV1::Callable(reference) => PortableDocumentationOwnerV1::Callable(reference.clone()),
         PortableApiEntityRefV1::Field(reference) => PortableDocumentationOwnerV1::Field(reference.clone()),
         PortableApiEntityRefV1::DataComponent(reference) => PortableDocumentationOwnerV1::DataComponent(reference.clone()),
         PortableApiEntityRefV1::Variant(reference) => PortableDocumentationOwnerV1::Variant(reference.clone()),
-    }
+        PortableApiEntityRefV1::VariantField(reference) => PortableDocumentationOwnerV1::VariantField(reference.clone()),
+        PortableApiEntityRefV1::TypeMember(reference) => PortableDocumentationOwnerV1::TypeMember(reference.clone()),
+        PortableApiEntityRefV1::StaticDomain(reference) => PortableDocumentationOwnerV1::StaticDomainDeclaration(reference.clone()),
+        PortableApiEntityRefV1::StaticCase { domain, selector } => PortableDocumentationOwnerV1::StaticCase(domain.clone(), selector.clone()),
+        PortableApiEntityRefV1::ModuleBinding { module, name } => PortableDocumentationOwnerV1::ModuleBinding(module.clone(), name.clone()),
+        PortableApiEntityRefV1::AssociatedType { .. } | PortableApiEntityRefV1::TypeParameter { owner: PortableApiBinderOwnerV1::Declaration(_), .. }
+        | PortableApiEntityRefV1::TypeParameter { owner: PortableApiBinderOwnerV1::Callable(_), .. } | PortableApiEntityRefV1::Foundation(_) => return None,
+    })
 }
 
 fn api_entity_target_index(input: &SiteInput<'_>, page: &SitePath) -> Result<BTreeMap<(PageKey, Option<String>), String>, SiteError> {
     let mut targets = BTreeMap::new();
     for symbol in &input.section.symbols {
-        let owner = documentation_owner_for_api_entity(&symbol.entity);
+        let Some(owner) = documentation_owner_for_api_entity(&symbol.entity) else { continue };
         let placement = place(&owner);
-        targets.insert((placement.page, placement.anchor), api_entity_key(&symbol.entity, page)?);
+        targets.insert((placement.page.clone(), placement.anchor), api_entity_key(&symbol.entity, page)?);
         for member in symbol.members.iter() {
-            let owner = documentation_owner_for_api_entity(&member.entity);
-            let placement = place(&owner);
-            targets.insert((placement.page, placement.anchor), api_entity_key(&member.entity, page)?);
+            targets.insert((placement.page.clone(), Some(member.anchor.to_string())), api_entity_key(&member.entity, page)?);
         }
     }
     Ok(targets)
+}
+
+fn api_reference_kind_name(entity: &PortableApiEntityRefV1, known_kinds: &BTreeMap<PortableApiEntityRefV1, &'static str>) -> &'static str {
+    if let Some(kind) = known_kinds.get(entity) { return kind; }
+    match entity {
+        PortableApiEntityRefV1::Module(_) | PortableApiEntityRefV1::ModuleBinding { .. } => "module",
+        PortableApiEntityRefV1::Declaration(_) => "declaration",
+        PortableApiEntityRefV1::Metaclass(_) => "metaclass",
+        PortableApiEntityRefV1::TypeParameter { .. } => "typeParameter",
+        PortableApiEntityRefV1::Foundation(_) => "foundation",
+        PortableApiEntityRefV1::Callable(_) => "method",
+        PortableApiEntityRefV1::Field(_) => "field",
+        PortableApiEntityRefV1::DataComponent(_) => "component",
+        PortableApiEntityRefV1::Variant(_) => "variant",
+        PortableApiEntityRefV1::VariantField(_) => "variantField",
+        PortableApiEntityRefV1::AssociatedType { .. } => "associatedType",
+        PortableApiEntityRefV1::TypeMember(_) => "typeMember",
+        PortableApiEntityRefV1::StaticDomain(_) | PortableApiEntityRefV1::StaticCase { .. } => "staticCase",
+    }
+}
+
+fn api_entity_display_name(entity: &PortableApiEntityRefV1) -> String {
+    match entity {
+        PortableApiEntityRefV1::Module(module) => module.path.iter().map(|part| part.as_ref()).collect::<Vec<_>>().join("."),
+        PortableApiEntityRefV1::Declaration(declaration) | PortableApiEntityRefV1::Metaclass(declaration) => declaration.path.last().map_or("".to_owned(), |part| part.to_string()),
+        PortableApiEntityRefV1::Callable(callable) => callable.selector.to_string(),
+        PortableApiEntityRefV1::Field(field) => field.name.to_string(),
+        PortableApiEntityRefV1::DataComponent(component) => format!("component {}", component.index),
+        PortableApiEntityRefV1::Variant(variant) => variant.selector.to_string(),
+        PortableApiEntityRefV1::VariantField(field) => format!("field {}", field.index),
+        PortableApiEntityRefV1::AssociatedType { name, .. } => name.to_string(),
+        PortableApiEntityRefV1::TypeMember(member) => member.selector.to_string(),
+        PortableApiEntityRefV1::TypeParameter { index, .. } => format!("parameter {index}"),
+        PortableApiEntityRefV1::StaticDomain(_) => "static domain".to_owned(),
+        PortableApiEntityRefV1::StaticCase { selector, .. } => selector.to_string(),
+        PortableApiEntityRefV1::ModuleBinding { name, .. } => name.to_string(),
+        PortableApiEntityRefV1::Foundation(foundation) => match foundation {
+            phalcom_compiler_artifact::presentation::PortableApiFoundationV1::Any => "Any",
+            phalcom_compiler_artifact::presentation::PortableApiFoundationV1::Never => "Never",
+            phalcom_compiler_artifact::presentation::PortableApiFoundationV1::Unit => "Unit",
+            phalcom_compiler_artifact::presentation::PortableApiFoundationV1::Dynamic => "Dynamic",
+            phalcom_compiler_artifact::presentation::PortableApiFoundationV1::Type => "Type",
+        }.to_owned(),
+    }
+}
+
+fn api_entity_qualified_name(entity: &PortableApiEntityRefV1) -> String {
+    match entity {
+        PortableApiEntityRefV1::Module(module) => module.path.iter().map(|part| part.as_ref()).collect::<Vec<_>>().join("."),
+        PortableApiEntityRefV1::Declaration(declaration) | PortableApiEntityRefV1::Metaclass(declaration) => {
+            let module = declaration.module.path.iter().map(|part| part.as_ref()).collect::<Vec<_>>().join(".");
+            let path = declaration.path.iter().map(|part| part.as_ref()).collect::<Vec<_>>().join(".");
+            if module.is_empty() { path } else { format!("{module}.{path}") }
+        }
+        PortableApiEntityRefV1::Callable(callable) => {
+            let owner = match &callable.owner {
+                phalcom_type_meta::identity::StableCallableOwnerRef::Declaration(owner) => api_entity_qualified_name(&PortableApiEntityRefV1::Declaration(owner.clone())),
+                phalcom_type_meta::identity::StableCallableOwnerRef::Variant(owner) => api_entity_qualified_name(&PortableApiEntityRefV1::Variant(owner.clone())),
+                phalcom_type_meta::identity::StableCallableOwnerRef::Conformance(owner) => format!("conformance {}", owner.local_id),
+            };
+            format!("{owner}::{}", callable.selector)
+        }
+        PortableApiEntityRefV1::Field(field) => format!("{}::{}", api_entity_qualified_name(&PortableApiEntityRefV1::Declaration(field.owner.clone())), field.name),
+        PortableApiEntityRefV1::DataComponent(component) => format!("{}#{}", api_entity_qualified_name(&PortableApiEntityRefV1::Declaration(component.owner.clone())), component.index),
+        PortableApiEntityRefV1::Variant(variant) => format!("{}::{}", api_entity_qualified_name(&PortableApiEntityRefV1::Declaration(variant.owner.clone())), variant.selector),
+        PortableApiEntityRefV1::VariantField(field) => format!("{}#{}", api_entity_qualified_name(&PortableApiEntityRefV1::Variant(field.variant.clone())), field.index),
+        PortableApiEntityRefV1::AssociatedType { owner, name } => format!("{}::{name}", api_entity_qualified_name(&PortableApiEntityRefV1::Declaration(owner.clone()))),
+        PortableApiEntityRefV1::TypeMember(member) => format!("{}::{}", api_entity_qualified_name(&PortableApiEntityRefV1::Declaration(member.owner.clone())), member.selector),
+        PortableApiEntityRefV1::TypeParameter { index, .. } => format!("type parameter {index}"),
+        PortableApiEntityRefV1::StaticDomain(domain) => format!("{domain:?}"),
+        PortableApiEntityRefV1::StaticCase { domain, selector } => format!("{domain:?}::{selector}"),
+        PortableApiEntityRefV1::ModuleBinding { module, name } => format!("{}::{name}", module.path.iter().map(|part| part.as_ref()).collect::<Vec<_>>().join(".")),
+        PortableApiEntityRefV1::Foundation(foundation) => api_entity_display_name(&PortableApiEntityRefV1::Foundation(*foundation)),
+    }
+}
+
+fn complete_references(section: &phalcom_compiler_artifact::presentation::PresentationSectionV1) -> BTreeMap<PortableApiEntityRefV1, PortableApiReferenceV1> {
+    let mut references = section.references.iter().cloned().map(|reference| (reference.target.clone(), reference)).collect::<BTreeMap<_, _>>();
+    let mut insert = |entity: &PortableApiEntityRefV1, display_name: String| {
+        references.entry(entity.clone()).or_insert_with(|| PortableApiReferenceV1 {
+            target: entity.clone(),
+            display_name: display_name.into(),
+            qualified_name: api_entity_qualified_name(entity).into(),
+            kind: match entity {
+                PortableApiEntityRefV1::Module(_) | PortableApiEntityRefV1::ModuleBinding { .. } => PortableApiReferenceKindV1::Module,
+                PortableApiEntityRefV1::Declaration(_) | PortableApiEntityRefV1::Metaclass(_) => PortableApiReferenceKindV1::Declaration,
+                PortableApiEntityRefV1::TypeParameter { .. } => PortableApiReferenceKindV1::TypeParameter,
+                PortableApiEntityRefV1::Foundation(_) => PortableApiReferenceKindV1::Foundation,
+                _ => PortableApiReferenceKindV1::Member,
+            },
+        });
+    };
+    for symbol in &section.symbols {
+        insert(&symbol.entity, symbol.name.to_string());
+        for member in symbol.members.iter() { insert(&member.entity, member.name.to_string()); }
+    }
+    for relationship in &section.relationships {
+        insert(&relationship.source_entity, api_entity_display_name(&relationship.source_entity));
+        insert(&relationship.target_entity, api_entity_display_name(&relationship.target_entity));
+    }
+    references
+}
+
+fn reference_index(
+    references: &BTreeMap<PortableApiEntityRefV1, PortableApiReferenceV1>,
+    route_by_entity: &BTreeMap<PortableApiEntityRefV1, String>,
+    known_kinds: &BTreeMap<PortableApiEntityRefV1, &'static str>,
+    package: &str,
+    page: &SitePath,
+) -> Result<Vec<Value>, SiteError> {
+    references.values().map(|reference| {
+        let id = api_entity_key(&reference.target, page)?;
+        let state = if route_by_entity.contains_key(&reference.target) { "local" } else { "external" };
+        let mut value = json!({
+            "id": id,
+            "displayName": reference.display_name,
+            "qualifiedName": reference.qualified_name,
+            "kind": api_reference_kind_name(&reference.target, known_kinds),
+            "state": state,
+        });
+        if state == "local" { value["package"] = json!(package); }
+        Ok(value)
+    }).collect()
 }
 
 fn entity_link_href(identity_key: &str) -> String {
@@ -590,60 +869,63 @@ fn generate_bundle_from_api_surface(input: &SiteInput<'_>) -> Result<Bundle, Sit
         input.section.records.iter().map(|record| (record.owner.clone(), record)).collect();
     let mut owners: Vec<_> = input.section.records.iter().map(|record| record.owner.clone()).collect();
     for symbol in &input.section.symbols {
-        owners.push(documentation_owner_for_api_entity(&symbol.entity));
-        owners.extend(symbol.members.iter().map(|member| documentation_owner_for_api_entity(&member.entity)));
+        if let Some(owner) = documentation_owner_for_api_entity(&symbol.entity) { owners.push(owner); }
+        owners.extend(symbol.members.iter().filter_map(|member| documentation_owner_for_api_entity(&member.entity)));
     }
     owners.sort();
     owners.dedup();
     let index = LinkIndex::build(owners.iter());
     let entity_targets = api_entity_target_index(input, &json_page)?;
-    // Module symbols are not in the bundle's symbol list, so they are never link targets.
-    let resolvable: BTreeSet<&str> = input
-        .section
-        .symbols
-        .iter()
-        .filter(|s| s.kind != PortableApiSymbolKind::Module)
-        .map(|s| s.id.as_ref())
-        .collect();
-
-    let mut relationships_by_source: BTreeMap<&str, Vec<&phalcom_compiler_artifact::presentation::PortableApiRelationship>> = BTreeMap::new();
-    for rel in &input.section.relationships {
-        relationships_by_source.entry(rel.source.as_ref()).or_default().push(rel);
-    }
-
-    // Inverse edges are derived once from the canonical relationship list: a
-    // superclass lists its direct subclasses, and a trait lists its conformers.
-    let mut subclasses_by_superclass: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
-    let mut conformers_by_trait: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
-    let mut subclasses_by_superclass_entity: BTreeMap<PortableApiEntityRefV1, BTreeMap<&str, PortableApiEntityRefV1>> = BTreeMap::new();
-    let mut conformers_by_trait_entity: BTreeMap<PortableApiEntityRefV1, BTreeMap<&str, PortableApiEntityRefV1>> = BTreeMap::new();
-    for rel in &input.section.relationships {
-        match rel.kind {
-            PortableApiRelationshipKind::Inherits => {
-                subclasses_by_superclass.entry(rel.target.as_ref()).or_default().insert(rel.source.as_ref());
-                subclasses_by_superclass_entity
-                    .entry(rel.target_entity.clone())
-                    .or_default()
-                    .insert(rel.source.as_ref(), rel.source_entity.clone());
-            }
-            PortableApiRelationshipKind::ConformsTo => {
-                conformers_by_trait.entry(rel.target.as_ref()).or_default().insert(rel.source.as_ref());
-                conformers_by_trait_entity
-                    .entry(rel.target_entity.clone())
-                    .or_default()
-                    .insert(rel.source.as_ref(), rel.source_entity.clone());
-            }
-            _ => {}
+    let indexes = derive_indexes(&input.section.symbols, &input.section.relationships)?;
+    let route_by_entity = indexes.by_entity.clone();
+    let references = complete_references(input.section);
+    let mut known_kinds = BTreeMap::new();
+    for symbol in &input.section.symbols {
+        let kind = match symbol.kind {
+            PortableApiSymbolKind::Module => "module",
+            PortableApiSymbolKind::Class => "class",
+            PortableApiSymbolKind::Metaclass => "metaclass",
+            PortableApiSymbolKind::Trait => "trait",
+            PortableApiSymbolKind::Data => "data",
+            PortableApiSymbolKind::TypeAlias => "alias",
+            PortableApiSymbolKind::Constant => "constant",
+            PortableApiSymbolKind::Function => "function",
+        };
+        known_kinds.insert(symbol.entity.clone(), kind);
+        for member in symbol.members.iter() {
+            let kind = match member.kind {
+                PortableApiMemberKindV1::InstanceField | PortableApiMemberKindV1::ClassField => "field",
+                PortableApiMemberKindV1::VariantField => "variantField",
+                PortableApiMemberKindV1::DataComponent => "component",
+                PortableApiMemberKindV1::Variant => "variant",
+                PortableApiMemberKindV1::Constructor => "constructor",
+                PortableApiMemberKindV1::Method => "method",
+                PortableApiMemberKindV1::Operator => "operator",
+                PortableApiMemberKindV1::Property => "property",
+                PortableApiMemberKindV1::AssociatedType => "associatedType",
+                PortableApiMemberKindV1::TypeMember => "typeMember",
+                PortableApiMemberKindV1::StaticCase => "staticCase",
+            };
+            known_kinds.insert(member.entity.clone(), kind);
         }
     }
+    let reference_index = reference_index(&references, &route_by_entity, &known_kinds, &input.package.name, &json_page)?;
+    let all_rels = input.section.relationships.iter().map(|relationship| Ok::<Value, SiteError>(json!({
+        "source": relationship.source.as_ref(),
+        "target": relationship.target.as_ref(),
+        "kind": relationship_kind_name(relationship.kind),
+        "sourceEntityKey": api_entity_key(&relationship.source_entity, &json_page)?,
+        "targetEntityKey": api_entity_key(&relationship.target_entity, &json_page)?,
+    }))).collect::<Result<Vec<_>, _>>()?;
 
     let mut modules = Vec::new();
     let mut symbols: BTreeMap<String, Value> = BTreeMap::new();
+    let mut search_documents = Vec::new();
 
     for sym in &input.section.symbols {
         if sym.kind == PortableApiSymbolKind::Module {
             let path_vec: Vec<&str> = sym.module.iter().map(|s| s.as_ref()).collect();
-            let owner = documentation_owner_for_api_entity(&sym.entity);
+            let Some(owner) = documentation_owner_for_api_entity(&sym.entity) else { continue };
             let record = records_by_owner.get(&owner).copied();
             let context = LinkContext::of(&owner);
             let resolver = ApiResolver {
@@ -660,7 +942,7 @@ fn generate_bundle_from_api_surface(input: &SiteInput<'_>) -> Result<Bundle, Sit
             continue;
         }
 
-        let owner = documentation_owner_for_api_entity(&sym.entity);
+        let Some(owner) = documentation_owner_for_api_entity(&sym.entity) else { continue };
         let record = records_by_owner.get(&owner).copied();
         let context = LinkContext::of(&owner);
         let resolver = ApiResolver {
@@ -674,15 +956,24 @@ fn generate_bundle_from_api_surface(input: &SiteInput<'_>) -> Result<Bundle, Sit
             .unwrap_or_else(|| sym.body_markdown.as_deref().unwrap_or_default().to_owned());
 
         let sig_val = match sym.signature_id.as_deref().and_then(|id| signatures_by_id.get(id)) {
-            Some(sig) => format_api_tokens(&sig.tokens, &resolvable, &json_page)?,
+            Some(sig) => format_api_tokens(&sig.elements, &input.section.references, &route_by_entity, &json_page)?,
             None => identifier(&sym.name),
         };
 
         let mut members_val = Vec::new();
-        for m in sym.members.iter() {
+        let members_to_render = if sym.kind == PortableApiSymbolKind::Metaclass {
+            indexes.instance_class.get(&sym.entity)
+                .and_then(|class| indexes.symbol_by_entity.get(class))
+                .and_then(|symbol_index| input.section.symbols.get(*symbol_index))
+                .map(|class| class.members.iter().filter(|member| member.dispatch_side == Some(StableDispatchSide::Class)).collect::<Vec<_>>())
+                .unwrap_or_default()
+        } else {
+            sym.members.iter().collect::<Vec<_>>()
+        };
+        for m in members_to_render {
             let member_owner = documentation_owner_for_api_entity(&m.entity);
-            let member_record = records_by_owner.get(&member_owner).copied();
-            let member_context = LinkContext::of(&member_owner);
+            let member_record = member_owner.as_ref().and_then(|owner| records_by_owner.get(owner)).copied();
+            let member_context = LinkContext::of(member_owner.as_ref().unwrap_or(&owner));
             let member_resolver = ApiResolver {
                 index: &index,
                 context: &member_context,
@@ -690,17 +981,20 @@ fn generate_bundle_from_api_surface(input: &SiteInput<'_>) -> Result<Bundle, Sit
             };
             let (member_params, member_type_param_docs, member_raises, member_returns, member_examples, member_see_also) =
                 record_documentation(member_record, &member_resolver);
-            let (group, kind) = member_group_and_kind_api(m.kind, m.side);
+            let (group, kind) = member_group_and_kind_api(m.kind);
             let m_sig = match m.signature_id.as_deref().and_then(|id| signatures_by_id.get(id)) {
-                Some(sig) => format_api_tokens(&sig.tokens, &resolvable, &json_page)?,
+                Some(sig) => format_api_tokens(&sig.elements, &input.section.references, &route_by_entity, &json_page)?,
                 None => identifier(&m.name),
             };
-            let side_str = m.side.map(|s| match s {
-                PortableDocMemberSideV1::Instance => "instance",
-                PortableDocMemberSideV1::Class => "class",
+            let side_str = m.dispatch_side.map(|s| match s {
+                StableDispatchSide::Instance => "instance",
+                StableDispatchSide::Class => "class",
             });
             let mut m_obj = Map::new();
             m_obj.insert("identityKey".into(), json!(api_entity_key(&m.entity, &json_page)?));
+            if let Some(parent) = &m.parent {
+                m_obj.insert("parentEntityKey".into(), json!(api_entity_key(parent, &json_page)?));
+            }
             m_obj.insert("id".into(), json!(format!("{}#{}", sym.id, m.anchor)));
             m_obj.insert("anchor".into(), json!(m.anchor.as_ref()));
             m_obj.insert("group".into(), json!(group));
@@ -710,6 +1004,22 @@ fn generate_bundle_from_api_surface(input: &SiteInput<'_>) -> Result<Bundle, Sit
             }
             m_obj.insert("name".into(), json!(m.name.as_ref()));
             m_obj.insert("signature".into(), m_sig);
+            if let Some(mutability) = m.mutability {
+                m_obj.insert("mutability".into(), json!(match mutability { PortableApiMutabilityV1::Immutable => "immutable", PortableApiMutabilityV1::Mutable => "mutable" }));
+            }
+            if let Some(provenance) = m.type_provenance {
+                let provenance = match provenance {
+                    phalcom_compiler_artifact::presentation::PortableApiTypeProvenanceV1::Declared => "declared",
+                    phalcom_compiler_artifact::presentation::PortableApiTypeProvenanceV1::CompilerInferred => "compilerInferred",
+                    phalcom_compiler_artifact::presentation::PortableApiTypeProvenanceV1::TrustedNative => "trustedNative",
+                    phalcom_compiler_artifact::presentation::PortableApiTypeProvenanceV1::Generated => "generated",
+                    phalcom_compiler_artifact::presentation::PortableApiTypeProvenanceV1::Unknown => "unknown",
+                    phalcom_compiler_artifact::presentation::PortableApiTypeProvenanceV1::Dynamic => "dynamic",
+                };
+                m_obj.insert("typeProvenance".into(), json!(provenance));
+            }
+            m_obj.insert("flags".into(), json!({ "abstract": m.flags.is_abstract, "final": m.flags.is_final, "native": m.flags.is_native, "primitive": m.flags.is_primitive }));
+            if let Some(deprecated) = &m.deprecated { m_obj.insert("deprecated".into(), json!(deprecated.as_ref())); }
             m_obj.insert(
                 "summary".into(),
                 json!(
@@ -740,18 +1050,7 @@ fn generate_bundle_from_api_surface(input: &SiteInput<'_>) -> Result<Bundle, Sit
             members_val.push(Value::Object(m_obj));
         }
 
-        let mut rels_val = Vec::new();
-        if let Some(rels) = relationships_by_source.get(sym.id.as_ref()) {
-            for r in rels {
-                rels_val.push(json!({
-                    "source": r.source.as_ref(),
-                    "target": r.target.as_ref(),
-                    "kind": relationship_kind_name(r.kind),
-                    "sourceEntityKey": api_entity_key(&r.source_entity, &json_page)?,
-                    "targetEntityKey": api_entity_key(&r.target_entity, &json_page)?,
-                }));
-            }
-        }
+        let rels_val = indexes.relationships_from.get(&sym.entity).into_iter().flatten().map(|relationship_index| all_rels[*relationship_index].clone()).collect::<Vec<_>>();
 
         let mut sym_obj = Map::new();
         sym_obj.insert("identityKey".into(), json!(api_entity_key(&sym.entity, &json_page)?));
@@ -759,7 +1058,19 @@ fn generate_bundle_from_api_surface(input: &SiteInput<'_>) -> Result<Bundle, Sit
         sym_obj.insert("module".into(), json!(sym.module.iter().map(|s| s.as_ref()).collect::<Vec<&str>>()));
         sym_obj.insert("name".into(), json!(sym.name.as_ref()));
         sym_obj.insert("kind".into(), json!(symbol_kind_name(sym.kind)));
-        sym_obj.insert("typeParams".into(), json!(sym.type_params.iter().map(|s| s.as_ref()).collect::<Vec<&str>>()));
+        sym_obj.insert("shape".into(), api_shape(&sym.shape, &input.section.references, &json_page)?);
+        let type_params = match &sym.entity {
+            PortableApiEntityRefV1::Declaration(owner) => {
+                let mut parameters = input.section.references.iter().filter_map(|reference| match &reference.target {
+                    PortableApiEntityRefV1::TypeParameter { owner: PortableApiBinderOwnerV1::Declaration(parameter_owner), index } if parameter_owner == owner => Some((*index, reference.display_name.as_ref())),
+                    _ => None,
+                }).collect::<Vec<_>>();
+                parameters.sort_unstable_by_key(|(index, _)| *index);
+                parameters.into_iter().map(|(_, name)| name).collect::<Vec<_>>()
+            }
+            _ => Vec::new(),
+        };
+        sym_obj.insert("typeParams".into(), json!(type_params));
         sym_obj.insert("signature".into(), sig_val);
         sym_obj.insert(
             "summary".into(),
@@ -777,45 +1088,34 @@ fn generate_bundle_from_api_surface(input: &SiteInput<'_>) -> Result<Bundle, Sit
         if let Some(returns) = returns {
             sym_obj.insert("returns".into(), json!(returns));
         }
-        if let Some(sc) = &sym.superclass {
-            sym_obj.insert("superclass".into(), json!(sc.as_ref()));
-        }
-        sym_obj.insert("conformances".into(), json!(sym.conformances.iter().map(|s| s.as_ref()).collect::<Vec<&str>>()));
-        sym_obj.insert("subclasses".into(), json!(sorted_ids(&subclasses_by_superclass, sym.id.as_ref())));
-        sym_obj.insert("implementedBy".into(), json!(sorted_ids(&conformers_by_trait, sym.id.as_ref())));
-        let subclass_entity_keys = subclasses_by_superclass_entity
-            .get(&sym.entity)
-            .into_iter()
-            .flat_map(|entities| entities.values())
-            .map(|entity| api_entity_key(entity, &json_page))
-            .collect::<Result<Vec<_>, _>>()?;
-        let conformer_entity_keys = conformers_by_trait_entity
-            .get(&sym.entity)
-            .into_iter()
-            .flat_map(|entities| entities.values())
-            .map(|entity| api_entity_key(entity, &json_page))
-            .collect::<Result<Vec<_>, _>>()?;
-        sym_obj.insert("subclassEntityKeys".into(), json!(subclass_entity_keys));
-        sym_obj.insert("implementedByEntityKeys".into(), json!(conformer_entity_keys));
-        let superclass_entity_key = input
-            .section
-            .relationships
-            .iter()
-            .find(|rel| rel.source_entity == sym.entity && rel.kind == PortableApiRelationshipKind::Inherits)
-            .map(|rel| api_entity_key(&rel.target_entity, &json_page))
-            .transpose()?;
-        if let Some(key) = superclass_entity_key {
-            sym_obj.insert("superclassEntityKey".into(), json!(key));
-        }
-        let conformance_entity_keys = input
-            .section
-            .relationships
-            .iter()
-            .filter(|rel| rel.source_entity == sym.entity && rel.kind == PortableApiRelationshipKind::ConformsTo)
-            .map(|rel| api_entity_key(&rel.target_entity, &json_page))
-            .collect::<Result<Vec<_>, _>>()?;
-        sym_obj.insert("conformanceEntityKeys".into(), json!(conformance_entity_keys));
         sym_obj.insert("relationships".into(), Value::Array(rels_val));
+        let symbol_summary = record.and_then(|record| record.summary.as_deref()).or(sym.summary.as_deref()).unwrap_or_default();
+        search_documents.push(json!({
+            "id": sym.id.as_ref(),
+            "kind": symbol_kind_name(sym.kind),
+            "displayName": sym.name.as_ref(),
+            "qualifiedName": sym.id.as_ref(),
+            "module": sym.module.iter().map(|part| part.as_ref()).collect::<Vec<_>>(),
+            "summary": symbol_summary,
+            "tokens": search_tokens(&[sym.name.as_ref(), sym.id.as_ref(), symbol_summary]),
+        }));
+        for member in &members_val {
+            let name = member["name"].as_str().unwrap_or_default();
+            let kind = member["kind"].as_str().unwrap_or_default();
+            let summary = member["summary"].as_str().unwrap_or_default();
+            let id = member["id"].as_str().unwrap_or_default();
+            let qualified_name = format!("{}#{}", sym.id, name);
+            search_documents.push(json!({
+                "id": id,
+                "kind": kind,
+                "displayName": name,
+                "qualifiedName": qualified_name,
+                "module": sym.module.iter().map(|part| part.as_ref()).collect::<Vec<_>>(),
+                "memberOf": sym.id.as_ref(),
+                "summary": summary,
+                "tokens": search_tokens(&[name, sym.name.as_ref(), sym.id.as_ref(), summary]),
+            }));
+        }
         sym_obj.insert("members".into(), Value::Array(members_val));
         sym_obj.insert("examples".into(), json!(examples));
         sym_obj.insert("seeAlso".into(), json!(see_also));
@@ -823,22 +1123,8 @@ fn generate_bundle_from_api_surface(input: &SiteInput<'_>) -> Result<Bundle, Sit
         symbols.insert(sym.id.to_string(), Value::Object(sym_obj));
     }
 
-    let all_rels: Vec<Value> = input
-        .section
-        .relationships
-        .iter()
-        .map(|r| {
-            Ok::<Value, SiteError>(json!({
-                "source": r.source.as_ref(),
-                "target": r.target.as_ref(),
-                "kind": relationship_kind_name(r.kind),
-                "sourceEntityKey": api_entity_key(&r.source_entity, &json_page)?,
-                "targetEntityKey": api_entity_key(&r.target_entity, &json_page)?,
-            }))
-        })
-        .collect::<Result<_, _>>()?;
-
-    let graph = api_graph(&input.section.symbols, &all_rels, &input.package.name);
+    search_documents.sort_by(|left, right| left["id"].as_str().cmp(&right["id"].as_str()));
+    let graph = api_graph(&input.section.symbols, &references, &input.section.relationships, &indexes, &input.package.name, &json_page)?;
     let document = json!({
         "schema": BUNDLE_SCHEMA,
         "signatureTypes": signature_types(input.section)?,
@@ -850,6 +1136,8 @@ fn generate_bundle_from_api_surface(input: &SiteInput<'_>) -> Result<Bundle, Sit
         "modules": modules,
         "symbols": symbols.into_values().collect::<Vec<_>>(),
         "relationships": all_rels,
+        "referenceIndex": reference_index,
+        "searchDocuments": search_documents,
         "graph": graph,
     });
     let page = crate::path::SitePath::new("api-docs.json", 200)?;

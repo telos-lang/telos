@@ -200,6 +200,7 @@ impl<'a> TeloscContainerView<'a> {
                 SectionKind::SemanticWorld => schema_version == crate::semantic::world::SEMANTIC_WORLD_SCHEMA_V4,
                 SectionKind::QueryImage => schema_version == crate::query::QUERY_IMAGE_SCHEMA_V4,
                 SectionKind::Metadata => schema_version == crate::metadata::METADATA_SECTION_SCHEMA_V1,
+                SectionKind::Presentation => schema_version == crate::presentation::PRESENTATION_SCHEMA_V2,
                 SectionKind::Unknown(_) => true,
                 _ => schema_version == 1,
             };

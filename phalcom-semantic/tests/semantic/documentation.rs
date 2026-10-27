@@ -2,13 +2,23 @@ use std::sync::Arc;
 
 use phalcom_ast::parse;
 use phalcom_common::selector::{Selector, SelectorSlot};
-use phalcom_compiler_artifact::presentation::{DocumentationRetentionV1, PortableApiEntityRefV1, PortableApiSymbolKind};
+use phalcom_compiler_artifact::presentation::{
+    DocumentationRetentionV1, PortableApiEntityRefV1, PortableApiMemberKindV1, PortableApiRelationshipKind, PortableApiSignatureElementV1, PortableApiSymbolKind,
+};
 use phalcom_modules::{DeclarationId, ModuleId};
 use phalcom_semantic::analyze_single_module;
 use phalcom_semantic::api_surface::build_api_surface;
 use phalcom_semantic::documentation::{DocumentationOwnerId, ResolvedDocDirective};
 use phalcom_semantic::identity::{CallableId, DispatchSide};
 use telos_doc::DocDiagnosticCode;
+
+fn signature_text(elements: &[PortableApiSignatureElementV1]) -> String {
+    elements.iter().map(|element| match element {
+        PortableApiSignatureElementV1::Atom { text, .. } => text.as_ref(),
+        PortableApiSignatureElementV1::Break { flat } => flat.as_ref(),
+        PortableApiSignatureElementV1::GroupStart(_) | PortableApiSignatureElementV1::GroupEnd => "",
+    }).collect()
+}
 
 #[test]
 fn class_and_method_doc_attachment_and_param_resolution() {
@@ -163,7 +173,7 @@ trait Doable {
 
     let snapshot = analysis.snapshot;
     let identity_context = phalcom_semantic::metadata::stable_identity::StableIdentityContext::new(&snapshot.module_products.universe);
-    let surface = build_api_surface(&snapshot, &[module_id], DocumentationRetentionV1::All, &|_, _| true, &identity_context);
+    let surface = build_api_surface(&snapshot, &[module_id], DocumentationRetentionV1::All, &|_, _| true, &identity_context).expect("build API surface");
 
     let symbol_names: Vec<&str> = surface.symbols.iter().map(|s| s.name.as_ref()).collect();
     assert!(symbol_names.contains(&"Counter"), "must contain Counter: {symbol_names:?}");
@@ -196,7 +206,7 @@ trait Doable {
     // Member check
     assert_eq!(counter_sym.members.len(), 1);
     assert_eq!(counter_sym.members[0].name.as_ref(), "increment");
-    assert_eq!(counter_sym.members[0].kind, PortableApiSymbolKind::Method);
+    assert_eq!(counter_sym.members[0].kind, PortableApiMemberKindV1::Method);
     assert!(counter_sym.members[0].signature_id.is_some());
 
     // Signatures exist
@@ -239,32 +249,42 @@ data Outcome<T, E> {
         DocumentationRetentionV1::All,
         &|_, _| true,
         &phalcom_semantic::metadata::stable_identity::StableIdentityContext::new(&snapshot.module_products.universe),
-    );
+    ).expect("build API surface");
 
     let outcome = surface.symbols.iter().find(|s| s.name.as_ref() == "Outcome").expect("Outcome symbol");
-    assert_eq!(outcome.kind, PortableApiSymbolKind::Enum);
+    assert_eq!(outcome.kind, PortableApiSymbolKind::Data);
+    assert!(matches!(outcome.shape, phalcom_compiler_artifact::presentation::PortableApiDeclarationShapeV1::DataSum));
 
     let signature_text = |id: &str| -> String {
         let signature = surface.signatures.iter().find(|s| s.id.as_ref() == id).expect("signature present");
-        signature.tokens.iter().map(|token| token.text.as_ref()).collect()
+        signature_text(&signature.elements)
     };
     assert_eq!(signature_text(outcome.signature_id.as_deref().unwrap()), "data Outcome<T: Type, E: Type>");
 
-    // Declaration order, one anchor per variant. Anchors carry the full selector, so overloads cannot collide.
+    // Variants retain declaration order; payload fields follow as separately
+    // addressable members whose identity is owned by their exact variant.
     let anchors: Vec<&str> = outcome.members.iter().map(|member| member.anchor.as_ref()).collect();
     assert_eq!(
         anchors,
-        ["Success(_):variant", "Failure(_):variant", "Pending:variant", "Request(method,path):variant"]
+        [
+            "Success(_):variant",
+            "Failure(_):variant",
+            "Pending:variant",
+            "Request(method,path):variant",
+            "Failure(_):variant.err",
+            "Request(method,path):variant.method",
+            "Request(method,path):variant.path",
+            "Success(_):variant.value",
+        ]
     );
-    assert!(
-        outcome
-            .members
-            .iter()
-            .all(|member| member.kind == PortableApiSymbolKind::Variant && member.side.is_none())
-    );
+    assert!(outcome.members[..4].iter().all(|member| member.kind == PortableApiMemberKindV1::Variant && member.dispatch_side.is_none()));
+    assert!(outcome.members[4..].iter().all(|member| {
+        member.kind == PortableApiMemberKindV1::VariantField
+            && matches!(member.entity, PortableApiEntityRefV1::VariantField(_))
+            && matches!(member.parent, Some(PortableApiEntityRefV1::Variant(_)))
+    }));
 
-    let signatures: Vec<String> = outcome
-        .members
+    let signatures: Vec<String> = outcome.members[..4]
         .iter()
         .map(|member| signature_text(member.signature_id.as_deref().expect("variant has a signature")))
         .collect();
@@ -297,11 +317,10 @@ fn api_surface_preserves_method_implementation_and_primitive_modifiers() {
         DocumentationRetentionV1::All,
         &|_, _| true,
         &phalcom_semantic::metadata::stable_identity::StableIdentityContext::new(&snapshot.module_products.universe),
-    );
+    ).expect("build API surface");
     let symbol = surface.symbols.iter().find(|symbol| symbol.name.as_ref() == "Modifiers").expect("class symbol");
     let text = |signature_id: &str| {
-        surface.signatures.iter().find(|signature| signature.id.as_ref() == signature_id).expect("member signature")
-            .tokens.iter().map(|token| token.text.as_ref()).collect::<String>()
+        signature_text(&surface.signatures.iter().find(|signature| signature.id.as_ref() == signature_id).expect("member signature").elements)
     };
     let signatures = symbol.members.iter().map(|member| text(member.signature_id.as_deref().unwrap())).collect::<Vec<_>>();
     assert!(signatures.iter().any(|signature| signature.starts_with("native read(")), "{signatures:?}");
@@ -321,9 +340,13 @@ trait Applicative<F: Type -> Type>
     @class pure<A>(_ value: A) -> F<A>
 }
 
-class Base {}
+class Base {
+    value() -> Int { 1 }
+}
 
-class Derived is Base {}
+class Derived is Base {
+    value() -> Int { 2 }
+}
 "#;
 
     let parsed = parse(source, 0);
@@ -338,7 +361,7 @@ class Derived is Base {}
         DocumentationRetentionV1::All,
         &|_, _| true,
         &phalcom_semantic::metadata::stable_identity::StableIdentityContext::new(&snapshot.module_products.universe),
-    );
+    ).expect("build API surface");
 
     let identity = phalcom_semantic::metadata::stable_identity::StableIdentityContext::new(&snapshot.module_products.universe);
     let limits = phalcom_compiler_artifact::limits::ValidationLimits::default();
@@ -365,7 +388,7 @@ class Derived is Base {}
     let mut section = PresentationSectionV1::with_api_surface(
         DocumentationRetentionV1::All, DocumentationCoverageV1::default(), surface.symbols.clone(),
         surface.signatures.clone(), surface.relationships.clone(), vec![],
-    );
+    ).with_references(surface.references.clone());
     section.type_graph = projected.graph;
     section.type_roots = projected.roots;
     section.type_facts = projected.facts;
@@ -381,11 +404,10 @@ class Derived is Base {}
             .iter()
             .find(|s| s.id.as_ref() == id)
             .expect("signature present")
-            .tokens
+            .elements
             .clone()
     };
-    let text =
-        |tokens: &[phalcom_compiler_artifact::presentation::PortableApiSignatureToken]| -> String { tokens.iter().map(|token| token.text.as_ref()).collect() };
+    let text = |elements: &[PortableApiSignatureElementV1]| -> String { signature_text(elements) };
 
     // `class Derived is Base`: both names are linked to their declarations.
     let derived = surface.symbols.iter().find(|s| s.name.as_ref() == "Derived").expect("Derived symbol");
@@ -393,7 +415,10 @@ class Derived is Base {}
     assert_eq!(text(&derived_tokens), "class Derived is Base");
     let linked: Vec<(&str, &PortableApiEntityRefV1)> = derived_tokens
         .iter()
-        .filter_map(|token| token.target_entity.as_ref().map(|target| (token.text.as_ref(), target)))
+        .filter_map(|element| match element {
+            PortableApiSignatureElementV1::Atom { text, reference: Some(index), .. } => Some((text.as_ref(), &surface.references[*index as usize].target)),
+            _ => None,
+        })
         .collect();
     let identity_context = phalcom_semantic::metadata::stable_identity::StableIdentityContext::new(&snapshot.module_products.universe);
     for (index, name) in ["Derived", "Base"].iter().enumerate() {
@@ -412,7 +437,24 @@ class Derived is Base {}
         "trait Applicative<F: Type -> Type> where Self |= Functor<F>"
     );
     let pure = applicative.members.iter().find(|m| m.name.as_ref() == "pure").expect("pure member");
-    assert_eq!(text(&signature(pure.signature_id.as_deref().unwrap())), "@class pure<A: Type>(_ value: A) -> F<A>");
+    assert_eq!(text(&signature(pure.signature_id.as_deref().unwrap())), "pure<A: Type>(_ value: A) -> F<A>");
+    assert_eq!(pure.dispatch_side, Some(phalcom_type_meta::identity::StableDispatchSide::Class));
+
+    let override_edge = surface
+        .relationships
+        .iter()
+        .find(|relationship| relationship.kind == PortableApiRelationshipKind::Overrides)
+        .expect("Derived.value has an override edge");
+    assert_eq!(override_edge.source.as_ref(), "Derived#value():instance");
+    assert_eq!(override_edge.target.as_ref(), "Base#value():instance");
+    assert!(surface.symbols.iter().any(|symbol| {
+        symbol.id.as_ref() == override_edge.source.split('#').next().unwrap_or_default()
+            && symbol.members.iter().any(|member| member.anchor.as_ref() == "value():instance" && member.entity == override_edge.source_entity)
+    }));
+    assert!(surface.symbols.iter().any(|symbol| {
+        symbol.id.as_ref() == override_edge.target.split('#').next().unwrap_or_default()
+            && symbol.members.iter().any(|member| member.anchor.as_ref() == "value():instance" && member.entity == override_edge.target_entity)
+    }));
 }
 
 #[test]
@@ -443,7 +485,7 @@ fn public_api_surface_omits_nonpublic_members() {
         DocumentationRetentionV1::Public,
         &|_, _| true,
         &phalcom_semantic::metadata::stable_identity::StableIdentityContext::new(&analysis.snapshot.module_products.universe),
-    );
+    ).expect("build API surface");
     let entity = surface.symbols.iter().find(|symbol| symbol.name.as_ref() == "Entity").expect("Entity symbol");
     let member_names = entity.members.iter().map(|member| member.name.as_ref()).collect::<Vec<_>>();
 
@@ -477,7 +519,7 @@ fn overloaded_callable_members_have_distinct_anchors_and_signatures() {
         DocumentationRetentionV1::All,
         &|_, _| true,
         &phalcom_semantic::metadata::stable_identity::StableIdentityContext::new(&analysis.snapshot.module_products.universe),
-    );
+    ).expect("build API surface");
     let visitor = surface.symbols.iter().find(|symbol| symbol.name.as_ref() == "Visitor").expect("Visitor symbol");
     let visits = visitor.members.iter().filter(|member| member.name.as_ref() == "visit").collect::<Vec<_>>();
 
@@ -504,8 +546,8 @@ fn signature_projection_retains_rest_lane_contract_and_labels() {
     let analysis = analyze_single_module(module.clone(), Arc::from(source), Arc::new(parsed.program)).expect("analysis succeeds");
     let snapshot = analysis.snapshot;
     let identity = phalcom_semantic::metadata::stable_identity::StableIdentityContext::new(&snapshot.module_products.universe);
-    let surface = build_api_surface(&snapshot, &[module.clone()], DocumentationRetentionV1::All, &|_, _| true, &identity);
-    let display = surface.signatures.iter().map(|signature| signature.tokens.iter().map(|token| token.text.as_ref()).collect::<String>()).collect::<Vec<_>>();
+    let surface = build_api_surface(&snapshot, std::slice::from_ref(&module), DocumentationRetentionV1::All, &|_, _| true, &identity).expect("build API surface");
+    let display = surface.signatures.iter().map(|signature| signature_text(&signature.elements)).collect::<Vec<_>>();
     assert!(display.iter().any(|text| text.contains("*args")), "rest syntax must use the Telos declaration spelling: {display:?}");
     let projection = phalcom_semantic::api_surface::build_api_declaration_type_graph(
         &snapshot, &[module], &surface.symbols, &identity, &phalcom_compiler_artifact::limits::ValidationLimits::default(),
@@ -516,7 +558,7 @@ fn signature_projection_retains_rest_lane_contract_and_labels() {
     assert!(projection.roots.iter().any(|root| root.owner == parameter.owner && root.ordinal == parameter.ordinal && root.role == SignatureRootRoleV1::ParameterContract));
     let mut section = phalcom_compiler_artifact::presentation::PresentationSectionV1::with_api_surface(
         DocumentationRetentionV1::All, Default::default(), surface.symbols, surface.signatures, surface.relationships, vec![],
-    );
+    ).with_references(surface.references);
     section.type_graph = projection.graph;
     section.type_roots = projection.roots;
     section.type_facts = projection.facts;
@@ -538,7 +580,7 @@ fn signature_projection_preserves_unknown_declared_state() {
     let analysis = analyze_single_module(module.clone(), Arc::from(source), Arc::new(parsed.program)).expect("analysis succeeds");
     let snapshot = analysis.snapshot;
     let identity = phalcom_semantic::metadata::stable_identity::StableIdentityContext::new(&snapshot.module_products.universe);
-    let surface = build_api_surface(&snapshot, &[module.clone()], DocumentationRetentionV1::All, &|_, _| true, &identity);
+    let surface = build_api_surface(&snapshot, std::slice::from_ref(&module), DocumentationRetentionV1::All, &|_, _| true, &identity).expect("build API surface");
     let projection = phalcom_semantic::api_surface::build_api_declaration_type_graph(
         &snapshot, &[module], &surface.symbols, &identity, &phalcom_compiler_artifact::limits::ValidationLimits::default(),
     ).expect("project signatures");

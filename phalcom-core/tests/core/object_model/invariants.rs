@@ -1912,15 +1912,19 @@ fn obj_ref_opaque_round_trip() {
 
 #[test]
 fn presentation_metaclass_edges_equal_the_runtime_metaclass_chain() {
-    // docsite spec 02 §6 C3 / AT-GRAPH-3: the documentation derives the metaclass tower from
-    // superclass edges (`metaclass_projection`); the runtime builds it in `create_class`. Both are
-    // computed from the same fixture source and must agree, so the rule cannot silently diverge.
-    use phalcom_compiler_artifact::presentation::{DocumentationRetentionV1, PortableApiRelationshipKind, PortableApiTargetV1};
+    // docsite spec 02 §6 C3 / AT-GRAPH-3: compare the runtime metaclass chain
+    // directly with the typed presentation edges emitted from semantic authority.
+    use phalcom_compiler_artifact::presentation::{DocumentationRetentionV1, PortableApiEntityRefV1, PortableApiRelationshipKind};
+    use phalcom_semantic::core_surface::universe_declaration;
+    use phalcom_semantic::identity::DeclarationId;
+    use phalcom_semantic::metadata::stable_identity::{StableIdentityContext, to_stable_declaration_with_context};
+    use phalcom_native_meta::UniverseKey;
     use std::collections::BTreeSet;
 
     let source = "class Base {\n}\n\nclass Derived is Base {\n}\n";
 
-    // Runtime side: the metaclass `superclass` of each user class, by the name of the class it names.
+    // Runtime side: direct metaclass-superclass edges, with runtime handles
+    // resolved to the same stable declaration identities used by presentation.
     let mut vm = VM::new();
     let module = vm.create_module("main", "presentation_metaclass_edges_equal_the_runtime_metaclass_chain");
     vm.interpret_source(module, source).expect("fixture runs");
@@ -1930,42 +1934,58 @@ fn presentation_metaclass_edges_equal_the_runtime_metaclass_chain() {
     };
     let (base, derived) = (class_named("Base"), class_named("Derived"));
     let object = vm.universe.classes.object_class;
+    let class = vm.universe.classes.class_class;
     let meta = |class: ClassId| vm.heap.class(class).class;
-    let meta_name = |class: ClassId| -> &str {
-        if class == meta(base) {
-            "Base class"
-        } else if class == meta(derived) {
-            "Derived class"
-        } else if class == meta(object) {
-            "Object class"
-        } else {
-            "?"
-        }
-    };
-    let runtime: BTreeSet<(String, String)> = [("Derived class", derived), ("Base class", base)]
-        .into_iter()
-        .map(|(name, class)| {
-            let parent = vm.heap.class(meta(class)).superclass.expect("metaclass has a superclass");
-            (name.to_owned(), meta_name(parent).to_owned())
-        })
-        .collect();
-
-    // The root of the tower: `Object class` inherits `Class`.
-    assert_eq!(vm.heap.class(meta(object)).superclass, Some(vm.universe.classes.class_class));
-
-    // Presentation side.
     let module_id = phalcom_modules::ModuleId::universe_root();
     let parsed = phalcom_ast::parse(source, 0);
     let analysis = phalcom_semantic::analyze_single_module(module_id.clone(), std::sync::Arc::from(source), std::sync::Arc::new(parsed.program)).expect("analysis");
-    let surface = phalcom_semantic::api_surface::build_api_surface(&analysis.snapshot, &[module_id], DocumentationRetentionV1::All, &|_, _| true);
-    let presented: BTreeSet<(String, String)> = surface
+    let identity_context = StableIdentityContext::new(&analysis.snapshot.module_products.universe);
+    let stable = |declaration: &DeclarationId| PortableApiEntityRefV1::Declaration(to_stable_declaration_with_context(declaration, &identity_context));
+    let stable_meta = |declaration: &DeclarationId| PortableApiEntityRefV1::Metaclass(to_stable_declaration_with_context(declaration, &identity_context));
+    let object_decl = universe_declaration(UniverseKey::Object);
+    let class_decl = universe_declaration(UniverseKey::Class);
+    let metaclass_decl = universe_declaration(UniverseKey::Metaclass);
+    let base_decl = DeclarationId::new(module_id.clone(), "Base".into());
+    let derived_decl = DeclarationId::new(module_id.clone(), "Derived".into());
+    assert_eq!(vm.heap.class(meta(object)).superclass, Some(class), "Object class must inherit Class");
+
+    let runtime: BTreeSet<(PortableApiEntityRefV1, PortableApiEntityRefV1)> = [
+        (base, base_decl.clone()),
+        (derived, derived_decl.clone()),
+    ]
+    .into_iter()
+    .map(|(instance_class, declaration)| {
+        let parent = vm.heap.class(meta(instance_class)).superclass.expect("metaclass has a superclass");
+        let parent_entity = if parent == class {
+            stable(&class_decl)
+        } else if parent == meta(object) {
+            stable_meta(&object_decl)
+        } else if parent == meta(base) {
+            stable_meta(&base_decl)
+        } else {
+            panic!("unexpected runtime metaclass superclass handle {parent:?}");
+        };
+        (stable_meta(&declaration), parent_entity)
+    })
+    .collect();
+
+    let surface = phalcom_semantic::api_surface::build_api_surface(
+        &analysis.snapshot, &[module_id], DocumentationRetentionV1::All, &|_, _| true, &identity_context,
+    ).expect("project runtime semantics into portable API presentation");
+    let presented: BTreeSet<(PortableApiEntityRefV1, PortableApiEntityRefV1)> = surface
         .relationships
         .iter()
-        .filter(|r| r.kind == PortableApiRelationshipKind::Inherits)
-        .filter_map(|r| match (&r.source, &r.target) {
-            (PortableApiTargetV1::Metaclass(source), PortableApiTargetV1::Metaclass(target)) => Some((format!("{} class", source.path.join(".")), format!("{} class", target.path.join(".")))),
+        .filter(|relationship| relationship.kind == PortableApiRelationshipKind::Inherits)
+        .filter_map(|relationship| match &relationship.source_entity {
+            PortableApiEntityRefV1::Metaclass(_) => Some((relationship.source_entity.clone(), relationship.target_entity.clone())),
             _ => None,
         })
         .collect();
-    assert_eq!(presented, runtime, "the presentation's metaclass Inherits edges must equal the runtime chain");
+    assert_eq!(presented, runtime, "typed presentation metaclass edges must equal the runtime chain");
+
+    let has_edge = |source: PortableApiEntityRefV1, target: PortableApiEntityRefV1, kind| {
+        surface.relationships.iter().any(|relationship| relationship.source_entity == source && relationship.target_entity == target && relationship.kind == kind)
+    };
+    assert!(has_edge(stable(&derived_decl), stable_meta(&derived_decl), PortableApiRelationshipKind::MetaclassOf));
+    assert!(has_edge(stable_meta(&derived_decl), stable(&metaclass_decl), PortableApiRelationshipKind::InstanceOf));
 }
