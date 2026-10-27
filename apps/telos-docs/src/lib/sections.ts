@@ -81,6 +81,23 @@ export function memberSections(symbol: Pick<ApiSymbol, "kind" | "members">): Mem
   return ids.map((id) => ({ id, title: SECTION_TITLES[id] ?? id, members: buckets.get(id)! }));
 }
 
+const PROVENANCE: Record<NonNullable<Member["typeProvenance"]>, string | undefined> = {
+  declared: undefined,
+  compilerInferred: "Compiler inferred",
+  trustedNative: "Trusted native signature",
+  generated: "Compiler generated",
+  unknown: "Type unknown",
+  dynamic: "Dynamic",
+};
+
+/** The hover note of a stored field: its mutability, then where its type came from (AT-STOR-3/4). */
+export function fieldNote(member: Pick<Member, "kind" | "mutability" | "typeProvenance" | "side">): string | undefined {
+  if (member.kind !== "field" || member.side === "class" || !member.mutability) return undefined;
+  const base = member.mutability === "mutable" ? "Mutable instance field" : "Immutable instance field";
+  const provenance = member.typeProvenance ? PROVENANCE[member.typeProvenance] : undefined;
+  return provenance ? `${base} · ${provenance}` : base;
+}
+
 /** A sum with more variants than this shows the first ones and folds the rest (spec 05 §10, AT-DATA-4). */
 export const VARIANT_ELISION_THRESHOLD = 8;
 

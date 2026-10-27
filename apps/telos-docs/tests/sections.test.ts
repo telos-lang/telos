@@ -68,3 +68,11 @@ test("AT-SIDE-2: only class-side methods and constructors take a `Self.` receive
   assert.ok(!needsSelfReceiver({ side: "instance", kind: "method" }));
   assert.ok(!needsSelfReceiver({ kind: "variant" }));
 });
+
+test("AT-STOR-3/4: a field's hover note names its mutability and, when not authored, where its type came from", async () => {
+  const { fieldNote } = await import("../src/lib/sections.ts");
+  assert.equal(fieldNote({ kind: "field", side: "instance", mutability: "mutable", typeProvenance: "declared" }), "Mutable instance field");
+  assert.equal(fieldNote({ kind: "field", side: "instance", mutability: "immutable", typeProvenance: "declared" }), "Immutable instance field");
+  assert.equal(fieldNote({ kind: "field", side: "instance", mutability: "mutable", typeProvenance: "compilerInferred" }), "Mutable instance field · Compiler inferred");
+  assert.equal(fieldNote({ kind: "method", side: "instance" }), undefined);
+});

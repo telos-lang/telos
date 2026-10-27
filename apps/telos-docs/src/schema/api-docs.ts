@@ -41,6 +41,9 @@ export const memberSchema = z.object({
   group: z.enum(["fields", "constructors", "methods", "operators", "associatedTypes", "variants", "conformances", "bindings", "components", "staticCases", "typeMembers", "properties"]),
   kind: z.enum(memberKinds),
   side: z.enum(["instance", "class"]).optional(),
+  /** Set by the compiler for stored fields; the renderer never infers it from signature text. */
+  mutability: z.enum(["mutable", "immutable"]).optional(),
+  typeProvenance: z.enum(["declared", "compilerInferred", "trustedNative", "generated", "unknown", "dynamic"]).optional(),
   name: z.string().min(1),
   signature: z.array(spanSchema),
   summary: z.string().default(""),

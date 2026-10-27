@@ -840,3 +840,30 @@ data Pair(_ left: Int, _ right: Int)
     // `Dynamic` is outside the lattice (AT-GRAPH-4, compiler half).
     assert!(subtypes.iter().all(|(a, b)| a != "Dynamic" && b != "Dynamic"));
 }
+
+#[test]
+fn a_field_with_no_known_type_omits_the_annotation_and_never_fabricates_any() {
+    use phalcom_compiler_artifact::presentation::PortableApiTypeProvenanceV1;
+
+    // AT-STOR-4 (compiler half) and AT-STOR-5.
+    let source = r#"class Holder {
+    mut _mapper
+    mut _done: Bool
+}
+"#;
+    let parsed = parse(source, 0);
+    assert!(parsed.errors.is_empty(), "parser errors: {:?}", parsed.errors);
+    let module_id = ModuleId::universe_root();
+    let analysis = analyze_single_module(module_id.clone(), Arc::from(source), Arc::new(parsed.program)).expect("analysis succeeds");
+    let surface = build_api_surface(&analysis.snapshot, &[module_id], DocumentationRetentionV1::All, &|_, _| true);
+    let holder = surface.symbols.iter().find(|symbol| symbol.name.as_ref() == "Holder").expect("Holder symbol");
+    let row = |name: &str| {
+        let member = holder.members.iter().find(|member| member.name.as_ref() == name).unwrap_or_else(|| panic!("member {name}"));
+        let signature = surface.signatures.iter().find(|signature| Some(signature.id.as_ref()) == member.signature_id.as_deref()).expect("signature");
+        (member.type_provenance, flat_text(&signature.elements))
+    };
+    let (provenance, text) = row("_mapper");
+    assert_eq!(text, "mut _mapper", "no `: Any` may be invented");
+    assert_eq!(provenance, Some(PortableApiTypeProvenanceV1::Unknown));
+    assert_eq!(row("_done"), (Some(PortableApiTypeProvenanceV1::Declared), "mut _done: Bool".to_string()));
+}

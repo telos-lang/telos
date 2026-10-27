@@ -6,7 +6,7 @@
 
 use phalcom_compiler_artifact::presentation::{
     DocumentationCoverageV1 as Coverage, DocumentationRetentionV1, PortableApiDeclarationShapeV1, PortableApiMember, PortableApiMemberFlagsV1,
-    PortableApiMemberKindV1, PortableApiReferenceKindV1, PortableApiReferenceV1, PortableApiRelationship, PortableApiRelationshipKind,
+    PortableApiMemberKindV1, PortableApiMutabilityV1, PortableApiTypeProvenanceV1, PortableApiReferenceKindV1, PortableApiReferenceV1, PortableApiRelationship, PortableApiRelationshipKind,
     PortableApiSignature, PortableApiSignatureElementV1, PortableApiSignatureShapeV1, PortableApiSymbol, PortableApiSymbolKind, PortableApiTargetV1,
     PortableApiTokenRoleV1, PortableApiVisibility,
     PortableDocDirectiveV1, PortableDocExampleModeV1, PortableDocExampleV1, PortableDocMemberSideV1, PortableDocReferenceV1, PortableDocumentationOwnerV1,
@@ -1537,6 +1537,22 @@ fn bundle_graph_flags_the_lattice_and_keeps_dynamic_outside() {
     assert!(edges.iter().any(|e| e["source"] == "foundation::Never" && e["target"] == "m.Base" && e["kind"] == "subtypes"));
     assert!(edges.iter().all(|e| e["source"] != "foundation::Dynamic" && e["target"] != "foundation::Dynamic"));
     assert_eq!(graph["modes"], serde_json::json!(["object", "lattice", "traits", "combined"]));
+}
+
+#[test]
+fn bundle_carries_field_mutability_and_type_provenance() {
+    // AT-STOR-1 / AT-STOR-4, bundle layer: the renderer reads these, it never infers them.
+    let mut section = metaclass_section();
+    let base = section.symbols.iter_mut().find(|s| s.id.as_ref() == "m.Base").unwrap();
+    let mut members = base.members.to_vec();
+    members[1].mutability = Some(PortableApiMutabilityV1::Mutable);
+    members[1].type_provenance = Some(PortableApiTypeProvenanceV1::CompilerInferred);
+    base.members = members.into_boxed_slice();
+    let bundle = bundle_of_surface(&section, "m");
+    let base = bundle["symbols"].as_array().unwrap().iter().find(|s| s["id"] == "m.Base").unwrap();
+    let field = base["members"].as_array().unwrap().iter().find(|m| m["anchor"] == "size:instance").unwrap();
+    assert_eq!(field["mutability"], "mutable");
+    assert_eq!(field["typeProvenance"], "compilerInferred");
 }
 
 // ---- ARTF004.C1.P2.T3: search UI -------------------------------------------

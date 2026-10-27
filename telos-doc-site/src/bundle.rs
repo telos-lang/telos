@@ -20,7 +20,7 @@ use crate::model::{Entry, PageModel, SiteModel};
 use crate::page::strip_summary;
 use crate::placement::{MemberGroup, PageKey, Section};
 use phalcom_compiler_artifact::presentation::{
-    PortableApiFoundationV1, PortableApiGroupRoleV1, PortableApiDeclarationShapeV1, PortableApiMember, PortableApiMemberKindV1, PortableApiReferenceKindV1, PortableApiReferenceV1, PortableApiRelationshipKind, PortableApiSignature,
+    PortableApiFoundationV1, PortableApiGroupRoleV1, PortableApiDeclarationShapeV1, PortableApiMember, PortableApiMemberKindV1, PortableApiMutabilityV1, PortableApiTypeProvenanceV1, PortableApiReferenceKindV1, PortableApiReferenceV1, PortableApiRelationshipKind, PortableApiSignature,
     PortableApiSignatureElementV1, PortableApiSymbol, PortableApiSymbolKind, PortableApiTargetV1, PortableApiTokenRoleV1, PresentationSectionV1, PortableDocDirectiveV1,
     PortableDocMemberSideV1, PortableDocReferenceV1, PortableDocumentationOwnerV1, PortableDocumentationRecordV1,
 };
@@ -561,6 +561,24 @@ fn member_value(owner: &str, m: &PortableApiMember, spans: &dyn Fn(Option<&str>,
     m_obj.insert("body".into(), json!(body_without_summary(m.body_markdown.as_deref(), m.summary.as_deref())));
     if let Some(deprecated) = &m.deprecated {
         m_obj.insert("deprecated".into(), json!(deprecated.as_ref()));
+    }
+    match m.mutability {
+        Some(PortableApiMutabilityV1::Mutable) => m_obj.insert("mutability".into(), json!("mutable")),
+        Some(PortableApiMutabilityV1::Immutable) => m_obj.insert("mutability".into(), json!("immutable")),
+        None => None,
+    };
+    if let Some(provenance) = m.type_provenance {
+        m_obj.insert(
+            "typeProvenance".into(),
+            json!(match provenance {
+                PortableApiTypeProvenanceV1::Declared => "declared",
+                PortableApiTypeProvenanceV1::CompilerInferred => "compilerInferred",
+                PortableApiTypeProvenanceV1::TrustedNative => "trustedNative",
+                PortableApiTypeProvenanceV1::Generated => "generated",
+                PortableApiTypeProvenanceV1::Unknown => "unknown",
+                PortableApiTypeProvenanceV1::Dynamic => "dynamic",
+            }),
+        );
     }
     m_obj.insert("params".into(), json!([]));
     Value::Object(m_obj)

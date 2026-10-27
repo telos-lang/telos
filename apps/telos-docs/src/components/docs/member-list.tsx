@@ -1,6 +1,6 @@
 import { Badge } from "~/components/ui/badge";
 import type { Member } from "~/schema/api-docs";
-import { elide, needsSelfReceiver, VARIANT_ELISION_THRESHOLD } from "~/lib/sections";
+import { elide, fieldNote, needsSelfReceiver, VARIANT_ELISION_THRESHOLD } from "~/lib/sections";
 import { ApiSignature } from "./api-signature";
 import { DocumentationBody } from "./documentation-body";
 
@@ -37,6 +37,7 @@ function MemberRow({ member, selfReceiver }: { member: Member; selfReceiver: boo
         <a href={`#${member.anchor}`} className="text-muted-foreground opacity-0 hover:text-foreground focus:opacity-100 group-hover:opacity-100" aria-label={`Link to ${member.name}`}>#</a>
         {member.deprecated && <Badge variant="warning">deprecated</Badge>}
       </div>
+      {fieldNote(member) && <p className="mt-1 text-xs text-muted-foreground opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">{fieldNote(member)}</p>}
       {member.deprecated && <p className="mt-2 text-sm text-amber-700 dark:text-amber-300">Deprecated: {member.deprecated}</p>}
       {member.summary && <p className="mt-1.5 text-sm text-muted-foreground">{member.summary}</p>}
       {member.body && <div className="mt-2 text-sm"><DocumentationBody>{member.body}</DocumentationBody></div>}

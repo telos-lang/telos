@@ -31,7 +31,8 @@ use crate::types::store::TypeData;
 /// A type to render inside a member signature.
 #[derive(Clone, Copy)]
 enum TypeSource<'a> {
-    /// Checker-derived knowledge; anything but `Known` renders as `Any`.
+    /// Checker-derived knowledge; callable positions render anything but `Known` as `Any`, a
+    /// stored field omits its `: T` (AT-STOR-5).
     Known(&'a TypeKnowledge),
     /// Source-declared type fact.
     Declared(&'a DeclaredTypeFact),
@@ -47,6 +48,14 @@ impl TypeSource<'_> {
                 DeclaredTypeState::Dynamic(_) => PortableApiTypeProvenanceV1::Dynamic,
                 DeclaredTypeState::Unknown(_) => PortableApiTypeProvenanceV1::Unknown,
             },
+        }
+    }
+
+    /// Whether no type is known: the checker has none, or the declaration's own type fact is unknown.
+    fn is_unknown(self) -> bool {
+        match self {
+            Self::Known(knowledge) => !matches!(knowledge, TypeKnowledge::Known(_)),
+            Self::Declared(fact) => matches!(fact.state, DeclaredTypeState::Unknown(_)),
         }
     }
 
@@ -438,7 +447,9 @@ impl<'a> MemberProjector<'a> {
                 .get_field(field_name)
                 .cloned()
                 .unwrap_or(TypeKnowledge::Unknown(crate::types::evidence::UnknownReason::NoTypeEvidence));
-            let source = TypeSource::Known(&knowledge);
+            // An authored annotation is `Declared`; anything else is what the checker inferred.
+            let declared = snapshot.field_signatures.get(field_id).map(|field| &field.declared_type).filter(|fact| matches!(fact.state, DeclaredTypeState::Known(_)));
+            let source = declared.map_or(TypeSource::Known(&knowledge), TypeSource::Declared);
             let name = field_name.to_string();
             let mutability = snapshot.field_signatures.get(field_id).map(|field| {
                 if field.mutable { PortableApiMutabilityV1::Mutable } else { PortableApiMutabilityV1::Immutable }
@@ -532,7 +543,8 @@ fn associated_type_signature(sink: &mut ElementSink, name: &str) {
     });
 }
 
-/// `[mut ]name: T`; immutable fields render bare, as written in source.
+/// `[mut ]name: T`; immutable fields render bare, as written in source. An unknown type omits
+/// `: T` rather than inventing `Any`.
 fn field_signature(presenter: &mut SemanticTypePresenter<'_>, sink: &mut ElementSink, name: &str, mutable: bool, ty: TypeSource<'_>) {
     sink.group(PortableApiGroupRoleV1::Declaration, |sink| {
         if mutable {
@@ -540,6 +552,9 @@ fn field_signature(presenter: &mut SemanticTypePresenter<'_>, sink: &mut Element
             sink.push_space();
         }
         sink.push_token(PortableApiTokenRoleV1::Member, name, None);
+        if ty.is_unknown() {
+            return;
+        }
         sink.push_punctuation(":");
         sink.push_space();
         ty.emit(presenter, sink);
