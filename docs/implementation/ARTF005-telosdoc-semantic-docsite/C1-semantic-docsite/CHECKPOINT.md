@@ -64,7 +64,7 @@ objective is met only when those gates pass (or are recorded unrun with a blocke
 | With | Question | Needed by | Status |
 |---|---|---|---|
 | ARTF004.C1.P3 | Which program projects `PRESENTATION` into the canonical Universe build path, and which owns the variadic type-form lowering fix? ARTF005 consumes both. | before task A10 | pending |
-| ARTF004.C1.P3 | Both edit `api_surface.rs`, `bundle.rs`, and the artifact store. Land order and rebase point must be agreed before A7/A8. | before task A8 | pending (A7 landed in the worktree without the rebase agreement) |
+| ARTF004.C1.P3 | Both edit `api_surface.rs`, `bundle.rs`, and the artifact store. Land order and rebase point must be agreed before A7/A8. | before task A8 | agreed 2026-10-27: ARTF005 lands on main first; ARTF004.C1.P3 rebases its uncommitted edits (`api_surface.rs`, `bundle.rs`, `package_artifact.rs`, `acceptance.rs` in the main checkout) onto the new wire. The ARTF004.C1.P3 owner still needs to be told. |
 | Telosdoc program | Consultation on changing the API-surface half of the `PRESENTATION` wire schema in place (OQ-1). | before task A1 merges | settled: in place, proven by AT-PRES-5 stale artifact rejection |
 | ARTF004.C2 | `archon doc` renderer packaging and the collection schema move to schema 2 with B1; `COLLECTION_SCHEMA` bumps in step. | with task B1 | pending |
 
