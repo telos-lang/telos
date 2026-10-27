@@ -392,7 +392,7 @@ pub fn build_universe_telosc(view: &CanonicalCompilerImageView<'_>, limits: &Val
     // 2. SEMANTIC_WORLD
     let snapshot = view.formal.snapshot();
     let identity = phalcom_semantic::metadata::stable_identity::StableIdentityContext::new(&snapshot.module_products.universe);
-    let presentation = project_universe_documentation(snapshot, &view.formal, &module_world, &identity, limits)?;
+    let presentation = project_universe_documentation(snapshot, view.formal, &module_world, &identity, limits)?;
     let presentation_bytes = presentation
         .encode()
         .map_err(|error| TeloscArtifactError::CanonicalImage(CanonicalImageError::IncompletePublication(error.to_string())))?;

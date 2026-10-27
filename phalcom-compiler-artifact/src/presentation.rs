@@ -2496,68 +2496,70 @@ impl PresentationSectionV1 {
             .map_err(|_| ArtifactError::Allocation(AllocationError::Overflow))?;
         let mut section_budget = allocations.child(section_limit);
 
-        let mut input = Decode {
-            reader: BinaryReader::new(bytes),
-            limits: *limits,
-            allocations: &mut section_budget,
-            items_left: limits.max_semantic_entries_per_family,
-            depth: 0,
-        };
+        let section = {
+            let mut input = Decode {
+                reader: BinaryReader::new(bytes),
+                limits: *limits,
+                allocations: &mut section_budget,
+                items_left: limits.max_semantic_entries_per_family,
+                depth: 0,
+            };
 
-        let schema = input.reader.read_u32()?;
-        if schema != PRESENTATION_SCHEMA_V2 {
-            return Err(ValidationError::ReferentialIntegrity(format!("unsupported presentation section schema {schema}")).into());
-        }
-
-        let retention = DocumentationRetentionV1::from_u8(input.reader.read_u8()?)?;
-        let documented_symbols = input.reader.read_u32()?;
-        let total_symbols = input.reader.read_u32()?;
-        let coverage = DocumentationCoverageV1 {
-            documented_symbols,
-            total_symbols,
-        };
-
-        let symbols = read_presentation_items::<PortableApiSymbol>(&mut input, limits.max_semantic_entries_per_family, "API symbols")?;
-        let references = read_presentation_items::<PortableApiReferenceV1>(&mut input, limits.max_presentation_references, "API references")?;
-        let signatures = read_presentation_items::<PortableApiSignature>(&mut input, limits.max_semantic_entries_per_family, "API signatures")?;
-        let relationships = read_presentation_items::<PortableApiRelationship>(&mut input, limits.max_presentation_relationships, "API relationships")?;
-        let records = read_presentation_items::<PortableDocumentationRecordV1>(&mut input, limits.max_documentation_records, "documentation records")?;
-        let type_graph = match input.reader.read_u8()? {
-            0 => None,
-            1 => {
-                let bytes = input
-                    .reader
-                    .read_bytes_with_len(usize::try_from(limits.max_presentation_bytes).unwrap_or(usize::MAX))?;
-                Some(TypeGraphV1::decode_with_allocation_budget(bytes, limits, input.allocations)?)
+            let schema = input.reader.read_u32()?;
+            if schema != PRESENTATION_SCHEMA_V2 {
+                return Err(ValidationError::ReferentialIntegrity(format!("unsupported presentation section schema {schema}")).into());
             }
-            tag => return Err(ValidationError::ReferentialIntegrity(format!("invalid presentation type graph tag {tag}")).into()),
-        };
-        let type_roots = read_presentation_items::<SignatureTypeRootV1>(&mut input, limits.max_semantic_entries_per_family, "signature type roots")?;
-        let type_facts = read_presentation_items::<SignatureTypeFactV1>(&mut input, limits.max_semantic_entries_per_family, "signature type facts")?;
-        let parameters = read_presentation_items::<SignatureParameterV1>(&mut input, limits.max_semantic_entries_per_family, "signature parameters")?;
-        let constraints = read_presentation_items::<SignatureConstraintV1>(&mut input, limits.max_semantic_entries_per_family, "signature constraints")?;
 
-        if input.reader.remaining() != 0 {
-            return Err(ValidationError::ReferentialIntegrity("trailing unread bytes in presentation section".into()).into());
-        }
+            let retention = DocumentationRetentionV1::from_u8(input.reader.read_u8()?)?;
+            let documented_symbols = input.reader.read_u32()?;
+            let total_symbols = input.reader.read_u32()?;
+            let coverage = DocumentationCoverageV1 {
+                documented_symbols,
+                total_symbols,
+            };
 
-        let section = Self {
-            schema_version: schema,
-            retention,
-            coverage,
-            symbols,
-            signatures,
-            references,
-            type_graph,
-            type_roots,
-            type_facts,
-            parameters,
-            constraints,
-            relationships,
-            records,
+            let symbols = read_presentation_items::<PortableApiSymbol>(&mut input, limits.max_semantic_entries_per_family, "API symbols")?;
+            let references = read_presentation_items::<PortableApiReferenceV1>(&mut input, limits.max_presentation_references, "API references")?;
+            let signatures = read_presentation_items::<PortableApiSignature>(&mut input, limits.max_semantic_entries_per_family, "API signatures")?;
+            let relationships = read_presentation_items::<PortableApiRelationship>(&mut input, limits.max_presentation_relationships, "API relationships")?;
+            let records = read_presentation_items::<PortableDocumentationRecordV1>(&mut input, limits.max_documentation_records, "documentation records")?;
+            let type_graph = match input.reader.read_u8()? {
+                0 => None,
+                1 => {
+                    let bytes = input
+                        .reader
+                        .read_bytes_with_len(usize::try_from(limits.max_presentation_bytes).unwrap_or(usize::MAX))?;
+                    Some(TypeGraphV1::decode_with_allocation_budget(bytes, limits, input.allocations)?)
+                }
+                tag => return Err(ValidationError::ReferentialIntegrity(format!("invalid presentation type graph tag {tag}")).into()),
+            };
+            let type_roots = read_presentation_items::<SignatureTypeRootV1>(&mut input, limits.max_semantic_entries_per_family, "signature type roots")?;
+            let type_facts = read_presentation_items::<SignatureTypeFactV1>(&mut input, limits.max_semantic_entries_per_family, "signature type facts")?;
+            let parameters = read_presentation_items::<SignatureParameterV1>(&mut input, limits.max_semantic_entries_per_family, "signature parameters")?;
+            let constraints = read_presentation_items::<SignatureConstraintV1>(&mut input, limits.max_semantic_entries_per_family, "signature constraints")?;
+
+            if input.reader.remaining() != 0 {
+                return Err(ValidationError::ReferentialIntegrity("trailing unread bytes in presentation section".into()).into());
+            }
+
+            let section = Self {
+                schema_version: schema,
+                retention,
+                coverage,
+                symbols,
+                signatures,
+                references,
+                type_graph,
+                type_roots,
+                type_facts,
+                parameters,
+                constraints,
+                relationships,
+                records,
+            };
+            section.validate_references(limits, input.allocations)?;
+            section
         };
-        section.validate_references(limits, input.allocations)?;
-        drop(input);
         allocations.commit_child(section_budget).map_err(ArtifactError::Allocation)?;
         Ok(section)
     }

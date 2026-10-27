@@ -126,8 +126,7 @@ impl<'a> DocParser<'a> {
                     let segment = &line[start..end];
                     if let Some(directive) = self.parse_directive(
                         segment,
-                        line_start + start,
-                        line_start + end,
+                        line_start + start..line_start + end,
                         &mut lines,
                         &mut current_offset,
                         &mut body_lines,
@@ -192,8 +191,7 @@ impl<'a> DocParser<'a> {
     fn parse_directive(
         &mut self,
         first_line: &str,
-        line_start: usize,
-        line_end: usize,
+        line_range: std::ops::Range<usize>,
         lines: &mut std::iter::Peekable<std::iter::Enumerate<std::str::Split<'_, char>>>,
         current_offset: &mut usize,
         body_lines: &mut [String],
@@ -201,13 +199,13 @@ impl<'a> DocParser<'a> {
     ) -> Option<DocDirectiveSyntax> {
         let trimmed = first_line.trim_start();
         let leading_spaces = first_line.len() - trimmed.len();
-        let dir_start = line_start + leading_spaces;
+        let dir_start = line_range.start + leading_spaces;
 
         let mut parts = trimmed.split_whitespace();
         let tag = parts.next()?;
 
         let mut desc_lines = Vec::new();
-        let mut final_end = line_end;
+        let mut final_end = line_range.end;
 
         match tag {
             "@param" => {
@@ -313,7 +311,7 @@ impl<'a> DocParser<'a> {
                 self.diagnostics.push(DocDiagnostic {
                     code: DocDiagnosticCode::UnknownDirective,
                     severity: DocDiagnosticSeverity::Warning,
-                    range: self.map_range(dir_start, line_end),
+                    range: self.map_range(dir_start, line_range.end),
                     message: format!("unknown documentation directive `{other}`").into_boxed_str(),
                     labels: Box::new([]),
                 });

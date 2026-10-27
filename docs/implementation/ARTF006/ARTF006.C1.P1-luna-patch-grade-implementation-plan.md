@@ -5,7 +5,7 @@ checkpoint: ARTF006.C1
 kind: implementation-plan
 status: COMPLETE
 completion: IMPLEMENTED
-verification: BASELINE_BLOCKED
+verification: FOCUSED_TESTED
 requires:
   - ARTF005.C1
 ---

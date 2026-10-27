@@ -175,12 +175,11 @@ impl Table {
         // Data rows
         for row in &self.rows {
             out.push_str(&indent_str);
-            for i in 0..num_cols {
+            for (i, (column, width)) in self.columns.iter().zip(&widths).enumerate() {
                 let cell = row.get(i);
                 let text = cell.map_or("", |c| c.text.as_str());
                 let role = cell.and_then(|c| c.role);
-                let align = cell.and_then(|c| c.alignment).unwrap_or(self.columns[i].alignment);
-                let width = widths[i];
+                let align = cell.and_then(|c| c.alignment).unwrap_or(column.alignment);
                 let text_w = display_width(text);
                 let pad = width.saturating_sub(text_w);
 
@@ -257,6 +256,49 @@ pub struct TreeView {
     indent: usize,
 }
 
+struct TreeRenderer<'indent> {
+    indent: &'indent str,
+    styler: Styler,
+    glyphs: crate::style::Glyphs,
+    out: String,
+}
+
+impl TreeRenderer<'_> {
+    fn render_node(&mut self, node: &TreeNode, prefix: &str, is_last: bool, is_root: bool) {
+        self.out.push_str(self.indent);
+        self.out.push_str(prefix);
+        if !is_root {
+            let branch = if is_last { self.glyphs.tree_corner } else { self.glyphs.tree_branch };
+            self.out.push_str(&self.styler.paint(Role::Rail, branch));
+        }
+
+        let label_painted = match node.role {
+            Some(role) => self.styler.paint(role, &node.label),
+            None => std::borrow::Cow::Borrowed(node.label.as_str()),
+        };
+        self.out.push_str(&label_painted);
+
+        if let Some(ref meta) = node.metadata {
+            self.out.push(' ');
+            self.out.push_str(&self.styler.paint(Role::Secondary, meta));
+        }
+        self.out.push('\n');
+
+        let child_prefix = if is_root {
+            String::new()
+        } else if is_last {
+            format!("{prefix}    ")
+        } else {
+            format!("{prefix}{}", self.glyphs.tree_vertical)
+        };
+
+        for (index, child) in node.children.iter().enumerate() {
+            let child_is_last = index + 1 == node.children.len();
+            self.render_node(child, &child_prefix, child_is_last, false);
+        }
+    }
+}
+
 impl TreeView {
     #[must_use]
     pub fn new() -> Self {
@@ -275,61 +317,20 @@ impl TreeView {
 
     #[must_use]
     pub fn render(&self, config: &RenderConfig) -> String {
-        let styler = Styler::new(config);
-        let glyphs = config.glyphs.glyphs();
-        let mut out = String::new();
         let indent_str = " ".repeat(self.indent);
+        let mut renderer = TreeRenderer {
+            indent: &indent_str,
+            styler: Styler::new(config),
+            glyphs: config.glyphs.glyphs(),
+            out: String::new(),
+        };
 
         for (i, root) in self.roots.iter().enumerate() {
             let is_last = i + 1 == self.roots.len();
-            self.render_node(root, &indent_str, "", is_last, true, &styler, &glyphs, &mut out);
+            renderer.render_node(root, "", is_last, true);
         }
 
-        out
-    }
-
-    fn render_node(
-        &self,
-        node: &TreeNode,
-        indent: &str,
-        prefix: &str,
-        is_last: bool,
-        is_root: bool,
-        styler: &Styler,
-        glyphs: &crate::style::Glyphs,
-        out: &mut String,
-    ) {
-        out.push_str(indent);
-        out.push_str(prefix);
-        if !is_root {
-            let branch = if is_last { glyphs.tree_corner } else { glyphs.tree_branch };
-            out.push_str(&styler.paint(Role::Rail, branch));
-        }
-
-        let label_painted = match node.role {
-            Some(r) => styler.paint(r, &node.label),
-            None => std::borrow::Cow::Borrowed(node.label.as_str()),
-        };
-        out.push_str(&label_painted);
-
-        if let Some(ref meta) = node.metadata {
-            out.push(' ');
-            out.push_str(&styler.paint(Role::Secondary, meta));
-        }
-        out.push('\n');
-
-        let child_prefix = if is_root {
-            String::new()
-        } else if is_last {
-            format!("{prefix}    ")
-        } else {
-            format!("{prefix}{}", glyphs.tree_vertical)
-        };
-
-        for (ci, child) in node.children.iter().enumerate() {
-            let child_is_last = ci + 1 == node.children.len();
-            self.render_node(child, indent, &child_prefix, child_is_last, false, styler, glyphs, out);
-        }
+        renderer.out
     }
 }
 

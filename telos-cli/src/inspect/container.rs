@@ -617,7 +617,7 @@ pub fn inspect_size(loader: &ArtifactLoader<'_>, filter_section: Option<&str>, t
         })
         .collect();
 
-    sections.sort_by(|a, b| b.size.cmp(&a.size));
+    sections.sort_by_key(|section| std::cmp::Reverse(section.size));
 
     let mut logical_contributors = Vec::new();
     for entry in directory {
@@ -662,7 +662,7 @@ pub fn inspect_size(loader: &ArtifactLoader<'_>, filter_section: Option<&str>, t
         }
     }
 
-    logical_contributors.sort_by(|a, b| b.size.cmp(&a.size));
+    logical_contributors.sort_by_key(|contributor| std::cmp::Reverse(contributor.size));
     if let Some(limit) = top_n {
         logical_contributors.truncate(limit);
     }

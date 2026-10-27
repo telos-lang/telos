@@ -718,13 +718,10 @@ fn build_and_load_universe_telosc_compiles_source_free_inline_user_entry() {
     assert!(built.summary.semantic_world_bytes > 0);
     assert!(built.summary.query_image_bytes > 0);
     assert!(built.summary.metadata_bytes > 0);
-    let presentation = phalcom_core::modules::load_artifact_presentation(
-        &built.bytes,
-        phalcom_core::modules::ArtifactPresentationPolicy::Documentation,
-        &limits,
-    )
-    .expect("Universe PRESENTATION must decode")
-    .expect("canonical Universe artifact must retain documentation");
+    let presentation =
+        phalcom_core::modules::load_artifact_presentation(&built.bytes, phalcom_core::modules::ArtifactPresentationPolicy::Documentation, &limits)
+            .expect("Universe PRESENTATION must decode")
+            .expect("canonical Universe artifact must retain documentation");
     assert!(!presentation.symbols.is_empty(), "Universe API inventory must be present");
     assert!(!presentation.records.is_empty(), "Universe documentation records must be present");
 

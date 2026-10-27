@@ -2,7 +2,7 @@
 id: ARTF006.C1.P1
 status: COMPLETE
 completion: IMPLEMENTED
-verification: BASELINE_BLOCKED
+verification: FOCUSED_TESTED
 ---
 
 # ARTF006.C1.P1 walkthrough
@@ -16,8 +16,9 @@ and graph views. The frontend consumes those products and keeps large graph
 layout behind a worker.
 
 The plan is `IMPLEMENTED`. Focused behavior, frontend, and real-Universe gates
-passed. The workspace formatting gate remains red because of existing drift,
-so verification is `BASELINE_BLOCKED`.
+passed. Workspace formatting and strict all-target Clippy also pass. Workspace
+tests/build and release certification remain unrun, so verification is
+`FOCUSED_TESTED`.
 
 ## Architecture and files
 
@@ -76,8 +77,9 @@ No hidden builtins are added to package projections.
 | API surface | `RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic api_surface` | 5 passed after final cleanup |
 | Runtime/presentation parity | `RUSTFLAGS='' cargo test -p phalcom-core --test core presentation_metaclass_edges_equal_the_runtime_metaclass_chain` | 1 passed |
 | Site bundle | `RUSTFLAGS='' cargo test -p telos-doc-site` | 45 unit, 39 acceptance, and 7 hostile-input tests passed; 1 ignored |
-| Diagnostics formatting regression | `RUSTFLAGS='' cargo test -p phalcom-diagnostics --test primitives` | 7 passed after formatting |
-| Telos inspect formatting regression | `RUSTFLAGS='' cargo test -p telos-cli --test inspect_cli` | 12 passed after formatting |
+| Diagnostics rendering regression | `RUSTFLAGS='' cargo test -p phalcom-diagnostics --test primitives` | 7 passed after the renderer refactor |
+| Telos inspect regression | `RUSTFLAGS='' cargo test -p telos-cli --test inspect_cli` | 12 passed after sorting and lifetime lint fixes |
+| Telosdoc parser regression | `RUSTFLAGS='' cargo test -p telos-doc --test parse` | 7 passed after directive range cleanup |
 | Frontend DOM and schema tests | `corepack pnpm@10.30.1 test` in `apps/telos-docs` | 68 passed, including cross-package collection references |
 | Frontend typecheck | `corepack pnpm@10.30.1 typecheck` in `apps/telos-docs` | Passed after the final verifier-script change |
 | Frontend production build | `TELOS_DOCS_BUNDLE=/tmp/artf006-universe-bundle/api-docs.json corepack pnpm@10.30.1 build` | Build and Universe prerender passed |
@@ -97,30 +99,26 @@ had a 46.9 ms median across reload samples; the first cold startup measured
 126.6 ms. Chunk sizes and the remaining performance details are in
 [CHECKPOINT.md](CHECKPOINT.md).
 
-## Formatting and deferred verification
+## Workspace quality follow-up
 
-The 28 Rust files in formatting commit `147b77a44` pass a direct scoped
-`rustfmt --edition 2024 --check --config skip_children=true` check.
+`cargo fmt --all -- --check` passes across the workspace. Strict Clippy passes
+for every workspace target with warnings denied:
+`RUSTFLAGS='' RUSTC_WRAPPER='' cargo clippy --workspace --all-targets -- -D warnings`.
 
-`cargo fmt --all -- --check` still returns 1 for six files unchanged from the
-starting `main`: `phalcom-compiler-artifact/src/codec.rs`,
-`phalcom-compiler-artifact/src/semantic/type_store.rs`,
-`phalcom-core/src/modules/compile.rs`,
-`phalcom-core/src/modules/package_executable.rs`,
-`phalcom-core/src/modules/universe_artifact_store.rs`, and
-`phalcom-core/tests/core/modules/canonical_artifact.rs`. They remain outside
-this patch's scope, so verification remains `BASELINE_BLOCKED` under `FMT-01`.
-
-Workspace tests/build, `-D warnings` workspace Clippy, and release
-certification were not run. The completed checks establish focused behavior,
-not workspace or release certification.
+The Clippy cleanup replaces index-based table iteration with column/width
+iteration, carries tree-render state in a private renderer, passes directive
+source spans as a range, scopes decoder borrows before allocation-budget
+commit, uses a named documentation projection result, moves semantic tests
+after production items, uses descending sort keys, removes an unused lifetime,
+and removes a needless borrow. Focused regressions for the affected packages
+passed. Workspace tests/build and release certification were not run.
 
 ## Follow-up
 
-The requested branch consolidation is complete. Local `main` contains the
-scoped formatting commit `147b77a44` and the lifecycle closeout. No push was
-performed. No successor plan is defined; the remaining `FMT-01` files are
-unchanged baseline files and outside this patch's scope.
+The requested branch consolidation is complete. The local and remote
+`feat/telos-inspect` refs were deleted after confirming they had no commits
+missing from `main`. No push of `main` was performed. No successor plan is
+defined.
 
 ## Final review
 
@@ -128,5 +126,5 @@ The author performed a read-only self-review of the source, schema, bundle,
 frontend, and test changes because the user prohibited delegation. No
 Critical or Important implementation findings remained after the collection
 reference-state gap was fixed and covered by the new failing-then-passing
-regression. The workspace format failure is recorded as `FMT-01` rather than
-treated as a clean style gate.
+regression. Workspace format and strict Clippy gates pass; workspace tests and
+release certification remain outside this closeout.

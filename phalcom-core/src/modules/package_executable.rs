@@ -20,9 +20,7 @@
 
 use super::canonical_artifact::{LoadedUniverseArtifact, ProgramCompilationFailure, TeloscArtifactError, TeloscCapabilities};
 use super::compile::{CompiledModule, CompiledProgram};
-use super::package_artifact::{
-    BuiltPackageTelosc, PackageBuildOptions, build_package_telosc_with_options, build_package_telosc_with_options_and_compiled,
-};
+use super::package_artifact::{BuiltPackageTelosc, PackageBuildOptions, build_package_telosc_with_options, build_package_telosc_with_options_and_compiled};
 use super::package_image::PackageCompilerImage;
 use super::telosc_compiler_wire::{ComposedArtifactSemanticBase, StagedTeloscCompilerWire};
 use crate::artifact::capture::{ExecutableImageCapture, PackageCaptureSource};

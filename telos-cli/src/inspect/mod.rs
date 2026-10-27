@@ -185,7 +185,7 @@ impl InspectReport {
 // Main inspection driver entry point
 // ---------------------------------------------------------------------------
 
-fn load_other<'a>(path: &Path, limits: ValidationLimits) -> Result<(Vec<u8>, ArtifactLoader<'static>), CliError> {
+fn load_other(path: &Path, limits: ValidationLimits) -> Result<(Vec<u8>, ArtifactLoader<'static>), CliError> {
     if !path.exists() {
         return Err(CliError::not_found(format!("input artifact not found: {}", path.display())));
     }

@@ -2762,54 +2762,6 @@ pub fn build_api_surface(
     })
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::types::row::{RecordRowField, RecordRowTail};
-    use phalcom_modules::ProjectUniverse;
-
-    #[test]
-    fn unresolved_and_dynamic_declared_types_remain_distinct() {
-        use crate::declaration_type::DeclaredTypeBasis;
-        use crate::types::evidence::{DynamicReason, UnknownReason};
-        let projects = ProjectUniverse::new();
-        let identity = StableIdentityContext::new(&projects);
-        let store = TypeStore::new();
-        let unknown = DeclaredTypeFact::unknown(UnknownReason::UnderconstrainedTypeVariable);
-        let dynamic = DeclaredTypeFact {
-            state: DeclaredTypeState::Dynamic(DynamicReason::ExplicitEscape),
-            basis: DeclaredTypeBasis::SourceAnnotation,
-        };
-        assert_eq!(declared_type_signature_tokens(&unknown, &store, &identity, None)[0].text.as_ref(), "_");
-        assert_eq!(declared_type_signature_tokens(&dynamic, &store, &identity, None)[0].text.as_ref(), "Dynamic");
-    }
-
-    #[test]
-    fn row_signature_uses_semantic_fields_and_stable_type_targets() {
-        let projects = ProjectUniverse::new();
-        let identity = StableIdentityContext::new(&projects);
-        let mut store = TypeStore::new();
-        let declaration = crate::identity::DeclarationId::new(ModuleId::universe_root(), "Thing".into());
-        let ty = store.nominal_type(declaration.clone());
-        let row = store
-            .record_row_checked(vec![RecordRowField::symbol_optional("item", ty)], RecordRowTail::Closed)
-            .unwrap();
-        let record = store.record_type(row);
-        let tokens = type_signature_tokens(record, &store, &identity, None);
-        let text: String = tokens.iter().map(|token| token.text.as_ref()).collect();
-        assert_eq!(text, "{item?: Thing}");
-        assert_eq!(
-            tokens
-                .iter()
-                .find(|token| token.text.as_ref() == "Thing")
-                .and_then(|token| token.target_entity.as_ref()),
-            Some(&PortableApiEntityRefV1::Declaration(
-                crate::metadata::stable_identity::to_stable_declaration_with_context(&declaration, &identity,)
-            ))
-        );
-    }
-}
-
 fn portable_unknown_reason(reason: &crate::types::evidence::UnknownReason) -> phalcom_compiler_artifact::presentation::SignatureUnknownReasonV1 {
     use crate::types::evidence::UnknownReason as U;
     use phalcom_compiler_artifact::presentation::SignatureUnknownReasonV1 as P;
@@ -3516,4 +3468,52 @@ pub fn build_api_declaration_type_graph(
         parameters,
         constraints,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::types::row::{RecordRowField, RecordRowTail};
+    use phalcom_modules::ProjectUniverse;
+
+    #[test]
+    fn unresolved_and_dynamic_declared_types_remain_distinct() {
+        use crate::declaration_type::DeclaredTypeBasis;
+        use crate::types::evidence::{DynamicReason, UnknownReason};
+        let projects = ProjectUniverse::new();
+        let identity = StableIdentityContext::new(&projects);
+        let store = TypeStore::new();
+        let unknown = DeclaredTypeFact::unknown(UnknownReason::UnderconstrainedTypeVariable);
+        let dynamic = DeclaredTypeFact {
+            state: DeclaredTypeState::Dynamic(DynamicReason::ExplicitEscape),
+            basis: DeclaredTypeBasis::SourceAnnotation,
+        };
+        assert_eq!(declared_type_signature_tokens(&unknown, &store, &identity, None)[0].text.as_ref(), "_");
+        assert_eq!(declared_type_signature_tokens(&dynamic, &store, &identity, None)[0].text.as_ref(), "Dynamic");
+    }
+
+    #[test]
+    fn row_signature_uses_semantic_fields_and_stable_type_targets() {
+        let projects = ProjectUniverse::new();
+        let identity = StableIdentityContext::new(&projects);
+        let mut store = TypeStore::new();
+        let declaration = crate::identity::DeclarationId::new(ModuleId::universe_root(), "Thing".into());
+        let ty = store.nominal_type(declaration.clone());
+        let row = store
+            .record_row_checked(vec![RecordRowField::symbol_optional("item", ty)], RecordRowTail::Closed)
+            .unwrap();
+        let record = store.record_type(row);
+        let tokens = type_signature_tokens(record, &store, &identity, None);
+        let text: String = tokens.iter().map(|token| token.text.as_ref()).collect();
+        assert_eq!(text, "{item?: Thing}");
+        assert_eq!(
+            tokens
+                .iter()
+                .find(|token| token.text.as_ref() == "Thing")
+                .and_then(|token| token.target_entity.as_ref()),
+            Some(&PortableApiEntityRefV1::Declaration(
+                crate::metadata::stable_identity::to_stable_declaration_with_context(&declaration, &identity,)
+            ))
+        );
+    }
 }

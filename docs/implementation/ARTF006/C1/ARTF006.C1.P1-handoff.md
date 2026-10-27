@@ -2,7 +2,7 @@
 id: ARTF006.C1.P1
 status: COMPLETE
 completion: IMPLEMENTED
-verification: BASELINE_BLOCKED
+verification: FOCUSED_TESTED
 ---
 
 # ARTF006.C1.P1 handoff
@@ -13,14 +13,16 @@ The ARTF006.C1.P1 semantic presentation reclosure is implemented on local
 `main`. The user asked to work on the tree containing `feat/telos-inspect` and
 consolidate it onto `main`. That branch began from `main@38291f4d3` and included
 Telos inspect commit `5678f3b8e` and plan commit `90dca5b4e`; it was
-fast-forwarded through lifecycle closeout commit `b7c8571c4`. No push was
-performed. The scoped formatting follow-up is recorded in `147b77a44`.
-Unrelated staged Mosaic example files remain outside the implementation and
-formatting commits.
+fast-forwarded through lifecycle closeout commit `b7c8571c4`. The local and
+remote feature refs were deleted after confirming their commits were contained
+in `main`. Workspace-wide formatting and strict Clippy cleanup are in the
+current working tree. No push of `main` was performed. Unrelated staged Mosaic
+example files remain preserved.
 
-The plan is `COMPLETE` / `IMPLEMENTED` / `BASELINE_BLOCKED`. Focused behavior
-and real-Universe gates passed. The workspace format check remains unresolved;
-see `FMT-01` and the verification ledger in [CHECKPOINT.md](CHECKPOINT.md).
+The plan is `COMPLETE` / `IMPLEMENTED` / `FOCUSED_TESTED`. Focused behavior,
+real-Universe, workspace format, and strict workspace Clippy gates passed.
+Workspace tests/build and release certification remain unrun; see the
+verification ledger in [CHECKPOINT.md](CHECKPOINT.md).
 
 ## Stable interface and invariants
 
@@ -58,22 +60,12 @@ see `FMT-01` and the verification ledger in [CHECKPOINT.md](CHECKPOINT.md).
 - `apps/telos-docs/scripts/verify-universe-bundle.ts` — real-Universe
   assertions.
 
-## Deferred issue and verification limits
+## Verification limits
 
-The 28 Rust files in formatting commit `147b77a44` pass a direct scoped
-`rustfmt` check. `cargo fmt --all -- --check` still exits 1 on six unchanged
-files from the starting `main`: `phalcom-compiler-artifact/src/codec.rs`,
-`phalcom-compiler-artifact/src/semantic/type_store.rs`,
-`phalcom-core/src/modules/compile.rs`,
-`phalcom-core/src/modules/package_executable.rs`,
-`phalcom-core/src/modules/universe_artifact_store.rs`, and
-`phalcom-core/tests/core/modules/canonical_artifact.rs`. They remain outside
-this patch's scope, so verification remains `BASELINE_BLOCKED`.
-Clippy exits 0 with pre-existing warnings. Workspace tests, workspace build,
-workspace Clippy with `-D warnings`, and release certification remain unrun.
+Workspace format and strict all-target Clippy pass. Workspace tests/build and
+release certification remain unrun.
 
 ## Next action
 
-The local fast-forward is complete, and no successor plan is currently
-defined. No push was performed. The six remaining formatting differences are
-in unchanged baseline files and outside this patch's scope.
+The local fast-forward and feature-ref cleanup are complete, and no successor
+plan is defined. No push of `main` was performed.

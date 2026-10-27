@@ -28,7 +28,8 @@ pub struct BinaryWriter<'a> {
 
 impl std::fmt::Debug for BinaryWriter<'_> {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.debug_struct("BinaryWriter")
+        formatter
+            .debug_struct("BinaryWriter")
             .field("sink", &self.sink)
             .field("len", &self.len)
             .field("project_inventory", &self.project_inventory)
@@ -91,7 +92,13 @@ impl<'a> BinaryWriter<'a> {
 
     /// Creates a writer that collects project references without retaining wire bytes.
     pub(crate) fn inventory_project_refs() -> Self {
-        Self { sink: BinaryWriterSink::Discard, len: 0, project_inventory: Some(BTreeSet::new()), project_admission: None, rejected_project: false }
+        Self {
+            sink: BinaryWriterSink::Discard,
+            len: 0,
+            project_inventory: Some(BTreeSet::new()),
+            project_admission: None,
+            rejected_project: false,
+        }
     }
 
     pub(crate) fn into_project_refs(self) -> BTreeSet<StableProjectRef> {
@@ -100,7 +107,13 @@ impl<'a> BinaryWriter<'a> {
 
     /// Creates a writer that validates project references without retaining wire bytes.
     pub(crate) fn checking_project_refs(admit: &'a dyn Fn(&StableProjectRef) -> bool) -> Self {
-        Self { sink: BinaryWriterSink::Discard, len: 0, project_inventory: None, project_admission: Some(admit), rejected_project: false }
+        Self {
+            sink: BinaryWriterSink::Discard,
+            len: 0,
+            project_inventory: None,
+            project_admission: Some(admit),
+            rejected_project: false,
+        }
     }
 
     pub(crate) fn rejected_project(&self) -> bool {
@@ -122,7 +135,7 @@ impl<'a> BinaryWriter<'a> {
         match &mut self.sink {
             BinaryWriterSink::Buffer(buffer) => buffer.extend_from_slice(bytes),
             BinaryWriterSink::Digest(hasher) => hasher.write(bytes),
-            BinaryWriterSink::Discard => {},
+            BinaryWriterSink::Discard => {}
         }
         self.len = self.len.checked_add(bytes.len()).expect("binary writer length overflow");
     }

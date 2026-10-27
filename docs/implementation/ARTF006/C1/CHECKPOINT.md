@@ -4,7 +4,7 @@ program: ARTF006
 kind: checkpoint
 status: COMPLETE
 completion: IMPLEMENTED
-verification: BASELINE_BLOCKED
+verification: FOCUSED_TESTED
 requires:
   - ARTF005.C1
 ---
@@ -37,15 +37,16 @@ record of predecessor work; this checkpoint owns the reclosure.
 
 | Plan | Status | Completion | Verification | Outcome |
 |---|---|---|---|---|
-| [ARTF006.C1.P1](../ARTF006.C1.P1-luna-patch-grade-implementation-plan.md) | COMPLETE | IMPLEMENTED | BASELINE_BLOCKED | P1.1–P1.12 implemented; focused wire, semantic, runtime, bundle, frontend, and real-Universe gates pass. The named workspace format check still reports existing drift. |
+| [ARTF006.C1.P1](../ARTF006.C1.P1-luna-patch-grade-implementation-plan.md) | COMPLETE | IMPLEMENTED | FOCUSED_TESTED | P1.1–P1.12 implemented; focused behavior gates and real-Universe acceptance pass. Workspace formatting and strict all-target Clippy pass. Workspace tests/build and release certification remain unrun. |
 
 ## Delivery state
 
 The user-directed `feat/telos-inspect` branch was fast-forwarded onto local
-`main`. The consolidated branch includes the scoped Rust formatting commit
-`147b77a44` after the ARTF006.C1.P1 lifecycle closeout. No push was performed.
-Unrelated staged Mosaic example files were preserved outside the implementation
-and formatting commits.
+`main`, then deleted locally and from `origin` after confirming its commits
+were contained in `main`. The scoped formatting commit `147b77a44` is committed;
+workspace-wide format and Clippy fixes are in the current uncommitted working
+tree. No push of `main` was performed. Unrelated staged Mosaic example files
+were preserved.
 
 ## Established invariants
 
@@ -97,10 +98,10 @@ and formatting commits.
 | Stage 2b: API surface | Focused API-surface invariants | PASS | `RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic api_surface` — 5 passed after final cleanup. |
 | Stage 3: runtime parity | Selected `Base`/`Derived` module fixture | PASS | `RUSTFLAGS='' cargo test -p phalcom-core --test core presentation_metaclass_edges_equal_the_runtime_metaclass_chain` — 1 passed. Root Object edges are asserted separately by Stage 7. |
 | Stage 4: bundle | Rust doc-site unit, acceptance, and hostile-input suites | PASS | `RUSTFLAGS='' cargo test -p telos-doc-site` — 45 unit, 39 acceptance, and 7 hostile-input tests passed; 1 ignored. |
-| Stage 5a: formatting | Changed branch Rust sources and workspace check | PARTIAL — baseline-blocked | Direct `rustfmt --edition 2024 --check --config skip_children=true` over the 28 Rust files in formatting commit `147b77a44` passes. `cargo fmt --all -- --check` now reports only six unchanged files from the starting `main`: `phalcom-compiler-artifact/src/codec.rs`, `phalcom-compiler-artifact/src/semantic/type_store.rs`, `phalcom-core/src/modules/compile.rs`, `phalcom-core/src/modules/package_executable.rs`, `phalcom-core/src/modules/universe_artifact_store.rs`, and `phalcom-core/tests/core/modules/canonical_artifact.rs`. |
+| Stage 5a: formatting | Entire workspace | PASS | `cargo fmt --all -- --check` exits 0 after applying the workspace formatter. |
 | Consolidated diagnostics regression | Formatting-only change to Telos inspect's diagnostics support | PASS | `RUSTFLAGS='' cargo test -p phalcom-diagnostics --test primitives` — 7 passed. |
 | Consolidated Telos inspect regression | Formatting-only change to inspect implementation | PASS | `RUSTFLAGS='' cargo test -p telos-cli --test inspect_cli` — 12 passed. |
-| Stage 5b: Clippy | Named four-crate all-targets gate | PASS WITH WARNINGS | `RUSTFLAGS='' cargo clippy -p phalcom-compiler-artifact -p phalcom-semantic -p telos-doc-site -p telos-doc --all-targets` exits 0. Remaining warnings are in existing decoder/type-graph code, the existing `record_documentation` tuple, and shared dependencies. New projection warnings were corrected. |
+| Stage 5b: Clippy | Entire workspace, all targets, warnings denied | PASS | `RUSTFLAGS='' RUSTC_WRAPPER='' cargo clippy --workspace --all-targets -- -D warnings` exits 0 after the workspace lint fixes. |
 | Stage 5c: Rust documentation | `telos-doc-site` rustdoc with warnings denied | PASS | `RUSTDOCFLAGS="-D warnings" cargo doc -p telos-doc-site --no-deps` exits 0. |
 | Stage 6a: frontend tests | Schema, graph, routes, semantic rendering, and DOM behavior | PASS | `corepack pnpm@10.30.1 test` — 68 passed, including collection reference availability, keyboard access, hover/focus cards, storage facts, and variant-field anchors. |
 | Stage 6b: frontend typecheck | Application and verification-script types | PASS | `corepack pnpm@10.30.1 typecheck` — `tsc --noEmit` passed. |
@@ -131,28 +132,10 @@ and formatting commits.
 - These are local measurements, not production telemetry or release
   certification.
 
-## Deferred and baseline issues
-
-- **FMT-01 — workspace formatting.** The 28 Rust files in formatting commit
-  `147b77a44` pass the direct scoped `rustfmt` check. The workspace command
-  `cargo fmt --all -- --check` still returns 1 only for six unchanged files
-  from the starting `main`:
-  `phalcom-compiler-artifact/src/codec.rs`,
-  `phalcom-compiler-artifact/src/semantic/type_store.rs`,
-  `phalcom-core/src/modules/compile.rs`,
-  `phalcom-core/src/modules/package_executable.rs`,
-  `phalcom-core/src/modules/universe_artifact_store.rs`, and
-  `phalcom-core/tests/core/modules/canonical_artifact.rs`. They remain outside
-  this checkpoint's scope; no workspace-wide formatting rewrite was applied.
-  Verification remains `BASELINE_BLOCKED` by this existing workspace drift.
-- Clippy exits 0 but reports existing warnings, including `drop_non_drop` in
-  artifact decoders, `items_after_test_module` in the pre-existing semantic
-  type-graph code, `type_complexity` in the existing documentation tuple, and
-  warnings from `telos-doc` and `phalcom-diagnostics`. No new projection
-  warnings remain.
-- Workspace tests, workspace build, workspace Clippy with `-D warnings`, and
-  release certification were not run. The plan calls for focused gates; no
-  release-complete claim is made.
+## Deferred verification
+- Workspace tests, workspace build, and release certification were not run.
+  Strict all-target workspace Clippy did pass. No release-complete claim is
+  made.
 
 ## User-directed plan amendment
 
@@ -165,9 +148,7 @@ P1.6 and P1.11 sections record this scope.
 
 ## Active plan and next action
 
-`ARTF006.C1.P1` is complete as `IMPLEMENTED` with `BASELINE_BLOCKED`
-verification because the repository-wide formatting gate still reports six
-unchanged baseline files. All
-named focused behavior gates and real-Universe checks pass. The authorized
-fast-forward consolidation onto local `main` is complete; no successor plan is
-currently defined. Any remaining format cleanup should be separately scoped.
+`ARTF006.C1.P1` is complete as `IMPLEMENTED` / `FOCUSED_TESTED`. All named
+focused behavior gates, real-Universe checks, workspace formatting, and strict
+workspace Clippy pass. Workspace tests/build and release certification remain
+unrun. The local consolidation is complete; no successor plan is defined.

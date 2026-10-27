@@ -160,31 +160,40 @@ tagged!(#[derive(serde::Serialize)] VarianceV1 { 0 => Covariant, 1 => Contravari
 tagged!(#[derive(serde::Serialize)] ParameterModeV1 { 0 => Single, 1 => PositionalPack, 2 => LabeledPack, 3 => CompletePack });
 tagged!(#[derive(serde::Serialize)] ParameterOwnerV1 { 0 => Declaration { owner: StableDeclarationRef }, 1 => Callable { owner: StableCallableRef }, 2 => Impl { owner: StableImplRef } });
 record!(#[derive(serde::Serialize)] ParameterV1 limit max_parameters { owner: ParameterOwnerV1, index: u32, name: String, kind: ArtifactKindId, variance: VarianceV1, mode: ParameterModeV1 });
-record!(#[derive(serde::Serialize)] VarianceOverrideV1 {
-    owner: StableDeclarationRef,
-    index: u32,
-    variance: VarianceV1
-});
+record!(
+    #[derive(serde::Serialize)]
+    VarianceOverrideV1 {
+        owner: StableDeclarationRef,
+        index: u32,
+        variance: VarianceV1
+    }
+);
 tagged!(#[derive(serde::Serialize)] StaticArgumentV1 { 0 => Term { term: ArtifactTypeId }, 1 => RecordRow { row: ArtifactRecordRowId }, 2 => DynamicType });
 tagged!(#[derive(serde::Serialize)] StaticDomainV1 { 0 => ConstInt, 1 => Nominal { declaration: StableDeclarationRef }, 2 => Associated { declaration: StableAssociatedStaticDomainDeclarationRef, arguments: Vec<StaticArgumentV1> } });
 record!(#[derive(serde::Serialize)] StaticConstructorV1 { domain: ArtifactStaticDomainId, declaration: StableDeclarationRef, case_name: String, parameter_kinds: Vec<ArtifactKindId> });
 tagged!(#[derive(serde::Serialize)] KindV1 limit max_kind_nodes { 0 => Type, 1 => RecordRow, 2 => TypePack, 3 => LabeledTypePack, 4 => CompleteTypePack, 5 => Arrow { parameters: Vec<ArtifactKindId>, result: ArtifactKindId }, 6 => StaticDomain { domain: ArtifactStaticDomainId } });
 tagged!(#[derive(serde::Serialize)] PresenceV1 { 0 => Required, 1 => Optional });
 tagged!(#[derive(serde::Serialize)] FieldKeyV1 { 0 => Symbol { value: String }, 1 => String { value: String }, 2 => Int { decimal: String }, 3 => Bool { value: bool } });
-record!(#[derive(serde::Serialize)] FieldV1 {
-    key: FieldKeyV1,
-    ty: ArtifactTypeId,
-    presence: PresenceV1
-});
+record!(
+    #[derive(serde::Serialize)]
+    FieldV1 {
+        key: FieldKeyV1,
+        ty: ArtifactTypeId,
+        presence: PresenceV1
+    }
+);
 tagged!(#[derive(serde::Serialize)] RowTailV1 { 0 => Closed, 1 => Unconstrained { key_type: ArtifactTypeId }, 2 => Typed { key_type: ArtifactTypeId, value_type: ArtifactTypeId }, 3 => Parameter { parameter: ArtifactTypeParameterId }, 4 => Projection { ty: ArtifactTypeId } });
 record!(#[derive(serde::Serialize)] RowV1 { fields: Vec<FieldV1>, tail: RowTailV1 });
 tagged!(#[derive(serde::Serialize)] TupleRemainderV1 { 0 => None, 1 => Unconstrained, 2 => Typed { ty: ArtifactTypeId } });
 record!(#[derive(serde::Serialize)] TupleElementV1 { label: Option<String>, ty: ArtifactTypeId });
 record!(#[derive(serde::Serialize)] TupleV1 { elements: Vec<TupleElementV1>, positionals: TupleRemainderV1, labeled: TupleRemainderV1 });
-record!(#[derive(serde::Serialize)] LabeledTypeV1 {
-    label: String,
-    ty: ArtifactTypeId
-});
+record!(
+    #[derive(serde::Serialize)]
+    LabeledTypeV1 {
+        label: String,
+        ty: ArtifactTypeId
+    }
+);
 tagged!(#[derive(serde::Serialize)] RestModeV1 { 0 => None, 1 => Positional, 2 => Labeled, 3 => Complete });
 record!(#[derive(serde::Serialize)] CallableParameterV1 { label: Option<String>, ty: ArtifactTypeId, rest: RestModeV1 });
 record!(#[derive(serde::Serialize)] CallableV1 { parameters: Vec<CallableParameterV1>, result: ArtifactTypeId });
@@ -192,18 +201,24 @@ tagged!(#[derive(serde::Serialize)] SelectorKindV1 { 0 => Getter, 1 => Setter, 2
 tagged!(#[derive(serde::Serialize)] SelectorSlotV1 { 0 => Positional, 1 => Label { name: String } });
 record!(#[derive(serde::Serialize)] OperationV1 { kind: SelectorKindV1, slots: Vec<SelectorSlotV1> });
 tagged!(#[derive(serde::Serialize)] FamilyMemberKindV1 { 0 => Value, 1 => Callable });
-record!(#[derive(serde::Serialize)] FamilyMemberV1 {
-    operation: OperationV1,
-    kind: FamilyMemberKindV1,
-    ty: ArtifactTypeId
-});
+record!(
+    #[derive(serde::Serialize)]
+    FamilyMemberV1 {
+        operation: OperationV1,
+        kind: FamilyMemberKindV1,
+        ty: ArtifactTypeId
+    }
+);
 record!(#[derive(serde::Serialize)] FamilyV1 { members: Vec<FamilyMemberV1> });
 tagged!(#[derive(serde::Serialize)] SelfRoleV1 { 0 => InstanceType, 1 => ReceiverValue });
-record!(#[derive(serde::Serialize)] SelfTypeV1 {
-    owner: StableDeclarationRef,
-    side: StableDispatchSide,
-    role: SelfRoleV1
-});
+record!(
+    #[derive(serde::Serialize)]
+    SelfTypeV1 {
+        owner: StableDeclarationRef,
+        side: StableDispatchSide,
+        role: SelfRoleV1
+    }
+);
 record!(#[derive(serde::Serialize)] AssociatedProjectionV1 { subject: ArtifactTypeId, trait_owner: StableDeclarationRef, trait_arguments: Vec<ArtifactTypeId>, requirement_owner: StableDeclarationRef, requirement_index: u32 });
 tagged!(#[derive(serde::Serialize)] TypeMemberSelectorV1 { 0 => Named { name: String }, 1 => Subscript });
 tagged!(#[derive(serde::Serialize)] ProjectionSubjectV1 { 0 => Type { ty: ArtifactTypeId }, 1 => RecordRow { row: ArtifactRecordRowId } });
@@ -225,21 +240,27 @@ tagged!(#[derive(serde::Serialize)] TypeV1 {
 });
 record!(#[derive(serde::Serialize)] TypeEntryV1 limit max_type_nodes { kind: ArtifactKindId, form: TypeV1 });
 record!(#[derive(serde::Serialize)] ScopedElementV1 { label: Option<String>, ty: ArtifactScopedTypeId });
-record!(#[derive(serde::Serialize)] ScopedFieldV1 {
-    key: FieldKeyV1,
-    ty: ArtifactScopedTypeId,
-    presence: PresenceV1
-});
+record!(
+    #[derive(serde::Serialize)]
+    ScopedFieldV1 {
+        key: FieldKeyV1,
+        ty: ArtifactScopedTypeId,
+        presence: PresenceV1
+    }
+);
 tagged!(#[derive(serde::Serialize)] ScopedRemainderV1 { 0 => None, 1 => Unconstrained, 2 => Typed { ty: ArtifactScopedTypeId } });
 record!(#[derive(serde::Serialize)] ScopedPackV1 { elements: Vec<ScopedElementV1>, positionals: ScopedRemainderV1, labeled: ScopedRemainderV1 });
 tagged!(#[derive(serde::Serialize)] ScopedRowTailV1 { 0 => Closed, 1 => Bound { depth: u32, index: u32 }, 2 => Parameter { parameter: ArtifactTypeParameterId }, 3 => Unconstrained { key_type: ArtifactScopedTypeId }, 4 => Typed { key_type: ArtifactScopedTypeId, value_type: ArtifactScopedTypeId }, 5 => Projection { ty: ArtifactTypeId } });
 record!(#[derive(serde::Serialize)] ScopedRowV1 { fields: Vec<ScopedFieldV1>, tail: ScopedRowTailV1 });
 record!(#[derive(serde::Serialize)] ScopedParameterV1 { label: Option<String>, ty: ArtifactScopedTypeId, rest: bool });
 record!(#[derive(serde::Serialize)] ScopedCallableV1 { parameters: Vec<ScopedParameterV1>, result: ArtifactScopedTypeId });
-record!(#[derive(serde::Serialize)] ScopedLabeledTypeV1 {
-    label: String,
-    ty: ArtifactScopedTypeId
-});
+record!(
+    #[derive(serde::Serialize)]
+    ScopedLabeledTypeV1 {
+        label: String,
+        ty: ArtifactScopedTypeId
+    }
+);
 tagged!(#[derive(serde::Serialize)] PackLaneV1 { 0 => Positionals, 1 => Labeled, 2 => Complete });
 tagged!(#[derive(serde::Serialize)] ScopedTypeV1 limit max_type_nodes {
     0 => Bound { depth: u32, index: u32 }, 1 => Free { ty: ArtifactTypeId },
@@ -304,24 +325,26 @@ impl TypeGraphV1 {
         }
         let section_limit = usize::try_from(limits.max_decoded_section_bytes).map_err(|_| invalid("type graph allocation limit exceeds address space"))?;
         let mut section_budget = allocations.child(section_limit);
-        let mut input = Decode {
-            reader: BinaryReader::new(bytes),
-            limits: *limits,
-            allocations: &mut section_budget,
-            items_left: limits.max_semantic_entries_per_family,
-            depth: 0,
+        let graph = {
+            let mut input = Decode {
+                reader: BinaryReader::new(bytes),
+                limits: *limits,
+                allocations: &mut section_budget,
+                items_left: limits.max_semantic_entries_per_family,
+                depth: 0,
+            };
+            if input.reader.read_u32()? != TYPE_GRAPH_SCHEMA_V1 {
+                return Err(invalid("unsupported type graph schema"));
+            }
+            let graph = Self::read(&mut input)?;
+            if input.reader.has_remaining() {
+                return Err(invalid("trailing type graph bytes"));
+            }
+            graph.validate(limits)?;
+            graph.validate_graph_cycles(input.allocations)?;
+            graph.validate_scoped_binders(limits, input.allocations)?;
+            graph
         };
-        if input.reader.read_u32()? != TYPE_GRAPH_SCHEMA_V1 {
-            return Err(invalid("unsupported type graph schema"));
-        }
-        let graph = Self::read(&mut input)?;
-        if input.reader.has_remaining() {
-            return Err(invalid("trailing type graph bytes"));
-        }
-        graph.validate(limits)?;
-        graph.validate_graph_cycles(input.allocations)?;
-        graph.validate_scoped_binders(limits, input.allocations)?;
-        drop(input);
         allocations.commit_child(section_budget).map_err(ArtifactError::Allocation)?;
         Ok(graph)
     }
@@ -980,11 +1003,23 @@ mod tests {
         let mut direct_root = nested.clone();
         direct_root.types.clear();
         let mut root_budget = AllocationBudget::new(1024 * 1024);
-        assert!(direct_root.validate_scoped_binders_with_lambda_roots(&limits, &mut root_budget, &[ArtifactTypeLambdaId(0)]).is_ok());
+        assert!(
+            direct_root
+                .validate_scoped_binders_with_lambda_roots(&limits, &mut root_budget, &[ArtifactTypeLambdaId(0)])
+                .is_ok()
+        );
         let mut root_budget = AllocationBudget::new(1024 * 1024);
-        assert!(direct_root.validate_scoped_binders_with_lambda_roots(&limits, &mut root_budget, &[ArtifactTypeLambdaId(1)]).is_err());
+        assert!(
+            direct_root
+                .validate_scoped_binders_with_lambda_roots(&limits, &mut root_budget, &[ArtifactTypeLambdaId(1)])
+                .is_err()
+        );
         let mut root_budget = AllocationBudget::new(1024 * 1024);
-        assert!(direct_root.validate_scoped_binders_with_lambda_roots(&limits, &mut root_budget, &[ArtifactTypeLambdaId(2)]).is_err());
+        assert!(
+            direct_root
+                .validate_scoped_binders_with_lambda_roots(&limits, &mut root_budget, &[ArtifactTypeLambdaId(2)])
+                .is_err()
+        );
         nested.scoped[1] = ScopedTypeV1::Bound { depth: 2, index: 0 };
         assert!(TypeGraphV1::decode(&nested.encode().unwrap(), &limits).is_err());
         lambda_graph.scoped[0] = ScopedTypeV1::Bound { depth: 0, index: 1 };

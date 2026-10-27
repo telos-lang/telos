@@ -166,9 +166,10 @@ pub fn build_universe_artifact(state_dir: &Path, output: &Path, force_cold: bool
             }
             let presentation = load_artifact_presentation(bytes, ArtifactPresentationPolicy::Documentation, &ValidationLimits::default())
                 .map_err(|error| error.to_string())?;
-            if presentation.as_ref().is_none_or(|section| {
-                section.retention != DocumentationRetentionV1::Public || section.records.is_empty()
-            }) {
+            if presentation
+                .as_ref()
+                .is_none_or(|section| section.retention != DocumentationRetentionV1::Public || section.records.is_empty())
+            {
                 return Err("prior Universe lacks retained public documentation".into());
             }
             Ok(())

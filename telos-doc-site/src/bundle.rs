@@ -986,10 +986,16 @@ impl ApiResolver<'_> {
     }
 }
 
-fn record_documentation(
-    record: Option<&PortableDocumentationRecordV1>,
-    resolver: &ApiResolver<'_>,
-) -> (Vec<Value>, Vec<Value>, Vec<Value>, Option<String>, Vec<Value>, Vec<Value>) {
+struct RecordDocumentationView {
+    params: Vec<Value>,
+    type_params: Vec<Value>,
+    raises: Vec<Value>,
+    returns: Option<String>,
+    examples: Vec<Value>,
+    see_also: Vec<Value>,
+}
+
+fn record_documentation(record: Option<&PortableDocumentationRecordV1>, resolver: &ApiResolver<'_>) -> RecordDocumentationView {
     let mut params = Vec::new();
     let mut type_params = Vec::new();
     let mut raises = Vec::new();
@@ -1039,7 +1045,14 @@ fn record_documentation(
                 .collect()
         })
         .unwrap_or_default();
-    (params, type_params, raises, returns, examples, see_also)
+    RecordDocumentationView {
+        params,
+        type_params,
+        raises,
+        returns,
+        examples,
+        see_also,
+    }
 }
 
 /// Preserves the presentation-owned graph and its semantic signature records.
@@ -1190,7 +1203,7 @@ fn generate_bundle_from_api_surface(input: &SiteInput<'_>) -> Result<Bundle, Sit
             context: &context,
             entity_targets: &entity_targets,
         };
-        let (params, type_param_docs, raises, returns, examples, see_also) = record_documentation(record, &resolver);
+        let documentation = record_documentation(record, &resolver);
         let body = record
             .map(|record| resolver.markdown(&record.body_markdown))
             .unwrap_or_else(|| sym.body_markdown.as_deref().unwrap_or_default().to_owned());
@@ -1227,8 +1240,7 @@ fn generate_bundle_from_api_surface(input: &SiteInput<'_>) -> Result<Bundle, Sit
                 context: &member_context,
                 entity_targets: &entity_targets,
             };
-            let (member_params, member_type_param_docs, member_raises, member_returns, member_examples, member_see_also) =
-                record_documentation(member_record, &member_resolver);
+            let member_documentation = record_documentation(member_record, &member_resolver);
             let (group, kind) = member_group_and_kind_api(m.kind);
             let m_sig = match m.signature_id.as_deref().and_then(|id| signatures_by_id.get(id)) {
                 Some(sig) => format_api_tokens(&sig.elements, &input.section.references, &route_by_entity, &json_page)?,
@@ -1298,12 +1310,12 @@ fn generate_bundle_from_api_surface(input: &SiteInput<'_>) -> Result<Bundle, Sit
                         .to_owned())
                 ),
             );
-            m_obj.insert("params".into(), json!(member_params));
-            m_obj.insert("typeParamDocs".into(), json!(member_type_param_docs));
-            m_obj.insert("raises".into(), json!(member_raises));
-            m_obj.insert("examples".into(), json!(member_examples));
-            m_obj.insert("seeAlso".into(), json!(member_see_also));
-            if let Some(returns) = member_returns {
+            m_obj.insert("params".into(), json!(member_documentation.params));
+            m_obj.insert("typeParamDocs".into(), json!(member_documentation.type_params));
+            m_obj.insert("raises".into(), json!(member_documentation.raises));
+            m_obj.insert("examples".into(), json!(member_documentation.examples));
+            m_obj.insert("seeAlso".into(), json!(member_documentation.see_also));
+            if let Some(returns) = member_documentation.returns {
                 m_obj.insert("returns".into(), json!(returns));
             }
             members_val.push(Value::Object(m_obj));
@@ -1355,10 +1367,10 @@ fn generate_bundle_from_api_surface(input: &SiteInput<'_>) -> Result<Bundle, Sit
             ),
         );
         sym_obj.insert("body".into(), json!(body));
-        sym_obj.insert("params".into(), json!(params));
-        sym_obj.insert("typeParamDocs".into(), json!(type_param_docs));
-        sym_obj.insert("raises".into(), json!(raises));
-        if let Some(returns) = returns {
+        sym_obj.insert("params".into(), json!(documentation.params));
+        sym_obj.insert("typeParamDocs".into(), json!(documentation.type_params));
+        sym_obj.insert("raises".into(), json!(documentation.raises));
+        if let Some(returns) = documentation.returns {
             sym_obj.insert("returns".into(), json!(returns));
         }
         sym_obj.insert("relationships".into(), Value::Array(rels_val));
@@ -1393,8 +1405,8 @@ fn generate_bundle_from_api_surface(input: &SiteInput<'_>) -> Result<Bundle, Sit
             }));
         }
         sym_obj.insert("members".into(), Value::Array(members_val));
-        sym_obj.insert("examples".into(), json!(examples));
-        sym_obj.insert("seeAlso".into(), json!(see_also));
+        sym_obj.insert("examples".into(), json!(documentation.examples));
+        sym_obj.insert("seeAlso".into(), json!(documentation.see_also));
 
         symbols.insert(sym.id.to_string(), Value::Object(sym_obj));
     }
