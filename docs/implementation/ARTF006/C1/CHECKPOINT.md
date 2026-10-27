@@ -39,6 +39,13 @@ record of predecessor work; this checkpoint owns the reclosure.
 |---|---|---|---|---|
 | [ARTF006.C1.P1](../ARTF006.C1.P1-luna-patch-grade-implementation-plan.md) | COMPLETE | IMPLEMENTED | BASELINE_BLOCKED | P1.1–P1.12 implemented; focused wire, semantic, runtime, bundle, frontend, and real-Universe gates pass. The named workspace format check still reports existing drift. |
 
+## Delivery state
+
+The user-directed `feat/telos-inspect` branch was fast-forwarded onto local
+`main`. The consolidated branch currently ends at `b7c8571c4`, which includes
+the ARTF006.C1.P1 lifecycle closeout. No push was performed. Unrelated staged
+Mosaic example files were preserved outside the ARTF006 commits.
+
 ## Established invariants
 
 - `PortableApiEntityRefV1` is the sole portable identity for documentable,
@@ -153,6 +160,6 @@ P1.6 and P1.11 sections record this scope.
 
 `ARTF006.C1.P1` is complete as `IMPLEMENTED` with `BASELINE_BLOCKED`
 verification because the repository-wide formatting gate remains red. All
-named focused behavior gates and real-Universe checks pass. The next action is
-the already-authorized fast-forward consolidation of `feat/telos-inspect` onto
-local `main`; do not push. No successor plan is currently defined.
+named focused behavior gates and real-Universe checks pass. The authorized
+fast-forward consolidation onto local `main` is complete; no successor plan is
+currently defined. Any remaining format cleanup should be separately scoped.

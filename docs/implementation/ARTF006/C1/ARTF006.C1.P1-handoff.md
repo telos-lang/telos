@@ -9,11 +9,13 @@ verification: BASELINE_BLOCKED
 
 ## Current state
 
-The ARTF006.C1.P1 semantic presentation reclosure is implemented on the tree
-that contains `feat/telos-inspect`. The branch began from local `main` at
-`38291f4d3` and includes Telos inspect commit `5678f3b8e` and plan commit
-`90dca5b4e`. The user authorized consolidating this branch onto local `main`
-and explicitly said not to push.
+The ARTF006.C1.P1 semantic presentation reclosure is implemented on local
+`main`. The user asked to work on the tree containing `feat/telos-inspect` and
+consolidate it onto `main`. That branch began from `main@38291f4d3` and included
+Telos inspect commit `5678f3b8e` and plan commit `90dca5b4e`; it was
+fast-forwarded through lifecycle closeout commit `b7c8571c4`. No push was
+performed. Unrelated staged Mosaic example files remain outside the ARTF006
+commits.
 
 The plan is `COMPLETE` / `IMPLEMENTED` / `BASELINE_BLOCKED`. Focused behavior
 and real-Universe gates passed. The workspace format check remains unresolved;
@@ -65,6 +67,6 @@ workspace Clippy with `-D warnings`, and release certification remain unrun.
 
 ## Next action
 
-Complete the already-authorized local fast-forward from `feat/telos-inspect`
-to `main`. Do not push. After consolidation, no successor plan is currently
-defined; any remaining format cleanup should be scoped separately.
+The local fast-forward is complete, and no successor plan is currently
+defined. No push was performed. Any remaining format cleanup should be scoped
+separately.

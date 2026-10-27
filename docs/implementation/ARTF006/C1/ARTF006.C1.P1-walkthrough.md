@@ -109,8 +109,10 @@ not workspace or release certification.
 
 ## Follow-up
 
-No successor plan is defined. The local `main` consolidation is part of the
-requested delivery. Revisit `FMT-01` in a separately scoped formatting pass.
+The requested branch consolidation is complete: local `main` was fast-forwarded
+through `b7c8571c4`, which includes the ARTF006.C1.P1 lifecycle closeout. No
+push was performed. No successor plan is defined. Revisit `FMT-01` in a
+separately scoped formatting pass.
 
 ## Final review
 
