@@ -1,5 +1,6 @@
 import raw from "@bundle";
-import { type ApiSymbol, type ApiModule, parseDocumentationInput } from "~/schema/api-docs";
+import { type ApiSymbol, type ApiModule, type SearchDocument, parseDocumentationInput } from "~/schema/api-docs";
+import { documentsFromSymbols } from "~/lib/search";
 
 /** The validated bundle; a bad or mismatched schema fails the build here. */
 const input = parseDocumentationInput(raw);
@@ -22,6 +23,8 @@ export interface PackageView {
   modules: ApiModule[];
   symbolsById: Map<string, ApiSymbol>;
   searchEntries: SearchEntry[];
+  /** Documents the search runs over: the bundle's own, or derived from its symbols for an older bundle. */
+  searchDocuments: SearchDocument[];
 }
 
 function packageBase(name: string, version: string) {
@@ -47,7 +50,8 @@ function makePackageView(packageBundle: typeof bundle, basePath = ""): PackageVi
       summary: member.summary,
     })),
   ]);
-  return { bundle: packageBundle, basePath, modules, symbolsById, searchEntries };
+  const searchDocuments = packageBundle.searchDocuments.length > 0 ? packageBundle.searchDocuments : documentsFromSymbols(packageBundle.symbols);
+  return { bundle: packageBundle, basePath, modules, symbolsById, searchEntries, searchDocuments };
 }
 
 export const defaultView = makePackageView(bundle);

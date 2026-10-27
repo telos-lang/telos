@@ -4,7 +4,7 @@ import { Search } from "lucide-react";
 import type * as React from "react";
 import { cn } from "~/lib/utils";
 
-export function CommandDialog({ open, onOpenChange, children }: { open: boolean; onOpenChange: (open: boolean) => void; children: React.ReactNode }) {
+export function CommandDialog({ open, onOpenChange, children, shouldFilter = true }: { open: boolean; onOpenChange: (open: boolean) => void; children: React.ReactNode; shouldFilter?: boolean }) {
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <DialogPrimitive.Portal>
@@ -12,7 +12,7 @@ export function CommandDialog({ open, onOpenChange, children }: { open: boolean;
         <DialogPrimitive.Content className="fixed left-1/2 top-[12vh] z-50 w-[min(640px,calc(100vw-2rem))] -translate-x-1/2 overflow-hidden rounded-xl border bg-background shadow-2xl">
           <DialogPrimitive.Title className="sr-only">Search the API</DialogPrimitive.Title>
           <DialogPrimitive.Description className="sr-only">Type to search symbols and members.</DialogPrimitive.Description>
-          <CommandPrimitive className="flex flex-col" loop>
+          <CommandPrimitive className="flex flex-col" loop shouldFilter={shouldFilter}>
             {children}
           </CommandPrimitive>
         </DialogPrimitive.Content>

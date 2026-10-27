@@ -1,7 +1,8 @@
 import { Search as SearchIcon } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Button } from "~/components/ui/button";
 import { CommandDialog, CommandEmpty, CommandInput, CommandItem, CommandList } from "~/components/ui/command";
+import { hitPath, search } from "~/lib/search";
 import { usePackageView } from "./package-context";
 import { SymbolKind } from "./symbol-kind";
 
@@ -9,6 +10,8 @@ import { SymbolKind } from "./symbol-kind";
 export function Search() {
   const [open, setOpen] = useState(false);
   const view = usePackageView();
+  const [query, setQuery] = useState("");
+  const hits = useMemo(() => search(view.searchDocuments, query), [view, query]);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const typing = event.target instanceof HTMLElement && /^(INPUT|TEXTAREA)$/.test(event.target.tagName);
@@ -27,26 +30,30 @@ export function Search() {
         <span className="hidden flex-1 text-left font-normal sm:inline">Search API…</span>
         <kbd className="hidden rounded border bg-muted px-1.5 text-[11px] sm:inline">/</kbd>
       </Button>
-      <CommandDialog open={open} onOpenChange={setOpen}>
-        <CommandInput placeholder="Search symbols and members…" />
+      <CommandDialog open={open} onOpenChange={setOpen} shouldFilter={false}>
+        <CommandInput value={query} onValueChange={setQuery} placeholder="Search symbols and members… try kind:trait, module:collections, Iterator.next" />
         <CommandList>
-          <CommandEmpty>No results.</CommandEmpty>
-          {view.searchEntries.map((entry) => (
-            <CommandItem
-              key={`${entry.to}#${entry.hash ?? ""}`}
-              value={`${entry.title} ${entry.detail} ${entry.summary}`}
-              onSelect={() => {
-                setOpen(false);
-                window.location.assign(`${view.basePath}/api/${encodeURIComponent(entry.to)}${entry.hash ? `#${encodeURIComponent(entry.hash)}` : ""}`);
-              }}
-            >
-              <span className="min-w-0">
-                <span className="block truncate font-medium">{entry.title}</span>
-                <span className="block truncate font-mono text-xs text-muted-foreground">{entry.detail}</span>
-              </span>
-              <SymbolKind kind={entry.kind} />
-            </CommandItem>
-          ))}
+          {query.trim() !== "" && hits.length === 0 && <CommandEmpty>No results.</CommandEmpty>}
+          {hits.map((doc) => {
+            const target = hitPath(doc);
+            return (
+              <CommandItem
+                key={doc.id}
+                value={doc.id}
+                onSelect={() => {
+                  setOpen(false);
+                  window.location.assign(`${view.basePath}/api/${encodeURIComponent(target.symbol)}${target.hash ? `#${encodeURIComponent(target.hash)}` : ""}`);
+                }}
+              >
+                <span className="min-w-0">
+                  <span className="block truncate font-medium">{doc.displayName}</span>
+                  <span className="block truncate font-mono text-xs text-muted-foreground">{doc.qualifiedName}</span>
+                  {doc.summary && <span className="block truncate text-xs text-muted-foreground">{doc.summary}</span>}
+                </span>
+                <SymbolKind kind={doc.kind} />
+              </CommandItem>
+            );
+          })}
         </CommandList>
       </CommandDialog>
     </>
