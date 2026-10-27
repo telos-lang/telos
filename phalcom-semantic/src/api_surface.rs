@@ -245,8 +245,8 @@ pub fn build_api_surface(
                 let superclass = hierarchy_superclass;
                 let origin = match superclass {
                     None => PortableApiSuperclassOriginV1::Root,
-                    Some(s) if s.name.as_ref() == "Object" => PortableApiSuperclassOriginV1::ImplicitObject,
-                    Some(_) => PortableApiSuperclassOriginV1::Explicit,
+                    Some(_) if superclass_clause_written(snapshot, decl_id) => PortableApiSuperclassOriginV1::Explicit,
+                    Some(_) => PortableApiSuperclassOriginV1::ImplicitObject,
                 };
                 let effective_superclass = superclass.map(|s| declaration_ref(snapshot, &mut refs, s));
                 let metaclass = metaclass_ref(&mut refs, decl_id);
@@ -351,4 +351,18 @@ pub fn build_api_surface(
         total_eligible,
         report,
     }
+}
+
+/// Whether the class declaration's source wrote an `is` clause.
+///
+/// The hierarchy only records the effective superclass, so `class A` and
+/// `class A is Object` are indistinguishable there; the parsed program is
+/// the only place that still tells them apart.
+fn superclass_clause_written(snapshot: &SemanticSnapshot, decl_id: &DeclarationId) -> bool {
+    snapshot.sources.get(&decl_id.module).is_some_and(|unit| {
+        unit.program
+            .statements
+            .iter()
+            .any(|statement| matches!(statement, phalcom_ast::ast::Statement::Class(class) if class.name == decl_id.name.as_ref() && class.superclass.is_some()))
+    })
 }

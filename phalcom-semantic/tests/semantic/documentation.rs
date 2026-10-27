@@ -553,3 +553,29 @@ fn stored_callable_signatures_carry_no_dispatch_side_syntax() {
         assert!(!text.contains("Self."), "signature {} leaks Self.: {text}", signature.id);
     }
 }
+
+#[test]
+fn explicit_object_superclass_is_distinguished_from_implicit() {
+    use phalcom_compiler_artifact::presentation::{PortableApiDeclarationShapeV1, PortableApiSuperclassOriginV1};
+
+    let source = r#"class Implicit {}
+
+class ExplicitObject is Object {}
+
+class Child is Implicit {}
+"#;
+
+    let parsed = parse(source, 0);
+    assert!(parsed.errors.is_empty(), "parser errors: {:?}", parsed.errors);
+    let module_id = ModuleId::universe_root();
+    let analysis = analyze_single_module(module_id.clone(), Arc::from(source), Arc::new(parsed.program)).expect("analysis succeeds");
+    let surface = build_api_surface(&analysis.snapshot, &[module_id], DocumentationRetentionV1::All, &|_, _| true);
+
+    let origin = |name: &str| match &surface.symbols.iter().find(|symbol| symbol.name.as_ref() == name).expect("symbol").shape {
+        PortableApiDeclarationShapeV1::Class { superclass_origin, .. } => *superclass_origin,
+        other => panic!("{name} is not a class: {other:?}"),
+    };
+    assert_eq!(origin("Implicit"), PortableApiSuperclassOriginV1::ImplicitObject);
+    assert_eq!(origin("ExplicitObject"), PortableApiSuperclassOriginV1::Explicit);
+    assert_eq!(origin("Child"), PortableApiSuperclassOriginV1::Explicit);
+}
