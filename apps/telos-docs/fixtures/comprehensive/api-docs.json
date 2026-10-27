@@ -1,5 +1,5 @@
 {
-  "schema": 1,
+  "schema": 2,
   "package": {
     "name": "slotmap",
     "version": "0.4.0",
@@ -96,7 +96,8 @@
           ],
           "summary": "Number of live values.",
           "body": "",
-          "params": []
+          "params": [],
+          "id": "slotmap.SlotMap#field.len"
         },
         {
           "anchor": "constructor.new",
@@ -119,14 +120,16 @@
             {
               "kind": "type",
               "text": "SlotMap",
-              "target": "slotmap.SlotMap"
+              "target": "slotmap.SlotMap",
+              "ref": "slotmap.SlotMap"
             }
           ],
           "summary": "Creates an empty map.",
           "body": "",
           "params": [],
           "side": "class",
-          "returns": "An empty map."
+          "returns": "An empty map.",
+          "id": "slotmap.SlotMap#constructor.new"
         },
         {
           "anchor": "constructor.withCapacity",
@@ -165,7 +168,8 @@
             {
               "kind": "type",
               "text": "SlotMap",
-              "target": "slotmap.SlotMap"
+              "target": "slotmap.SlotMap",
+              "ref": "slotmap.SlotMap"
             }
           ],
           "summary": "Creates a map that can hold `capacity` values without growing.",
@@ -176,7 +180,8 @@
               "description": "Initial number of slots."
             }
           ],
-          "side": "class"
+          "side": "class",
+          "id": "slotmap.SlotMap#constructor.withCapacity"
         },
         {
           "anchor": "method.insert",
@@ -215,7 +220,8 @@
             {
               "kind": "type",
               "text": "SlotKey",
-              "target": "slotmap.SlotKey"
+              "target": "slotmap.SlotKey",
+              "ref": "slotmap.SlotKey"
             }
           ],
           "summary": "Insert a value and return its stable key.",
@@ -227,7 +233,8 @@
             }
           ],
           "side": "instance",
-          "returns": "The key that now identifies `value`."
+          "returns": "The key that now identifies `value`.",
+          "id": "slotmap.SlotMap#method.insert"
         },
         {
           "anchor": "method.remove",
@@ -254,7 +261,8 @@
             {
               "kind": "type",
               "text": "SlotKey",
-              "target": "slotmap.SlotKey"
+              "target": "slotmap.SlotKey",
+              "ref": "slotmap.SlotKey"
             },
             {
               "kind": "punctuation",
@@ -290,7 +298,8 @@
             }
           ],
           "side": "instance",
-          "returns": "The value, or nothing when the key is stale."
+          "returns": "The value, or nothing when the key is stale.",
+          "id": "slotmap.SlotMap#method.remove"
         },
         {
           "anchor": "method.contains",
@@ -317,7 +326,8 @@
             {
               "kind": "type",
               "text": "SlotKey",
-              "target": "slotmap.SlotKey"
+              "target": "slotmap.SlotKey",
+              "ref": "slotmap.SlotKey"
             },
             {
               "kind": "punctuation",
@@ -335,7 +345,8 @@
           "summary": "Determine whether a key is currently valid.",
           "body": "",
           "params": [],
-          "side": "instance"
+          "side": "instance",
+          "id": "slotmap.SlotMap#method.contains"
         },
         {
           "anchor": "method.legacyClear",
@@ -356,7 +367,8 @@
           "body": "",
           "params": [],
           "side": "instance",
-          "deprecated": "Use `drain` instead."
+          "deprecated": "Use `drain` instead.",
+          "id": "slotmap.SlotMap#method.legacyClear"
         },
         {
           "anchor": "method.undocumented",
@@ -376,7 +388,8 @@
           "summary": "",
           "body": "",
           "params": [],
-          "side": "instance"
+          "side": "instance",
+          "id": "slotmap.SlotMap#method.undocumented"
         },
         {
           "anchor": "operator.index",
@@ -399,7 +412,8 @@
             {
               "kind": "type",
               "text": "SlotKey",
-              "target": "slotmap.SlotKey"
+              "target": "slotmap.SlotKey",
+              "ref": "slotmap.SlotKey"
             },
             {
               "kind": "identifier",
@@ -417,7 +431,8 @@
           "summary": "Look up a value by key.",
           "body": "",
           "params": [],
-          "side": "instance"
+          "side": "instance",
+          "id": "slotmap.SlotMap#operator.index"
         },
         {
           "anchor": "conformance.container",
@@ -436,7 +451,8 @@
             {
               "kind": "type",
               "text": "Container",
-              "target": "collections.Container"
+              "target": "collections.Container",
+              "ref": "collections.Container"
             },
             {
               "kind": "punctuation",
@@ -465,7 +481,8 @@
             {
               "kind": "type",
               "text": "SlotMap",
-              "target": "slotmap.SlotMap"
+              "target": "slotmap.SlotMap",
+              "ref": "slotmap.SlotMap"
             },
             {
               "kind": "punctuation",
@@ -490,7 +507,8 @@
           ],
           "summary": "Treats the map as a container of its values.",
           "body": "",
-          "params": []
+          "params": [],
+          "id": "slotmap.SlotMap#conformance.container"
         },
         {
           "anchor": "assoc.item",
@@ -521,7 +539,8 @@
           ],
           "summary": "The element type produced by iteration.",
           "body": "",
-          "params": []
+          "params": [],
+          "id": "slotmap.SlotMap#assoc.item"
         }
       ],
       "examples": [
@@ -595,7 +614,8 @@
           ],
           "summary": "Slot index.",
           "body": "",
-          "params": []
+          "params": [],
+          "id": "slotmap.SlotKey#field.index"
         },
         {
           "anchor": "field.generation",
@@ -618,7 +638,8 @@
           ],
           "summary": "Slot generation.",
           "body": "",
-          "params": []
+          "params": [],
+          "id": "slotmap.SlotKey#field.generation"
         }
       ],
       "examples": [],
@@ -694,7 +715,8 @@
           "summary": "Number of values held.",
           "body": "",
           "params": [],
-          "side": "instance"
+          "side": "instance",
+          "id": "collections.Container#method.size"
         },
         {
           "anchor": "method.isEmpty",
@@ -722,7 +744,8 @@
           "summary": "True when `size` is zero.",
           "body": "",
           "params": [],
-          "side": "instance"
+          "side": "instance",
+          "id": "collections.Container#method.isEmpty"
         }
       ],
       "examples": [],
@@ -766,7 +789,8 @@
           ],
           "summary": "Pure red.",
           "body": "",
-          "params": []
+          "params": [],
+          "id": "collections.Color#variant.red"
         },
         {
           "anchor": "variant.rgb",
@@ -809,7 +833,8 @@
           ],
           "summary": "An explicit colour.",
           "body": "",
-          "params": []
+          "params": [],
+          "id": "collections.Color#variant.rgb"
         }
       ],
       "examples": [],
@@ -883,7 +908,8 @@
         {
           "kind": "type",
           "text": "Iterable",
-          "target": "collections.Iterable"
+          "target": "collections.Iterable",
+          "ref": "collections.Iterable"
         },
         {
           "kind": "punctuation",
@@ -908,7 +934,8 @@
         {
           "kind": "type",
           "text": "Iterable",
-          "target": "collections.Iterable"
+          "target": "collections.Iterable",
+          "ref": "collections.Iterable"
         },
         {
           "kind": "punctuation",
@@ -981,7 +1008,8 @@
         {
           "kind": "type",
           "text": "Iterable",
-          "target": "collections.Iterable"
+          "target": "collections.Iterable",
+          "ref": "collections.Iterable"
         },
         {
           "kind": "punctuation",
@@ -1043,6 +1071,55 @@
       "members": [],
       "examples": [],
       "seeAlso": []
+    }
+  ],
+  "referenceIndex": [
+    {
+      "id": "collections.Color",
+      "displayName": "Color",
+      "qualifiedName": "collections.Color",
+      "kind": "data",
+      "state": "local"
+    },
+    {
+      "id": "collections.Container",
+      "displayName": "Container",
+      "qualifiedName": "collections.Container",
+      "kind": "trait",
+      "state": "local",
+      "summary": "Anything that holds values of type `T`."
+    },
+    {
+      "id": "collections.Iterable",
+      "displayName": "Iterable",
+      "qualifiedName": "collections.Iterable",
+      "kind": "trait",
+      "state": "local",
+      "summary": "A sequence that can be traversed once."
+    },
+    {
+      "id": "collections.zipWithIndexed",
+      "displayName": "zipWithIndexed",
+      "qualifiedName": "collections.zipWithIndexed",
+      "kind": "function",
+      "state": "local",
+      "summary": "Pairs two iterables element-wise with their index."
+    },
+    {
+      "id": "slotmap.SlotKey",
+      "displayName": "SlotKey",
+      "qualifiedName": "slotmap.SlotKey",
+      "kind": "data",
+      "state": "local",
+      "summary": "Opaque handle to a value in a `SlotMap`."
+    },
+    {
+      "id": "slotmap.SlotMap",
+      "displayName": "SlotMap",
+      "qualifiedName": "slotmap.SlotMap",
+      "kind": "class",
+      "state": "local",
+      "summary": "Stable-key collection with generational identity."
     }
   ]
 }

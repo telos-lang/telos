@@ -1,5 +1,5 @@
 {
-  "schema": 1,
+  "schema": 2,
   "package": {
     "name": "tiny",
     "version": "0.1.0",
@@ -47,6 +47,16 @@
       "members": [],
       "examples": [],
       "seeAlso": []
+    }
+  ],
+  "referenceIndex": [
+    {
+      "id": "tiny.Thing",
+      "displayName": "Thing",
+      "qualifiedName": "tiny.Thing",
+      "kind": "class",
+      "state": "local",
+      "summary": "A thing."
     }
   ]
 }

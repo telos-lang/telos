@@ -1,4 +1,4 @@
-//! The `ApiDocBundle` projection (schema 1).
+//! The `ApiDocBundle` projection (schema 2).
 //!
 //! A finished, renderer-ready view of the `PRESENTATION` records for `apps/telos-docs`: the
 //! renderer never inspects source or resolves names (spec §4), so every link target is decided
@@ -29,7 +29,7 @@ use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The only bundle schema this crate writes.
-pub const BUNDLE_SCHEMA: u32 = 1;
+pub const BUNDLE_SCHEMA: u32 = 2;
 
 /// A projected bundle.
 #[derive(Debug)]

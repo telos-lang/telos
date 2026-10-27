@@ -233,7 +233,7 @@ fn bundle_is_projected_from_source_and_web_needs_an_output_directory() {
     let out = scratch.path().join("bundle");
     assert_eq!(run(&["doc", "--format", "bundle", "--output", path(&out), "source"]), 0);
     let bundle: serde_json::Value = serde_json::from_slice(&std::fs::read(out.join("api-docs.json")).unwrap()).unwrap();
-    assert_eq!(bundle["schema"], 1);
+    assert_eq!(bundle["schema"], 2);
     assert_eq!(bundle["package"]["name"], "counting");
     let counter = bundle["symbols"]
         .as_array()

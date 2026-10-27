@@ -481,7 +481,7 @@ fn deliver_bundle(model: &DocModel, args: &DocArgs) -> Result<(), CliError> {
     let bundle = telos_doc_site::generate_bundle(&input).map_err(|error| CliError::documentation(format!("cannot project the bundle: {error}")))?;
     if bundle.omitted_implementations > 0 {
         eprintln!(
-            "warning: {} documented implementation callable(s) are not part of bundle schema 1",
+            "warning: {} documented implementation callable(s) are not part of bundle schema 2",
             bundle.omitted_implementations
         );
     }

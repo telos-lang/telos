@@ -1,9 +1,12 @@
 import { z } from "zod";
 
 /** The only `ApiDocBundle` schema this renderer accepts. */
-export const SUPPORTED_SCHEMA = 1;
+export const SUPPORTED_SCHEMA = 2;
 
-/** One semantic span of a signature. A `target` is a symbol id when the type resolves. */
+/**
+ * One semantic span of a signature. A `target` is a symbol id the bundle publishes and links to;
+ * a `ref` is a doc id that is always present in `referenceIndex`, at worst as an `external` entry.
+ */
 export const spanSchema = z.object({
   kind: z.enum([
     "keyword",
@@ -20,11 +23,14 @@ export const spanSchema = z.object({
   ]),
   text: z.string(),
   target: z.string().optional(),
+  ref: z.string().optional(),
 });
 
 export const memberKinds = ["field", "constructor", "method", "operator", "associatedType", "variant", "conformance", "binding", "component", "staticCase", "typeMember", "property"] as const;
 
 export const memberSchema = z.object({
+  /** Doc id: the owner's id, `#`, then the anchor. */
+  id: z.string().min(1),
   /** Stable anchor, unique within the symbol page. */
   anchor: z.string().min(1),
   group: z.enum(["fields", "constructors", "methods", "operators", "associatedTypes", "variants", "conformances", "bindings", "components", "staticCases", "typeMembers", "properties"]),
@@ -70,6 +76,8 @@ export const symbolSchema = z.object({
   seeAlso: z.array(z.object({ label: z.string(), target: z.string().optional(), url: z.string().optional() })).default([]),
   source: z.object({ path: z.string(), line: z.number().int().positive() }).optional(),
   superclass: z.string().optional(),
+  /** Doc id of the class's metaclass page. */
+  metaclass: z.string().optional(),
   conformances: z.array(z.string()).default([]),
   subclasses: z.array(z.string()).default([]),
   implementedBy: z.array(z.string()).default([]),
@@ -80,6 +88,53 @@ export const moduleSchema = z.object({
   path: z.array(z.string()),
   summary: z.string().default(""),
   body: z.string().default(""),
+});
+
+/** Every kind a signature reference can name. */
+export const referenceKinds = [
+  "module",
+  "class",
+  "metaclass",
+  "trait",
+  "data",
+  "alias",
+  "function",
+  "constant",
+  "field",
+  "component",
+  "variant",
+  "method",
+  "associatedType",
+  "typeParameter",
+  "kind",
+  "foundation",
+] as const;
+
+/** How a reference resolves: `local` is defined in this bundle, `external` is known by identity only. */
+export const referenceStates = ["local", "collection", "external"] as const;
+
+export const referenceSchema = z.object({
+  id: z.string().min(1),
+  displayName: z.string(),
+  qualifiedName: z.string(),
+  kind: z.enum(referenceKinds),
+  state: z.enum(referenceStates),
+  /** Defining package, for declaration-owned targets. */
+  package: z.string().optional(),
+  summary: z.string().optional(),
+  compactSignature: z.array(spanSchema).optional(),
+  relationLine: z.string().optional(),
+});
+
+export const searchDocumentSchema = z.object({
+  id: z.string().min(1),
+  kind: z.string(),
+  displayName: z.string(),
+  qualifiedName: z.string(),
+  module: z.array(z.string()),
+  memberOf: z.string().optional(),
+  summary: z.string().optional(),
+  tokens: z.array(z.string()),
 });
 
 export const apiDocBundleSchema = z.object({
@@ -94,8 +149,12 @@ export const apiDocBundleSchema = z.object({
   modules: z.array(moduleSchema),
   symbols: z.array(symbolSchema),
   relationships: z.array(relationshipSchema).default([]),
+  referenceIndex: z.array(referenceSchema).default([]),
+  searchDocuments: z.array(searchDocumentSchema).default([]),
 });
 
+export type Reference = z.infer<typeof referenceSchema>;
+export type SearchDocument = z.infer<typeof searchDocumentSchema>;
 export type Span = z.infer<typeof spanSchema>;
 export type Member = z.infer<typeof memberSchema>;
 export type Relationship = z.infer<typeof relationshipSchema>;
@@ -104,7 +163,7 @@ export type ApiModule = z.infer<typeof moduleSchema>;
 export type ApiDocBundle = z.infer<typeof apiDocBundleSchema>;
 
 /** Version of the multi-package renderer input owned by the documentation app. */
-export const COLLECTION_SCHEMA = 1;
+export const COLLECTION_SCHEMA = 2;
 
 /** A resolved package bundle in a documentation collection. */
 export const documentationCollectionSchema = z.object({
@@ -132,23 +191,26 @@ export function parseBundle(input: unknown, knownIds?: Set<string>): ApiDocBundl
       anchors.add(member.anchor);
     }
   }
+  const references = new Set<string>();
+  for (const reference of bundle.referenceIndex) {
+    if (references.has(reference.id)) throw new Error(`duplicate reference ${reference.id}`);
+    references.add(reference.id);
+  }
   const check = (spans: Span[], where: string) => {
     for (const span of spans) {
-      if (span.target && !ids.has(span.target)) {
-        if (knownIds) {
-          if (!knownIds.has(span.target)) {
-            // Degrade gracefully to unlinked text rather than throwing a validation error
-            delete span.target;
-          }
-        } else {
-          throw new Error(`${where}: unknown link target ${span.target}`);
-        }
+      if (span.target && !ids.has(span.target) && !knownIds?.has(span.target)) {
+        throw new Error(`${where}: unknown link target ${span.target}`);
       }
+      // Every reference has an index entry, at worst `external`; a missing one is a producer bug.
+      if (span.ref && !references.has(span.ref)) throw new Error(`${where}: unknown reference ${span.ref}`);
     }
   };
   for (const symbol of bundle.symbols) {
     check(symbol.signature, symbol.id);
     for (const member of symbol.members) check(member.signature, `${symbol.id}#${member.anchor}`);
+  }
+  for (const reference of bundle.referenceIndex) {
+    if (reference.compactSignature) check(reference.compactSignature, `reference ${reference.id}`);
   }
   return bundle;
 }
