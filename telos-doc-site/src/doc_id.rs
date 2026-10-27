@@ -56,6 +56,22 @@ impl DocIds {
         if self.is_local(declaration) { id } else { format!("{}::{id}", project_label(&declaration.module.project)) }
     }
 
+    /// Whether `target` is published by this bundle: a symbol or member of it, or an
+    /// associated type or type parameter owned by one of `symbols`.
+    pub fn is_published(&self, target: &PortableApiTargetV1, symbols: &std::collections::BTreeSet<&str>) -> bool {
+        let owner_published = |owner: &StableDeclarationRef| symbols.contains(dotted(owner).as_str()) && self.is_local(owner);
+        match target {
+            PortableApiTargetV1::Declaration(declaration) | PortableApiTargetV1::Metaclass(declaration) => owner_published(declaration),
+            PortableApiTargetV1::AssociatedType { owner, .. } => owner_published(owner),
+            PortableApiTargetV1::TypeParameter {
+                owner: PortableApiBinderOwnerV1::Declaration(owner),
+                ..
+            } => owner_published(owner),
+            PortableApiTargetV1::Foundation(_) => false,
+            other => self.members.contains_key(other),
+        }
+    }
+
     /// The doc id of `target`, or none for a member the bundle does not publish.
     pub fn of(&self, target: &PortableApiTargetV1) -> Option<String> {
         match target {

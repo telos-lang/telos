@@ -20,8 +20,8 @@ use crate::model::{Entry, PageModel, SiteModel};
 use crate::page::strip_summary;
 use crate::placement::{MemberGroup, PageKey, Section};
 use phalcom_compiler_artifact::presentation::{
-    PortableApiDeclarationShapeV1, PortableApiMemberKindV1, PortableApiReferenceV1, PortableApiRelationshipKind, PortableApiSignature,
-    PortableApiSignatureElementV1, PortableApiSymbol, PortableApiSymbolKind, PortableApiTargetV1, PortableApiTokenRoleV1, PortableDocDirectiveV1,
+    PortableApiDeclarationShapeV1, PortableApiMemberKindV1, PortableApiReferenceKindV1, PortableApiReferenceV1, PortableApiRelationshipKind, PortableApiSignature,
+    PortableApiSignatureElementV1, PortableApiSymbol, PortableApiSymbolKind, PortableApiTargetV1, PortableApiTokenRoleV1, PresentationSectionV1, PortableDocDirectiveV1,
     PortableDocMemberSideV1, PortableDocReferenceV1, PortableDocumentationOwnerV1, PortableDocumentationRecordV1,
 };
 use phalcom_type_meta::identity::StableDispatchSide;
@@ -290,7 +290,7 @@ fn target_symbol_id(target: &PortableApiTargetV1) -> Option<String> {
 
 /// Flattens an element stream to spans. Groups carry layout only and are dropped; a `Break`
 /// renders as its flat text. A reference becomes a link only when the bundle publishes its target.
-fn format_api_elements(elements: &[PortableApiSignatureElementV1], references: &[PortableApiReferenceV1], resolvable: &BTreeSet<&str>) -> Value {
+fn format_api_elements(elements: &[PortableApiSignatureElementV1], references: &[PortableApiReferenceV1], resolvable: &BTreeSet<&str>, ids: &DocIds) -> Value {
     Value::Array(
         elements
             .iter()
@@ -302,10 +302,12 @@ fn format_api_elements(elements: &[PortableApiSignatureElementV1], references: &
                     // A bundle is self-contained: a target it does not publish (another
                     // package, or a Universe declaration the toolchain carries without
                     // documentation) is unlinked text, not a dangling link.
-                    let target = reference
-                        .and_then(|index| references.get(index as usize))
-                        .and_then(|reference| target_symbol_id(&reference.target))
-                        .filter(|id| resolvable.contains(id.as_str()));
+                    let referenced = reference.and_then(|index| references.get(index as usize));
+                    // `ref` addresses the `referenceIndex` entry; every reference has one.
+                    if let Some(id) = referenced.and_then(|reference| ids.of(&reference.target)) {
+                        map.insert("ref".into(), json!(id));
+                    }
+                    let target = referenced.and_then(|reference| target_symbol_id(&reference.target)).filter(|id| resolvable.contains(id.as_str()));
                     if let Some(target) = target {
                         map.insert("target".into(), json!(target));
                     }
@@ -316,6 +318,61 @@ fn format_api_elements(elements: &[PortableApiSignatureElementV1], references: &
             })
             .collect(),
     )
+}
+
+/// The `referenceIndex` kind of a reference.
+fn reference_kind_name(kind: PortableApiReferenceKindV1) -> &'static str {
+    match kind {
+        PortableApiReferenceKindV1::Module => "module",
+        PortableApiReferenceKindV1::Class => "class",
+        PortableApiReferenceKindV1::Metaclass => "metaclass",
+        PortableApiReferenceKindV1::Trait => "trait",
+        PortableApiReferenceKindV1::Data => "data",
+        PortableApiReferenceKindV1::TypeAlias => "alias",
+        PortableApiReferenceKindV1::Function => "function",
+        PortableApiReferenceKindV1::Constant => "constant",
+        PortableApiReferenceKindV1::Field => "field",
+        PortableApiReferenceKindV1::DataComponent => "component",
+        PortableApiReferenceKindV1::Variant => "variant",
+        PortableApiReferenceKindV1::Method => "method",
+        PortableApiReferenceKindV1::AssociatedType => "associatedType",
+        PortableApiReferenceKindV1::TypeParameter => "typeParameter",
+        PortableApiReferenceKindV1::Kind => "kind",
+        PortableApiReferenceKindV1::Foundation => "foundation",
+    }
+}
+
+/// The defining package of a reference target, when it names a declaration-owned entity.
+fn defining_project(target: &PortableApiTargetV1) -> Option<&phalcom_type_meta::identity::StableProjectRef> {
+    match target {
+        PortableApiTargetV1::Declaration(d) | PortableApiTargetV1::Metaclass(d) | PortableApiTargetV1::AssociatedType { owner: d, .. } => Some(&d.module.project),
+        _ => None,
+    }
+}
+
+/// One `referenceIndex` entry per distinct doc id, sorted by id (spec 04 §3). Every reference a
+/// signature token carries gets an entry: `local` when the bundle publishes the target,
+/// otherwise `external`, which keeps both names and the defining package but links nowhere.
+fn reference_index(section: &PresentationSectionV1, ids: &DocIds, resolvable: &BTreeSet<&str>, summaries: &BTreeMap<&str, &str>) -> Vec<Value> {
+    let mut entries: BTreeMap<String, Value> = BTreeMap::new();
+    for reference in &section.references {
+        let Some(id) = ids.of(&reference.target) else { continue };
+        let local = ids.is_published(&reference.target, resolvable);
+        let mut entry = Map::new();
+        entry.insert("id".into(), json!(id));
+        entry.insert("displayName".into(), json!(reference.display_name.as_ref()));
+        entry.insert("qualifiedName".into(), json!(reference.qualified_name.as_ref()));
+        entry.insert("kind".into(), json!(reference_kind_name(reference.kind)));
+        entry.insert("state".into(), json!(if local { "local" } else { "external" }));
+        if let Some(project) = defining_project(&reference.target) {
+            entry.insert("package".into(), json!(crate::doc_id::project_label(project)));
+        }
+        if local && let Some(summary) = summaries.get(id.as_str()).filter(|summary| !summary.is_empty()) {
+            entry.insert("summary".into(), json!(summary));
+        }
+        entries.entry(id).or_insert(Value::Object(entry));
+    }
+    entries.into_values().collect()
 }
 
 fn symbol_kind_name(symbol: &PortableApiSymbol) -> &'static str {
@@ -371,8 +428,13 @@ fn generate_bundle_from_api_surface(input: &SiteInput<'_>) -> Result<Bundle, Sit
         .filter(|s| s.kind != PortableApiSymbolKind::Module)
         .map(|s| s.id.as_ref())
         .collect();
+    let local_project = section.relationships.iter().find_map(|rel| match &rel.source {
+        PortableApiTargetV1::Declaration(declaration) => Some(declaration.module.project.clone()),
+        _ => None,
+    });
+    let ids = DocIds::new(local_project, &section.symbols);
     let spans = |signature_id: Option<&str>, fallback: &str| match signature_id.and_then(|id| signatures_by_id.get(id)) {
-        Some(sig) => format_api_elements(&sig.elements, &section.references, &resolvable),
+        Some(sig) => format_api_elements(&sig.elements, &section.references, &resolvable, &ids),
         None => identifier(fallback),
     };
 
@@ -399,13 +461,10 @@ fn generate_bundle_from_api_surface(input: &SiteInput<'_>) -> Result<Bundle, Sit
         all_rels.push(value);
     }
     // The inverse and derived maps come from one function over the raw edges (spec 04 §6).
-    let local_project = section.relationships.iter().find_map(|rel| match &rel.source {
-        PortableApiTargetV1::Declaration(declaration) => Some(declaration.module.project.clone()),
-        _ => None,
-    });
-    let derived = derive_indexes(&section.relationships, &DocIds::new(local_project, &section.symbols));
+    let derived = derive_indexes(&section.relationships, &ids);
     let sorted = |map: &BTreeMap<String, BTreeSet<String>>, id: &str| map.get(id).map(|set| set.iter().cloned().collect::<Vec<_>>()).unwrap_or_default();
 
+    let summaries: BTreeMap<&str, &str> = section.symbols.iter().filter_map(|s| s.summary.as_deref().map(|summary| (s.id.as_ref(), summary))).collect();
     let mut modules = Vec::new();
     let mut symbols: BTreeMap<String, Value> = BTreeMap::new();
 
@@ -485,6 +544,7 @@ fn generate_bundle_from_api_surface(input: &SiteInput<'_>) -> Result<Bundle, Sit
         "modules": modules,
         "symbols": symbols.into_values().collect::<Vec<_>>(),
         "relationships": all_rels,
+        "referenceIndex": reference_index(section, &ids, &resolvable, &summaries),
     });
     let page = crate::path::SitePath::new("api-docs.json", 200)?;
     let mut json = serde_json::to_string_pretty(&document).map_err(|error| SiteError::Render {

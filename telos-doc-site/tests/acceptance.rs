@@ -1574,3 +1574,110 @@ fn t6_pages_have_lang_unique_ids_no_empty_links_and_a_collapsible_sidebar() {
         }
     }
 }
+
+/// Section with a local `Counter` whose header references an absent `core.Object` and itself.
+fn reference_section() -> PresentationSectionV1 {
+    let counter = class_symbol("counter", "Counter");
+    let counter = PortableApiSymbol {
+        signature_id: Some("sig:counter.Counter".into()),
+        summary: Some("A counter.".into()),
+        ..counter
+    };
+    let references = vec![
+        PortableApiReferenceV1 {
+            target: target(&["core"], &["Object"]),
+            display_name: "Object".into(),
+            qualified_name: "core.Object".into(),
+            kind: PortableApiReferenceKindV1::Class,
+        },
+        PortableApiReferenceV1 {
+            target: target(&["counter"], &["Counter"]),
+            display_name: "Counter".into(),
+            qualified_name: "counter.Counter".into(),
+            kind: PortableApiReferenceKindV1::Class,
+        },
+    ];
+    let signature = PortableApiSignature {
+        id: "sig:counter.Counter".into(),
+        shape: PortableApiSignatureShapeV1::Declaration,
+        elements: vec![
+            token(PortableApiTokenRoleV1::Declaration, "Counter", Some(1)),
+            token(PortableApiTokenRoleV1::Space, " ", None),
+            token(PortableApiTokenRoleV1::Keyword, "is", None),
+            token(PortableApiTokenRoleV1::Space, " ", None),
+            token(PortableApiTokenRoleV1::NominalType, "Object", Some(0)),
+        ]
+        .into_boxed_slice(),
+    };
+    PresentationSectionV1::with_api_surface(
+        DocumentationRetentionV1::All,
+        Coverage {
+            documented_symbols: 1,
+            total_symbols: 1,
+        },
+        references,
+        vec![counter],
+        vec![signature],
+        vec![edge(
+            target(&["counter"], &["Counter"]),
+            target(&["core"], &["Object"]),
+            PortableApiRelationshipKind::Inherits,
+        )],
+        vec![],
+    )
+}
+
+#[test]
+fn reference_index_keeps_external_targets_with_both_names() {
+    let bundle = bundle_of_surface(&reference_section(), "counting");
+    let index = bundle["referenceIndex"].as_array().unwrap();
+    let ids: Vec<&str> = index.iter().map(|entry| entry["id"].as_str().unwrap()).collect();
+    assert_eq!(ids, ["core.Object", "counter.Counter"], "sorted by id (AT-DET-3)");
+
+    // AT-REF-3: the absent declaration is kept, non-navigating, with display and qualified names.
+    let object = &index[0];
+    assert_eq!(object["state"], "external");
+    assert_eq!(object["displayName"], "Object");
+    assert_eq!(object["qualifiedName"], "core.Object");
+    assert_eq!(object["kind"], "class");
+    assert!(object.get("summary").is_none(), "external entries carry no definition data");
+
+    let counter = &index[1];
+    assert_eq!(counter["state"], "local");
+    assert_eq!(counter["summary"], "A counter.");
+}
+
+#[test]
+fn every_signature_ref_resolves_in_the_reference_index() {
+    let bundle = bundle_of_surface(&reference_section(), "counting");
+    let known: BTreeSet<&str> = bundle["referenceIndex"].as_array().unwrap().iter().map(|entry| entry["id"].as_str().unwrap()).collect();
+    let counter = bundle["symbols"].as_array().unwrap().iter().find(|s| s["id"] == "counter.Counter").unwrap();
+    let tokens = counter["signature"].as_array().unwrap();
+    let refs: Vec<&str> = tokens.iter().filter_map(|token| token["ref"].as_str()).collect();
+    assert_eq!(refs, ["counter.Counter", "core.Object"]);
+    assert!(refs.iter().all(|id| known.contains(id)), "AT-REF-5");
+
+    // AT-REF-6: the header shows `Object`, never its qualified name; the unpublished target does not link.
+    let object = tokens.iter().find(|token| token["ref"] == "core.Object").unwrap();
+    assert_eq!(object["text"], "Object");
+    assert!(object.get("target").is_none());
+}
+
+#[test]
+fn bundle_from_the_same_section_is_byte_identical() {
+    let section = reference_section();
+    let input = || SiteInput {
+        package: PackageLabel {
+            name: "counting".into(),
+            version: "0.1.0".into(),
+        },
+        section: &section,
+        diagnostics: &[],
+        limits: SiteLimits::default(),
+    };
+    assert_eq!(
+        telos_doc_site::generate_bundle(&input()).unwrap().json,
+        telos_doc_site::generate_bundle(&input()).unwrap().json,
+        "AT-DET-1"
+    );
+}
