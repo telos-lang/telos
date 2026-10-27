@@ -525,6 +525,7 @@ mod incremental_regressions {
                 SectionKind::SemanticWorld,
                 SectionKind::QueryImage,
                 SectionKind::Metadata,
+                SectionKind::Presentation,
                 SectionKind::Executable,
             ] {
                 let warm_section = warm_view.require_section(kind).unwrap();
@@ -540,6 +541,14 @@ mod incremental_regressions {
                             ),
                             SectionKind::QueryImage => format!("{:#?}", phalcom_compiler_artifact::query::QueryImageV4::decode(bytes, &limits).unwrap()),
                             SectionKind::Metadata => format!("{:#?}", phalcom_compiler_artifact::metadata::MetadataSectionV1::decode(bytes, &limits).unwrap()),
+                            SectionKind::Presentation => {
+                                let mut budget = phalcom_type_meta::allocation::AllocationBudget::new(limits.max_total_allocation_bytes as usize);
+                                format!(
+                                    "{:#?}",
+                                    phalcom_compiler_artifact::presentation::PresentationSectionV1::decode_with_allocation_budget(bytes, &limits, &mut budget)
+                                        .unwrap()
+                                )
+                            }
                             SectionKind::Executable => {
                                 let mut budget = phalcom_type_meta::allocation::AllocationBudget::new(limits.max_total_allocation_bytes as usize);
                                 format!(
@@ -558,6 +567,42 @@ mod incremental_regressions {
                         std::fs::write(directory.join(format!("{name}.txt")), details).unwrap();
                     }
                     eprintln!("{kind:?} comparison details: {}", directory.display());
+                }
+                if warm_section != cold_section && disposition == Disposition::Incremental {
+                    let repeated_cold = build_full_universe_telosc(crate::modules::canonical_universe_program().expect("repeat cold Universe"), &limits)
+                        .expect("repeat cold artifact");
+                    let repeated_view = TeloscContainerView::parse(&repeated_cold.bytes, &limits).unwrap();
+                    let cold_builds_agree = repeated_cold.bytes == cold.bytes;
+                    eprintln!(
+                        "S4 mismatch classification: {}\nwhole artifact digest/length: warm={}/{} cold-A={}/{} cold-B={}/{}\nfirst differing warm/cold-A section byte: {:?}",
+                        if cold_builds_agree {
+                            "cold A and cold B agree; incremental product differs"
+                        } else {
+                            "cold A and cold B differ; publication or serialization is nondeterministic"
+                        },
+                        ArtifactDigest::digest(&warmed.bytes),
+                        warmed.bytes.len(),
+                        ArtifactDigest::digest(&cold.bytes),
+                        cold.bytes.len(),
+                        ArtifactDigest::digest(&repeated_cold.bytes),
+                        repeated_cold.bytes.len(),
+                        warm_section.iter().zip(cold_section).position(|(warm, cold)| warm != cold)
+                    );
+                    for compared_kind in [
+                        SectionKind::ModuleWorld,
+                        SectionKind::SemanticWorld,
+                        SectionKind::QueryImage,
+                        SectionKind::Metadata,
+                        SectionKind::Presentation,
+                        SectionKind::Executable,
+                    ] {
+                        eprintln!(
+                            "S4 section {compared_kind:?}: warm={} cold-A={} cold-B={}",
+                            ArtifactDigest::digest(warm_view.require_section(compared_kind).unwrap()),
+                            ArtifactDigest::digest(cold_view.require_section(compared_kind).unwrap()),
+                            ArtifactDigest::digest(repeated_view.require_section(compared_kind).unwrap()),
+                        );
+                    }
                 }
                 assert_eq!(
                     ArtifactDigest::digest(warm_view.require_section(kind).unwrap()),

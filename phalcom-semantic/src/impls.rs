@@ -6134,6 +6134,20 @@ fn abi_erased_native_anchor_error(
     signature: &CallableSemanticSignature,
     record: &phalcom_native_surface::NativeSurfaceRecord,
 ) -> Option<String> {
+    if matches!(applicability, InherentImplApplicability::Conditional(_)) {
+        return Some("source anchor does not match the unique required owner/side/selector ABI boundary".into());
+    }
+    abi_erased_native_source_anchor_error(store, owner, side, visibility, signature, record)
+}
+
+pub(crate) fn abi_erased_native_source_anchor_error(
+    store: &TypeStore,
+    owner: &DeclarationId,
+    side: DispatchSide,
+    visibility: MemberVisibility,
+    signature: &CallableSemanticSignature,
+    record: &phalcom_native_surface::NativeSurfaceRecord,
+) -> Option<String> {
     let callable = record.callable();
     let object_type = |ty: &phalcom_native_meta::TypeExprSpec| matches!(ty, phalcom_native_meta::TypeExprSpec::Universe(UniverseKey::Object));
     let object_slots = callable.params.rest.is_none()
@@ -6148,8 +6162,6 @@ fn abi_erased_native_anchor_error(
         phalcom_native_meta::NativeDispatch::Instance => DispatchSide::Instance,
         phalcom_native_meta::NativeDispatch::Class => DispatchSide::Class,
     };
-    let conditional = matches!(applicability, InherentImplApplicability::Conditional(_));
-
     if record.surface.signature_mode != phalcom_native_meta::NativeSignatureMode::AbiErased
         || record.abi != phalcom_native_meta::PrimitiveAbi::Shape
         || record.anchor() != phalcom_native_meta::NativeAnchorPolicy::Required
@@ -6168,7 +6180,6 @@ fn abi_erased_native_anchor_error(
         || callable.params.rest.is_some()
         || !callable.type_params.is_empty()
         || !callable.constraints.is_empty()
-        || conditional
         || visibility != record.visibility()
     {
         return Some("source anchor does not match the unique required owner/side/selector ABI boundary".into());

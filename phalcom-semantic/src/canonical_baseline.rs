@@ -428,12 +428,55 @@ impl CanonicalUniverseSemanticBaseline {
                         }
                     }
                 }
-                for signature in source_signatures.into_values() {
+                for mut signature in source_signatures.into_values() {
                     if signature.implementation == phalcom_common::modifier::ImplementationKind::Native {
                         let range = signature.source.as_ref().map(|source| source.range).unwrap_or(class_def.range);
                         let native = base_callable_signatures.get(&signature.callable);
                         let mismatch = match native {
-                            None => Some("canonical native signature is missing".to_string()),
+                            None => {
+                                let abi_erased = phalcom_native_surface::NATIVE_SURFACES
+                                    .iter()
+                                    .filter(|record| {
+                                        record.surface.signature_mode == phalcom_native_meta::NativeSignatureMode::AbiErased
+                                            && crate::core_surface::universe_declaration(record.owner()) == signature.owner
+                                            && record.selector() == signature.selector.encode()
+                                            && match record.side() {
+                                                phalcom_native_meta::NativeDispatch::Instance => signature.side == DispatchSide::Instance,
+                                                phalcom_native_meta::NativeDispatch::Class => signature.side == DispatchSide::Class,
+                                            }
+                                    })
+                                    .collect::<Vec<_>>();
+                                match abi_erased.as_slice() {
+                                    [record] => {
+                                        let visibility = source_surface
+                                            .surface(signature.side)
+                                            .callable_visibility
+                                            .get(&signature.selector)
+                                            .copied()
+                                            .unwrap_or(crate::surface::MemberVisibility::Public);
+                                        match crate::impls::abi_erased_native_source_anchor_error(
+                                            &store,
+                                            &signature.owner,
+                                            signature.side,
+                                            visibility,
+                                            &signature,
+                                            record,
+                                        ) {
+                                            Some(reason) => Some(reason),
+                                            None => {
+                                                signature.native_id = Some(record.id());
+                                                signature.effects = record.effects();
+                                                signature.raises = record.raises();
+                                                signature.flow = record.flow();
+                                                signature.lifecycle = record.lifecycle();
+                                                None
+                                            }
+                                        }
+                                    }
+                                    [] => Some("canonical native signature is missing".to_string()),
+                                    _ => Some("ABI-erased source anchor is ambiguous".to_string()),
+                                }
+                            }
                             Some(native) if native.implementation != phalcom_common::modifier::ImplementationKind::Native => {
                                 Some("canonical implementation category is not native".to_string())
                             }

@@ -1000,7 +1000,10 @@ Canonical exact selector text:
 - preserves the base;
 - preserves the structural slot sequence;
 - preserves label order;
-- omits explanatory whitespace.
+- omits explanatory whitespace around structural slots, such as the space in
+  `move(_, to)`;
+- preserves every character in the base, including whitespace. For example,
+  the internal initializer base `init new` remains distinct from `new`.
 
 Under `SEL-STRUCTURAL-IDENTITY`, two selectors with different canonical structural components must not canonicalize to the same exact selector text.
 

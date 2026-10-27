@@ -1,1 +1,2 @@
-Expected ")"
+syntax.unrecognized_eof
+expected: ")"

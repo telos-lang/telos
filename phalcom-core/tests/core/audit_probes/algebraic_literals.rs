@@ -189,7 +189,9 @@ class ImaginaryFactory {
         use phalcom_core::modules::semantic_lowering::ForIterationRequirementSpec;
         use phalcom_core::typing::RuntimeConformanceSlotRecipe;
         use phalcom_semantic::checker::analysis::RealizationCapabilitySelection;
-        use phalcom_semantic::generic_evidence::{GenericConformanceEvidence, GenericEvidenceEnvironment, GenericEvidenceSlotKey};
+        use phalcom_semantic::generic_evidence::{
+            GenericConformanceEvidence, GenericConformanceKey, GenericEvidenceEnvironment, GenericEvidenceSlotKey, substitute_generic_constraint,
+        };
 
         let temp = TempDir::new().expect("temporary package");
         fs::write(temp.path().join("package.ph"), "expose .main\n").expect("manifest");
@@ -224,6 +226,45 @@ class ImaginaryFactory {
         let caller_layout =
             GenericEvidenceEnvironment::try_from_constraints(&caller_signature.constraints, caller_signature.owner.clone(), &analyzed.semantic.trait_surfaces)
                 .unwrap();
+
+        // Diagnose proof formation before compiler lowering consumes it. The
+        // selected conditional impl must bind its T to the caller's T, and
+        // each substituted prerequisite must resolve to caller-owned evidence.
+        let impl_parameter = signature.parameters[0];
+        let caller_parameter = caller_signature.parameters[0];
+        let caller_parameter_type = analyzed.semantic.store.find_parameter_form(caller_parameter).expect("caller T type");
+        assert_eq!(
+            evidence.impl_bindings.get(impl_parameter),
+            Some(caller_parameter_type),
+            "conditional impl T must bind to caller T; bindings={:?}",
+            evidence.impl_bindings.bindings()
+        );
+        for constraint in caller_signature.constraints.iter() {
+            if let phalcom_semantic::types::parameter::GenericConstraint::Conforms { subject, trait_ref } = constraint {
+                let key = GenericConformanceKey::new(subject.clone(), trait_ref.clone());
+                assert!(
+                    caller_layout.layout().slots.iter().any(|(slot_key, _)| slot_key.conformance == key),
+                    "caller constraint must own a runtime evidence slot: {key:?}"
+                );
+            }
+        }
+        let mut type_store = (*analyzed.semantic.store).clone();
+        assert_eq!(evidence.nested.len(), signature.constraints.len());
+        for (constraint, nested) in signature.constraints.iter().zip(evidence.nested.iter()) {
+            let projected = substitute_generic_constraint(constraint, &evidence.impl_bindings, &mut type_store);
+            let phalcom_semantic::types::parameter::GenericConstraint::Conforms { subject, trait_ref } = projected else {
+                panic!("impl prerequisite must be conformance: {constraint:?}")
+            };
+            let phalcom_semantic::generic_evidence::NestedGenericEvidence::Conformance(GenericConformanceEvidence::Assumed(assumed)) = nested else {
+                panic!("substituted caller prerequisite must be assumed: constraint={constraint:?}, nested={nested:?}")
+            };
+            assert_eq!(
+                assumed.key,
+                GenericConformanceKey::new(subject, trait_ref),
+                "nested assumption must match the substituted impl prerequisite"
+            );
+        }
+
         let program = ProgramCompiler::compile_analyzed(&analyzed).expect("generic realization projects");
         let realization = program.modules[&program.entry]
             .lowering

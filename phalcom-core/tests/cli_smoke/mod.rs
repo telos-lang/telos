@@ -37,10 +37,11 @@ fn successful_file_run_preserves_stdout_and_status() {
 #[test]
 fn syntax_failure_preserves_compile_status_and_diagnostic() {
     let path = fixture("syntax-errors/syntax_missing_paren.ph");
-    let expected = std::fs::read_to_string(path.with_extension("expected")).expect("syntax expected sidecar");
     let output = run(&path);
     assert_eq!(output.status.code(), Some(65));
-    assert!(String::from_utf8_lossy(&output.stderr).contains(expected.trim()));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("syntax.unrecognized_eof"), "stderr:\n{stderr}");
+    assert!(stderr.contains(r#"expected: ")"#), "stderr:\n{stderr}");
 }
 
 #[test]

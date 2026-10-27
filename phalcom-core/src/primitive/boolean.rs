@@ -79,6 +79,7 @@ fn expect_bool(value: &Value) -> PhResult<bool> {
     params = [Object],
     returns = Object,
     types = "(Object) -> Object",
+    signature = abi_erased,
     intrinsic = BoolAnd,
     abi = shape
 )]
@@ -113,6 +114,7 @@ pub fn bool_and(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value
     params = [Object],
     returns = Object,
     types = "(Object) -> Object",
+    signature = abi_erased,
     intrinsic = BoolOr,
     abi = shape
 )]

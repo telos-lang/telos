@@ -1,6 +1,6 @@
 use phalcom_compiler_artifact::container::TeloscContainerView;
 use phalcom_compiler_artifact::limits::ValidationLimits;
-use phalcom_compiler_artifact::module_world::ModuleWorldV2;
+use phalcom_compiler_artifact::module_world_v5::ModuleWorldV5;
 use phalcom_compiler_artifact::query::QueryImageV4;
 use phalcom_compiler_artifact::section::SectionKind;
 use phalcom_compiler_artifact::semantic::world::SemanticWorldV4;
@@ -81,7 +81,7 @@ fn full_universe_telosc_load_allocation_equality_and_n_minus_one() {
     let module_bytes = container.require_section(SectionKind::ModuleWorld).expect("artifact must contain MODULE_WORLD");
     let mut decode_module_budget = AllocationBudget::new(usize::MAX);
     let module_dto =
-        ModuleWorldV2::decode_with_allocation_budget(module_bytes, &limits, &mut decode_module_budget).expect("decode canonical Universe module world");
+        ModuleWorldV5::decode_any_with_allocation_budget(module_bytes, &limits, &mut decode_module_budget).expect("decode canonical Universe module world");
     let mut module_transaction = AllocationBudget::new(usize::MAX);
     REQUESTED_BYTES.store(0, Ordering::Relaxed);
     MEASURING.store(true, Ordering::Relaxed);
@@ -337,6 +337,48 @@ fn full_universe_telosc_load_allocation_equality_and_n_minus_one() {
     MEASURING.store(false, Ordering::Relaxed);
     let observed = REQUESTED_BYTES.load(Ordering::Relaxed);
     let load_stages = loader_allocation_diagnostic_stages();
+    eprintln!("FULL LOAD ALLOCATION STAGES: stage | observed | ledger | signed delta");
+    for pair in load_stages.windows(2) {
+        let ledger_delta = pair[1].ledger_bytes - pair[0].ledger_bytes;
+        let observed_delta = pair[1].observed_bytes - pair[0].observed_bytes;
+        let signed_delta = observed_delta as isize - ledger_delta as isize;
+        eprintln!(
+            "{} -> {} | {} | {} | {signed_delta:+}",
+            pair[0].name, pair[1].name, observed_delta, ledger_delta
+        );
+    }
+    let query_census = phalcom_semantic::artifact::query::take_query_reconstruction_census();
+    eprintln!("QUERY RECONSTRUCTION CENSUS: stage | observed | ledger | signed delta");
+    for (name, row) in [
+        ("Q0 closure/root validation", query_census.closure_and_roots),
+        ("Q1 owner decode + QueryKey reconstruction", query_census.owner_key_resolution),
+        ("Q2 product + fingerprint reconstruction", query_census.product_reconstruction),
+        ("Q3 dependency/entry/fingerprint assembly", query_census.entry_assembly),
+        ("Q4 loaded query-image validation", query_census.loaded_validation),
+        ("Q5 query image Arc publication", query_census.query_image_publication),
+    ] {
+        eprintln!(
+            "{name} | {} | {} | {:+}",
+            row.observed_bytes,
+            row.ledger_bytes,
+            row.observed_bytes as isize - row.ledger_bytes as isize
+        );
+    }
+    for row in &query_census.product_by_kind {
+        eprintln!(
+            "product {:?} | {} | {} | {:+}",
+            row.kind,
+            row.observed_bytes,
+            row.ledger_bytes,
+            row.observed_bytes as isize - row.ledger_bytes as isize,
+        );
+    }
+    eprintln!(
+        "product buffer | {} | {} | {:+}",
+        query_census.product_buffer_observed,
+        query_census.product_buffer_ledger,
+        query_census.product_buffer_observed as isize - query_census.product_buffer_ledger as isize,
+    );
     for pair in load_stages.windows(2) {
         let ledger_delta = pair[1].ledger_bytes - pair[0].ledger_bytes;
         let observed_delta = pair[1].observed_bytes - pair[0].observed_bytes;
@@ -346,7 +388,6 @@ fn full_universe_telosc_load_allocation_equality_and_n_minus_one() {
             pair[0].name, pair[1].name,
         );
     }
-    let query_census = phalcom_semantic::artifact::query::take_query_reconstruction_census();
     for (name, row) in [
         ("Q0 closure/root validation", query_census.closure_and_roots),
         ("Q1 owner decode + QueryKey reconstruction", query_census.owner_key_resolution),
@@ -520,7 +561,7 @@ fn full_universe_telosc_load_allocation_equality_and_n_minus_one() {
     let preceding_module_bytes = preceding_container
         .require_section(SectionKind::ModuleWorld)
         .expect("preceding module section must exist");
-    let preceding_module_dto = ModuleWorldV2::decode_with_allocation_budget(preceding_module_bytes, &limits, &mut preceding_stage_budget)
+    let preceding_module_dto = ModuleWorldV5::decode_any_with_allocation_budget(preceding_module_bytes, &limits, &mut preceding_stage_budget)
         .expect("preceding module DTO stage must decode");
     phalcom_modules::compiler_artifact::load_module_world_with_allocation_budget(&preceding_module_dto, &limits, &mut preceding_stage_budget)
         .expect("preceding module materialization stage must succeed");

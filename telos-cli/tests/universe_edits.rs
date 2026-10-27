@@ -12,6 +12,10 @@
 //! default), because the edited tree is injected through
 //! `PHALCOM_UNIVERSE_LIVE_ROOT`.
 
+use phalcom_compiler_artifact::container::TeloscContainerView;
+use phalcom_compiler_artifact::digest::ArtifactDigest;
+use phalcom_compiler_artifact::limits::ValidationLimits;
+use phalcom_compiler_artifact::section::SectionKind;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -31,6 +35,7 @@ const FIXTURE_MODULE: &str =
 /// The result of one `telos universe build` invocation.
 struct Built {
     bytes: Vec<u8>,
+    digest: ArtifactDigest,
     /// Lines `telos --explain` wrote to stderr.
     explain: String,
 }
@@ -99,10 +104,9 @@ fn build(root: &Path, work: &Path, label: &str, fresh: bool) -> Built {
     let explain = String::from_utf8_lossy(&result.stderr).into_owned();
     assert!(result.status.success(), "{label} build failed:\n{explain}");
     eprintln!("[{label}] {:?}\n{explain}", started.elapsed());
-    Built {
-        bytes: std::fs::read(&output).expect("read artifact"),
-        explain,
-    }
+    let bytes = std::fs::read(&output).expect("read artifact");
+    let digest = ArtifactDigest::digest(&bytes);
+    Built { bytes, digest, explain }
 }
 
 fn edit(root: &Path, file: &str, change: impl FnOnce(String) -> String) {
@@ -116,14 +120,59 @@ fn replace_once(text: String, from: &str, to: &str) -> String {
     text.replacen(from, to, 1)
 }
 
+fn first_difference(left: &[u8], right: &[u8]) -> String {
+    match left.iter().zip(right).position(|(left, right)| left != right) {
+        Some(index) => format!("byte {}: {:02x} != {:02x}", index, left[index], right[index]),
+        None if left.len() != right.len() => format!("length boundary at byte {} ({} != {})", left.len().min(right.len()), left.len(), right.len()),
+        None => "none".into(),
+    }
+}
+
+fn artifact_diagnostics(label: &str, built: &Built) -> String {
+    let limits = ValidationLimits::default();
+    let view = TeloscContainerView::parse(&built.bytes, &limits).unwrap_or_else(|error| panic!("{label} artifact no longer parses: {error}"));
+    let mut report = format!(
+        "{label}: digest={} length={}\nexplain:\n{}\nsections: name | length | digest\n",
+        built.digest,
+        built.bytes.len(),
+        built.explain
+    );
+    for kind in [
+        SectionKind::ModuleWorld,
+        SectionKind::SemanticWorld,
+        SectionKind::QueryImage,
+        SectionKind::Metadata,
+        SectionKind::Presentation,
+        SectionKind::Executable,
+    ] {
+        match view.require_section(kind) {
+            Ok(bytes) => report.push_str(&format!("{kind:?} | {} | {}\n", bytes.len(), ArtifactDigest::digest(bytes))),
+            Err(error) => report.push_str(&format!("{kind:?} | missing: {error}\n")),
+        }
+    }
+    report
+}
+
 /// Builds `root` incrementally and cold, requiring identical bytes.
 fn step(root: &Path, work: &Path, label: &str) -> Built {
     let warm = build(root, work, "incremental", false);
     let cold = build(root, work, &format!("cold-{label}"), true);
-    assert!(
-        warm.bytes == cold.bytes,
-        "{label}: incremental artifact differs from a cold build of the same tree"
-    );
+    if warm.bytes != cold.bytes {
+        let cold_repeat_label = format!("cold-{label}-repeat");
+        let cold_repeat = build(root, work, &cold_repeat_label, true);
+        let classification = if cold.bytes == cold_repeat.bytes {
+            "cold builds agree; warm artifact differs, indicating an incremental product mismatch"
+        } else {
+            "cold builds differ, indicating nondeterministic publication or serialization"
+        };
+        panic!(
+            "{label}: {classification}\nfirst differing warm/cold byte: {}\n\n{}\n{}\n{}",
+            first_difference(&warm.bytes, &cold.bytes),
+            artifact_diagnostics("warm", &warm),
+            artifact_diagnostics("cold A", &cold),
+            artifact_diagnostics("cold B", &cold_repeat),
+        );
+    }
     warm
 }
 

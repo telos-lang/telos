@@ -369,12 +369,12 @@ mod tests {
     }
 
     #[test]
-    fn method_selector_round_trip_including_init_prefix() {
+    fn method_selector_round_trip_preserves_internal_init_name() {
         let (name, labels, kind) = decode_selector("init new(_,foo)");
-        assert_eq!(name, "new");
+        assert_eq!(name, "init new");
         assert_eq!(labels, vec![None, Some("foo".to_string())]);
         assert_eq!(kind, SignatureKind::Method(2));
-        assert_eq!(encode_selector(&name, &labels, kind), "new(_,foo)");
+        assert_eq!(encode_selector(&name, &labels, kind), "init new(_,foo)");
     }
 
     #[test]

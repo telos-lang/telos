@@ -541,11 +541,10 @@ impl SelectorPattern {
         let head = &text[..open];
         let inner = &text[open + 1..text.len() - 1];
 
-        let name = head.strip_prefix("init ").unwrap_or(head);
-        validate_named_base(name)?;
+        validate_named_base(head)?;
         let (prefix, suffix) = parse_pattern_slots_strict(inner)?;
         Self::new(
-            SelectorBase::Named(name.to_string()),
+            SelectorBase::Named(head.to_string()),
             SelectorKindPattern::Exact(SelectorKind::Method),
             prefix.into_boxed_slice(),
             suffix.into_boxed_slice(),
@@ -736,12 +735,11 @@ fn decode_runtime_form(text: &str) -> Option<Selector> {
             });
         }
     }
-    let name = head.strip_prefix("init ").unwrap_or(head);
-    if name.is_empty() {
+    if head.is_empty() {
         return None;
     }
     Some(Selector {
-        base: SelectorBase::Named(name.to_string()),
+        base: SelectorBase::Named(head.to_string()),
         kind: SelectorKind::Method,
         slots: parse_slots_runtime(inner),
     })
@@ -847,6 +845,24 @@ mod tests {
             assert!(!is_exact_selector_syntax(text));
             assert_eq!(pat.encode(), text);
         }
+    }
+
+    #[test]
+    fn internal_init_name_is_preserved_across_selector_lanes() {
+        let exact = Selector::try_decode_exact("init new(_)").unwrap();
+        assert_eq!(exact.base, SelectorBase::Named("init new".to_string()));
+        assert_eq!(exact.encode(), "init new(_)");
+
+        // Positional-after-label notation is rejected by the strict exact
+        // lane, so total runtime decoding must preserve the same base too.
+        assert!(Selector::try_decode_exact("init new(foo,_)").is_err());
+        let runtime = Selector::decode("init new(foo,_)");
+        assert_eq!(runtime.base, SelectorBase::Named("init new".to_string()));
+        assert_eq!(runtime.encode(), "init new(foo,_)");
+
+        let pattern = SelectorPattern::try_decode_pattern("init new(...)").unwrap();
+        assert_eq!(pattern.base, SelectorBase::Named("init new".to_string()));
+        assert_eq!(pattern.encode(), "init new(...)");
     }
 
     #[test]

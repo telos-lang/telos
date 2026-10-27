@@ -5785,7 +5785,7 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             visibility: NativeVisibility::Public,
             stability: NativeStability::Unspecified,
             anchor: NativeAnchorPolicy::Required,
-            signature_mode: NativeSignatureMode::Exact,
+            signature_mode: NativeSignatureMode::AbiErased,
             params: &::phalcom_native_meta::ParameterTupleSpec {
                 positional: &[::phalcom_native_meta::TypeExprSpec::Universe(::phalcom_native_meta::UniverseKey::Object)],
                 labeled: &[],
@@ -6079,7 +6079,7 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             visibility: NativeVisibility::Public,
             stability: NativeStability::Unspecified,
             anchor: NativeAnchorPolicy::Required,
-            signature_mode: NativeSignatureMode::Exact,
+            signature_mode: NativeSignatureMode::AbiErased,
             params: &::phalcom_native_meta::ParameterTupleSpec {
                 positional: &[::phalcom_native_meta::TypeExprSpec::Universe(::phalcom_native_meta::UniverseKey::Object)],
                 labeled: &[],
