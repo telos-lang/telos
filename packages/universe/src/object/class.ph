@@ -20,3 +20,5 @@ native primitive class Class is Behavior {
   /// @returns A freshly allocated instance of this class.
   new() { allocate() }
 }
+
+export Class

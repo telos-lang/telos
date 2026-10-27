@@ -141,3 +141,5 @@ native primitive class Object {
     (order === Ordering::Greater) or (order === Ordering::Equal)
   }
 }
+
+export Object
