@@ -274,6 +274,7 @@ fn test_matrix_5_invariants_hold_across_boundaries() {
         ExpressionAnalysis {
             id: eid,
             range: RANGE,
+            interpolation_site: None,
             knowledge: TypeKnowledge::Dynamic(DynamicReason::ExplicitEscape),
             callable: None,
             call_specialization: None,

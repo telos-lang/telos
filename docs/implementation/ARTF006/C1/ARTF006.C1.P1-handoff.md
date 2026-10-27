@@ -24,8 +24,9 @@ The plan is `COMPLETE` / `IMPLEMENTED` / `FOCUSED_TESTED`. Focused behavior,
 real-Universe, workspace format/build, and strict workspace Clippy gates
 passed. Archon diagnostics and vertical tests passed after correcting a stale
 UUID diagnostic expectation and serializing docsite integration builds. The
-workspace suite remains blocked by an unrelated AST parser failure; release
-certification is unrun. See the verification ledger in
+AST full-range interpolation failure has since been resolved. The broader
+workspace suite remains incomplete and baseline-blocked by other confirmed
+failures; release certification is unrun. See the verification ledger in
 [CHECKPOINT.md](CHECKPOINT.md).
 
 ## Stable interface and invariants
@@ -47,6 +48,9 @@ certification is unrun. See the verification ledger in
   `InstanceOf` Metaclass relationships.
 - The large graph worker threshold is 6,048 nodes from local measurements.
   The Universe bundle baseline is 24,062,532 bytes.
+- Interpolation-generated `toString` getters retain the full outer-string
+  range required by TDR-0073. Parser-local `InterpolationSiteId` disambiguates
+  backend attachment; `ExpressionId` remains semantic identity.
 
 ## Must-read files
 
@@ -65,12 +69,13 @@ certification is unrun. See the verification ledger in
 
 ## Verification limits
 
-Workspace format, all-target build, and strict all-target Clippy pass. The
-workspace test run stops at an unrelated AST parser failure; release
-certification remains unrun.
+Workspace format, all-target build, strict all-target Clippy, the full
+`phalcom-ast` package, and the focused interpolation recipe regression pass.
+The broader workspace test run is incomplete; clean-predecessor checks confirm
+unrelated baseline failures. Release certification remains unrun.
 
 ## Next action
 
 The local fast-forward, remote push, and feature-ref cleanup are complete. The
-AST parser test failure is the next candidate for stabilization; no successor
-plan is defined.
+AST range failure is resolved. The next work should select a clean-baseline
+cluster from [CHECKPOINT.md](CHECKPOINT.md); no successor plan is defined.

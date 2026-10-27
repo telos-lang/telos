@@ -29,6 +29,7 @@ Program {
                             end: 3,
                         },
                     ),
+                    interpolation_site: None,
                     range: CopyRange {
                         start: 0,
                         end: 3,

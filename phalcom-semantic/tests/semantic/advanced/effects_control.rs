@@ -117,6 +117,7 @@ fn test_dynamic_dispatch_produces_opaque_effects() {
     let expr = ExpressionAnalysis {
         id: eid,
         range: RANGE,
+        interpolation_site: None,
         knowledge: TypeKnowledge::Dynamic(DynamicReason::DynamicRestPack),
         callable: None,
         call_specialization: None,
@@ -149,6 +150,7 @@ fn test_reflective_perform_produces_opaque_effects() {
     let expr = ExpressionAnalysis {
         id: eid,
         range: RANGE,
+        interpolation_site: None,
         knowledge: TypeKnowledge::Dynamic(DynamicReason::RuntimeReflection),
         callable: None,
         call_specialization: None,

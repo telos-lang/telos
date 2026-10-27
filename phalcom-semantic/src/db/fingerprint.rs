@@ -2343,6 +2343,10 @@ fn hash_expression_analysis(
         // The key already carries the id; source ranges are incidental.
         id: _,
         range: _,
+        // Parser-local interpolation IDs are attachment metadata and are
+        // reconstructed from the current AST; they do not change semantic
+        // products or cross artifact boundaries.
+        interpolation_site: _,
         knowledge,
         callable,
         call_specialization,

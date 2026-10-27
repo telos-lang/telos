@@ -4,7 +4,9 @@ use phalcom_common::selector::{SelectorKind, SelectorSlot};
 use phalcom_core::bytecode::Bytecode;
 use phalcom_core::error::PhError;
 use phalcom_core::modules::compile::{CompiledProgram, EntrySelection, ProgramCompiler};
-use phalcom_core::modules::semantic_lowering::{AssociatedLoweringSpec, FamilyApplicationLoweringSpec, LoweringSiteKind, RuntimeTypeFormValueSpec};
+use phalcom_core::modules::semantic_lowering::{
+    AssociatedLoweringSpec, CallEnvironmentSite, FamilyApplicationLoweringSpec, LoweringSiteKind, RuntimeTypeFormValueSpec,
+};
 use phalcom_core::typing::RuntimeTypeRecipe;
 use phalcom_core::typing::handle::{MetadataPoolId, RuntimeTypeRef};
 use phalcom_core::vm::VM;
@@ -168,6 +170,60 @@ class Probe<T> {
         "generic Probe<T>.check must forward Probe.T as a template, got {:?}",
         recipes[0]
     );
+}
+
+#[test]
+fn interpolated_generic_getters_keep_distinct_recipes_at_the_shared_outer_range() {
+    let source = r#"
+class Box<T> {
+  _value: T
+  @constructor
+  new(_ value: T) { _value = value }
+  toString { "box" }
+}
+
+let integer = Box<Int>.new(1)
+let string = Box<String>.new("value")
+let rendered = "\(integer) \(string)"
+"#;
+    let (vm, program, closure) = compile_inline(source).expect("interpolation source should compile");
+    let recipes: Vec<_> = program.modules[&program.entry]
+        .lowering
+        .call_environment_recipes
+        .iter()
+        .filter(|(_, recipe)| recipe.callable.selector.as_ref() == "toString")
+        .collect();
+
+    assert_eq!(recipes.len(), 2, "both interpolation holes need a toString recipe");
+    let [first, second] = recipes.as_slice() else {
+        unreachable!();
+    };
+    let (first_site, first_recipe) = first;
+    let (second_site, second_recipe) = second;
+    assert!(matches!(first_site, CallEnvironmentSite::Interpolation(_)));
+    assert!(matches!(second_site, CallEnvironmentSite::Interpolation(_)));
+    assert_ne!(first_site, second_site, "sibling getters share a range but keep distinct syntax sites");
+    assert_ne!(first_recipe.bindings.as_ref(), second_recipe.bindings.as_ref());
+    assert!(first_recipe.bindings.iter().all(|(_, binding)| matches!(binding, RuntimeTypeRecipe::Closed(_))));
+    assert!(
+        second_recipe
+            .bindings
+            .iter()
+            .all(|(_, binding)| matches!(binding, RuntimeTypeRecipe::Closed(_)))
+    );
+
+    let chunk = &vm.heap.closure(closure).callable.chunk;
+    let emitted_recipes: Vec<_> = chunk
+        .code
+        .iter()
+        .filter_map(|op| match op {
+            Bytecode::InvokeSpecialized(0, _, recipe) => Some(chunk.executable_semantics.call_environment_recipe(*recipe)),
+            _ => None,
+        })
+        .filter(|recipe| recipe.callable.selector.as_ref() == "toString")
+        .collect();
+    assert_eq!(emitted_recipes.len(), 2, "each interpolation getter must use its own emitted recipe");
+    assert_ne!(emitted_recipes[0].bindings.as_ref(), emitted_recipes[1].bindings.as_ref());
 }
 
 #[test]

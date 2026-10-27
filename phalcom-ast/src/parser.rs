@@ -313,6 +313,10 @@ struct Parser<'source> {
     source: &'source str,
     /// Byte offset folded into every span (see [`parse_source`]).
     offset: usize,
+    /// Next parser-local identity for a synthetic interpolated-string getter.
+    /// Nested interpolation parsers inherit and return this counter so IDs are
+    /// unique across the complete parsed program without depending on ranges.
+    next_interpolation_site_id: u64,
     /// The scanned tokens, terminated by an [`Token::Eof`] sentinel.
     tokens: Vec<Lexeme>,
     /// Index of the current lookahead token in [`Parser::tokens`].
@@ -402,6 +406,7 @@ impl<'source> Parser<'source> {
         Self {
             source,
             offset,
+            next_interpolation_site_id: 0,
             tokens,
             pos: 0,
             prev_end: offset,
@@ -7292,7 +7297,7 @@ impl<'source> Parser<'source> {
     ///
     /// Returns a [`SyntaxError`] if any interpolated expression fails to parse,
     /// or if an interpolation body is empty (no expression).
-    fn desugar_string_interp(&self, segments: Vec<StringSegment>, outer_range: SourceRange) -> ParserResult<Expr> {
+    fn desugar_string_interp(&mut self, segments: Vec<StringSegment>, outer_range: SourceRange) -> ParserResult<Expr> {
         let starts_with_expr = matches!(segments.first(), Some(StringSegment::Expr { .. }));
 
         let mut acc = if starts_with_expr {
@@ -7308,17 +7313,24 @@ impl<'source> Parser<'source> {
             let part = match segment {
                 StringSegment::Literal(value) => Expr::String { value, range: outer_range },
                 StringSegment::Expr { source, range } => {
-                    // Each synthesized `toString` send gets its own hole's
-                    // span, `\(` through `)`: semantic facts are keyed by
-                    // range, so it must differ both from sibling holes and
-                    // from the hole's own expression (`\(map[key])`).
-                    let hole_range = SourceRange::from((self.offset + range.start.saturating_sub(2))..(self.offset + range.end + 1));
+                    // The getter reports the whole string range, as required
+                    // by TDR-0073. A parser-local site identity keeps semantic
+                    // call facts distinct for sibling holes that share that
+                    // range.
+                    self.next_interpolation_site_id = self
+                        .next_interpolation_site_id
+                        .checked_add(1)
+                        .expect("interpolated-string syntax site identity overflow");
+                    let interpolation_site = InterpolationSiteId(
+                        std::num::NonZeroU64::new(self.next_interpolation_site_id).expect("interpolated-string syntax site identity is nonzero"),
+                    );
                     let inner = self.parse_interp_expr(&source, range)?;
                     Expr::GetProperty(Box::new(GetPropertyExpr {
                         object: inner,
                         property: "toString".to_string(),
                         property_range: None,
-                        range: hole_range,
+                        interpolation_site: Some(interpolation_site),
+                        range: outer_range,
                     }))
                 }
             };
@@ -7344,11 +7356,12 @@ impl<'source> Parser<'source> {
     /// Re-parses a single interpolated-expression source slice into an [`Expr`].
     ///
     /// Requires exactly one expression followed by optional trivia/newlines and EOF.
-    fn parse_interp_expr(&self, source: &str, body_range: Range<usize>) -> ParserResult<Expr> {
+    fn parse_interp_expr(&mut self, source: &str, body_range: Range<usize>) -> ParserResult<Expr> {
         let absolute_start = self.offset + body_range.start;
         let absolute_range = (self.offset + body_range.start)..(self.offset + body_range.end);
 
         let mut parser = Parser::new(source, absolute_start);
+        parser.next_interpolation_site_id = self.next_interpolation_site_id;
 
         if let Some(err) = parser.errors.first().cloned() {
             return Err(err);
@@ -7364,6 +7377,7 @@ impl<'source> Parser<'source> {
         }
 
         let expr = parser.parse_expr()?;
+        self.next_interpolation_site_id = parser.next_interpolation_site_id;
 
         parser.skip_newlines();
 
@@ -7865,6 +7879,7 @@ impl<'source> Parser<'source> {
                         object: expr,
                         property,
                         property_range,
+                        interpolation_site: None,
                         range,
                     }));
                 }
@@ -8178,6 +8193,7 @@ impl<'source> Parser<'source> {
                             object: receiver,
                             property: name,
                             property_range: Some(name_range),
+                            interpolation_site: None,
                             range,
                         }));
                     }
@@ -8948,6 +8964,7 @@ impl<'source> Parser<'source> {
                 },
                 property,
                 property_range: None,
+                interpolation_site: None,
                 range,
             }))
         };
@@ -9380,6 +9397,7 @@ impl<'source> Parser<'source> {
                         object: Expr::SelfVar { range },
                         property: "class".to_string(),
                         property_range: None,
+                        interpolation_site: None,
                         range,
                     })))
                 } else {

@@ -1651,7 +1651,13 @@ impl StructuralHash for InvocationAuthority {
 }
 
 structure!(MethodCallExpr { object, method, args, invocation_authority ; method_range, range });
-structure!(GetPropertyExpr { object, property ; property_range, range });
+structure!(GetPropertyExpr { object, property, interpolation_site ; property_range, range });
+impl StructuralHash for InterpolationSiteId {
+    fn hash_structure(&self, state: &mut impl Hasher) {
+        "InterpolationSiteId".hash_structure(state);
+        self.get().hash_structure(state);
+    }
+}
 structure!(AssociatedLookupExpr { receiver, member ; first_separator_range, range });
 #[allow(deprecated)]
 impl StructuralHash for AssociatedMemberSyntax {

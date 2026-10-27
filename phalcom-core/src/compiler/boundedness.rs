@@ -219,6 +219,7 @@ mod tests {
             object: expr,
             property: "iter".into(),
             property_range: None,
+            interpolation_site: None,
             range: EmptySourceRange,
         }))
     }
@@ -247,6 +248,7 @@ mod tests {
             object: expr,
             property: "iterator".into(),
             property_range: None,
+            interpolation_site: None,
             range: EmptySourceRange,
         }))
     }

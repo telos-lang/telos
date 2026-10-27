@@ -430,21 +430,23 @@ fn interpolated_string_synthetic_getters_use_outer_range() {
     fn collect_sites(
         expr: &Expr,
         getters: &mut Vec<phalcom_common::range::SourceRange>,
+        interpolation_sites: &mut Vec<phalcom_ast::ast::InterpolationSiteId>,
         source_properties: &mut Vec<(String, phalcom_common::range::SourceRange)>,
     ) {
         match expr {
             Expr::Binary(binary) => {
-                collect_sites(&binary.left, getters, source_properties);
-                collect_sites(&binary.right, getters, source_properties);
+                collect_sites(&binary.left, getters, interpolation_sites, source_properties);
+                collect_sites(&binary.right, getters, interpolation_sites, source_properties);
             }
             Expr::GetProperty(property) => {
                 if property.property == "toString" {
                     assert_eq!(property.property_range, None);
                     getters.push(property.range);
+                    interpolation_sites.push(property.interpolation_site.expect("synthetic getter has a syntax site"));
                 } else if let Some(property_range) = property.property_range {
                     source_properties.push((property.property.clone(), property_range));
                 }
-                collect_sites(&property.object, getters, source_properties);
+                collect_sites(&property.object, getters, interpolation_sites, source_properties);
             }
             _ => {}
         }
@@ -461,11 +463,13 @@ fn interpolated_string_synthetic_getters_use_outer_range() {
     };
     let outer_range = outer.range;
     let mut getters = Vec::new();
+    let mut interpolation_sites = Vec::new();
     let mut source_properties = Vec::new();
-    collect_sites(value, &mut getters, &mut source_properties);
+    collect_sites(value, &mut getters, &mut interpolation_sites, &mut source_properties);
 
     assert_eq!(getters.len(), 2);
     assert!(getters.iter().all(|range| *range == outer_range));
+    assert_ne!(interpolation_sites[0], interpolation_sites[1]);
     assert_eq!(
         source.get(outer_range.start..outer_range.end),
         Some("\"prefix \\(pair.first): \\(other.second)\"")

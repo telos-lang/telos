@@ -1090,6 +1090,7 @@ fn formal_products_attach_by_callable_and_checker_ids() {
             ExpressionAnalysis {
                 id: expression_id,
                 range: (expression_start..expression_start + 5).into(),
+                interpolation_site: None,
                 knowledge: TypeKnowledge::Unknown(UnknownReason::NoTypeEvidence),
                 callable: None,
                 call_specialization: None,
@@ -1236,6 +1237,7 @@ fn module_body_closure_parameters_attach_to_exact_module_sites_by_analysis_owner
                 ExpressionAnalysis {
                     id: *expression,
                     range,
+                    interpolation_site: None,
                     knowledge: TypeKnowledge::Unknown(UnknownReason::NoTypeEvidence),
                     callable: None,
                     call_specialization: None,

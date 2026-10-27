@@ -237,7 +237,11 @@ fn finish_expression_analysis(
     let explanation_id = Some(ctx.record_derivation(step, rule, status, origin, ev, typed.explanation_parents.clone()));
     ctx.record_call_dependency(typed.causal_invalidity, explanation_id);
     typed.expression_id = Some(expr_id);
-    ctx.publish_expression_analysis(expr_id, expr.range(), typed, explanation_id);
+    let interpolation_site = match expr {
+        Expr::GetProperty(get) => get.interpolation_site,
+        _ => None,
+    };
+    ctx.publish_expression_analysis(expr_id, expr.range(), interpolation_site, typed, explanation_id);
 }
 
 /// Propagates only the provenance of an expectation derived from this result.

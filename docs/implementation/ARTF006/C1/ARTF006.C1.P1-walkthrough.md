@@ -17,9 +17,10 @@ graph layout behind a worker.
 
 The plan is `IMPLEMENTED`. Focused behavior, frontend, and real-Universe gates
 passed. Workspace formatting, all-target build, and strict all-target Clippy
-also pass. The workspace test command is blocked by an unrelated AST parser
-failure, so verification remains `FOCUSED_TESTED`; release certification was
-not run.
+also pass. A later focused follow-up resolved the AST parser failure while
+preserving the accepted full-string range contract. The broader workspace test
+command remains incomplete and baseline-blocked, so verification remains
+`FOCUSED_TESTED`; release certification was not run.
 
 ## Architecture and files
 
@@ -122,8 +123,34 @@ app's `dist/client` output. Archon's three diagnostics tests also passed after
 replacing a stale UUID compiler-error expectation with the current successful
 build behavior. The workspace test command then stopped at
 `phalcom-ast`'s `parser::interpolated_string_synthetic_getters_use_outer_range`
-(325 passed, 1 failed, 1 ignored). That test and its implementation were
-untouched by this work. Release certification remains unrun.
+(325 passed, 1 failed, 1 ignored). The follow-up below resolved that failure.
+Release certification remains unrun.
+
+## AST full-range follow-up
+
+The test failure exposed a real contract mismatch. TDR-0073 requires
+interpolation-generated `toString` getters to retain the full outer-string
+range. Narrowing each getter to its interpolation hole avoided collisions in
+range-keyed recipe lookup, but violated that accepted range contract.
+
+The parser now gives each synthetic getter a nonzero, parser-local
+`InterpolationSiteId` while retaining the outer-string range. Semantic
+`ExpressionId` remains the semantic identity. The compiler uses the extra ID
+only to attach call-environment and invocation-lowering products to the right
+synthetic getter. Ordinary source expressions continue to use their exact
+source ranges.
+
+The parser regression checks both the shared outer range and distinct sibling
+site IDs. The core generic-getter regression compiles `Box<Int>` and
+`Box<String>` in sibling interpolation holes and confirms that both emitted
+calls keep separate closed type recipes.
+
+| Gate | Command | Result |
+|---|---|---|
+| AST package | `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-ast` | 70 unit, 5 binary, 326 integration (1 ignored), and 14 trait-syntax tests passed |
+| Parser range/site regression | `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-ast --test integration parser::interpolated_string_synthetic_getters_use_outer_range -- --exact` | Passed |
+| Generic recipe regression | `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core language::compiler_lowering::interpolated_generic_getters_keep_distinct_recipes_at_the_shared_outer_range -- --exact` | 1 passed |
+| Workspace test continuation | `RUST_TEST_THREADS=1 RUSTFLAGS='' RUSTC_WRAPPER='' cargo test --workspace --all-targets --no-fail-fast` | Interrupted during core integration tests; clean-predecessor checks confirmed unrelated baseline failures. |
 
 ## Follow-up
 
@@ -132,7 +159,9 @@ The requested branch consolidation is complete. The local and remote
 missing from `main`. Consolidation commit `78b62d13d` and the follow-up
 stabilization commit are pushed to `origin/main`. The user-directed
 all-changes commit included the staged Mosaic manifest and three empty
-source/test placeholders. No successor plan is defined.
+source/test placeholders. No successor plan is defined. The next stabilization
+work should start from one of the clean-baseline failure clusters recorded in
+[CHECKPOINT.md](CHECKPOINT.md).
 
 ## Final review
 
@@ -141,5 +170,6 @@ frontend, and test changes because the user prohibited delegation. No
 Critical or Important implementation findings remained after the collection
 reference-state gap was fixed and covered by the new failing-then-passing
 regression. Workspace format, build, and strict Clippy gates pass. The
-workspace test gate remains blocked by the unrelated AST parser failure above;
-release certification remains outside this closeout.
+workspace test gate remains incomplete for the baseline failures above; the
+AST failure named in the original closeout is resolved. Release certification
+remains outside this closeout.

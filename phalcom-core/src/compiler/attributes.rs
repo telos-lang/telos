@@ -1494,6 +1494,7 @@ fn build_data_eq(fields: &[FieldDef], range: SourceRange) -> Expr {
             },
             property: base_name,
             property_range: None,
+            interpolation_site: None,
             range,
         }));
         let eq = Expr::Binary(Box::new(BinaryExpr {
@@ -1540,6 +1541,7 @@ fn build_data_hash(fields: &[FieldDef], range: SourceRange) -> Expr {
             },
             property: "hash".to_string(),
             property_range: None,
+            interpolation_site: None,
             range,
         }));
         acc = Some(match acc {

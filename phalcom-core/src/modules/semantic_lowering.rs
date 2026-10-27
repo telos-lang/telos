@@ -4,6 +4,7 @@
 //! backend-facing lowering specifications attached by `LoweringSite` keys.
 
 use crate::typing::{RuntimeCallEnvironmentRecipe, RuntimeTypeRecipe, RuntimeTypeRef};
+use phalcom_ast::ast::InterpolationSiteId;
 use phalcom_common::range::SourceRange;
 use phalcom_modules::{DeclarationId, ModuleId, SourceId};
 use phalcom_semantic::associated::AssociatedMemberId;
@@ -48,11 +49,66 @@ pub struct LoweringSite {
     pub source: SourceId,
     pub range: SourceRange,
     pub kind: LoweringSiteKind,
+    /// Parser-local identity for generated interpolation getters whose public
+    /// source range is shared by sibling holes.
+    pub interpolation_site: Option<InterpolationSiteId>,
 }
 
 impl LoweringSite {
     pub fn new(source: SourceId, range: SourceRange, kind: LoweringSiteKind) -> Self {
-        Self { source, range, kind }
+        Self {
+            source,
+            range,
+            kind,
+            interpolation_site: None,
+        }
+    }
+
+    pub fn for_expression(source: SourceId, expression: &phalcom_semantic::checker::analysis::ExpressionAnalysis, kind: LoweringSiteKind) -> Self {
+        Self {
+            source,
+            range: expression.range,
+            kind,
+            interpolation_site: expression.interpolation_site,
+        }
+    }
+
+    pub fn call_environment_site(&self) -> CallEnvironmentSite {
+        self.interpolation_site
+            .map_or_else(|| CallEnvironmentSite::source_range(self.range), CallEnvironmentSite::interpolation)
+    }
+}
+
+/// Exact compiler attachment identity for a call-environment recipe.
+/// Ordinary source calls use their range; generated interpolation getters use
+/// their parser-local syntax-site ID while retaining the whole-string range
+/// for diagnostics and emitted bytecode.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum CallEnvironmentSite {
+    SourceRange(SourceRange),
+    Interpolation(InterpolationSiteId),
+}
+
+impl CallEnvironmentSite {
+    pub const fn source_range(range: SourceRange) -> Self {
+        Self::SourceRange(range)
+    }
+
+    pub const fn interpolation(site: InterpolationSiteId) -> Self {
+        Self::Interpolation(site)
+    }
+
+    pub fn for_expression(expression: &phalcom_semantic::checker::analysis::ExpressionAnalysis) -> Self {
+        expression
+            .interpolation_site
+            .map_or_else(|| Self::source_range(expression.range), Self::interpolation)
+    }
+
+    pub fn stable_label(self) -> String {
+        match self {
+            Self::SourceRange(range) => format!("{}-{}", range.start, range.end),
+            Self::Interpolation(site) => format!("interpolation-{}", site.get()),
+        }
     }
 }
 
@@ -499,7 +555,7 @@ pub enum ContextualClassReceiver {
     TypeParameter(phalcom_type_meta::StableTypeParameterRef),
 }
 
-pub type RuntimeTraitEnvironmentKey = (SourceRange, ImplId, phalcom_semantic::traits::TraitRequirementId);
+pub type RuntimeTraitEnvironmentKey = (CallEnvironmentSite, ImplId, phalcom_semantic::traits::TraitRequirementId);
 pub type RuntimeTraitEnvironmentBindings = BTreeMap<RuntimeTraitEnvironmentKey, Box<[(phalcom_type_meta::StableTypeParameterRef, RuntimeTypeRecipe)]>>;
 
 /// Abstract requirement call inside a trait default. The active runtime
@@ -593,10 +649,10 @@ pub struct ModuleLoweringSemantics {
     pub contextual_realizations: BTreeMap<SourceRange, Arc<ContextualRealizationLoweringSpec>>,
     /// Checked calls whose constructor belongs to the canonical intrinsic Pack.
     pub pack_constructions: BTreeSet<SourceRange>,
-    pub call_environment_recipes: BTreeMap<SourceRange, Arc<RuntimeCallEnvironmentRecipe>>,
+    pub call_environment_recipes: BTreeMap<CallEnvironmentSite, Arc<RuntimeCallEnvironmentRecipe>>,
     /// Conditional selected-call recipes keyed by source edge and exact
     /// callable identity; one bound family source may capture several entries.
-    pub conditional_call_environment_recipes: BTreeMap<(SourceRange, phalcom_semantic::identity::CallableId), Arc<RuntimeCallEnvironmentRecipe>>,
+    pub conditional_call_environment_recipes: BTreeMap<(CallEnvironmentSite, phalcom_semantic::identity::CallableId), Arc<RuntimeCallEnvironmentRecipe>>,
     pub enums: Box<[EnumLoweringSpec]>,
     pub data_decls: Box<[DataDeclarationLoweringSpec]>,
     pub intrinsic_runtime_facades: Box<[IntrinsicRuntimeFacadeLoweringSpec]>,
@@ -632,7 +688,11 @@ pub struct SequenceLiteralLoweringSpec {
 
 pub(crate) fn attach_runtime_trait_environments(lowering: &mut ModuleLoweringSemantics, environments: &RuntimeTraitEnvironmentBindings) {
     for (site, spec) in lowering.trait_invocations.iter_mut() {
-        let key = (site.range, spec.selection.source_impl.clone(), spec.selection.requirement.clone());
+        let key = (
+            site.call_environment_site(),
+            spec.selection.source_impl.clone(),
+            spec.selection.requirement.clone(),
+        );
         if let Some(bindings) = environments.get(&key) {
             spec.type_bindings = bindings.clone();
         }
@@ -640,7 +700,11 @@ pub(crate) fn attach_runtime_trait_environments(lowering: &mut ModuleLoweringSem
 
     fn attach_requirement(requirement: &mut ForIterationRequirementSpec, range: SourceRange, environments: &RuntimeTraitEnvironmentBindings) {
         let ForIterationRequirementSpec::Selected(spec) = requirement else { return };
-        let key = (range, spec.selection.source_impl.clone(), spec.selection.requirement.clone());
+        let key = (
+            CallEnvironmentSite::source_range(range),
+            spec.selection.source_impl.clone(),
+            spec.selection.requirement.clone(),
+        );
         if let Some(bindings) = environments.get(&key) {
             spec.type_bindings = bindings.clone();
         }
@@ -1010,14 +1074,22 @@ pub fn build_module_lowering_semantics_with_runtime_types_calls_and_conditional_
     runtime_call_environment_recipes: &BTreeMap<SourceRange, Arc<RuntimeCallEnvironmentRecipe>>,
     conditional_call_environment_recipes: &BTreeMap<(SourceRange, phalcom_semantic::identity::CallableId), Arc<RuntimeCallEnvironmentRecipe>>,
 ) -> Result<ModuleLoweringSemantics, ProjectionError> {
+    let runtime_call_environment_recipes = runtime_call_environment_recipes
+        .iter()
+        .map(|(range, recipe)| (CallEnvironmentSite::source_range(*range), recipe.clone()))
+        .collect::<BTreeMap<_, _>>();
+    let conditional_call_environment_recipes = conditional_call_environment_recipes
+        .iter()
+        .map(|((range, callable), recipe)| ((CallEnvironmentSite::source_range(*range), callable.clone()), recipe.clone()))
+        .collect::<BTreeMap<_, _>>();
     project_module_lowering_with_source(
         module,
         snapshot,
         projects,
         runtime_type_roots,
         runtime_data_type_roots,
-        runtime_call_environment_recipes,
-        conditional_call_environment_recipes,
+        &runtime_call_environment_recipes,
+        &conditional_call_environment_recipes,
         snapshot.sources.get(module).map(|source| source.program.as_ref()),
     )
 }
@@ -1034,8 +1106,8 @@ pub(crate) fn project_module_lowering_with_source(
     projects: &phalcom_modules::ProjectUniverse,
     runtime_type_roots: &BTreeMap<SourceRange, RuntimeTypeRef>,
     runtime_data_type_roots: &BTreeMap<TypeId, RuntimeTypeRef>,
-    runtime_call_environment_recipes: &BTreeMap<SourceRange, Arc<RuntimeCallEnvironmentRecipe>>,
-    conditional_call_environment_recipes: &BTreeMap<(SourceRange, phalcom_semantic::identity::CallableId), Arc<RuntimeCallEnvironmentRecipe>>,
+    runtime_call_environment_recipes: &BTreeMap<CallEnvironmentSite, Arc<RuntimeCallEnvironmentRecipe>>,
+    conditional_call_environment_recipes: &BTreeMap<(CallEnvironmentSite, phalcom_semantic::identity::CallableId), Arc<RuntimeCallEnvironmentRecipe>>,
     source_program: Option<&phalcom_ast::ast::Program>,
 ) -> Result<ModuleLoweringSemantics, ProjectionError> {
     let source_id = if let Some(parsed_unit) = snapshot.sources.get(module) {
@@ -1598,7 +1670,8 @@ pub(crate) fn project_module_lowering_with_source(
                     let Some(&raw_slot) = requirement_slots.get(&selection.requirement) else {
                         return Err(ProjectionError::MissingTraitRequirementSlot(selection.requirement.clone()));
                     };
-                    let call_environment_recipe = runtime_call_environment_recipes.get(&expression.range).cloned();
+                    let call_site = CallEnvironmentSite::for_expression(expression);
+                    let call_environment_recipe = runtime_call_environment_recipes.get(&call_site).cloned();
                     let callee_generic_evidence_len = if let Some(recipe) = &call_environment_recipe {
                         u16::try_from(recipe.conformance_slots.len()).map_err(|_| ProjectionError::SlotOverflow(recipe.conformance_slots.len()))?
                     } else if let phalcom_semantic::impls::RequirementSelectionTemplate::TraitDefault { callable } = &selection.selection {
@@ -1634,7 +1707,7 @@ pub(crate) fn project_module_lowering_with_source(
                     } else {
                         project_antecedent_slots(&selection.evidence, snapshot)?
                     };
-                    let site = LoweringSite::new(source_id.clone(), expression.range, LoweringSiteKind::TraitInvoke);
+                    let site = LoweringSite::for_expression(source_id.clone(), expression, LoweringSiteKind::TraitInvoke);
                     trait_invocations.insert(
                         site,
                         TraitInvocationSpec {
@@ -1652,7 +1725,7 @@ pub(crate) fn project_module_lowering_with_source(
                         return Err(ProjectionError::MissingTraitRequirementSlot(requirement.clone()));
                     };
                     let requirement_slot = (generic_evidence.len() as u16) + raw_slot;
-                    let site = LoweringSite::new(source_id.clone(), expression.range, LoweringSiteKind::TraitRequirementInvoke);
+                    let site = LoweringSite::for_expression(source_id.clone(), expression, LoweringSiteKind::TraitRequirementInvoke);
                     trait_requirement_invocations.insert(
                         site,
                         TraitRequirementInvocationSpec {
@@ -1740,7 +1813,7 @@ pub(crate) fn project_module_lowering_with_source(
         // 4. Project Conditional Inherent Invocations
         for expression in analysis.expressions.values() {
             if let Some(selection) = &expression.conditional_dispatch {
-                let site = LoweringSite::new(source_id.clone(), expression.range, LoweringSiteKind::ConditionalInvoke);
+                let site = LoweringSite::for_expression(source_id.clone(), expression, LoweringSiteKind::ConditionalInvoke);
                 conditional_invocations.insert(
                     site,
                     ConditionalInvocationSpec {
@@ -1748,9 +1821,9 @@ pub(crate) fn project_module_lowering_with_source(
                         declaring_owner: selection.declaring_owner.clone(),
                         side: selection.side,
                         call_environment_recipe: conditional_call_environment_recipes
-                            .get(&(expression.range, selection.callable.clone()))
+                            .get(&(CallEnvironmentSite::for_expression(expression), selection.callable.clone()))
                             .cloned()
-                            .or_else(|| runtime_call_environment_recipes.get(&expression.range).cloned()),
+                            .or_else(|| runtime_call_environment_recipes.get(&CallEnvironmentSite::for_expression(expression)).cloned()),
                     },
                 );
             }
@@ -3173,8 +3246,8 @@ fn project_callable_reference_resolution(
     projects: &phalcom_modules::ProjectUniverse,
     range: SourceRange,
     runtime_data_type_roots: &BTreeMap<TypeId, RuntimeTypeRef>,
-    runtime_call_environment_recipes: &BTreeMap<SourceRange, Arc<RuntimeCallEnvironmentRecipe>>,
-    conditional_call_environment_recipes: &BTreeMap<(SourceRange, phalcom_semantic::identity::CallableId), Arc<RuntimeCallEnvironmentRecipe>>,
+    runtime_call_environment_recipes: &BTreeMap<CallEnvironmentSite, Arc<RuntimeCallEnvironmentRecipe>>,
+    conditional_call_environment_recipes: &BTreeMap<(CallEnvironmentSite, phalcom_semantic::identity::CallableId), Arc<RuntimeCallEnvironmentRecipe>>,
 ) -> Result<CallableReferenceLoweringSpec, ProjectionError> {
     match &resolution.kind {
         CallableReferenceResolutionKind::BoundFamily { spec, members, .. } => {
@@ -3197,9 +3270,9 @@ fn project_callable_reference_resolution(
                         declaring_owner: selection.declaring_owner.clone(),
                         side: selection.side,
                         call_environment_recipe: conditional_call_environment_recipes
-                            .get(&(range, selection.callable.clone()))
+                            .get(&(CallEnvironmentSite::source_range(range), selection.callable.clone()))
                             .cloned()
-                            .or_else(|| runtime_call_environment_recipes.get(&range).cloned()),
+                            .or_else(|| runtime_call_environment_recipes.get(&CallEnvironmentSite::source_range(range)).cloned()),
                     })
                 })
                 .collect::<Vec<_>>()

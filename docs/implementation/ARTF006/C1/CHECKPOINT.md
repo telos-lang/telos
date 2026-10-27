@@ -37,7 +37,7 @@ record of predecessor work; this checkpoint owns the reclosure.
 
 | Plan | Status | Completion | Verification | Outcome |
 |---|---|---|---|---|
-| [ARTF006.C1.P1](../ARTF006.C1.P1-luna-patch-grade-implementation-plan.md) | COMPLETE | IMPLEMENTED | FOCUSED_TESTED | P1.1–P1.12 implemented; focused behavior gates and real-Universe acceptance pass. Workspace formatting, build, and strict all-target Clippy pass. The workspace test run reaches an unrelated AST parser failure; release certification remains unrun. |
+| [ARTF006.C1.P1](../ARTF006.C1.P1-luna-patch-grade-implementation-plan.md) | COMPLETE | IMPLEMENTED | FOCUSED_TESTED | P1.1–P1.12 implemented; focused behavior gates and real-Universe acceptance pass. The subsequent AST full-range failure is resolved and the AST package passes; broader workspace tests remain incomplete with baseline failures. Formatting, build, and strict all-target Clippy pass; release certification remains unrun. |
 
 ## Delivery state
 
@@ -73,6 +73,9 @@ also committed and pushed separately to `origin/main`.
   another included package from `external` to `collection`, preserving the
   defining package name. Duplicate stable identities across packages remain
   invalid.
+- Synthetic interpolation getters retain the full outer-string range required
+  by TDR-0073. A parser-local `InterpolationSiteId` distinguishes sibling
+  getters for backend attachment; semantic identity remains `ExpressionId`.
 - Frontend routes consume the typed schema. Heavy graph layout stays behind
   the measured lazy worker path.
 
@@ -104,7 +107,9 @@ also committed and pushed separately to `origin/main`.
 | Stage 5b: Clippy | Entire workspace, all targets, warnings denied | PASS | `RUSTFLAGS='' RUSTC_WRAPPER='' cargo clippy --workspace --all-targets -- -D warnings` exits 0 after the workspace lint fixes. |
 | Stage 5c: Rust documentation | `telos-doc-site` rustdoc with warnings denied | PASS | `RUSTDOCFLAGS="-D warnings" cargo doc -p telos-doc-site --no-deps` exits 0. |
 | Workspace build | Entire workspace, all targets | PASS | `RUSTFLAGS='' RUSTC_WRAPPER='' cargo build --workspace --all-targets` exits 0. |
-| Workspace tests | Entire workspace, all targets | BASELINE_BLOCKED | Archon diagnostics passed (3) and the serialized vertical suite passed (14). The run then stopped in `phalcom-ast` at `parser::interpolated_string_synthetic_getters_use_outer_range` (325 passed, 1 failed, 1 ignored); its test and implementation files were untouched by this consolidation. |
+| AST package regression | `phalcom-ast`, including all parser/integration tests | PASS | `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-ast` — 70 unit, 5 binary, 326 integration (1 ignored), and 14 trait-syntax tests passed after restoring full outer-string ranges and adding distinct parser-local getter sites. |
+| AST recipe collision regression | Two generic interpolation getters sharing one outer range | PASS | `RUSTFLAGS='' RUSTC_WRAPPER='' cargo test -p phalcom-core --test core language::compiler_lowering::interpolated_generic_getters_keep_distinct_recipes_at_the_shared_outer_range -- --exact` — 1 passed; each emitted getter retained a distinct closed type recipe. |
+| Workspace tests | Entire workspace, all targets | BASELINE_BLOCKED / INCOMPLETE | The initial AST failure is resolved. A later serialized `cargo test --workspace --all-targets --no-fail-fast` run was interrupted while the core integration target was running. Clean-predecessor checks reproduced unrelated allocation-census, S4 incremental-artifact, random-generator typing, contextual-realization, CLI diagnostic, and method-selector failures. No workspace pass is claimed. |
 | Archon docsite test isolation | Shared `apps/telos-docs/dist/client` output | PASS | Concurrent docsite integration builds shared one Vite output directory. The tests now share a private mutex around builds; all 14 vertical tests passed. |
 | UUID diagnostics regression | Archon package build behavior | PASS | `RUSTFLAGS='' cargo test -p archon --test diagnostics uuid_build_accepts_private_component_accessors -- --exact` — 1 passed; the prior test expected a compiler error for already-correct private accessors. |
 | Stage 6a: frontend tests | Schema, graph, routes, semantic rendering, and DOM behavior | PASS | `corepack pnpm@10.30.1 test` — 68 passed, including collection reference availability, keyboard access, hover/focus cards, storage facts, and variant-field anchors. |
@@ -137,9 +142,16 @@ also committed and pushed separately to `origin/main`.
   certification.
 
 ## Deferred verification
-- The workspace test command did not complete successfully because of the
-  unrelated AST parser failure recorded above. A predecessor comparison was
-  not run. Workspace build, formatting, and strict all-target Clippy passed.
+- The full workspace test command remains incomplete. The former AST failure
+  now passes both the full `phalcom-ast` package and the focused core recipe
+  regression. The serialized workspace attempt was interrupted during core
+  integration tests; clean-predecessor comparisons confirmed separate
+  baseline failures in allocation accounting, S4 incremental artifact
+  determinism, Universe random-generator typing, contextual realization, CLI
+  diagnostics, and method-selector parsing. An earlier Archon docsite test
+  failed only when its temporary local server could not be reached; its exact
+  isolated rerun passed. Workspace build, formatting, and strict all-target
+  Clippy passed.
 - Release certification was not run. No release-complete claim is made.
 
 ## User-directed plan amendment
@@ -151,10 +163,17 @@ full-Universe gate. Do not add hidden builtin symbols to a module-scoped
 projection, which would risk duplicate package identities. The active plan's
 P1.6 and P1.11 sections record this scope.
 
+The user also selected preserving full-string interpolation ranges per
+TDR-0073. Keep those public ranges and disambiguate generated getter recipes by
+their parser-local `InterpolationSiteId`. The ID is attachment metadata only;
+it does not replace `ExpressionId` or become a cross-file identity.
+
 ## Active plan and next action
 
-`ARTF006.C1.P1` is complete as `IMPLEMENTED` / `FOCUSED_TESTED`. All named
-focused behavior gates, real-Universe checks, workspace formatting/build, and
-strict workspace Clippy pass. Workspace tests are baseline-blocked by the AST
-parser failure above; release certification remains unrun. The local and
-remote consolidation is complete; no successor plan is defined.
+`ARTF006.C1.P1` remains complete as `IMPLEMENTED` / `FOCUSED_TESTED`. The AST
+full-range issue is resolved; workspace formatting, all-target build, strict
+Clippy, the full AST package, and the focused recipe regression pass. Broader
+workspace tests remain incomplete and baseline-blocked by the failures listed
+above. Release certification remains unrun. The consolidation is complete;
+choose the next baseline stabilization cluster before defining a successor
+plan.

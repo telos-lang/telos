@@ -505,7 +505,7 @@ let exact = projected === expected
         .lowering
         .call_environment_recipes
         .iter()
-        .find(|(range, _)| range.start == nested_start)
+        .find(|(site, _)| matches!(site, phalcom_core::modules::semantic_lowering::CallEnvironmentSite::SourceRange(range) if range.start == nested_start))
         .map(|(_, recipe)| recipe)
         .expect("checked nested generic call recipe");
     assert!(
@@ -630,7 +630,7 @@ let result = Box(7).wrap
     let recipe = program.modules[&program.entry]
         .lowering
         .call_environment_recipes
-        .get(&expression.range)
+        .get(&phalcom_core::modules::semantic_lowering::CallEnvironmentSite::SourceRange(expression.range))
         .expect("executable covering impl recipe");
     assert_eq!(recipe.bindings.len(), 2, "callee must see both declaration and source-body coordinates");
     assert_ne!(recipe.bindings[0].0.owner, recipe.bindings[1].0.owner);

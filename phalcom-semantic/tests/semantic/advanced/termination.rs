@@ -76,6 +76,7 @@ fn test_interprocedural_effect_propagation() {
         ExpressionAnalysis {
             id: eid,
             range: RANGE,
+            interpolation_site: None,
             knowledge: TypeKnowledge::Dynamic(DynamicReason::DynamicRestPack),
             callable: None,
             call_specialization: None,

@@ -2387,12 +2387,14 @@ impl<'a> CheckingContext<'a> {
         &mut self,
         id: ExpressionId,
         range: SourceRange,
+        interpolation_site: Option<phalcom_ast::ast::InterpolationSiteId>,
         typed: &crate::checker::typed_expr::TypedExpression,
         explanation: Option<crate::identity::ExplanationId>,
     ) -> ExpressionAnalysis {
         typed.debug_assert_coherent();
 
         let mut analysis = ExpressionAnalysis::ready(id, range, typed.knowledge.clone());
+        analysis.interpolation_site = interpolation_site;
         analysis.callable = typed.callable.clone();
         // Consume the per-analysis publication so a later re-analysis cannot
         // accidentally inherit a specialization from an older solution.

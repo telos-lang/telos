@@ -890,15 +890,26 @@ It may retain stable semantic IDs such as `VariantId`, `CallableId`, and `Invoca
 
 ## 16.3 Site key
 
-The current AST intentionally contains no semantic IDs. The checker already records source ranges for expression analyses.
+The AST carries no semantic identity. The checker assigns an `ExpressionId` to
+each analyzed expression; lowering attachments may also carry syntax-local
+metadata when a source range cannot distinguish generated nodes.
 
-For v1, the lowering site key is:
+For ordinary source expressions, the v1 lowering site key is:
 
 ```text
 module + source_id/source file + exact SourceRange + expression category
 ```
 
-Building the index validates uniqueness. A missing or duplicate formal resolution at an associated/family call site is an internal compiler error.
+Synthetic `toString` getters created for interpolated-string holes are the
+exception. TDR-0073 requires them to keep the full outer-string range, so
+sibling getters share that range. Each generated getter therefore carries a
+parser-local `InterpolationSiteId` as supplemental lowering-attachment
+metadata. It disambiguates call recipes and invocation projections without
+changing source ranges or semantic identity. The ID is local to one parsed
+program and is not a persisted or cross-file identity.
+
+Building each index validates uniqueness. A missing or duplicate formal
+resolution at an associated/family call site is an internal compiler error.
 
 This is an attachment lookup, not semantic re-resolution.
 
@@ -1362,7 +1373,7 @@ Part 4 adds no editor-owned semantic authority and no new source-resolution algo
 - The source index must continue to attach `VariantId`, `CallableId`, and `AssociatedFamilyId` from formal analysis; it must not inspect runtime descriptors or bytecode to infer a target.
 - Hover for a constructed variant continues to present the semantic exact-case/root type chosen by Part 3, not the hidden runtime behavior class.
 - Hidden case behavior classes have no source definition target of their own. Navigation on variant syntax goes to the `@variant` declaration; navigation on case-local behavior goes to the source callable declaration already indexed by semantics.
-- The range-based lowering-site key is a backend attachment mechanism only. LSP/source-index code must not depend on it as a semantic identity.
+- Lowering-site keys, including parser-local interpolation attachment IDs, are backend attachment mechanisms only. LSP/source-index code must use semantic identities and must not depend on those keys.
 - Disassembly may show stable semantic owner/selector names for debugging, but must not expose VM-local runtime IDs as user-facing identity.
 
 Part 6 owns final editor presentation, completion polish, reflection UI, and migration cleanup. Part 4 only preserves the information boundaries required for that work.

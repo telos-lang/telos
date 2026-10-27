@@ -997,17 +997,20 @@ let mean = stats.mean(values.iterator)
 "#;
     let (_temp, program) = compile_numerics_package(source);
     let entry_module = program.modules.get(&program.entry).expect("entry module");
-    let (call_range, recipe) = entry_module
+    let (call_site, recipe) = entry_module
         .lowering
         .call_environment_recipes
         .iter()
         .find(|(_, recipe)| recipe.callable.selector.as_ref() == "mean(_)")
         .expect("generic recipe for the public mean call");
+    let phalcom_core::modules::semantic_lowering::CallEnvironmentSite::SourceRange(call_range) = *call_site else {
+        panic!("ordinary public mean call must retain its source-range site key");
+    };
     let family_application = entry_module
         .lowering
         .family_applications
         .iter()
-        .find(|(site, _)| site.range == *call_range)
+        .find(|(site, _)| site.range == call_range)
         .map(|(_, spec)| spec)
         .expect("mean recipe is associated with its Family application");
     assert!(matches!(
@@ -1031,7 +1034,7 @@ let mean = stats.mean(values.iterator)
 
     let mut mismatched = program.clone();
     let mut lowering = (*mismatched.modules[&mismatched.entry].lowering).clone();
-    let mismatched_recipe = lowering.call_environment_recipes.get_mut(call_range).expect("mean call recipe");
+    let mismatched_recipe = lowering.call_environment_recipes.get_mut(call_site).expect("mean call recipe");
     let mismatched_recipe = std::sync::Arc::make_mut(mismatched_recipe);
     mismatched_recipe.callable.side = match mismatched_recipe.callable.side {
         phalcom_type_meta::identity::StableDispatchSide::Instance => phalcom_type_meta::identity::StableDispatchSide::Class,

@@ -46,6 +46,9 @@ impl AnalysisStatus {
 pub struct ExpressionAnalysis {
     pub id: ExpressionId,
     pub range: SourceRange,
+    /// Parser-local syntax site for a synthesized interpolation getter. This
+    /// is attachment metadata only; semantic identity remains `id`.
+    pub interpolation_site: Option<phalcom_ast::ast::InterpolationSiteId>,
     pub knowledge: TypeKnowledge,
     pub callable: Option<CallableId>,
     /// Canonical generic arguments selected for this call site. Lowering may
@@ -84,6 +87,7 @@ impl ExpressionAnalysis {
         Self {
             id,
             range,
+            interpolation_site: None,
             knowledge,
             callable: None,
             call_specialization: None,
@@ -107,6 +111,7 @@ impl ExpressionAnalysis {
         Self {
             id,
             range,
+            interpolation_site: None,
             knowledge: TypeKnowledge::Unknown(crate::types::evidence::UnknownReason::SyntaxError),
             callable: None,
             call_specialization: None,

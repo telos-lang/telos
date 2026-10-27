@@ -1,6 +1,7 @@
 //! Program-level compiler seam for closed linked module plans.
 
 use super::artifact::ModuleMaterializationPlan;
+use super::semantic_lowering::CallEnvironmentSite;
 use crate::compiler::attributes::CompileMode;
 use crate::typing::{MetadataPoolId, RuntimeCallEnvironmentRecipe, RuntimeTypeRecipe, RuntimeTypeRef};
 use phalcom_common::range::SourceRange;
@@ -19,7 +20,7 @@ use thiserror::Error;
 
 type RuntimeTraitEnvironmentRootSpec = (
     ModuleId,
-    SourceRange,
+    CallEnvironmentSite,
     phalcom_semantic::identity::ImplId,
     phalcom_semantic::traits::TraitRequirementId,
     phalcom_semantic::types::id::TypeParameterId,
@@ -779,31 +780,30 @@ fn add_runtime_trait_environment_roots(
     roots: &mut Vec<RuntimeTraitEnvironmentRootSpec>,
     seen: &mut BTreeSet<(
         ModuleId,
-        SourceRange,
+        CallEnvironmentSite,
         phalcom_semantic::identity::ImplId,
         phalcom_semantic::traits::TraitRequirementId,
         phalcom_semantic::types::id::TypeParameterId,
     )>,
     module: &ModuleId,
-    range: SourceRange,
+    site: CallEnvironmentSite,
     source_impl: &phalcom_semantic::identity::ImplId,
     requirement: &phalcom_semantic::traits::TraitRequirementId,
     bindings: impl IntoIterator<Item = (phalcom_semantic::types::id::TypeParameterId, phalcom_semantic::types::id::TypeId)>,
 ) {
     for (parameter, ty) in bindings {
-        let identity = (module.clone(), range, source_impl.clone(), requirement.clone(), parameter);
+        let identity = (module.clone(), site, source_impl.clone(), requirement.clone(), parameter);
         if !seen.insert(identity) {
             continue;
         }
         let key = format!(
-            "trait-environment-{}-{}-{}-{}-{}",
-            range.start,
-            range.end,
+            "trait-environment-{}-{}-{}-{}",
+            site.stable_label(),
             source_impl.local.0,
             requirement.selector.encode(),
             parameter.index(),
         );
-        roots.push((module.clone(), range, source_impl.clone(), requirement.clone(), parameter, ty, key));
+        roots.push((module.clone(), site, source_impl.clone(), requirement.clone(), parameter, ty, key));
     }
 }
 
@@ -811,7 +811,7 @@ fn add_contextual_realization_trait_roots(
     roots: &mut Vec<RuntimeTraitEnvironmentRootSpec>,
     seen: &mut BTreeSet<(
         ModuleId,
-        SourceRange,
+        CallEnvironmentSite,
         phalcom_semantic::identity::ImplId,
         phalcom_semantic::traits::TraitRequirementId,
         phalcom_semantic::types::id::TypeParameterId,
@@ -842,7 +842,7 @@ fn add_contextual_realization_trait_roots(
             roots,
             seen,
             module,
-            realization.source_range,
+            CallEnvironmentSite::source_range(realization.source_range),
             &selection.source_impl,
             &selection.requirement,
             bindings,
@@ -2243,7 +2243,7 @@ impl ProgramCompiler {
         let mut runtime_data_root_specs = Vec::<(ModuleId, phalcom_semantic::types::id::TypeId, String)>::new();
         let mut runtime_call_root_specs = Vec::<(
             ModuleId,
-            SourceRange,
+            CallEnvironmentSite,
             phalcom_semantic::identity::CallableId,
             phalcom_semantic::types::id::TypeParameterId,
             phalcom_semantic::types::id::TypeId,
@@ -2274,6 +2274,7 @@ impl ProgramCompiler {
                     }
                     let specialization = expression.call_specialization.as_ref();
                     let capability = expression.conditional_capability.as_ref();
+                    let call_site = CallEnvironmentSite::for_expression(expression);
                     if specialization.is_none() && capability.is_none() {
                         continue;
                     }
@@ -2291,14 +2292,13 @@ impl ProgramCompiler {
                         for (parameter, ty) in close_covering_body_bindings(&analyzed.semantic, &specialization.callable, type_bindings)? {
                             runtime_call_root_specs.push((
                                 id.clone(),
-                                expression.range,
+                                call_site,
                                 specialization.callable.clone(),
                                 parameter,
                                 ty,
                                 format!(
-                                    "call-environment-{}-{}-{}-{}",
-                                    expression.range.start,
-                                    expression.range.end,
+                                    "call-environment-{}-{}-{}",
+                                    call_site.stable_label(),
                                     specialization.callable.selector,
                                     parameter.index()
                                 ),
@@ -2309,14 +2309,13 @@ impl ProgramCompiler {
                                 for (&parameter, &ty) in evidence.impl_bindings.bindings().iter() {
                                     runtime_call_root_specs.push((
                                         id.clone(),
-                                        expression.range,
+                                        call_site,
                                         specialization.callable.clone(),
                                         parameter,
                                         ty,
                                         format!(
-                                            "call-derived-{}-{}-{}-{}",
-                                            expression.range.start,
-                                            expression.range.end,
+                                            "call-derived-{}-{}-{}",
+                                            call_site.stable_label(),
                                             specialization.callable.selector,
                                             parameter.index()
                                         ),
@@ -2333,14 +2332,13 @@ impl ProgramCompiler {
                         )? {
                             runtime_call_root_specs.push((
                                 id.clone(),
-                                expression.range,
+                                call_site,
                                 capability.selection.callable.clone(),
                                 parameter,
                                 ty,
                                 format!(
-                                    "call-environment-conditional-{}-{}-{}-{}",
-                                    expression.range.start,
-                                    expression.range.end,
+                                    "call-environment-conditional-{}-{}-{}",
+                                    call_site.stable_label(),
                                     capability.selection.callable.selector,
                                     parameter.index()
                                 ),
@@ -2351,14 +2349,13 @@ impl ProgramCompiler {
                                 for (&parameter, &ty) in evidence.impl_bindings.bindings().iter() {
                                     runtime_call_root_specs.push((
                                         id.clone(),
-                                        expression.range,
+                                        call_site,
                                         capability.selection.callable.clone(),
                                         parameter,
                                         ty,
                                         format!(
-                                            "call-derived-conditional-{}-{}-{}-{}",
-                                            expression.range.start,
-                                            expression.range.end,
+                                            "call-derived-conditional-{}-{}-{}",
+                                            call_site.stable_label(),
                                             capability.selection.callable.selector,
                                             parameter.index()
                                         ),
@@ -2374,7 +2371,7 @@ impl ProgramCompiler {
                             &mut runtime_trait_root_specs,
                             &mut runtime_trait_root_seen,
                             id,
-                            expression.range,
+                            call_site,
                             &selection.source_impl,
                             &selection.requirement,
                             evidence.impl_environment.bindings.iter().map(|(&parameter, &ty)| (parameter, ty)),
@@ -2383,9 +2380,10 @@ impl ProgramCompiler {
                     let _ = callable;
                 }
                 for (expr_id, resolution) in analysis.callable_reference_resolutions.iter() {
-                    let Some(range) = analysis.expressions.get(expr_id).map(|expression| expression.range) else {
+                    let Some(expression) = analysis.expressions.get(expr_id) else {
                         continue;
                     };
+                    let call_site = CallEnvironmentSite::for_expression(expression);
                     let phalcom_semantic::checker::associated::CallableReferenceResolutionKind::BoundFamily { members, .. } = &resolution.kind else {
                         continue;
                     };
@@ -2397,14 +2395,13 @@ impl ProgramCompiler {
                         )? {
                             runtime_call_root_specs.push((
                                 id.clone(),
-                                range,
+                                call_site,
                                 capability.selection.callable.clone(),
                                 parameter,
                                 ty,
                                 format!(
-                                    "call-environment-conditional-{}-{}-{}-{}",
-                                    range.start,
-                                    range.end,
+                                    "call-environment-conditional-{}-{}-{}",
+                                    call_site.stable_label(),
                                     capability.selection.callable.selector,
                                     parameter.index()
                                 ),
@@ -2415,14 +2412,13 @@ impl ProgramCompiler {
                                 for (&parameter, &ty) in evidence.impl_bindings.bindings().iter() {
                                     runtime_call_root_specs.push((
                                         id.clone(),
-                                        range,
+                                        call_site,
                                         capability.selection.callable.clone(),
                                         parameter,
                                         ty,
                                         format!(
-                                            "call-derived-conditional-{}-{}-{}-{}",
-                                            range.start,
-                                            range.end,
+                                            "call-derived-conditional-{}-{}-{}",
+                                            call_site.stable_label(),
                                             capability.selection.callable.selector,
                                             parameter.index()
                                         ),
@@ -2444,7 +2440,7 @@ impl ProgramCompiler {
                                     &mut runtime_trait_root_specs,
                                     &mut runtime_trait_root_seen,
                                     id,
-                                    lane.source_range,
+                                    CallEnvironmentSite::source_range(lane.source_range),
                                     &exact.source_impl,
                                     requirement,
                                     exact.impl_environment.bindings.iter().map(|(&parameter, &ty)| (parameter, ty)),
@@ -2456,7 +2452,7 @@ impl ProgramCompiler {
                                         &mut runtime_trait_root_specs,
                                         &mut runtime_trait_root_seen,
                                         id,
-                                        lane.source_range,
+                                        CallEnvironmentSite::source_range(lane.source_range),
                                         &exact_source.source_impl,
                                         requirement,
                                         exact_source.impl_environment.bindings.iter().map(|(&parameter, &ty)| (parameter, ty)),
@@ -2467,7 +2463,7 @@ impl ProgramCompiler {
                                         &mut runtime_trait_root_specs,
                                         &mut runtime_trait_root_seen,
                                         id,
-                                        lane.source_range,
+                                        CallEnvironmentSite::source_range(lane.source_range),
                                         &rule.impl_id,
                                         requirement,
                                         derived.impl_bindings.bindings().iter().map(|(&parameter, &ty)| (parameter, ty)),
@@ -2519,21 +2515,19 @@ impl ProgramCompiler {
         }
         runtime_root_specs.sort_by_cached_key(|(module, range, _, key)| (stable_module(module), range.start, range.end, key.clone()));
         runtime_data_root_specs.sort_by_cached_key(|(module, _, key)| (stable_module(module), key.clone()));
-        runtime_call_root_specs.sort_by_cached_key(|(module, range, callable, parameter, _, key)| {
+        runtime_call_root_specs.sort_by_cached_key(|(module, site, callable, parameter, _, key)| {
             (
                 stable_module(module),
-                range.start,
-                range.end,
+                *site,
                 to_stable_callable_with_context(callable, &identity_context),
                 stable_parameter(*parameter),
                 key.clone(),
             )
         });
-        runtime_trait_root_specs.sort_by_cached_key(|(module, range, source_impl, requirement, parameter, _, key)| {
+        runtime_trait_root_specs.sort_by_cached_key(|(module, site, source_impl, requirement, parameter, _, key)| {
             (
                 stable_module(module),
-                range.start,
-                range.end,
+                *site,
                 to_stable_impl_with_context(source_impl, &identity_context),
                 to_stable_declaration_with_context(&requirement.owner, &identity_context),
                 to_stable_dispatch_side(requirement.side),
@@ -2567,10 +2561,10 @@ impl ProgramCompiler {
             exporter.with_project_universe(&analyzed.project_universe)
         };
         let mut stable_call_root_specs = Vec::with_capacity(runtime_call_root_specs.len());
-        for (module, range, callable, parameter, ty, key) in &runtime_call_root_specs {
+        for (module, site, callable, parameter, ty, key) in &runtime_call_root_specs {
             stable_call_root_specs.push((
                 module.clone(),
-                *range,
+                *site,
                 callable.clone(),
                 phalcom_semantic::metadata::stable_identity::to_stable_callable_with_context(callable, &identity_context),
                 *parameter,
@@ -2582,10 +2576,10 @@ impl ProgramCompiler {
             ));
         }
         let mut stable_trait_root_specs = Vec::with_capacity(runtime_trait_root_specs.len());
-        for (module, range, source_impl, requirement, parameter, ty, key) in &runtime_trait_root_specs {
+        for (module, site, source_impl, requirement, parameter, ty, key) in &runtime_trait_root_specs {
             stable_trait_root_specs.push((
                 module.clone(),
-                *range,
+                *site,
                 source_impl.clone(),
                 requirement.clone(),
                 exporter
@@ -2623,24 +2617,24 @@ impl ProgramCompiler {
                 },
             );
         }
-        let mut runtime_call_environment_recipes = BTreeMap::<ModuleId, BTreeMap<SourceRange, Arc<RuntimeCallEnvironmentRecipe>>>::new();
+        let mut runtime_call_environment_recipes = BTreeMap::<ModuleId, BTreeMap<CallEnvironmentSite, Arc<RuntimeCallEnvironmentRecipe>>>::new();
         let mut conditional_call_environment_recipes =
-            BTreeMap::<ModuleId, BTreeMap<(SourceRange, phalcom_semantic::identity::CallableId), Arc<RuntimeCallEnvironmentRecipe>>>::new();
-        let mut conditional_call_keys = BTreeSet::<(ModuleId, SourceRange, phalcom_semantic::identity::CallableId)>::new();
+            BTreeMap::<ModuleId, BTreeMap<(CallEnvironmentSite, phalcom_semantic::identity::CallableId), Arc<RuntimeCallEnvironmentRecipe>>>::new();
+        let mut conditional_call_keys = BTreeSet::<(ModuleId, CallEnvironmentSite, phalcom_semantic::identity::CallableId)>::new();
         let mut call_bindings = BTreeMap::<
-            (ModuleId, SourceRange, phalcom_semantic::identity::CallableId),
+            (ModuleId, CallEnvironmentSite, phalcom_semantic::identity::CallableId),
             Vec<(phalcom_type_meta::StableTypeParameterRef, RuntimeTypeRecipe)>,
         >::new();
         let mut call_type_recipes = BTreeMap::<
             (
                 ModuleId,
-                SourceRange,
+                CallEnvironmentSite,
                 phalcom_semantic::identity::CallableId,
                 phalcom_semantic::types::id::TypeParameterId,
             ),
             (phalcom_type_meta::StableTypeParameterRef, RuntimeTypeRecipe),
         >::new();
-        for ((module, range, callable, stable_callable, parameter, stable_parameter, ty, key), root) in stable_call_root_specs.iter().zip(
+        for ((module, site, callable, stable_callable, parameter, stable_parameter, ty, key), root) in stable_call_root_specs.iter().zip(
             metadata_bundle
                 .runtime_roots
                 .iter()
@@ -2657,17 +2651,17 @@ impl ProgramCompiler {
                     node: root.form,
                 })
             };
-            call_type_recipes.insert((module.clone(), *range, callable.clone(), *parameter), (stable_parameter.clone(), recipe));
+            call_type_recipes.insert((module.clone(), *site, callable.clone(), *parameter), (stable_parameter.clone(), recipe));
             if key.starts_with("call-environment-") {
                 call_bindings
-                    .entry((module.clone(), *range, callable.clone()))
+                    .entry((module.clone(), *site, callable.clone()))
                     .or_default()
                     .push((stable_parameter.clone(), recipe));
             }
             let _ = stable_callable;
         }
         let mut runtime_trait_environment_bindings = BTreeMap::<ModuleId, super::semantic_lowering::RuntimeTraitEnvironmentBindings>::new();
-        for ((module, range, source_impl, requirement, stable_parameter, ty, _key), root) in stable_trait_root_specs.iter().zip(
+        for ((module, site, source_impl, requirement, stable_parameter, ty, _key), root) in stable_trait_root_specs.iter().zip(
             metadata_bundle
                 .runtime_roots
                 .iter()
@@ -2687,7 +2681,7 @@ impl ProgramCompiler {
             let bindings = runtime_trait_environment_bindings
                 .entry(module.clone())
                 .or_default()
-                .entry((*range, source_impl.clone(), requirement.clone()))
+                .entry((*site, source_impl.clone(), requirement.clone()))
                 .or_insert_with(|| Box::new([]));
             let mut updated = bindings.to_vec();
             updated.push((stable_parameter.clone(), recipe));
@@ -2695,7 +2689,7 @@ impl ProgramCompiler {
             *bindings = updated.into_boxed_slice();
         }
         let mut call_conformance_slots =
-            BTreeMap::<(ModuleId, SourceRange, phalcom_semantic::identity::CallableId), Vec<crate::typing::RuntimeConformanceSlotRecipe>>::new();
+            BTreeMap::<(ModuleId, CallEnvironmentSite, phalcom_semantic::identity::CallableId), Vec<crate::typing::RuntimeConformanceSlotRecipe>>::new();
         let default_requirement_slots = super::semantic_lowering::trait_default_requirement_slots(&analyzed.semantic)
             .map_err(|error| ProgramCompileError::GenericEvidenceLayout(error.to_string()))?;
 
@@ -2707,6 +2701,7 @@ impl ProgramCompiler {
 
             let mut conditional_applications = Vec::new();
             for expression in analysis.expressions.values() {
+                let call_site = CallEnvironmentSite::for_expression(expression);
                 let mut capabilities = Vec::new();
                 if let Some(capability) = expression.conditional_capability.as_ref() {
                     capabilities.push(capability);
@@ -2737,12 +2732,13 @@ impl ProgramCompiler {
                     }
                 } else {
                     for capability in capabilities {
-                        conditional_call_keys.insert((callable.owner.module().clone(), expression.range, capability.selection.callable.clone()));
+                        conditional_call_keys.insert((callable.owner.module().clone(), call_site, capability.selection.callable.clone()));
                         conditional_applications.push((expression, specialization, Some(capability)));
                     }
                 }
             }
             for (expression, specialization, capability) in conditional_applications {
+                let call_site = CallEnvironmentSite::for_expression(expression);
                 let callee = specialization
                     .map(|specialization| &specialization.callable)
                     .or_else(|| capability.map(|capability| &capability.selection.callable))
@@ -3047,7 +3043,7 @@ impl ProgramCompiler {
                                         let mut type_bindings = Vec::new();
                                         for &param in evidence.impl_bindings.bindings().keys() {
                                             if let Some((stable_param, recipe)) =
-                                                call_type_recipes.get(&(callable.owner.module().clone(), expression.range, callee.clone(), param))
+                                                call_type_recipes.get(&(callable.owner.module().clone(), call_site, callee.clone(), param))
                                             {
                                                 type_bindings.push((stable_param.clone(), *recipe));
                                             }
@@ -3343,7 +3339,7 @@ impl ProgramCompiler {
                         })
                     })
                     .collect::<Result<Vec<_>, _>>()?;
-                call_conformance_slots.insert((callable.owner.module().clone(), expression.range, callee.clone()), resolved_slots);
+                call_conformance_slots.insert((callable.owner.module().clone(), call_site, callee.clone()), resolved_slots);
             }
         }
 
@@ -3355,12 +3351,12 @@ impl ProgramCompiler {
             all_call_keys.insert(key.clone());
         }
 
-        for (module, range, callee_id) in all_call_keys {
-            let mut bindings = call_bindings.remove(&(module.clone(), range, callee_id.clone())).unwrap_or_default();
+        for (module, site, callee_id) in all_call_keys {
+            let mut bindings = call_bindings.remove(&(module.clone(), site, callee_id.clone())).unwrap_or_default();
             bindings.sort_by(|(left, _), (right, _)| left.cmp(right));
             let stable_callable = phalcom_semantic::metadata::stable_identity::to_stable_callable_with_context(&callee_id, &identity_context);
             let conformance_slots = call_conformance_slots
-                .remove(&(module.clone(), range, callee_id.clone()))
+                .remove(&(module.clone(), site, callee_id.clone()))
                 .unwrap_or_default()
                 .into_boxed_slice();
             let recipe = Arc::new(RuntimeCallEnvironmentRecipe {
@@ -3368,13 +3364,13 @@ impl ProgramCompiler {
                 bindings: bindings.into_boxed_slice(),
                 conformance_slots,
             });
-            if conditional_call_keys.contains(&(module.clone(), range, callee_id.clone())) {
+            if conditional_call_keys.contains(&(module.clone(), site, callee_id.clone())) {
                 conditional_call_environment_recipes
                     .entry(module.clone())
                     .or_default()
-                    .insert((range, callee_id.clone()), recipe.clone());
+                    .insert((site, callee_id.clone()), recipe.clone());
             }
-            runtime_call_environment_recipes.entry(module).or_default().insert(range, recipe);
+            runtime_call_environment_recipes.entry(module).or_default().insert(site, recipe);
         }
         let mut modules = BTreeMap::new();
         for (id, linked_module) in &analyzed.linked.modules {
@@ -3539,6 +3535,7 @@ mod tests {
         semantic_attribute_execution_mode,
     };
     use crate::compiler::attributes::CompileMode;
+    use crate::modules::semantic_lowering::CallEnvironmentSite;
     use crate::typing::RuntimeTypeRecipe;
     use phalcom_modules::{
         LinkedReadSpec, ModuleComponent, ModuleId, ModulePath, RuntimeDependencyReason, RuntimeDependencyRequirement, RuntimeRequirementProducer,
@@ -3653,7 +3650,14 @@ mod tests {
             .lowering
             .call_environment_recipes
             .iter()
-            .find(|(range, recipe)| range.start >= is_none_offset && range.end <= is_none_end && recipe.callable.selector.as_ref() == "isNone")
+            .find_map(|(site, recipe)| match site {
+                CallEnvironmentSite::SourceRange(range)
+                    if range.start >= is_none_offset && range.end <= is_none_end && recipe.callable.selector.as_ref() == "isNone" =>
+                {
+                    Some((*range, recipe))
+                }
+                _ => None,
+            })
             .expect("RangeIterator lowerOpt.isNone call recipe");
         // Both the nominal Option parameter and its accepted implementation
         // parameter now carry the same closed type at the call edge.

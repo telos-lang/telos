@@ -34,11 +34,28 @@ impl<'vm> Compiler<'vm> {
 
     /// Emits an ordinary or semantically specialized invocation. The
     /// specialized form is selected only when semantic lowering attached a
-    /// canonical call-entry recipe at this source range.
+    /// canonical call-entry recipe at this source site.
     pub(crate) fn emit_invoke(&mut self, arity: u8, selector_idx: u16, range: SourceRange, authority: InvocationAuthority) -> Result<(), CompilerError> {
+        self.emit_invoke_at_site(
+            arity,
+            selector_idx,
+            range,
+            authority,
+            crate::modules::semantic_lowering::CallEnvironmentSite::source_range(range),
+        )
+    }
+
+    pub(crate) fn emit_invoke_at_site(
+        &mut self,
+        arity: u8,
+        selector_idx: u16,
+        range: SourceRange,
+        authority: InvocationAuthority,
+        site: crate::modules::semantic_lowering::CallEnvironmentSite,
+    ) -> Result<(), CompilerError> {
         if authority == InvocationAuthority::CompilerInternal {
             self.emit(Bytecode::InvokeCompilerInternal(arity, selector_idx), range);
-        } else if let Some(recipe) = self.lowering().and_then(|lowering| lowering.call_environment_recipes.get(&range)).cloned() {
+        } else if let Some(recipe) = self.lowering().and_then(|lowering| lowering.call_environment_recipes.get(&site)).cloned() {
             let recipe_idx = self
                 .functions
                 .last_mut()
@@ -57,12 +74,21 @@ impl<'vm> Compiler<'vm> {
     /// analysis, if this source range carries one. Returns whether a trait
     /// opcode was emitted.
     pub(crate) fn emit_trait_invoke_if_present(&mut self, arity: u8, range: SourceRange) -> Result<bool, CompilerError> {
+        self.emit_trait_invoke_at_site(arity, range, None)
+    }
+
+    fn emit_trait_invoke_at_site(
+        &mut self,
+        arity: u8,
+        range: SourceRange,
+        interpolation_site: Option<phalcom_ast::ast::InterpolationSiteId>,
+    ) -> Result<bool, CompilerError> {
         let Some(lowering) = self.lowering() else { return Ok(false) };
-        let Some((_, spec)) = lowering
-            .trait_invocations
-            .iter()
-            .find(|(site, _)| site.range == range && site.kind == crate::modules::semantic_lowering::LoweringSiteKind::TraitInvoke)
-        else {
+        let Some((_, spec)) = lowering.trait_invocations.iter().find(|(site, _)| {
+            site.range == range
+                && site.interpolation_site == interpolation_site
+                && site.kind == crate::modules::semantic_lowering::LoweringSiteKind::TraitInvoke
+        }) else {
             return Ok(false);
         };
         let spec = spec.clone();
@@ -80,12 +106,21 @@ impl<'vm> Compiler<'vm> {
 
     /// Emits an abstract requirement invocation for a trait default.
     pub(crate) fn emit_trait_requirement_if_present(&mut self, arity: u8, range: SourceRange) -> Result<bool, CompilerError> {
+        self.emit_trait_requirement_at_site(arity, range, None)
+    }
+
+    fn emit_trait_requirement_at_site(
+        &mut self,
+        arity: u8,
+        range: SourceRange,
+        interpolation_site: Option<phalcom_ast::ast::InterpolationSiteId>,
+    ) -> Result<bool, CompilerError> {
         let Some(lowering) = self.lowering() else { return Ok(false) };
-        let Some((_, spec)) = lowering
-            .trait_requirement_invocations
-            .iter()
-            .find(|(site, _)| site.range == range && site.kind == crate::modules::semantic_lowering::LoweringSiteKind::TraitRequirementInvoke)
-        else {
+        let Some((_, spec)) = lowering.trait_requirement_invocations.iter().find(|(site, _)| {
+            site.range == range
+                && site.interpolation_site == interpolation_site
+                && site.kind == crate::modules::semantic_lowering::LoweringSiteKind::TraitRequirementInvoke
+        }) else {
             return Ok(false);
         };
         let spec = spec.clone();
@@ -104,6 +139,16 @@ impl<'vm> Compiler<'vm> {
     /// Operators share a source range across direct/reflected paths; matching
     /// selector identity keeps evidence attached to its selected orientation.
     pub(crate) fn emit_proven_invoke_if_present(&mut self, arity: u8, selector_idx: u16, range: SourceRange) -> Result<bool, CompilerError> {
+        self.emit_proven_invoke_at_site(arity, selector_idx, range, None)
+    }
+
+    pub(crate) fn emit_proven_invoke_at_site(
+        &mut self,
+        arity: u8,
+        selector_idx: u16,
+        range: SourceRange,
+        interpolation_site: Option<phalcom_ast::ast::InterpolationSiteId>,
+    ) -> Result<bool, CompilerError> {
         let selector = self.functions.last().expect("active compiler function").chunk.constants[selector_idx as usize]
             .symbol_value()
             .ok_or_else(|| CompilerError::Message("invocation selector is not a symbol".into()))?;
@@ -112,22 +157,21 @@ impl<'vm> Compiler<'vm> {
         let requirement = lowering
             .trait_requirement_invocations
             .iter()
-            .any(|(site, spec)| site.range == range && spec.requirement.selector.to_string() == selector_text);
-        let trait_selected = lowering
-            .trait_invocations
-            .iter()
-            .any(|(site, spec)| site.range == range && spec.selection.requirement.selector.to_string() == selector_text);
+            .any(|(site, spec)| site.range == range && site.interpolation_site == interpolation_site && spec.requirement.selector.to_string() == selector_text);
+        let trait_selected = lowering.trait_invocations.iter().any(|(site, spec)| {
+            site.range == range && site.interpolation_site == interpolation_site && spec.selection.requirement.selector.to_string() == selector_text
+        });
         let conditional = lowering
             .conditional_invocations
             .iter()
-            .find(|(site, spec)| site.range == range && spec.callable.selector.to_string() == selector_text)
+            .find(|(site, spec)| site.range == range && site.interpolation_site == interpolation_site && spec.callable.selector.to_string() == selector_text)
             .map(|(_, spec)| spec.clone());
 
         if requirement {
-            return self.emit_trait_requirement_if_present(arity, range);
+            return self.emit_trait_requirement_at_site(arity, range, interpolation_site);
         }
         if trait_selected {
-            return self.emit_trait_invoke_if_present(arity, range);
+            return self.emit_trait_invoke_at_site(arity, range, interpolation_site);
         }
         let Some(spec) = conditional else { return Ok(false) };
         let declaring_sym = self.vm.interner.intern(&spec.declaring_owner.name);

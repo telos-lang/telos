@@ -1247,6 +1247,7 @@ impl<'vm> Compiler<'vm> {
                 self.compile_callable_reference(&expr)?;
             }
             Expr::GetProperty(get_prop) => {
+                let interpolation_site = get_prop.interpolation_site;
                 // 1. Ephemeral direct projection from constructor
                 if get_prop.property_range.is_some()
                     && let Some((shape, path)) = self
@@ -1336,8 +1337,12 @@ impl<'vm> Compiler<'vm> {
                 self.compile_expr(get_prop.object)?;
                 let selector_sym = self.vm.interner.intern(&get_prop.property);
                 let selector_idx = self.add_constant(Value::symbol(selector_sym), get_prop.range)?;
-                if !self.emit_proven_invoke_if_present(0, selector_idx, get_prop.range)? {
-                    self.emit_invoke(0, selector_idx, get_prop.range, InvocationAuthority::Ordinary)?;
+                if !self.emit_proven_invoke_at_site(0, selector_idx, get_prop.range, interpolation_site)? {
+                    let site = interpolation_site.map_or_else(
+                        || crate::modules::semantic_lowering::CallEnvironmentSite::source_range(get_prop.range),
+                        crate::modules::semantic_lowering::CallEnvironmentSite::interpolation,
+                    );
+                    self.emit_invoke_at_site(0, selector_idx, get_prop.range, InvocationAuthority::Ordinary, site)?;
                 }
             }
             Expr::SetProperty(set_prop) => {

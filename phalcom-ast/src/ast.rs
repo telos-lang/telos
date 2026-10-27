@@ -2891,7 +2891,22 @@ pub struct GetPropertyExpr {
     pub property: String,
     /// The written property token, if this access came from source syntax.
     pub property_range: Option<SourceRange>,
+    /// Snapshot-local syntax identity for a getter synthesized from one
+    /// interpolation hole. This distinguishes sibling synthetic sends while
+    /// keeping their diagnostic/source range equal to the whole string.
+    pub interpolation_site: Option<InterpolationSiteId>,
     pub range: SourceRange,
+}
+
+/// Parser-local identity for one synthetic getter created from an
+/// interpolated-string hole.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct InterpolationSiteId(pub std::num::NonZeroU64);
+
+impl InterpolationSiteId {
+    pub const fn get(self) -> u64 {
+        self.0.get()
+    }
 }
 
 /// An associated lookup expression, `owner::name` or `owner::name(args)`.
