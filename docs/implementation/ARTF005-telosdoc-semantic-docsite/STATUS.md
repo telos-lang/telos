@@ -11,7 +11,7 @@ Updated 2026-10-27.
 
 | Plan | State |
 |---|---|
-| ARTF005.C1.P1 | IN_PROGRESS / IN_PROGRESS / FOCUSED_TESTED. Tasks D1, B2, B3, A1, A2 completed (5 of 32); A4, A5, A7 implemented with named gates open; A3 findings settled. |
+| ARTF005.C1.P1 | IN_PROGRESS / IN_PROGRESS / FOCUSED_TESTED. Tasks D1, B2, B3, A1, A2 completed (5 of 32); A4, A5, A6, A7 implemented; A5 and A7 gates partly open; A3 findings settled. |
 
 Branch: `feat/semantic-docsite` (worktree `.worktrees/semantic-docsite`), tracks origin/feat/semantic-docsite.
 
