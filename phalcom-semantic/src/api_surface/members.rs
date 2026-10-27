@@ -304,7 +304,7 @@ impl<'a> MemberProjector<'a> {
                 .collect();
             let ret = Some(TypeSource::Declared(&signature.declared_return));
             let sig = self.signature(&anchor, PortableApiSignatureShapeV1::Callable, |p, sink| {
-                callable_signature(p, sink, &name, requirement.callable.side, signature.generics.as_ref(), &requirement.callable, &params, ret)
+                callable_signature(p, sink, &name, signature.generics.as_ref(), &requirement.callable, &params, ret)
             });
             let doc = snapshot.documentation.get(&DocumentationOwnerId::Callable(requirement.callable.clone()));
             let kind = if is_operator(&name) {
@@ -363,7 +363,7 @@ impl<'a> MemberProjector<'a> {
                     .collect();
                 let ret = Some(TypeSource::Known(&sig.return_type));
                 let signature = self.signature(&anchor, PortableApiSignatureShapeV1::Callable, |p, sink| {
-                    callable_signature(p, sink, &name, dispatch_side, sig.generics.as_ref(), &callable_id, &params, ret)
+                    callable_signature(p, sink, &name, sig.generics.as_ref(), &callable_id, &params, ret)
                 });
                 let doc = snapshot.documentation.get(&DocumentationOwnerId::Callable(callable_id.clone()));
                 let kind = callable_kind(sig, &name);
@@ -493,13 +493,12 @@ fn field_signature(presenter: &mut SemanticTypePresenter<'_>, sink: &mut Element
     });
 }
 
-/// `[@class ]name<G>(label: T, ...) -> R where ...`
+/// `name<G>(label: T, ...) -> R where ...`; dispatch side is member metadata, not signature text.
 #[allow(clippy::too_many_arguments)]
 fn callable_signature(
     presenter: &mut SemanticTypePresenter<'_>,
     sink: &mut ElementSink,
     name: &str,
-    side: DispatchSide,
     generics: Option<&GenericSignature>,
     callable: &CallableId,
     params: &[ParamView<'_>],
@@ -510,10 +509,6 @@ fn callable_signature(
         presenter.scope.extend_from_generic_signature(owner, generics, presenter.store);
     }
     sink.group(PortableApiGroupRoleV1::Declaration, |sink| {
-        if side == DispatchSide::Class {
-            sink.push_keyword("@class");
-            sink.push_space();
-        }
         let role = if is_operator(name) {
             PortableApiTokenRoleV1::Operator
         } else {

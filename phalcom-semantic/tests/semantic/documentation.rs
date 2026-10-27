@@ -331,7 +331,7 @@ class Derived is Base {}
         "trait Applicative<F: Type -> Type> where Self |= Functor<F>"
     );
     let pure = applicative.members.iter().find(|m| m.name.as_ref() == "pure").expect("pure member");
-    assert_eq!(flat_text(&signature(pure.signature_id.as_deref().unwrap())), "@class pure<A: Type>(_: A) -> F<A>");
+    assert_eq!(flat_text(&signature(pure.signature_id.as_deref().unwrap())), "pure<A: Type>(_: A) -> F<A>");
     assert!(surface.report.is_clean(), "header presentation must not fall back: {:?}", surface.report);
 }
 
@@ -520,4 +520,36 @@ impl Named for Derived {
     let decoded = PresentationSectionV1::decode_with_allocation_budget(&first, &ValidationLimits::default(), &mut budget).expect("decode");
     assert_eq!(decoded.encode().expect("re-encode"), first, "AT-PRES-3: encode -> decode -> encode is byte-identical");
     assert!(decoded.symbols.iter().any(|s| s.kind == PortableApiSymbolKind::Class && &*s.name == "Derived"));
+}
+
+#[test]
+fn stored_callable_signatures_carry_no_dispatch_side_syntax() {
+    let source = r#"class Factory {
+    /// Builds a default factory.
+    @class
+    make() -> Factory { Factory() }
+
+    /// Builds a sized factory.
+    @class
+    make(_ size: Int) -> Factory { Factory() }
+
+    size() -> Int { 0 }
+}
+"#;
+
+    let parsed = parse(source, 0);
+    assert!(parsed.errors.is_empty(), "parser errors: {:?}", parsed.errors);
+    let module_id = ModuleId::universe_root();
+    let analysis = analyze_single_module(module_id.clone(), Arc::from(source), Arc::new(parsed.program)).expect("analysis succeeds");
+    let surface = build_api_surface(&analysis.snapshot, &[module_id], DocumentationRetentionV1::All, &|_, _| true);
+
+    let factory = surface.symbols.iter().find(|symbol| symbol.name.as_ref() == "Factory").expect("Factory symbol");
+    let makes = factory.members.iter().filter(|member| member.name.as_ref() == "make").collect::<Vec<_>>();
+    assert_eq!(makes.len(), 2, "both class-side overloads are members");
+
+    for signature in &surface.signatures {
+        let text = flat_text(&signature.elements);
+        assert!(!text.contains("@class"), "signature {} leaks @class: {text}", signature.id);
+        assert!(!text.contains("Self."), "signature {} leaks Self.: {text}", signature.id);
+    }
 }
