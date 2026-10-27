@@ -14,6 +14,7 @@ function PackageSymbolRoute() {
   const links: SymbolPageLinks = {
     basePath: view.basePath,
     get: (target) => view.symbolsById.get(target),
+    references: view.references,
     symbol: (target, className, children) => <a href={`${view.basePath}/api/${encodeURIComponent(target)}`} className={className}>{children}</a>,
     module: (path, className, children) => <a href={`${view.basePath}/modules/${encodeURIComponent(moduleSlug(path))}`} className={className}>{children}</a>,
   };

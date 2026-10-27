@@ -1,5 +1,5 @@
 import raw from "@bundle";
-import { type ApiSymbol, type ApiModule, type SearchDocument, parseDocumentationInput } from "~/schema/api-docs";
+import { type ApiSymbol, type ApiModule, type Reference, type SearchDocument, parseDocumentationInput } from "~/schema/api-docs";
 import { documentsFromSymbols } from "~/lib/search";
 
 /** The validated bundle; a bad or mismatched schema fails the build here. */
@@ -22,6 +22,8 @@ export interface PackageView {
   basePath: string;
   modules: ApiModule[];
   symbolsById: Map<string, ApiSymbol>;
+  /** The reference index by doc id, for hover cards. */
+  references: Map<string, Reference>;
   searchEntries: SearchEntry[];
   /** Documents the search runs over: the bundle's own, or derived from its symbols for an older bundle. */
   searchDocuments: SearchDocument[];
@@ -51,7 +53,8 @@ function makePackageView(packageBundle: typeof bundle, basePath = ""): PackageVi
     })),
   ]);
   const searchDocuments = packageBundle.searchDocuments.length > 0 ? packageBundle.searchDocuments : documentsFromSymbols(packageBundle.symbols);
-  return { bundle: packageBundle, basePath, modules, symbolsById, searchEntries, searchDocuments };
+  const references = new Map(packageBundle.referenceIndex.map((reference) => [reference.id, reference]));
+  return { bundle: packageBundle, basePath, modules, symbolsById, references, searchEntries, searchDocuments };
 }
 
 export const defaultView = makePackageView(bundle);
@@ -80,6 +83,7 @@ function moduleIn(view: PackageView, slug: string): ApiModule | undefined {
 
 /** Compatibility exports for the legacy single-package routes. */
 export const symbolsById = defaultView.symbolsById;
+export const references = defaultView.references;
 
 export function symbolsOf(path: readonly string[]): ApiSymbol[];
 export function symbolsOf(view: PackageView, path: readonly string[]): ApiSymbol[];

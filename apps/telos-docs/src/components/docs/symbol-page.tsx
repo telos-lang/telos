@@ -1,11 +1,11 @@
 import type { ReactNode } from "react";
-import { ApiBasePathContext, ApiSignature } from "~/components/docs/api-signature";
+import { ApiBasePathContext, ApiSignature, ReferencesContext } from "~/components/docs/api-signature";
 import { DocumentationBody } from "~/components/docs/documentation-body";
 import { MemberList } from "~/components/docs/member-list";
 import { PageToc } from "~/components/docs/page-toc";
 import { SymbolKind } from "~/components/docs/symbol-kind";
 import { Badge } from "~/components/ui/badge";
-import type { ApiSymbol } from "~/schema/api-docs";
+import type { ApiSymbol, Reference } from "~/schema/api-docs";
 import { moduleLabel } from "~/lib/bundle";
 import { STRIP_COLLAPSE_AFTER, stripRows } from "~/lib/relationships";
 import { memberSections, tocEntries } from "~/lib/sections";
@@ -19,6 +19,8 @@ export interface SymbolPageLinks {
   basePath: string | null;
   /** The symbol the bundle publishes for `id`, if any. */
   get: (id: string) => ApiSymbol | undefined;
+  /** The reference index by doc id; hover cards read it. */
+  references: ReadonlyMap<string, Reference>;
   /** A link to the page of the symbol `id`. */
   symbol: (id: string, className: string, children: ReactNode) => ReactNode;
   /** A link to the page of a module. */
@@ -89,6 +91,7 @@ export function SymbolPage({ symbol, links }: { symbol: ApiSymbol; links: Symbol
   const toc = tocEntries(symbol, groups);
   return (
     <ApiBasePathContext.Provider value={links.basePath}>
+      <ReferencesContext.Provider value={links.references}>
       <div className="flex gap-10">
         <article className="min-w-0 flex-1">
           <nav aria-label="Breadcrumb" className="text-sm text-muted-foreground">
@@ -138,6 +141,7 @@ export function SymbolPage({ symbol, links }: { symbol: ApiSymbol; links: Symbol
         </article>
         <PageToc items={toc} />
       </div>
+      </ReferencesContext.Provider>
     </ApiBasePathContext.Provider>
   );
 }
