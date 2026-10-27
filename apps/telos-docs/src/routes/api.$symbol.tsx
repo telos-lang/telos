@@ -4,7 +4,7 @@ import { moduleSlug, symbolsById } from "~/lib/bundle";
 
 const links: SymbolPageLinks = {
   basePath: null,
-  has: (id) => symbolsById.has(id),
+  get: (id) => symbolsById.get(id),
   symbol: (id, className, children) => (
     <Link to="/api/$symbol" params={{ symbol: id }} className={className}>
       {children}

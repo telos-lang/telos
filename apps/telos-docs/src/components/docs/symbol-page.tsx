@@ -7,6 +7,7 @@ import { SymbolKind } from "~/components/docs/symbol-kind";
 import { Badge } from "~/components/ui/badge";
 import type { ApiSymbol } from "~/schema/api-docs";
 import { moduleLabel } from "~/lib/bundle";
+import { STRIP_COLLAPSE_AFTER, stripRows } from "~/lib/relationships";
 
 /**
  * How a route reaches other pages. The default-package routes link with the router's client-side
@@ -15,8 +16,8 @@ import { moduleLabel } from "~/lib/bundle";
 export interface SymbolPageLinks {
   /** Base path for signature links, or null when signatures render unlinked. */
   basePath: string | null;
-  /** Whether the bundle publishes a page for `id`. */
-  has: (id: string) => boolean;
+  /** The symbol the bundle publishes for `id`, if any. */
+  get: (id: string) => ApiSymbol | undefined;
   /** A link to the page of the symbol `id`. */
   symbol: (id: string, className: string, children: ReactNode) => ReactNode;
   /** A link to the page of a module. */
@@ -25,18 +26,56 @@ export interface SymbolPageLinks {
 
 const linkClass = "font-mono text-primary hover:underline";
 
-function IdList({ label, ids, links }: { label: string; ids: readonly string[]; links: SymbolPageLinks }) {
-  if (ids.length === 0) return null;
+function Refs({ ids, links, separator = ", " }: { ids: readonly string[]; links: SymbolPageLinks; separator?: string }) {
   return (
-    <div className="mt-1 text-sm text-muted-foreground">
-      {label}:{" "}
+    <>
       {ids.map((id, index) => (
         <span key={id}>
-          {index > 0 && ", "}
-          {links.has(id) ? links.symbol(id, linkClass, id) : <span className="font-mono text-foreground">{id}</span>}
+          {index > 0 && separator}
+          {links.get(id) ? links.symbol(id, linkClass, shortName(id)) : <span className="font-mono text-foreground">{shortName(id)}</span>}
         </span>
       ))}
-    </div>
+    </>
+  );
+}
+
+/** The last segment of a doc id: `collections.iteration.Iterator` is shown as `Iterator`. */
+const shortName = (id: string) => id.split("::").pop()!.split("#")[0]!.split(".").pop()!;
+
+/** Conformances, metaclass and ancestry of a class, as a quiet definition list (spec 05 §3.2). */
+function RelationshipStrip({ symbol, links }: { symbol: ApiSymbol; links: SymbolPageLinks }) {
+  const rows = stripRows(symbol, links.get);
+  if (rows.length === 0) return null;
+  return (
+    <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-sm">
+      {rows.map((row) => (
+        <div key={row.label} className="contents">
+          <dt className="text-muted-foreground">{row.label}</dt>
+          <dd>
+            {row.text !== undefined ? (
+              <span className="font-mono">{row.text}</span>
+            ) : row.ids.length > STRIP_COLLAPSE_AFTER ? (
+              <details>
+                <summary className="cursor-pointer">{row.ids.length} {row.label === "Conforms to" ? "traits" : "ancestors"}</summary>
+                <Refs ids={row.ids} links={links} separator={row.label === "Hierarchy" ? " › " : ", "} />
+              </details>
+            ) : (
+              <Refs ids={row.ids} links={links} separator={row.label === "Hierarchy" ? " › " : ", "} />
+            )}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function RefSection({ id, title, ids, links }: { id: string; title: string; ids: readonly string[]; links: SymbolPageLinks }) {
+  if (ids.length === 0) return null;
+  return (
+    <section id={id} className="mt-10">
+      <h2 className="mb-3 border-b pb-2 text-xl font-semibold tracking-tight">{title}</h2>
+      <p className="text-sm"><Refs ids={ids} links={links} /></p>
+    </section>
   );
 }
 
@@ -46,6 +85,8 @@ export function SymbolPage({ symbol, links }: { symbol: ApiSymbol; links: Symbol
   const toc: TocItem[] = [
     { id: "overview", label: "Overview" },
     ...groups.map((group) => ({ id: group.id, label: group.title })),
+    ...(symbol.subclasses.length ? [{ id: "subclasses", label: "Subclasses" }] : []),
+    ...(symbol.implementedBy.length ? [{ id: "implemented-by", label: "Implemented by" }] : []),
     ...(symbol.examples.length ? [{ id: "examples", label: "Examples" }] : []),
     ...(symbol.seeAlso.length ? [{ id: "see-also", label: "See also" }] : []),
   ];
@@ -61,18 +102,17 @@ export function SymbolPage({ symbol, links }: { symbol: ApiSymbol; links: Symbol
             {symbol.deprecated && <Badge variant="warning">deprecated</Badge>}
           </div>
           <h1 className="mt-2 font-mono text-3xl font-semibold tracking-tight">{symbol.name}</h1>
-          <IdList label="Extends" ids={symbol.superclass ? [symbol.superclass] : []} links={links} />
-          <IdList label="Conforms to" ids={symbol.conformances ?? []} links={links} />
-          <IdList label="Subclasses" ids={symbol.subclasses} links={links} />
-          <IdList label="Implemented by" ids={symbol.implementedBy} links={links} />
           <div className="mt-3 rounded-lg border bg-muted/50 px-4 py-3"><ApiSignature signature={symbol.signature} /></div>
+          <RelationshipStrip symbol={symbol} links={links} />
           <section id="overview" className="mt-5">
             {symbol.deprecated && <p className="mb-3 text-sm text-amber-700 dark:text-amber-300">Deprecated: {symbol.deprecated}</p>}
-            {symbol.summary ? <p className="text-base">{symbol.summary}</p> : <p className="italic text-muted-foreground">Undocumented.</p>}
+            {symbol.summary ? <p className="text-base">{symbol.summary}</p> : !symbol.body && <p className="text-sm text-muted-foreground">No documentation has been written for this declaration.</p>}
             <div className="mt-3"><DocumentationBody>{symbol.body}</DocumentationBody></div>
             {symbol.source && <p className="mt-3 font-mono text-xs text-muted-foreground">{symbol.source.path}:{symbol.source.line}</p>}
           </section>
           {groups.map((group) => <MemberList key={group.id} id={group.id} title={group.title} members={group.members} />)}
+          <RefSection id="subclasses" title="Subclasses" ids={symbol.subclasses} links={links} />
+          <RefSection id="implemented-by" title="Implemented by" ids={symbol.implementedBy} links={links} />
           {symbol.examples.length > 0 && (
             <section id="examples" className="mt-10">
               <h2 className="mb-3 border-b pb-2 text-xl font-semibold tracking-tight">Examples</h2>
@@ -90,7 +130,7 @@ export function SymbolPage({ symbol, links }: { symbol: ApiSymbol; links: Symbol
               <ul className="space-y-1 text-sm">
                 {symbol.seeAlso.map((ref, index) => (
                   <li key={index}>
-                    {ref.target && links.has(ref.target) ? links.symbol(ref.target, linkClass, ref.label)
+                    {ref.target && links.get(ref.target) ? links.symbol(ref.target, linkClass, ref.label)
                       : ref.url && /^https?:\/\//.test(ref.url) ? <a href={ref.url} rel="noopener noreferrer" className="text-primary hover:underline">{ref.label}</a>
                       : <span>{ref.label}</span>}
                   </li>
