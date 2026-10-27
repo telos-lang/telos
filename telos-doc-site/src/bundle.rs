@@ -558,6 +558,9 @@ fn generate_bundle_from_api_surface(input: &SiteInput<'_>) -> Result<Bundle, Sit
         }
     }
 
+    // Canonical order (spec 04 §10): the section may list edges in any order.
+    edges.sort_by(|a, b| (&a.0, &a.1, relationship_kind_name(a.2)).cmp(&(&b.0, &b.1, relationship_kind_name(b.2))));
+    edges.dedup();
     let mut relationships_by_source: BTreeMap<&str, Vec<Value>> = BTreeMap::new();
     let mut all_rels = Vec::new();
     for (source, target, kind) in &edges {
@@ -587,8 +590,10 @@ fn generate_bundle_from_api_surface(input: &SiteInput<'_>) -> Result<Bundle, Sit
 
         let sig_val = spans(sym.signature_id.as_deref(), &sym.name);
 
+        let mut sorted_members: Vec<_> = sym.members.iter().collect();
+        sorted_members.sort_by(|a, b| a.anchor.cmp(&b.anchor));
         let mut members_val = Vec::new();
-        for m in sym.members.iter() {
+        for m in sorted_members {
             let (group, kind) = member_group_and_kind_api(m.kind);
             let side_str = m.dispatch_side.map(|s| match s {
                 PortableDocMemberSideV1::Instance => "instance",
@@ -641,6 +646,7 @@ fn generate_bundle_from_api_surface(input: &SiteInput<'_>) -> Result<Bundle, Sit
         symbols.insert(sym.id.to_string(), Value::Object(sym_obj));
     }
 
+    modules.sort_by(|a, b| a["path"].to_string().cmp(&b["path"].to_string()));
     let document = json!({
         "schema": BUNDLE_SCHEMA,
         "package": { "name": input.package.name, "version": input.package.version, "summary": "", "readme": "" },

@@ -1445,10 +1445,11 @@ fn bundle_projects_rich_compiler_api_surface() {
     // Check relationships
     let relationships = counter["relationships"].as_array().unwrap();
     assert_eq!(relationships.len(), 2);
-    assert_eq!(relationships[0]["kind"], "inherits");
-    assert_eq!(relationships[0]["target"], "core.Object");
-    assert_eq!(relationships[1]["kind"], "conformsTo");
-    assert_eq!(relationships[1]["target"], "core.Comparable");
+    // Canonical order is (source, target, kind), not the order the section listed them in.
+    assert_eq!(relationships[0]["kind"], "conformsTo");
+    assert_eq!(relationships[0]["target"], "core.Comparable");
+    assert_eq!(relationships[1]["kind"], "inherits");
+    assert_eq!(relationships[1]["target"], "core.Object");
 }
 
 // ---- ARTF004.C1.P2.T3: search UI -------------------------------------------
@@ -1731,5 +1732,51 @@ fn bundle_contains_no_layout_coordinates() {
     keys(&bundle_of_surface(&reference_section(), "counting"), &mut found);
     for forbidden in ["x", "y", "z", "width", "height", "position", "coordinates", "layout", "fx", "fy"] {
         assert!(!found.contains(forbidden), "AT-DET-4: bundle key `{forbidden}`");
+    }
+}
+
+/// Reorders everything a producer may emit in any order; the reference table stays put because
+/// signature tokens index into it (a producer contract, not a bundle concern).
+fn permuted(mut section: PresentationSectionV1, seed: usize) -> PresentationSectionV1 {
+    fn scramble<T>(items: &mut [T], seed: usize) {
+        if items.len() > 1 {
+            items.rotate_left(seed % items.len());
+            if seed % 2 == 1 {
+                items.reverse();
+            }
+        }
+    }
+    scramble(&mut section.symbols, seed);
+    for symbol in &mut section.symbols {
+        scramble(&mut symbol.members, seed + 1);
+    }
+    scramble(&mut section.signatures, seed + 2);
+    scramble(&mut section.relationships, seed + 3);
+    section
+}
+
+#[test]
+fn bundle_is_independent_of_section_order() {
+    // Two modules, several members and several edges so every ordering has something to fix.
+    let mut base = rich_member_section();
+    let extra = PortableApiSymbol {
+        summary: Some("Extra.".into()),
+        ..class_symbol("counter", "Alpha")
+    };
+    base.symbols.push(extra);
+    base.relationships.push(edge(
+        target(&["counter"], &["Alpha"]),
+        target(&["core"], &["Comparable"]),
+        PortableApiRelationshipKind::ConformsTo,
+    ));
+    base.relationships.push(edge(
+        target(&["counter"], &["Alpha"]),
+        target(&["counter"], &["Counter"]),
+        PortableApiRelationshipKind::Inherits,
+    ));
+
+    let reference = bundle_of_surface(&base, "counting");
+    for seed in 1..=8 {
+        assert_eq!(bundle_of_surface(&permuted(base.clone(), seed), "counting"), reference, "AT-DET-2 seed {seed}");
     }
 }
