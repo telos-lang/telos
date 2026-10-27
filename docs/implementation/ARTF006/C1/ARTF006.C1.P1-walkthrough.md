@@ -1,0 +1,122 @@
+---
+id: ARTF006.C1.P1
+status: COMPLETE
+completion: IMPLEMENTED
+verification: BASELINE_BLOCKED
+---
+
+# ARTF006.C1.P1 walkthrough
+
+## Objective and outcome
+
+The plan reclosed the compiler-to-docsite semantic presentation path. The
+compiler publishes typed declaration, member, signature, reference, and
+relationship facts. The site bundle derives navigation, reference, search,
+and graph views. The frontend consumes those products and keeps large graph
+layout behind a worker.
+
+The plan is `IMPLEMENTED`. Focused behavior, frontend, and real-Universe gates
+passed. The workspace formatting gate remains red because of existing drift,
+so verification is `BASELINE_BLOCKED`.
+
+## Architecture and files
+
+- `phalcom-compiler-artifact/src/presentation.rs` defines PRESENTATION schema
+  v2, canonical entity identities, semantic declaration/member kinds,
+  structured signatures, references, declaration shapes, relationship kinds,
+  and validation rules. The container validates the v2 section version.
+- `phalcom-semantic/src/api_surface.rs` and its `api_surface/` modules project
+  references, provenance, declarations, members, semantic signatures, and
+  relationships from compiler-owned products.
+- `phalcom-core/src/modules/` and the package documentation tests carry the
+  rich presentation through artifact loading and validation. The object-model
+  parity regression compares runtime and typed presentation identities.
+- `telos-doc-site/src/bundle.rs` derives indexes once, resolves canonical
+  references, emits search documents, builds graph data, and materializes
+  metaclass pages using class-side member identities.
+- `apps/telos-docs/src/` validates schema v2, renders semantic token roles and
+  typed relationships, preserves variant-field ownership and anchors, adds
+  component-level DOM coverage, classifies cross-package references from the
+  resolved collection, and isolates ELK graph layout in its lazy worker path.
+- `apps/telos-docs/scripts/verify-universe-bundle.ts` checks real Universe
+  bundle invariants, including Object's metaclass chain.
+
+## Invariants established
+
+- `PortableApiEntityRefV1` remains the sole portable entity identity; the
+  discarded `PortableApiTargetV1` model is not restored.
+- The presentation type graph remains canonical. Bundle indexes are derived
+  views, and relationships are graph authority.
+- Declaration and member kinds, dispatch side, mutability, type provenance,
+  references, and graph facts come from semantic products rather than string
+  parsing in the bundle or React renderer.
+- Product and sum declarations use Data shapes. Variant fields retain their
+  typed Variant parent and stable page anchors.
+- Metaclass symbols have no owned members. Class-side members remain on their
+  Class symbol and are reused on the metaclass page without identity cloning.
+- Module-scoped projections do not gain hidden builtin symbols.
+
+## User-directed scope amendment
+
+The initial parity attempt exposed that a module-scoped `build_api_surface`
+does not contain the canonical Object source symbol. Adding an Object-root
+relationship there violated projection validation because its source was
+outside the selected API symbols. The user chose to preserve projection
+ownership: the fixture compares Base and Derived, while the full-Universe
+gate checks `Object → Object class → Class`, including `InstanceOf` Metaclass.
+No hidden builtins are added to package projections.
+
+## Focused verification
+
+| Gate | Command or evidence | Result |
+|---|---|---|
+| Presentation wire | `RUSTFLAGS='' cargo test -p phalcom-compiler-artifact --test presentation_test` | 13 passed |
+| Artifact container | `RUSTFLAGS='' cargo test -p phalcom-compiler-artifact --test container_test` | 19 passed |
+| Semantic documentation | `RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic documentation` | 12 passed |
+| API surface | `RUSTFLAGS='' cargo test -p phalcom-semantic --test semantic api_surface` | 5 passed after final cleanup |
+| Runtime/presentation parity | `RUSTFLAGS='' cargo test -p phalcom-core --test core presentation_metaclass_edges_equal_the_runtime_metaclass_chain` | 1 passed |
+| Site bundle | `RUSTFLAGS='' cargo test -p telos-doc-site` | 45 unit, 39 acceptance, and 7 hostile-input tests passed; 1 ignored |
+| Frontend DOM and schema tests | `corepack pnpm@10.30.1 test` in `apps/telos-docs` | 68 passed, including cross-package collection references |
+| Frontend typecheck | `corepack pnpm@10.30.1 typecheck` in `apps/telos-docs` | Passed after the final verifier-script change |
+| Frontend production build | `TELOS_DOCS_BUNDLE=/tmp/artf006-universe-bundle/api-docs.json corepack pnpm@10.30.1 build` | Build and Universe prerender passed |
+| Rust lint | `RUSTFLAGS='' cargo clippy -p phalcom-compiler-artifact -p phalcom-semantic -p telos-doc-site -p telos-doc --all-targets` | Exit 0 with existing warnings; new projection warnings were corrected |
+| Rust documentation | `RUSTDOCFLAGS="-D warnings" cargo doc -p telos-doc-site --no-deps` | Passed |
+| Fresh Universe artifact | `RUSTFLAGS='' cargo run -p telos-cli --bin telos -- universe ensure --state packages/universe/.telos --output artifacts/universe.telosc --fresh --plain` | Passed |
+| Universe bundle | `RUSTFLAGS='' cargo run -p telos-cli --bin telos -- doc artifact artifacts/universe.telosc --format bundle --output /tmp/artf006-universe-bundle/final-api-docs.json --plain` | Passed |
+| Real-Universe assertions | `corepack pnpm@10.30.1 verify:universe /tmp/artf006-universe-bundle/final-api-docs.json` | Passed, including Object metaclass assertions |
+| Bundle determinism | Generate the bundle twice from the same artifact and compare with `cmp` | Byte-identical |
+
+The Universe bundle measured 24,062,532 bytes, with 401 symbols, 2,785
+references, 2,533 search documents, 406 graph nodes, and 1,637 graph edges.
+Graph layout measured 2.38 ms median for the Universe graph, 34.97 ms for a
+4,536-node synthetic graph, and 67.96 ms for a 6,048-node / 25,360-edge
+synthetic graph. The worker threshold is 6,048 nodes. Browser worker startup
+had a 46.9 ms median across reload samples; the first cold startup measured
+126.6 ms. Chunk sizes and the remaining performance details are in
+[CHECKPOINT.md](CHECKPOINT.md).
+
+## Formatting and deferred verification
+
+`cargo fmt --all -- --check` returned 1. The diff report includes untouched
+workspace files, inherited `feat/telos-inspect` files, and changed Rust
+modules. A workspace-wide format pass would rewrite files outside this plan;
+the formatting gate remains unresolved and is recorded as `FMT-01` in the
+checkpoint.
+
+Workspace tests/build, `-D warnings` workspace Clippy, and release
+certification were not run. The completed checks establish focused behavior,
+not workspace or release certification.
+
+## Follow-up
+
+No successor plan is defined. The local `main` consolidation is part of the
+requested delivery. Revisit `FMT-01` in a separately scoped formatting pass.
+
+## Final review
+
+The author performed a read-only self-review of the source, schema, bundle,
+frontend, and test changes because the user prohibited delegation. No
+Critical or Important implementation findings remained after the collection
+reference-state gap was fixed and covered by the new failing-then-passing
+regression. The workspace format failure is recorded as `FMT-01` rather than
+treated as a clean style gate.

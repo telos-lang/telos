@@ -56,6 +56,7 @@
 | [ARTF002](ARTF002-incremental-artifacts/PROGRAM.md) | ARTF | Incremental artifact compilation and package-local `.telos` state | PROPOSED |
 | [ARTF004](ARTF004-telosdoc-website/PROGRAM.md) | ARTF | Telosdoc static documentation website | IN_PROGRESS |
 | [ARTF005](ARTF005-telosdoc-semantic-docsite/PROGRAM.md) | ARTF | Telosdoc semantic docsite: lossless presentation graph, declaration renderer, Type System explorer | PROPOSED |
+| [ARTF006](ARTF006/PROGRAM.md) | ARTF | Telosdoc semantic presentation reclosure | COMPLETE |
 
 The index will grow as programs are migrated. A program must have one stable
 identifier and one canonical directory.

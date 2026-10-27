@@ -1,18 +1,30 @@
-# ARTF005.C1.P1 — Semantic Docsite Reclosure and Completion
+---
+id: ARTF006.C1.P1
+program: ARTF006
+checkpoint: ARTF006.C1
+kind: implementation-plan
+status: COMPLETE
+completion: IMPLEMENTED
+verification: BASELINE_BLOCKED
+requires:
+  - ARTF005.C1
+---
+
+# ARTF006.C1.P1 — Semantic Docsite Reclosure and Completion
 ## Luna Patch-Grade Implementation Plan
 
-**Program:** ARTF005 — Telosdoc Semantic Docsite  
-**Cycle:** C1 — Semantic Docsite  
-**Patch:** P1  
-**Baseline:** `main@38291f4d3e933215c9943e71df1ef1bac5ef59b0`  
-**Plan type:** patch-grade implementation plan  
+**Program:** ARTF006 — Telosdoc Semantic Docsite Reclosure
+**Cycle:** C1 — Semantic Docsite
+**Patch:** P1
+**Baseline:** `main@38291f4d3e933215c9943e71df1ef1bac5ef59b0`
+**Plan type:** patch-grade implementation plan
 **Primary goal:** reclose the compiler → `PRESENTATION` → doc bundle → React semantic documentation pipeline after the semantic-docsite merge, then complete the remaining fidelity, graph, reference, renderer, accessibility, determinism, and real-Universe verification work.
 
 ---
 
 # 1. Objective
 
-ARTF005.C1.P1 must establish one authoritative semantic documentation pipeline:
+ARTF006.C1.P1 must establish one authoritative semantic documentation pipeline:
 
 ```text
 SemanticSnapshot
@@ -230,8 +242,8 @@ Remove stale references to pre-consolidation presentation types and establish th
 ```text
 phalcom-core/tests/core/object_model/invariants.rs
 phalcom-compiler-artifact/src/presentation.rs
-docs/implementation/ARTF005-telosdoc-semantic-docsite/C1-semantic-docsite/CHECKPOINT.md
-docs/implementation/ARTF005-telosdoc-semantic-docsite/C1-semantic-docsite/STATUS.md
+docs/implementation/ARTF006/C1/CHECKPOINT.md
+docs/implementation/ARTF006/C1/STATUS.md
 ```
 
 ## Required changes
@@ -1872,10 +1884,16 @@ runtime metaclass superclass chain
 presentation Metaclass Inherits chain
 ```
 
+The single-module parity fixture compares only the `Base` and `Derived` symbols
+that it asks `build_api_surface` to project. Its semantic snapshot does not
+contain the canonical `Object` source symbol, and the presentation validator
+rejects relationship sources outside the selected API symbols. The root
+`Object → Object class → Class` chain is therefore asserted by the fresh
+full-Universe gate in P1.11, where `Object` is part of the published API.
+
 Also assert:
 
 ```text
-Object class → Class
 X → X class [MetaclassOf]
 X class → Metaclass [InstanceOf]
 ```
@@ -2672,10 +2690,10 @@ Assert heavy graph implementation is absent from ordinary API page chunks.
 Update:
 
 ```text
-docs/implementation/ARTF005-telosdoc-semantic-docsite/PROGRAM.md
-docs/implementation/ARTF005-telosdoc-semantic-docsite/STATUS.md
-docs/implementation/ARTF005-telosdoc-semantic-docsite/C1-semantic-docsite/STATUS.md
-docs/implementation/ARTF005-telosdoc-semantic-docsite/C1-semantic-docsite/CHECKPOINT.md
+docs/implementation/ARTF006/PROGRAM.md
+docs/implementation/ARTF006/STATUS.md
+docs/implementation/ARTF006/C1/STATUS.md
+docs/implementation/ARTF006/C1/CHECKPOINT.md
 ```
 
 For each gate use explicit state:
@@ -2888,7 +2906,7 @@ pnpm build
 regenerate Universe artifact with new PRESENTATION
 generate Universe docs bundle
 validate schema
-run real-Universe ARTF005 assertions
+run real-Universe ARTF006 assertions
 record bundle/chunk/layout baselines
 ```
 
@@ -3002,17 +3020,17 @@ Suggested series:
 
 ```text
 fix(artf005): reconcile presentation identity after semantic-docsite merge
-feat(artf005): enrich canonical presentation entity and member wire
-feat(artf005): add structured signature references and validation
-feat(artf005): project declaration shapes and effective superclasses
-feat(artf005): project storage callable data and associated members
-feat(artf005): publish metaclass and type-system relationships
-feat(artf005): derive semantic bundle indexes references and search
+feat(artf006): enrich canonical presentation entity and member wire
+feat(artf006): add structured signature references and validation
+feat(artf006): project declaration shapes and effective superclasses
+feat(artf006): project storage callable data and associated members
+feat(artf006): publish metaclass and type-system relationships
+feat(artf006): derive semantic bundle indexes references and search
 refactor(telos-docs): unify semantic token rendering
 feat(telos-docs): consume rich semantic member and relation data
 feat(telos-docs): add lazy large-graph worker layout
-test(artf005): add DOM and real-Universe semantic docsite gates
-docs(artf005): close C1.P1 with measured verification status
+test(artf006): add DOM and real-Universe semantic docsite gates
+docs(artf006): close C1.P1 with measured verification status
 ```
 
 Exact commit count may differ, but do not combine the entire program into one unreviewable patch.
@@ -3021,7 +3039,7 @@ Exact commit count may differ, but do not combine the entire program into one un
 
 # 68. Final definition of done
 
-ARTF005.C1.P1 is complete only when all conditions below are true:
+ARTF006.C1.P1 is complete only when all conditions below are true:
 
 1. No active source references the discarded `PortableApiTargetV1`.
 2. `PortableApiEntityRefV1` represents every required documentable semantic entity.
@@ -3059,6 +3077,6 @@ ARTF005.C1.P1 is complete only when all conditions below are true:
 34. The current Universe artifact/docsite passes the real-data semantic verification stage.
 35. Status documents record actual PASS/FAIL/BLOCKED/NOT RUN state for every gate.
 
-When these conditions hold, ARTF005.C1.P1 has established the intended contract:
+When these conditions hold, ARTF006.C1.P1 has established the intended contract:
 
 > The Telos compiler publishes semantic documentation facts once, `.telosc` transports them with stable portable identity, `telos-doc-site` derives deterministic navigation/search/index views, and the React documentation app renders those facts without reconstructing the language from strings.

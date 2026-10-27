@@ -1,0 +1,70 @@
+---
+id: ARTF006.C1.P1
+status: COMPLETE
+completion: IMPLEMENTED
+verification: BASELINE_BLOCKED
+---
+
+# ARTF006.C1.P1 handoff
+
+## Current state
+
+The ARTF006.C1.P1 semantic presentation reclosure is implemented on the tree
+that contains `feat/telos-inspect`. The branch began from local `main` at
+`38291f4d3` and includes Telos inspect commit `5678f3b8e` and plan commit
+`90dca5b4e`. The user authorized consolidating this branch onto local `main`
+and explicitly said not to push.
+
+The plan is `COMPLETE` / `IMPLEMENTED` / `BASELINE_BLOCKED`. Focused behavior
+and real-Universe gates passed. The workspace format check remains unresolved;
+see `FMT-01` and the verification ledger in [CHECKPOINT.md](CHECKPOINT.md).
+
+## Stable interface and invariants
+
+- `PortableApiEntityRefV1` is the only portable presentation identity.
+- `PresentationSectionV1` owns the typed documentation facts and existing
+  presentation type graph. Relationships are graph authority; bundle indexes
+  are derived.
+- Compiler semantic products own declaration, member, mutability, dispatch,
+  provenance, and relationship facts. Consumers do not parse Telos strings to
+  rediscover them.
+- `parseCollection` marks references to another included package's symbol or
+  member as `collection` and records its package name; duplicate stable
+  identities across packages are rejected.
+- Metaclass symbols have no owned members. Class-side members remain on their
+  Class symbol and keep their original identity when shown on a metaclass page.
+- The parity fixture compares only selected Base/Derived module symbols. The
+  full-Universe gate checks `Object → Object class → Class` and class-object
+  `InstanceOf` Metaclass relationships.
+- The large graph worker threshold is 6,048 nodes from local measurements.
+  The Universe bundle baseline is 24,062,532 bytes.
+
+## Must-read files
+
+- `docs/implementation/ARTF006/C1/CHECKPOINT.md` — authoritative lifecycle
+  state, verification evidence, performance baseline, and the user-directed
+  metaclass test-scope amendment.
+- `docs/implementation/ARTF006/ARTF006.C1.P1-luna-patch-grade-implementation-plan.md`
+  — plan contract and acceptance matrix.
+- `phalcom-compiler-artifact/src/presentation.rs` — portable wire and
+  validation.
+- `phalcom-semantic/src/api_surface.rs` and `phalcom-semantic/src/api_surface/`
+  — semantic projection.
+- `telos-doc-site/src/bundle.rs` and `apps/telos-docs/src/schema/api-docs.ts`
+  — derived bundle and frontend schema.
+- `apps/telos-docs/scripts/verify-universe-bundle.ts` — real-Universe
+  assertions.
+
+## Deferred issue and verification limits
+
+`cargo fmt --all -- --check` exits 1 because formatter differences span
+untouched workspace files, inherited CLI inspect files, and changed modules.
+Do not run a workspace-wide formatter without scoping the resulting diff.
+Clippy exits 0 with pre-existing warnings. Workspace tests, workspace build,
+workspace Clippy with `-D warnings`, and release certification remain unrun.
+
+## Next action
+
+Complete the already-authorized local fast-forward from `feat/telos-inspect`
+to `main`. Do not push. After consolidation, no successor plan is currently
+defined; any remaining format cleanup should be scoped separately.
