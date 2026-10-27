@@ -535,7 +535,19 @@ fn project_universe_documentation(
             ))
             .is_some_and(|names| names.contains(name.as_ref()))
     };
-    let records = project_documentation_records(&snapshot.documentation, identity_context, &keep);
+    // The canonical session does not build documentation (it only does so at the `Full`
+    // presentation level), so the index is built here from the sources the image owns.
+    let documentation = Arc::new(phalcom_semantic::documentation::DocumentationIndex::build_from_sources(
+        formal.sources(),
+        snapshot.source_index(),
+        snapshot.callable_signatures(),
+    ));
+    let documented_snapshot = phalcom_semantic::snapshot::SemanticSnapshot {
+        documentation: documentation.clone(),
+        ..snapshot.clone()
+    };
+    let snapshot = &documented_snapshot;
+    let records = project_documentation_records(&documentation, identity_context, &keep);
     let owned_modules = formal.sources().keys().cloned().collect::<Vec<_>>();
     let is_exported = |module: &phalcom_modules::ModuleId, name: &str| -> bool {
         exported
