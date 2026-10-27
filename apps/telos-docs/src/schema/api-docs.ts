@@ -20,8 +20,13 @@ export const spanSchema = z.object({
     "literal",
     "operator",
     "text",
+    // Layout structure for width-aware wrapping: a group opens with its role, a break reads as its flat text.
+    "groupStart",
+    "groupEnd",
+    "break",
   ]),
   text: z.string(),
+  group: z.string().optional(),
   target: z.string().optional(),
   ref: z.string().optional(),
 });

@@ -20,7 +20,7 @@ use crate::model::{Entry, PageModel, SiteModel};
 use crate::page::strip_summary;
 use crate::placement::{MemberGroup, PageKey, Section};
 use phalcom_compiler_artifact::presentation::{
-    PortableApiFoundationV1, PortableApiDeclarationShapeV1, PortableApiMember, PortableApiMemberKindV1, PortableApiReferenceKindV1, PortableApiReferenceV1, PortableApiRelationshipKind, PortableApiSignature,
+    PortableApiFoundationV1, PortableApiGroupRoleV1, PortableApiDeclarationShapeV1, PortableApiMember, PortableApiMemberKindV1, PortableApiReferenceKindV1, PortableApiReferenceV1, PortableApiRelationshipKind, PortableApiSignature,
     PortableApiSignatureElementV1, PortableApiSymbol, PortableApiSymbolKind, PortableApiTargetV1, PortableApiTokenRoleV1, PresentationSectionV1, PortableDocDirectiveV1,
     PortableDocMemberSideV1, PortableDocReferenceV1, PortableDocumentationOwnerV1, PortableDocumentationRecordV1,
 };
@@ -289,8 +289,8 @@ fn target_symbol_id(target: &PortableApiTargetV1) -> Option<String> {
     }
 }
 
-/// Flattens an element stream to spans. Groups carry layout only and are dropped; a `Break`
-/// renders as its flat text. A reference becomes a link only when the bundle publishes its target.
+/// Flattens an element stream to spans. Groups and breaks stay as `groupStart`, `groupEnd` and
+/// `break` spans so the renderer can wrap; a `break` reads as its flat text. A reference becomes a link only when the bundle publishes its target.
 fn format_api_elements(elements: &[PortableApiSignatureElementV1], references: &[PortableApiReferenceV1], resolvable: &BTreeSet<&str>, ids: &DocIds) -> Value {
     Value::Array(
         elements
@@ -314,11 +314,34 @@ fn format_api_elements(elements: &[PortableApiSignatureElementV1], references: &
                     }
                     Some(Value::Object(map))
                 }
-                PortableApiSignatureElementV1::Break { flat } if !flat.is_empty() => Some(json!({ "kind": "text", "text": flat.as_ref() })),
-                PortableApiSignatureElementV1::Break { .. } | PortableApiSignatureElementV1::GroupStart { .. } | PortableApiSignatureElementV1::GroupEnd => None,
+                // Layout structure is kept so the renderer can wrap to its own width (spec 03 §7).
+                PortableApiSignatureElementV1::Break { flat } => Some(json!({ "kind": "break", "text": flat.as_ref() })),
+                PortableApiSignatureElementV1::GroupStart { role } => Some(json!({ "kind": "groupStart", "text": "", "group": group_role_name(*role) })),
+                PortableApiSignatureElementV1::GroupEnd => Some(json!({ "kind": "groupEnd", "text": "" })),
             })
             .collect(),
     )
+}
+
+/// The wire name of a layout group role, as `wrap.ts` spells it.
+fn group_role_name(role: PortableApiGroupRoleV1) -> &'static str {
+    match role {
+        PortableApiGroupRoleV1::Declaration => "declaration",
+        PortableApiGroupRoleV1::GenericParameters => "genericParameters",
+        PortableApiGroupRoleV1::GenericParameter => "genericParameter",
+        PortableApiGroupRoleV1::Parameters => "parameters",
+        PortableApiGroupRoleV1::Parameter => "parameter",
+        PortableApiGroupRoleV1::Result => "result",
+        PortableApiGroupRoleV1::WhereClause => "whereClause",
+        PortableApiGroupRoleV1::Constraint => "constraint",
+        PortableApiGroupRoleV1::ProductComponents => "productComponents",
+        PortableApiGroupRoleV1::Component => "component",
+        PortableApiGroupRoleV1::VariantList => "variantList",
+        PortableApiGroupRoleV1::Variant => "variant",
+        PortableApiGroupRoleV1::Payload => "payload",
+        PortableApiGroupRoleV1::TypeArguments => "typeArguments",
+        PortableApiGroupRoleV1::FunctionType => "functionType",
+    }
 }
 
 /// The `referenceIndex` kind of a reference.

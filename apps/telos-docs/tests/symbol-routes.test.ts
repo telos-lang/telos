@@ -27,3 +27,10 @@ test("AT-REF-1 (source gate): signature atoms with a reference are focusable car
   assert.match(card, /onFocus/);
   assert.match(card, /Escape/);
 });
+
+test("signatures wrap through wrap.ts and the bundle carries layout spans", () => {
+  const signature = readFileSync(new URL("../src/components/docs/api-signature.tsx", import.meta.url), "utf8");
+  assert.match(signature, /wrapSignature\(/);
+  const schema = readFileSync(new URL("../src/schema/api-docs.ts", import.meta.url), "utf8");
+  for (const kind of ["groupStart", "groupEnd", "break"]) assert.ok(schema.includes(`"${kind}"`), kind);
+});
