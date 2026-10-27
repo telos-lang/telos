@@ -579,3 +579,35 @@ class Child is Implicit {}
     assert_eq!(origin("ExplicitObject"), PortableApiSuperclassOriginV1::Explicit);
     assert_eq!(origin("Child"), PortableApiSuperclassOriginV1::Explicit);
 }
+
+#[test]
+fn stored_field_members_carry_mutability_and_render_mut_prefix() {
+    use phalcom_compiler_artifact::presentation::PortableApiMutabilityV1;
+
+    let source = r#"class Mapper {
+    mut _upstream: Int
+    mut _done: Bool
+    _label: String
+}
+"#;
+
+    let parsed = parse(source, 0);
+    assert!(parsed.errors.is_empty(), "parser errors: {:?}", parsed.errors);
+    let module_id = ModuleId::universe_root();
+    let analysis = analyze_single_module(module_id.clone(), Arc::from(source), Arc::new(parsed.program)).expect("analysis succeeds");
+    let surface = build_api_surface(&analysis.snapshot, &[module_id], DocumentationRetentionV1::All, &|_, _| true);
+    let mapper = surface.symbols.iter().find(|symbol| symbol.name.as_ref() == "Mapper").expect("Mapper symbol");
+
+    let row = |name: &str| {
+        let member = mapper.members.iter().find(|member| member.name.as_ref() == name).unwrap_or_else(|| panic!("member {name}"));
+        let signature = surface
+            .signatures
+            .iter()
+            .find(|signature| Some(signature.id.as_ref()) == member.signature_id.as_deref())
+            .expect("signature");
+        (member.mutability, flat_text(&signature.elements))
+    };
+    assert_eq!(row("_upstream"), (Some(PortableApiMutabilityV1::Mutable), "mut _upstream: Int".to_string()));
+    assert_eq!(row("_done"), (Some(PortableApiMutabilityV1::Mutable), "mut _done: Bool".to_string()));
+    assert_eq!(row("_label"), (Some(PortableApiMutabilityV1::Immutable), "_label: String".to_string()));
+}

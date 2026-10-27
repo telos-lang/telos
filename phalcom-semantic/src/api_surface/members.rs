@@ -266,7 +266,7 @@ impl<'a> MemberProjector<'a> {
             let anchor = format!("{}:field", component.local_name);
             let name = component.local_name.to_string();
             let source = TypeSource::Declared(&component.declared_type);
-            let sig = self.signature(&anchor, PortableApiSignatureShapeV1::Component, |p, sink| field_signature(p, sink, &name, source));
+            let sig = self.signature(&anchor, PortableApiSignatureShapeV1::Component, |p, sink| field_signature(p, sink, &name, false, source));
             let doc = snapshot.documentation.get(&DocumentationOwnerId::DataComponent(component.id.clone()));
             self.push(
                 PortableApiTargetV1::DataComponent(to_stable_data_component(&component.id)),
@@ -402,7 +402,11 @@ impl<'a> MemberProjector<'a> {
                 .unwrap_or(TypeKnowledge::Unknown(crate::types::evidence::UnknownReason::NoTypeEvidence));
             let source = TypeSource::Known(&knowledge);
             let name = field_name.to_string();
-            let signature = self.signature(&anchor, PortableApiSignatureShapeV1::Storage, |p, sink| field_signature(p, sink, &name, source));
+            let mutability = snapshot.field_signatures.get(field_id).map(|field| {
+                if field.mutable { PortableApiMutabilityV1::Mutable } else { PortableApiMutabilityV1::Immutable }
+            });
+            let mutable = mutability == Some(PortableApiMutabilityV1::Mutable);
+            let signature = self.signature(&anchor, PortableApiSignatureShapeV1::Storage, |p, sink| field_signature(p, sink, &name, mutable, source));
             let doc = snapshot.documentation.get(&DocumentationOwnerId::Field(field_id.clone()));
             self.push(
                 PortableApiTargetV1::Field(to_stable_field(field_id)),
@@ -410,7 +414,7 @@ impl<'a> MemberProjector<'a> {
                 name,
                 PortableApiMemberKindV1::InstanceField,
                 Some(PortableDocMemberSideV1::Instance),
-                None,
+                mutability,
                 signature,
                 source.provenance(),
                 PortableApiMemberFlagsV1::default(),
@@ -481,11 +485,13 @@ fn callable_kind(sig: &CallableSignature, name: &str) -> PortableApiMemberKindV1
     }
 }
 
-/// `let name: T`
-fn field_signature(presenter: &mut SemanticTypePresenter<'_>, sink: &mut ElementSink, name: &str, ty: TypeSource<'_>) {
+/// `[mut ]name: T`; immutable fields render bare, as written in source.
+fn field_signature(presenter: &mut SemanticTypePresenter<'_>, sink: &mut ElementSink, name: &str, mutable: bool, ty: TypeSource<'_>) {
     sink.group(PortableApiGroupRoleV1::Declaration, |sink| {
-        sink.push_keyword("let");
-        sink.push_space();
+        if mutable {
+            sink.push_keyword("mut");
+            sink.push_space();
+        }
         sink.push_token(PortableApiTokenRoleV1::Member, name, None);
         sink.push_punctuation(":");
         sink.push_space();
