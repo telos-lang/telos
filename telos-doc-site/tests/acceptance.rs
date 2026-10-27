@@ -1433,6 +1433,7 @@ fn bundle_projects_rich_compiler_api_surface() {
     let members = counter["members"].as_array().unwrap();
     assert_eq!(members.len(), 1);
     assert_eq!(members[0]["name"], "count");
+    assert_eq!(members[0]["id"], "counter.Counter#count:instance");
     assert_eq!(members[0]["group"], "methods");
     assert_eq!(members[0]["kind"], "method");
     assert_eq!(members[0]["side"], "instance");
@@ -1649,6 +1650,10 @@ fn reference_index_keeps_external_targets_with_both_names() {
     let counter = &index[1];
     assert_eq!(counter["state"], "local");
     assert_eq!(counter["summary"], "A counter.");
+    let preview: String = counter["compactSignature"].as_array().unwrap().iter().map(|span| span["text"].as_str().unwrap()).collect();
+    assert_eq!(preview, "Counter is Object");
+    assert_eq!(counter["relationLine"], "Subclass of Object");
+    assert!(object.get("compactSignature").is_none() && object.get("relationLine").is_none(), "external entries carry no definition data");
 }
 
 #[test]

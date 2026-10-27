@@ -11,7 +11,7 @@
 
 use crate::doc_id::DocIds;
 use crate::error::SiteError;
-use crate::indexes::derive_indexes;
+use crate::indexes::{Indexes, derive_indexes};
 use crate::generate::SiteInput;
 use crate::label::{OwnerKind, reference_label};
 use crate::links::{LinkContext, LinkIndex, Resolution};
@@ -350,10 +350,37 @@ fn defining_project(target: &PortableApiTargetV1) -> Option<&phalcom_type_meta::
     }
 }
 
+/// Longest `relationLine`; a hover card shows exactly one short relationship.
+const RELATION_LINE_MAX: usize = 120;
+
+/// The last path segment of a doc id: `collections.iteration.Iterator` becomes `Iterator`.
+fn short_id(id: &str) -> &str {
+    let id = id.rsplit("::").next().unwrap_or(id);
+    id.rsplit('.').next().unwrap_or(id)
+}
+
+/// The one important relationship of a declaration, preformatted: its superclass, else the first
+/// trait it conforms to, so a card reads `Subclass of Collection` or `Conforms to Iterator`.
+fn relation_line(id: &str, derived: &Indexes) -> Option<String> {
+    let line = if let Some(superclass) = derived.superclass.get(id) {
+        format!("Subclass of {}", short_id(superclass))
+    } else {
+        format!("Conforms to {}", short_id(derived.conformances.get(id)?.iter().next()?))
+    };
+    Some(line.chars().take(RELATION_LINE_MAX).collect())
+}
+
 /// One `referenceIndex` entry per distinct doc id, sorted by id (spec 04 §3). Every reference a
 /// signature token carries gets an entry: `local` when the bundle publishes the target,
 /// otherwise `external`, which keeps both names and the defining package but links nowhere.
-fn reference_index(section: &PresentationSectionV1, ids: &DocIds, resolvable: &BTreeSet<&str>, summaries: &BTreeMap<&str, &str>) -> Vec<Value> {
+fn reference_index(
+    section: &PresentationSectionV1,
+    ids: &DocIds,
+    resolvable: &BTreeSet<&str>,
+    summaries: &BTreeMap<&str, &str>,
+    compact: &dyn Fn(&str) -> Option<Value>,
+    derived: &Indexes,
+) -> Vec<Value> {
     let mut entries: BTreeMap<String, Value> = BTreeMap::new();
     for reference in &section.references {
         let Some(id) = ids.of(&reference.target) else { continue };
@@ -369,6 +396,14 @@ fn reference_index(section: &PresentationSectionV1, ids: &DocIds, resolvable: &B
         }
         if local && let Some(summary) = summaries.get(id.as_str()).filter(|summary| !summary.is_empty()) {
             entry.insert("summary".into(), json!(summary));
+        }
+        if local {
+            if let Some(signature) = compact(&id) {
+                entry.insert("compactSignature".into(), signature);
+            }
+            if let Some(line) = relation_line(&id, derived) {
+                entry.insert("relationLine".into(), json!(line));
+            }
         }
         entries.entry(id).or_insert(Value::Object(entry));
     }
@@ -492,6 +527,23 @@ fn generate_bundle_from_api_surface(input: &SiteInput<'_>) -> Result<Bundle, Sit
         None => identifier(fallback),
     };
 
+    // The signature a hover card previews: the defining symbol's or member's own element stream.
+    let mut signature_of: BTreeMap<String, &str> = BTreeMap::new();
+    for symbol in section.symbols.iter().filter(|s| s.kind != PortableApiSymbolKind::Module) {
+        if let Some(signature) = symbol.signature_id.as_deref() {
+            signature_of.insert(symbol.id.to_string(), signature);
+        }
+        for member in symbol.members.iter() {
+            if let Some(signature) = member.signature_id.as_deref() {
+                signature_of.insert(format!("{}#{}", symbol.id, member.anchor), signature);
+            }
+        }
+    }
+    let compact = |id: &str| {
+        let signature = signatures_by_id.get(signature_of.get(id).copied()?)?;
+        Some(format_api_elements(&signature.elements, &section.references, &resolvable, &ids))
+    };
+
     // Only edges between published declarations reach the bundle; member-level edges stay in the
     // artifact.
     let mut edges: Vec<(String, String, PortableApiRelationshipKind)> = Vec::new();
@@ -543,6 +595,7 @@ fn generate_bundle_from_api_surface(input: &SiteInput<'_>) -> Result<Bundle, Sit
                 PortableDocMemberSideV1::Class => "class",
             });
             let mut m_obj = Map::new();
+            m_obj.insert("id".into(), json!(format!("{}#{}", sym.id, m.anchor)));
             m_obj.insert("anchor".into(), json!(m.anchor.as_ref()));
             m_obj.insert("group".into(), json!(group));
             m_obj.insert("kind".into(), json!(kind));
@@ -598,7 +651,7 @@ fn generate_bundle_from_api_surface(input: &SiteInput<'_>) -> Result<Bundle, Sit
         "modules": modules,
         "symbols": symbols.into_values().collect::<Vec<_>>(),
         "relationships": all_rels,
-        "referenceIndex": reference_index(section, &ids, &resolvable, &summaries),
+        "referenceIndex": reference_index(section, &ids, &resolvable, &summaries, &compact, &derived),
         "searchDocuments": search_documents(section, &signatures_by_id),
     });
     let page = crate::path::SitePath::new("api-docs.json", 200)?;
