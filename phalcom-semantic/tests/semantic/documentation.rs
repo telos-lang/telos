@@ -611,3 +611,51 @@ fn stored_field_members_carry_mutability_and_render_mut_prefix() {
     assert_eq!(row("_done"), (Some(PortableApiMutabilityV1::Mutable), "mut _done: Bool".to_string()));
     assert_eq!(row("_label"), (Some(PortableApiMutabilityV1::Immutable), "_label: String".to_string()));
 }
+
+#[test]
+fn trait_associated_types_are_projected_as_anchored_members() {
+    use phalcom_compiler_artifact::presentation::PortableApiTargetV1;
+
+    let source = r#"trait Source {
+    /// Element produced by the source.
+    type Item
+
+    next() -> Int
+}
+"#;
+
+    let parsed = parse(source, 0);
+    assert!(parsed.errors.is_empty(), "parser errors: {:?}", parsed.errors);
+    let module_id = ModuleId::universe_root();
+    let analysis = analyze_single_module(module_id.clone(), Arc::from(source), Arc::new(parsed.program)).expect("analysis succeeds");
+    let surface = build_api_surface(&analysis.snapshot, &[module_id], DocumentationRetentionV1::All, &|_, _| true);
+    let source_trait = surface.symbols.iter().find(|symbol| symbol.name.as_ref() == "Source").expect("Source symbol");
+
+    let item = source_trait.members.iter().find(|member| member.kind == PortableApiMemberKindV1::AssociatedType).expect("Item member");
+    assert_eq!(item.name.as_ref(), "Item");
+    assert_eq!(item.anchor.as_ref(), "Item:assoc");
+    assert!(matches!(&item.id, PortableApiTargetV1::AssociatedType { name, .. } if name.as_ref() == "Item"));
+    assert!(item.dispatch_side.is_none());
+    let signature = surface
+        .signatures
+        .iter()
+        .find(|signature| Some(signature.id.as_ref()) == item.signature_id.as_deref())
+        .expect("signature");
+    assert_eq!(flat_text(&signature.elements), "type Item");
+    assert!(item.summary.is_some(), "doc attaches to the associated type");
+
+    use phalcom_compiler_artifact::limits::ValidationLimits;
+    use phalcom_compiler_artifact::presentation::{DocumentationCoverageV1, PresentationSectionV1};
+    let section = PresentationSectionV1::with_api_surface(
+        DocumentationRetentionV1::All,
+        DocumentationCoverageV1 { documented_symbols: 0, total_symbols: surface.symbols.len() as u32 },
+        surface.references.clone(),
+        surface.symbols.clone(),
+        surface.signatures.clone(),
+        surface.relationships.clone(),
+        Vec::new(),
+    );
+    let bytes = section.encode().expect("encode");
+    let mut budget = phalcom_type_meta::allocation::AllocationBudget::new(8 * 1024 * 1024);
+    PresentationSectionV1::decode_with_allocation_budget(&bytes, &ValidationLimits::default(), &mut budget).expect("referentially valid section");
+}

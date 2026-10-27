@@ -390,6 +390,19 @@ fn collect_documentable_anchors(scope_index: &SourceScopeIndex, ast_program: Opt
                 }
                 Statement::Trait(t) => {
                     decl_attrs.insert(t.range.start, &t.attributes);
+                    // The associated-type site covers only the name, so a doc block above
+                    // `type Item` would not be contiguous with it; anchor the whole declaration.
+                    let owner = DeclarationId::new(scope_index.module.clone(), t.name.clone().into());
+                    let associated = t.members.iter().filter_map(|member| match member {
+                        phalcom_ast::ast::TraitMember::AssociatedType(declaration) => Some(declaration),
+                        _ => None,
+                    });
+                    for (index, declaration) in associated.enumerate() {
+                        anchors.push(DocumentableAnchor {
+                            anchor_start: declaration_documentation_anchor(declaration.range.start, &declaration.attributes),
+                            owner: DocumentationOwnerId::AssociatedType(AssociatedTypeRequirementId::new(owner.clone(), index as u32)),
+                        });
+                    }
                 }
                 Statement::Let(l) => {
                     for (site, binding_info) in &scope_index.bindings {

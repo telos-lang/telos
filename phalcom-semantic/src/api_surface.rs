@@ -315,6 +315,7 @@ pub fn build_api_surface(
             };
             projector.variants();
             projector.data_components();
+            projector.associated_types();
             projector.trait_requirements();
             projector.surface_members();
             projector.implements();

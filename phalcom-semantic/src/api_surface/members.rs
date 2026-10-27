@@ -335,6 +335,44 @@ impl<'a> MemberProjector<'a> {
         }
     }
 
+    /// Associated types declared by a trait, anchored `<name>:assoc`.
+    pub fn associated_types(&mut self) {
+        let snapshot = self.snapshot;
+        let Some(surface) = snapshot.trait_surfaces.get(self.owner) else {
+            return;
+        };
+        for requirement in surface.associated_types.values() {
+            let name = requirement.name.to_string();
+            let anchor = format!("{name}:assoc");
+            let target = PortableApiTargetV1::AssociatedType {
+                owner: to_stable_declaration(self.owner),
+                name: requirement.name.clone(),
+            };
+            let signature = self.signature(&anchor, PortableApiSignatureShapeV1::Declaration, |_, sink| associated_type_signature(sink, &name));
+            let doc = snapshot.documentation.get(&DocumentationOwnerId::AssociatedType(requirement.requirement.clone()));
+            self.edge(
+                PortableApiTargetV1::Declaration(to_stable_declaration(self.owner)),
+                target.clone(),
+                PortableApiRelationshipKind::Requires,
+            );
+            self.push(
+                target,
+                anchor,
+                name,
+                PortableApiMemberKindV1::AssociatedType,
+                None,
+                None,
+                signature,
+                PortableApiTypeProvenanceV1::Declared,
+                PortableApiMemberFlagsV1 {
+                    is_abstract: true,
+                    ..PortableApiMemberFlagsV1::default()
+                },
+                doc,
+            );
+        }
+    }
+
     /// Ordinary callables and fields of the declaration's class and instance surfaces.
     pub fn surface_members(&mut self) {
         let snapshot = self.snapshot;
@@ -483,6 +521,15 @@ fn callable_kind(sig: &CallableSignature, name: &str) -> PortableApiMemberKindV1
     } else {
         PortableApiMemberKindV1::Method
     }
+}
+
+/// `type Name`
+fn associated_type_signature(sink: &mut ElementSink, name: &str) {
+    sink.group(PortableApiGroupRoleV1::Declaration, |sink| {
+        sink.push_keyword("type");
+        sink.push_space();
+        sink.push_token(PortableApiTokenRoleV1::Member, name, None);
+    });
 }
 
 /// `[mut ]name: T`; immutable fields render bare, as written in source.
