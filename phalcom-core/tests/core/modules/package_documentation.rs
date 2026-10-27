@@ -164,6 +164,10 @@ fn retained_documentation_loads_source_free_and_never_affects_other_sections() {
     assert!(all_section.records.len() > public_section.records.len());
     assert!(public_section.coverage.documented_symbols <= public_section.coverage.total_symbols);
     assert_eq!(all_section.coverage.documented_symbols as usize, all_section.records.len());
+    // The API surface reads the same documentation as the records, not an empty package index.
+    let counter_symbol = all_section.symbols.iter().find(|symbol| symbol.name.as_ref() == "Counter").expect("Counter symbol");
+    assert!(counter_symbol.documented);
+    assert_eq!(counter_symbol.summary.as_deref(), Some("A counter that starts at a fixed value."));
 
     let constructor_params = all_section
         .records

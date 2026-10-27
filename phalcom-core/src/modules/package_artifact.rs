@@ -15,6 +15,7 @@ use phalcom_compiler_artifact::query::QUERY_IMAGE_SCHEMA_V4;
 use phalcom_compiler_artifact::section::{SectionFlags, SectionKind};
 use phalcom_compiler_artifact::semantic::world::SEMANTIC_WORLD_SCHEMA_V4;
 use phalcom_modules::compiler_artifact::project_package_module_world_v5;
+use phalcom_semantic::SemanticSnapshot;
 use phalcom_semantic::artifact::documentation::{owner_declaration_name, owner_module, project_documentation_records};
 use phalcom_semantic::artifact::export::{export_query_image_v4_scoped, export_semantic_world_v4_scoped};
 use phalcom_semantic::artifact::projection::ArtifactSemanticProjection;
@@ -314,7 +315,13 @@ pub fn project_documentation_section(
         identity_context.projects,
         identity_context.publishing_override().map(|(project, identity)| (project, identity.clone())),
     );
-    let api_surface = phalcom_semantic::api_surface::build_api_surface(&image.snapshot, &owned_modules, retention, &is_exported);
+    // A package snapshot does not carry documentation; the image holds the index built for the
+    // owned modules, and the surface must read that one.
+    let documented_snapshot = SemanticSnapshot {
+        documentation: image.documentation.clone(),
+        ..(*image.snapshot).clone()
+    };
+    let api_surface = phalcom_semantic::api_surface::build_api_surface(&documented_snapshot, &owned_modules, retention, &is_exported);
     let total_symbols = api_surface.total_eligible;
     let coverage = DocumentationCoverageV1 {
         documented_symbols: u32::try_from(records.len()).map_err(|_| incomplete("documentation record count exceeds u32"))?,

@@ -1,6 +1,6 @@
 # <ARTIFACT>
 
-Retention: `public`. Coverage: 4/4 symbols documented.
+Retention: `public`. Coverage: 4/6 symbols documented.
 
 ## `counter`
 
