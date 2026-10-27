@@ -615,10 +615,26 @@ pub fn register_structural_primary_roots_scoped(
         let owner = StableOwnerRef::Declaration(to_stable_declaration_with_context(decl_id, types.identity_context()));
         let key = CanonicalTypeRootKey {
             family_tag: CanonicalRootFamilyTag::EnumContract,
-            owner,
+            owner: owner.clone(),
             product_subkey: 0,
         };
         types.register_type_root(lineage, key, info.root_form)?;
+        for (index, variant_id) in info.variants.iter().enumerate() {
+            if let Some(variant) = enum_table.variant_info(variant_id) {
+                let key_variant = CanonicalTypeRootKey {
+                    family_tag: CanonicalRootFamilyTag::EnumContract,
+                    owner: owner.clone(),
+                    product_subkey: (1 + 2 * index) as u32,
+                };
+                types.register_variant_root(lineage, key_variant, variant.type_handle)?;
+                let key_type = CanonicalTypeRootKey {
+                    family_tag: CanonicalRootFamilyTag::EnumContract,
+                    owner: owner.clone(),
+                    product_subkey: (2 + 2 * index) as u32,
+                };
+                types.register_type_root(lineage, key_type, variant.exact_case_template)?;
+            }
+        }
     }
 
     for (var_id, info) in enum_table.variants.iter() {

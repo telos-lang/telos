@@ -31,6 +31,10 @@ impl<K, V> fmt::Debug for PersistentHashMapOverlay<K, V> {
 }
 
 impl<K: Eq + Hash + Clone, V: Clone> PersistentHashMapOverlay<K, V> {
+    pub(crate) fn is_empty(&self) -> bool {
+        self.map.as_ref().is_none_or(HashMap::is_empty)
+    }
+
     pub(crate) fn get(&self, key: &K) -> Option<&V> {
         self.map.as_ref()?.get(key)
     }

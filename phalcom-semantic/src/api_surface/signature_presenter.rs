@@ -19,7 +19,29 @@ pub(super) fn type_lambda_signature_tokens(
     identity_context: &StableIdentityContext<'_>,
     snapshot: Option<&SemanticSnapshot>,
 ) -> Vec<ApiSignatureTokenDraft> {
-    type_lambda_tokens(lambda_id, store, identity_context, snapshot, &mut Vec::new(), &mut BTreeSet::new())
+    type_lambda_signature_tokens_for_use(lambda_id, store, identity_context, snapshot, None)
+}
+
+/// Presents a type-lambda use with binder names owned by that particular
+/// declaration use. Alpha-equivalent lambdas share a canonical ID, so their
+/// authored names must come from the owning signature rather than whichever
+/// source happened to intern the lambda first.
+pub(super) fn type_lambda_signature_tokens_for_use(
+    lambda_id: TypeLambdaId,
+    store: &TypeStore,
+    identity_context: &StableIdentityContext<'_>,
+    snapshot: Option<&SemanticSnapshot>,
+    use_parameter_names: Option<&[Box<str>]>,
+) -> Vec<ApiSignatureTokenDraft> {
+    type_lambda_tokens(
+        lambda_id,
+        store,
+        identity_context,
+        snapshot,
+        use_parameter_names,
+        &mut Vec::new(),
+        &mut BTreeSet::new(),
+    )
 }
 
 fn type_lambda_tokens(
@@ -27,6 +49,7 @@ fn type_lambda_tokens(
     store: &TypeStore,
     identity_context: &StableIdentityContext<'_>,
     snapshot: Option<&SemanticSnapshot>,
+    use_parameter_names: Option<&[Box<str>]>,
     binders: &mut Vec<Vec<Box<str>>>,
     active: &mut BTreeSet<TypeLambdaId>,
 ) -> Vec<ApiSignatureTokenDraft> {
@@ -34,11 +57,16 @@ fn type_lambda_tokens(
         return vec![signature_token(ApiTokenKind::Type, "recursive-type-lambda", None)];
     }
     let lambda = store.arena().get_lambda(lambda_id);
-    let names = store
-        .arena()
-        .get_provenance(lambda_id)
-        .map(|source| source.parameter_names.clone())
-        .unwrap_or_default();
+    let names = use_parameter_names.map_or_else(
+        || {
+            store
+                .arena()
+                .get_provenance(lambda_id)
+                .map(|source| source.parameter_names.clone())
+                .unwrap_or_default()
+        },
+        |names| names.to_vec().into_boxed_slice(),
+    );
     let names = (0..lambda.parameter_kinds.len())
         .map(|index| names.get(index).cloned().unwrap_or_else(|| format!("T{index}").into_boxed_str()))
         .collect::<Vec<_>>();
@@ -214,7 +242,7 @@ fn scoped_type_signature_tokens(
             }));
             tokens
         }
-        ScopedTypeData::Lambda(nested) => type_lambda_tokens(*nested, store, identity_context, snapshot, binders, active),
+        ScopedTypeData::Lambda(nested) => type_lambda_tokens(*nested, store, identity_context, snapshot, None, binders, active),
     }
 }
 

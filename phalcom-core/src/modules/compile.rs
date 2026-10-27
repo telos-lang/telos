@@ -2594,28 +2594,49 @@ impl ProgramCompiler {
                 .build_bundle(&runtime_root_refs)
                 .map_err(|e| ProgramCompileError::Io(format!("metadata export error: {e}")))?,
         );
+        // Package projection can omit roots from modules outside the package
+        // scope. Associate each remaining root by its stable module and
+        // compiler-owned local key instead of zipping filtered roots against
+        // the unfiltered source-spec lists.
+        let mut runtime_root_forms =
+            BTreeMap::<phalcom_type_meta::identity::StableModuleRef, BTreeMap<Box<str>, phalcom_type_meta::type_node::TypeNodeId>>::new();
+        for root in metadata_bundle.runtime_roots.iter() {
+            let roots = runtime_root_forms.entry(root.module.clone()).or_default();
+            match roots.get(root.local_key.0.as_ref()) {
+                Some(existing) if *existing != root.form => {
+                    return Err(ProgramCompileError::Io(format!(
+                        "metadata runtime root key `{}` for {:?} resolves to conflicting type forms",
+                        root.local_key.0, root.module
+                    )));
+                }
+                Some(_) => {}
+                None => {
+                    roots.insert(root.local_key.0.clone(), root.form);
+                }
+            }
+        }
+        let runtime_root_ref = |module: &ModuleId, key: &str| -> Result<RuntimeTypeRef, ProgramCompileError> {
+            let stable = stable_module(module);
+            let node = runtime_root_forms
+                .get(&stable)
+                .and_then(|roots| roots.get(key))
+                .copied()
+                .ok_or_else(|| ProgramCompileError::Io(format!("metadata runtime root `{key}` for module {module} is absent after projection")))?;
+            Ok(RuntimeTypeRef::Base { pool: MetadataPoolId(0), node })
+        };
         let mut runtime_type_roots = BTreeMap::<ModuleId, BTreeMap<SourceRange, RuntimeTypeRef>>::new();
-        for ((module, range, _, _), root) in runtime_root_specs.iter().zip(metadata_bundle.runtime_roots.iter()) {
-            runtime_type_roots.entry(module.clone()).or_default().insert(
-                *range,
-                RuntimeTypeRef::Base {
-                    pool: MetadataPoolId(0),
-                    node: root.form,
-                },
-            );
+        for (module, range, _, key) in &runtime_root_specs {
+            runtime_type_roots
+                .entry(module.clone())
+                .or_default()
+                .insert(*range, runtime_root_ref(module, key)?);
         }
         let mut runtime_data_type_roots = BTreeMap::<ModuleId, BTreeMap<phalcom_semantic::types::id::TypeId, RuntimeTypeRef>>::new();
-        for ((module, ty, _), root) in runtime_data_root_specs
-            .iter()
-            .zip(metadata_bundle.runtime_roots.iter().skip(runtime_root_specs.len()))
-        {
-            runtime_data_type_roots.entry(module.clone()).or_default().insert(
-                *ty,
-                RuntimeTypeRef::Base {
-                    pool: MetadataPoolId(0),
-                    node: root.form,
-                },
-            );
+        for (module, ty, key) in &runtime_data_root_specs {
+            runtime_data_type_roots
+                .entry(module.clone())
+                .or_default()
+                .insert(*ty, runtime_root_ref(module, key)?);
         }
         let mut runtime_call_environment_recipes = BTreeMap::<ModuleId, BTreeMap<CallEnvironmentSite, Arc<RuntimeCallEnvironmentRecipe>>>::new();
         let mut conditional_call_environment_recipes =
@@ -2634,22 +2655,12 @@ impl ProgramCompiler {
             ),
             (phalcom_type_meta::StableTypeParameterRef, RuntimeTypeRecipe),
         >::new();
-        for ((module, site, callable, stable_callable, parameter, stable_parameter, ty, key), root) in stable_call_root_specs.iter().zip(
-            metadata_bundle
-                .runtime_roots
-                .iter()
-                .skip(runtime_root_specs.len() + runtime_data_root_specs.len()),
-        ) {
+        for (module, site, callable, stable_callable, parameter, stable_parameter, ty, key) in &stable_call_root_specs {
+            let root = runtime_root_ref(module, key)?;
             let recipe = if phalcom_semantic::checker::associated::contains_any_type_parameter(&analyzed.semantic.store, *ty) {
-                RuntimeTypeRecipe::Template(RuntimeTypeRef::Base {
-                    pool: MetadataPoolId(0),
-                    node: root.form,
-                })
+                RuntimeTypeRecipe::Template(root)
             } else {
-                RuntimeTypeRecipe::Closed(RuntimeTypeRef::Base {
-                    pool: MetadataPoolId(0),
-                    node: root.form,
-                })
+                RuntimeTypeRecipe::Closed(root)
             };
             call_type_recipes.insert((module.clone(), *site, callable.clone(), *parameter), (stable_parameter.clone(), recipe));
             if key.starts_with("call-environment-") {
@@ -2661,22 +2672,12 @@ impl ProgramCompiler {
             let _ = stable_callable;
         }
         let mut runtime_trait_environment_bindings = BTreeMap::<ModuleId, super::semantic_lowering::RuntimeTraitEnvironmentBindings>::new();
-        for ((module, site, source_impl, requirement, stable_parameter, ty, _key), root) in stable_trait_root_specs.iter().zip(
-            metadata_bundle
-                .runtime_roots
-                .iter()
-                .skip(runtime_root_specs.len() + runtime_data_root_specs.len() + runtime_call_root_specs.len()),
-        ) {
+        for (module, site, source_impl, requirement, stable_parameter, ty, key) in &stable_trait_root_specs {
+            let root = runtime_root_ref(module, key)?;
             let recipe = if phalcom_semantic::checker::associated::contains_any_type_parameter(&analyzed.semantic.store, *ty) {
-                RuntimeTypeRecipe::Template(RuntimeTypeRef::Base {
-                    pool: MetadataPoolId(0),
-                    node: root.form,
-                })
+                RuntimeTypeRecipe::Template(root)
             } else {
-                RuntimeTypeRecipe::Closed(RuntimeTypeRef::Base {
-                    pool: MetadataPoolId(0),
-                    node: root.form,
-                })
+                RuntimeTypeRecipe::Closed(root)
             };
             let bindings = runtime_trait_environment_bindings
                 .entry(module.clone())

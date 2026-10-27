@@ -478,169 +478,178 @@ impl<'a> ArtifactImportTransaction<'a> {
 
         // 3. Relocate portable type-graph rows into the current semantic store.
         // The relocation is private until all semantic and query rows are staged.
-        let projects = self
-            .project_catalog
-            .as_deref()
-            .ok_or_else(|| ArtifactError::Validation(ValidationError::ReferentialIntegrity("no staged project catalog".into())))?;
-        let owners = identity::StableOwnerCatalog::new(&module_world, projects)?;
-        let _ambient_owners = identity::ambient::AmbientOwnerScope::enter(&module_world, projects);
-        query_import::validate_query_owner_authority(&payload.query_image, &owners)?;
-        query_import::validate_structural_root_row_ownership(&payload.query_image, &payload.semantic_world)?;
-        let reconstructed = type_import::reconstruct_type_graph(&payload.semantic_world.type_graph, &self.limits, &owners, child)?;
-        let static_values = static_import::reconstruct_static_values(&payload.semantic_world.static_values, &reconstructed, &owners, &self.limits, child)?;
-        let static_constant_authority =
-            static_constant_import::reconstruct_static_constants(&payload.semantic_world.static_constants, &static_values, &reconstructed, &owners, child)?;
-        let static_definition_authority = static_definition_import::reconstruct_static_definitions(
-            &payload.semantic_world.static_definitions,
-            &payload.semantic_world.structural_contracts,
-            &static_values,
-            &reconstructed,
-            &owners,
-            &self.limits,
-            child,
-        )?;
-        self.staged_static_values = Some(child.arc(static_values).map_err(ArtifactError::Allocation)?);
-        self.staged_static_constant_authority = Some(child.arc(static_constant_authority).map_err(ArtifactError::Allocation)?);
-        let static_definition_authority = child.arc(static_definition_authority).map_err(ArtifactError::Allocation)?;
-        self.staged_static_definition_authority = Some(static_definition_authority.clone());
-        let semantic_aggregates =
-            semantic_import::reconstruct_structural_aggregates(&payload.semantic_world.structural_contracts, &reconstructed, &owners, &self.limits, child)?;
-        let associated_authority = associated_import::reconstruct_associated_authority(&payload.semantic_world, &reconstructed, &owners, child)?;
-        let static_case_authority = static_case_import::reconstruct_static_case_authority(
-            &payload.semantic_world.static_case_catalogs,
-            &payload.semantic_world.static_case_signatures,
-            &reconstructed,
-            &owners,
-            child,
-        )?;
-        let callable_authority = callable_import::reconstruct_callable_authority(
-            &payload.semantic_world.callable_signatures,
-            &payload.semantic_world.callable_definitions,
-            &reconstructed,
-            &owners,
-            child,
-        )?;
-        let callable_binding_authority = callable_binding_import::reconstruct_callable_bindings(
-            &payload.semantic_world.callable_analyses,
-            &reconstructed,
-            &static_definition_authority,
-            &owners,
-            child,
-        )?;
-        let callable_expression_authority = callable_expression_import::reconstruct_callable_expression_bases(
-            &payload.semantic_world.callable_analyses,
-            &callable_binding_authority,
-            &static_definition_authority,
-            &reconstructed,
-            &owners,
-            child,
-        )?;
-        let callable_conditional_dispatch_authority = callable_dispatch_import::reconstruct_callable_conditional_dispatch(
-            &payload.semantic_world.callable_analyses,
-            &callable_authority,
-            &reconstructed,
-            &owners,
-            child,
-        )?;
-        let callable_specialization_authority = callable_specialization_import::reconstruct_callable_specializations(
-            &payload.semantic_world.callable_analyses,
-            &callable_authority,
-            &reconstructed,
-            &owners,
-            child,
-        )?;
-        let module_static_binding_authority = module_static_import::reconstruct_module_static_bindings(
-            &payload.semantic_world.module_static_bindings,
-            &callable_binding_authority,
-            &owners,
-            child,
-        )?;
-        let constructor_initialization_authority = constructor_import::reconstruct_constructor_initializations(
-            &payload.semantic_world.constructor_initializations,
-            &callable_authority,
-            &owners,
-            child,
-        )?;
-        let dispatch_authority =
-            dispatch_import::reconstruct_dispatch_authority(&payload.semantic_world.dispatch_surfaces, &callable_authority, &reconstructed, &owners, child)?;
-        let conditional_inherent_authority =
-            inherent_import::reconstruct_conditional_inherent_authority(&payload.semantic_world.conditional_inherent_sets, &reconstructed, &owners, child)?;
-        let conformance_authority =
-            conformance_import::reconstruct_conformance_authority(&payload.semantic_world.conformance_heads, &reconstructed, &owners, child)?;
-        let trait_authority = trait_import::reconstruct_trait_authority(&payload.semantic_world.trait_surfaces, &reconstructed, &owners, child)?;
-        let witness_preflight_authority = witness_import::reconstruct_witness_preflight(
-            &payload.semantic_world.witness_plans,
-            &conformance_authority,
-            &trait_authority,
-            &callable_authority,
-            &reconstructed,
-            &owners,
-            &self.limits,
-            child,
-        )?;
-        let callable_conformance_evidence_authority = callable_evidence_import::reconstruct_callable_conformance_evidence(
-            &payload.semantic_world.callable_analyses,
-            &conformance_authority,
-            &witness_preflight_authority,
-            &trait_authority,
-            &callable_authority,
-            &reconstructed,
-            &owners,
-            &self.limits,
-            child,
-        )?;
-        let derived_conformance_authority = derived_import::reconstruct_derived_conformance_authority(
-            &payload.semantic_world.derived_conformance_rules,
-            witness_preflight_authority.plans(),
-            &conformance_authority,
-            &trait_authority,
-            &callable_authority,
-            &reconstructed,
-            &owners,
-            &self.limits,
-            child,
-        )?;
-        let enum_requirement_authority = enum_requirement_import::reconstruct_enum_requirement_authority(
-            &payload.semantic_world.enum_requirements,
-            &semantic_aggregates,
-            &reconstructed,
-            &owners,
-            child,
-        )?;
-        let query_products = query_product_import::reconstruct_structural_query_products(
-            &payload.query_image,
-            &semantic_aggregates,
-            &associated_authority,
-            &callable_authority,
-            &reconstructed.store,
-            &owners,
-            &payload.semantic_world,
-            child,
-        )?;
-        self.staged_semantic_aggregates = Some(child.arc(semantic_aggregates).map_err(ArtifactError::Allocation)?);
-        self.staged_associated_authority = Some(child.arc(associated_authority).map_err(ArtifactError::Allocation)?);
-        self.staged_static_case_authority = Some(child.arc(static_case_authority).map_err(ArtifactError::Allocation)?);
-        self.staged_callable_authority = Some(child.arc(callable_authority).map_err(ArtifactError::Allocation)?);
-        self.staged_callable_binding_authority = Some(child.arc(callable_binding_authority).map_err(ArtifactError::Allocation)?);
-        self.staged_callable_expression_authority = Some(child.arc(callable_expression_authority).map_err(ArtifactError::Allocation)?);
-        self.staged_callable_conditional_dispatch_authority = Some(child.arc(callable_conditional_dispatch_authority).map_err(ArtifactError::Allocation)?);
-        self.staged_callable_specialization_authority = Some(child.arc(callable_specialization_authority).map_err(ArtifactError::Allocation)?);
-        self.staged_module_static_binding_authority = Some(child.arc(module_static_binding_authority).map_err(ArtifactError::Allocation)?);
-        self.staged_constructor_initialization_authority = Some(child.arc(constructor_initialization_authority).map_err(ArtifactError::Allocation)?);
-        self.staged_dispatch_authority = Some(child.arc(dispatch_authority).map_err(ArtifactError::Allocation)?);
-        self.staged_conditional_inherent_authority = Some(child.arc(conditional_inherent_authority).map_err(ArtifactError::Allocation)?);
-        self.staged_conformance_authority = Some(child.arc(conformance_authority).map_err(ArtifactError::Allocation)?);
-        self.staged_trait_authority = Some(child.arc(trait_authority).map_err(ArtifactError::Allocation)?);
-        self.staged_witness_preflight_authority = Some(child.arc(witness_preflight_authority).map_err(ArtifactError::Allocation)?);
-        self.staged_callable_conformance_evidence_authority = Some(child.arc(callable_conformance_evidence_authority).map_err(ArtifactError::Allocation)?);
-        self.staged_derived_conformance_authority = Some(child.arc(derived_conformance_authority).map_err(ArtifactError::Allocation)?);
-        self.staged_enum_requirement_authority = Some(child.arc(enum_requirement_authority).map_err(ArtifactError::Allocation)?);
-        self.staged_query_products = Some(child.arc(query_products).map_err(ArtifactError::Allocation)?);
-        self.staged_type_graph = Some(child.arc(ImportedTypeGraph { inner: reconstructed }).map_err(ArtifactError::Allocation)?);
+        let projects = Arc::clone(
+            self.project_catalog
+                .as_ref()
+                .ok_or_else(|| ArtifactError::Validation(ValidationError::ReferentialIntegrity("no staged project catalog".into())))?,
+        );
+        identity::ambient::with_owner_scope(&module_world, projects.as_ref(), || {
+            let owners = identity::StableOwnerCatalog::new(&module_world, projects.as_ref())?;
+            query_import::validate_query_owner_authority(&payload.query_image, &owners)?;
+            query_import::validate_structural_root_row_ownership(&payload.query_image, &payload.semantic_world)?;
+            let reconstructed = type_import::reconstruct_type_graph(&payload.semantic_world.type_graph, &self.limits, &owners, child)?;
+            let static_values = static_import::reconstruct_static_values(&payload.semantic_world.static_values, &reconstructed, &owners, &self.limits, child)?;
+            let static_constant_authority =
+                static_constant_import::reconstruct_static_constants(&payload.semantic_world.static_constants, &static_values, &reconstructed, &owners, child)?;
+            let static_definition_authority = static_definition_import::reconstruct_static_definitions(
+                &payload.semantic_world.static_definitions,
+                &payload.semantic_world.structural_contracts,
+                &static_values,
+                &reconstructed,
+                &owners,
+                &self.limits,
+                child,
+            )?;
+            self.staged_static_values = Some(child.arc(static_values).map_err(ArtifactError::Allocation)?);
+            self.staged_static_constant_authority = Some(child.arc(static_constant_authority).map_err(ArtifactError::Allocation)?);
+            let static_definition_authority = child.arc(static_definition_authority).map_err(ArtifactError::Allocation)?;
+            self.staged_static_definition_authority = Some(static_definition_authority.clone());
+            let semantic_aggregates =
+                semantic_import::reconstruct_structural_aggregates(&payload.semantic_world.structural_contracts, &reconstructed, &owners, &self.limits, child)?;
+            let associated_authority = associated_import::reconstruct_associated_authority(&payload.semantic_world, &reconstructed, &owners, child)?;
+            let static_case_authority = static_case_import::reconstruct_static_case_authority(
+                &payload.semantic_world.static_case_catalogs,
+                &payload.semantic_world.static_case_signatures,
+                &reconstructed,
+                &owners,
+                child,
+            )?;
+            let callable_authority = callable_import::reconstruct_callable_authority(
+                &payload.semantic_world.callable_signatures,
+                &payload.semantic_world.callable_definitions,
+                &reconstructed,
+                &owners,
+                child,
+            )?;
+            let callable_binding_authority = callable_binding_import::reconstruct_callable_bindings(
+                &payload.semantic_world.callable_analyses,
+                &reconstructed,
+                &static_definition_authority,
+                &owners,
+                child,
+            )?;
+            let callable_expression_authority = callable_expression_import::reconstruct_callable_expression_bases(
+                &payload.semantic_world.callable_analyses,
+                &callable_binding_authority,
+                &static_definition_authority,
+                &reconstructed,
+                &owners,
+                child,
+            )?;
+            let callable_conditional_dispatch_authority = callable_dispatch_import::reconstruct_callable_conditional_dispatch(
+                &payload.semantic_world.callable_analyses,
+                &callable_authority,
+                &reconstructed,
+                &owners,
+                child,
+            )?;
+            let callable_specialization_authority = callable_specialization_import::reconstruct_callable_specializations(
+                &payload.semantic_world.callable_analyses,
+                &callable_authority,
+                &reconstructed,
+                &owners,
+                child,
+            )?;
+            let module_static_binding_authority = module_static_import::reconstruct_module_static_bindings(
+                &payload.semantic_world.module_static_bindings,
+                &callable_binding_authority,
+                &owners,
+                child,
+            )?;
+            let constructor_initialization_authority = constructor_import::reconstruct_constructor_initializations(
+                &payload.semantic_world.constructor_initializations,
+                &callable_authority,
+                &owners,
+                child,
+            )?;
+            let dispatch_authority = dispatch_import::reconstruct_dispatch_authority(
+                &payload.semantic_world.dispatch_surfaces,
+                &callable_authority,
+                &reconstructed,
+                &owners,
+                child,
+            )?;
+            let conditional_inherent_authority =
+                inherent_import::reconstruct_conditional_inherent_authority(&payload.semantic_world.conditional_inherent_sets, &reconstructed, &owners, child)?;
+            let conformance_authority =
+                conformance_import::reconstruct_conformance_authority(&payload.semantic_world.conformance_heads, &reconstructed, &owners, child)?;
+            let trait_authority = trait_import::reconstruct_trait_authority(&payload.semantic_world.trait_surfaces, &reconstructed, &owners, child)?;
+            let witness_preflight_authority = witness_import::reconstruct_witness_preflight(
+                &payload.semantic_world.witness_plans,
+                &conformance_authority,
+                &trait_authority,
+                &callable_authority,
+                &reconstructed,
+                &owners,
+                &self.limits,
+                child,
+            )?;
+            let callable_conformance_evidence_authority = callable_evidence_import::reconstruct_callable_conformance_evidence(
+                &payload.semantic_world.callable_analyses,
+                &conformance_authority,
+                &witness_preflight_authority,
+                &trait_authority,
+                &callable_authority,
+                &reconstructed,
+                &owners,
+                &self.limits,
+                child,
+            )?;
+            let derived_conformance_authority = derived_import::reconstruct_derived_conformance_authority(
+                &payload.semantic_world.derived_conformance_rules,
+                witness_preflight_authority.plans(),
+                &conformance_authority,
+                &trait_authority,
+                &callable_authority,
+                &reconstructed,
+                &owners,
+                &self.limits,
+                child,
+            )?;
+            let enum_requirement_authority = enum_requirement_import::reconstruct_enum_requirement_authority(
+                &payload.semantic_world.enum_requirements,
+                &semantic_aggregates,
+                &reconstructed,
+                &owners,
+                child,
+            )?;
+            let query_products = query_product_import::reconstruct_structural_query_products(
+                &payload.query_image,
+                &semantic_aggregates,
+                &associated_authority,
+                &callable_authority,
+                &reconstructed.store,
+                &owners,
+                &payload.semantic_world,
+                child,
+            )?;
+            self.staged_semantic_aggregates = Some(child.arc(semantic_aggregates).map_err(ArtifactError::Allocation)?);
+            self.staged_associated_authority = Some(child.arc(associated_authority).map_err(ArtifactError::Allocation)?);
+            self.staged_static_case_authority = Some(child.arc(static_case_authority).map_err(ArtifactError::Allocation)?);
+            self.staged_callable_authority = Some(child.arc(callable_authority).map_err(ArtifactError::Allocation)?);
+            self.staged_callable_binding_authority = Some(child.arc(callable_binding_authority).map_err(ArtifactError::Allocation)?);
+            self.staged_callable_expression_authority = Some(child.arc(callable_expression_authority).map_err(ArtifactError::Allocation)?);
+            self.staged_callable_conditional_dispatch_authority = Some(child.arc(callable_conditional_dispatch_authority).map_err(ArtifactError::Allocation)?);
+            self.staged_callable_specialization_authority = Some(child.arc(callable_specialization_authority).map_err(ArtifactError::Allocation)?);
+            self.staged_module_static_binding_authority = Some(child.arc(module_static_binding_authority).map_err(ArtifactError::Allocation)?);
+            self.staged_constructor_initialization_authority = Some(child.arc(constructor_initialization_authority).map_err(ArtifactError::Allocation)?);
+            self.staged_dispatch_authority = Some(child.arc(dispatch_authority).map_err(ArtifactError::Allocation)?);
+            self.staged_conditional_inherent_authority = Some(child.arc(conditional_inherent_authority).map_err(ArtifactError::Allocation)?);
+            self.staged_conformance_authority = Some(child.arc(conformance_authority).map_err(ArtifactError::Allocation)?);
+            self.staged_trait_authority = Some(child.arc(trait_authority).map_err(ArtifactError::Allocation)?);
+            self.staged_witness_preflight_authority = Some(child.arc(witness_preflight_authority).map_err(ArtifactError::Allocation)?);
+            self.staged_callable_conformance_evidence_authority = Some(child.arc(callable_conformance_evidence_authority).map_err(ArtifactError::Allocation)?);
+            self.staged_derived_conformance_authority = Some(child.arc(derived_conformance_authority).map_err(ArtifactError::Allocation)?);
+            self.staged_enum_requirement_authority = Some(child.arc(enum_requirement_authority).map_err(ArtifactError::Allocation)?);
+            self.staged_query_products = Some(child.arc(query_products).map_err(ArtifactError::Allocation)?);
+            self.staged_type_graph = Some(child.arc(ImportedTypeGraph { inner: reconstructed }).map_err(ArtifactError::Allocation)?);
 
-        // 4. Stage remaining semantic world and query wire data.
-        self.staged_semantic_world = Some(payload.semantic_world);
-        self.staged_query_image = Some(payload.query_image);
+            // 4. Stage remaining semantic world and query wire data.
+            self.staged_semantic_world = Some(payload.semantic_world);
+            self.staged_query_image = Some(payload.query_image);
+
+            Ok::<(), ArtifactError>(())
+        })?;
 
         Ok(self)
     }

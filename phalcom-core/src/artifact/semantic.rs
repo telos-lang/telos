@@ -1049,8 +1049,12 @@ impl SemanticPoolProjector<'_> {
 
     fn runtime_type_recipe(&mut self, recipe: RuntimeTypeRecipe) -> ProjectionResult<PortableRuntimeTypeRecipeV1> {
         Ok(match recipe {
-            RuntimeTypeRecipe::Closed(ty) => PortableRuntimeTypeRecipeV1::Closed { ty: self.type_recipe(ty, 0)? },
-            RuntimeTypeRecipe::Template(ty) => PortableRuntimeTypeRecipeV1::Template { ty: self.type_recipe(ty, 0)? },
+            RuntimeTypeRecipe::Closed(ty) => PortableRuntimeTypeRecipeV1::Closed {
+                ty: self.type_recipe(ty, 0, false)?,
+            },
+            RuntimeTypeRecipe::Template(ty) => PortableRuntimeTypeRecipeV1::Template {
+                ty: self.type_recipe(ty, 0, true)?,
+            },
         })
     }
 
@@ -1071,7 +1075,12 @@ impl SemanticPoolProjector<'_> {
         })
     }
 
-    fn type_recipe(&mut self, ty: RuntimeTypeRef, depth: usize) -> ProjectionResult<PortableTypeRecipeId> {
+    fn type_recipe(
+        &mut self,
+        ty: RuntimeTypeRef,
+        depth: usize,
+        preserve_parameter_identity: bool,
+    ) -> ProjectionResult<PortableTypeRecipeId> {
         if depth > 128 {
             return fail("type_recipes", "runtime type recipe exceeds maximum structural depth");
         }
@@ -1080,19 +1089,112 @@ impl SemanticPoolProjector<'_> {
         }
         let result = match ty {
             RuntimeTypeRef::Base { pool, node } => {
-                let fingerprint = self
+                let entry = self
                     .vm
                     .typing_registry
                     .get_pool(pool)
                     .and_then(|loaded| loaded.bundle.types.get(node.0 as usize))
-                    .map(|entry| entry.structural_fingerprint)
                     .ok_or_else(|| SemanticProjectionError {
                         family: "type_recipes",
                         reason: format!("canonical runtime type reference pool={} node={} is unresolved", pool.0, node.0),
                     })?;
-                self.intern_type_recipe(PortableTypeRecipeV1::Canonical {
-                    digest: stable_type_digest(fingerprint),
-                })
+                let recipe = match &entry.form {
+                    phalcom_type_meta::type_node::TypeNode::Parameter(parameter) => PortableTypeRecipeV1::Parameter {
+                        parameter: portable_type_parameter(parameter),
+                    },
+                    phalcom_type_meta::type_node::TypeNode::Applied { origin, arguments } if preserve_parameter_identity => {
+                        let origin = self.type_recipe(RuntimeTypeRef::Base { pool, node: *origin }, depth + 1, true)?;
+                        let arguments = arguments
+                            .iter()
+                            .map(|argument| {
+                                Ok(match argument {
+                                    phalcom_type_meta::type_node::StaticArgumentRef::Term(node) => PortableStaticTypeArgumentV1::Term {
+                                        ty: self.type_recipe(RuntimeTypeRef::Base { pool, node: *node }, depth + 1, true)?,
+                                    },
+                                    phalcom_type_meta::type_node::StaticArgumentRef::RecordRow(row) => {
+                                        if row.remainder.is_some() {
+                                            return fail(
+                                                "type_recipes",
+                                                "generic runtime template contains an anonymous record-row remainder that the executable recipe cannot represent",
+                                            );
+                                        }
+                                        PortableStaticTypeArgumentV1::RecordRow {
+                                            fields: row
+                                                .fields
+                                                .iter()
+                                                .map(|field| {
+                                                    Ok(PortableRecordTypeFieldV1 {
+                                                        key: portable_field_key_ref(&field.key),
+                                                        ty: self.type_recipe(RuntimeTypeRef::Base { pool, node: field.ty }, depth + 1, true)?,
+                                                    })
+                                                })
+                                                .collect::<ProjectionResult<Vec<_>>>()?,
+                                            tail: row.tail.as_ref().map(portable_type_parameter),
+                                        }
+                                    }
+                                    phalcom_type_meta::type_node::StaticArgumentRef::GeneralRecordRow(_) => {
+                                        return fail(
+                                            "type_recipes",
+                                            "generic runtime template contains an in-process generalized record row",
+                                        );
+                                    }
+                                    phalcom_type_meta::type_node::StaticArgumentRef::DynamicType => PortableStaticTypeArgumentV1::DynamicType,
+                                })
+                            })
+                            .collect::<ProjectionResult<Vec<_>>>()?;
+                        PortableTypeRecipeV1::AppliedStatic { origin, arguments }
+                    }
+                    phalcom_type_meta::type_node::TypeNode::Union(members) if preserve_parameter_identity => PortableTypeRecipeV1::Union {
+                        members: members
+                            .iter()
+                            .map(|member| self.type_recipe(RuntimeTypeRef::Base { pool, node: *member }, depth + 1, true))
+                            .collect::<ProjectionResult<Vec<_>>>()?,
+                    },
+                    phalcom_type_meta::type_node::TypeNode::Tuple(elements) if preserve_parameter_identity => PortableTypeRecipeV1::TupleLabeled {
+                        elements: elements
+                            .iter()
+                            .map(|element| {
+                                Ok(PortableTupleTypeElementV1 {
+                                    label: element.label.as_ref().map(ToString::to_string),
+                                    ty: self.type_recipe(RuntimeTypeRef::Base { pool, node: element.ty }, depth + 1, true)?,
+                                })
+                            })
+                            .collect::<ProjectionResult<Vec<_>>>()?,
+                    },
+                    phalcom_type_meta::type_node::TypeNode::Record(fields) if preserve_parameter_identity => PortableTypeRecipeV1::RecordKeys {
+                        fields: fields
+                            .iter()
+                            .map(|field| {
+                                Ok(PortableRecordTypeFieldV1 {
+                                    key: portable_field_key_ref(&field.key),
+                                    ty: self.type_recipe(RuntimeTypeRef::Base { pool, node: field.ty }, depth + 1, true)?,
+                                })
+                            })
+                            .collect::<ProjectionResult<Vec<_>>>()?,
+                    },
+                    phalcom_type_meta::type_node::TypeNode::Callable(callable) if preserve_parameter_identity => PortableTypeRecipeV1::Callable {
+                        parameters: callable
+                            .parameters
+                            .iter()
+                            .map(|parameter| {
+                                Ok(PortableCallableTypeParameterV1 {
+                                    label: parameter.label.as_ref().map(ToString::to_string),
+                                    ty: self.type_recipe(RuntimeTypeRef::Base { pool, node: parameter.ty }, depth + 1, true)?,
+                                    rest: parameter.rest,
+                                })
+                            })
+                            .collect::<ProjectionResult<Vec<_>>>()?,
+                        return_type: self.type_recipe(
+                            RuntimeTypeRef::Base { pool, node: callable.return_type },
+                            depth + 1,
+                            true,
+                        )?,
+                    },
+                    _ => PortableTypeRecipeV1::Canonical {
+                        digest: stable_type_digest(entry.structural_fingerprint),
+                    },
+                };
+                self.intern_type_recipe(recipe)
             }
             RuntimeTypeRef::Overlay(id) => {
                 let node = self
@@ -1116,7 +1218,7 @@ impl SemanticPoolProjector<'_> {
                             match argument {
                                 crate::typing::overlay::RuntimeStaticArgument::Term(ty) => {
                                     portable_args.push(PortableStaticTypeArgumentV1::Term {
-                                        ty: self.type_recipe(*ty, depth + 1)?,
+                                        ty: self.type_recipe(*ty, depth + 1, preserve_parameter_identity)?,
                                     });
                                 }
                                 crate::typing::overlay::RuntimeStaticArgument::RecordRow(row) => {
@@ -1127,7 +1229,7 @@ impl SemanticPoolProjector<'_> {
                                         .map(|field| {
                                             Ok(PortableRecordTypeFieldV1 {
                                                 key: portable_field_key(&field.key),
-                                                ty: self.type_recipe(field.ty, depth + 1)?,
+                                                ty: self.type_recipe(field.ty, depth + 1, preserve_parameter_identity)?,
                                             })
                                         })
                                         .collect::<ProjectionResult<Vec<_>>>()?;
@@ -1142,7 +1244,7 @@ impl SemanticPoolProjector<'_> {
                                 }
                             }
                         }
-                        let origin = self.type_recipe(origin, depth + 1)?;
+                        let origin = self.type_recipe(origin, depth + 1, preserve_parameter_identity)?;
                         if all_terms {
                             PortableTypeRecipeV1::Applied {
                                 origin,
@@ -1164,7 +1266,7 @@ impl SemanticPoolProjector<'_> {
                     crate::typing::overlay::RuntimeOverlayTypeNode::Union(members) => PortableTypeRecipeV1::Union {
                         members: members
                             .iter()
-                            .map(|member| self.type_recipe(*member, depth + 1))
+                            .map(|member| self.type_recipe(*member, depth + 1, preserve_parameter_identity))
                             .collect::<ProjectionResult<Vec<_>>>()?,
                     },
                     crate::typing::overlay::RuntimeOverlayTypeNode::Tuple(elements) => PortableTypeRecipeV1::TupleLabeled {
@@ -1173,7 +1275,7 @@ impl SemanticPoolProjector<'_> {
                             .map(|element| {
                                 Ok(PortableTupleTypeElementV1 {
                                     label: element.label.as_ref().map(ToString::to_string),
-                                    ty: self.type_recipe(element.ty, depth + 1)?,
+                                    ty: self.type_recipe(element.ty, depth + 1, preserve_parameter_identity)?,
                                 })
                             })
                             .collect::<ProjectionResult<Vec<_>>>()?,
@@ -1184,7 +1286,7 @@ impl SemanticPoolProjector<'_> {
                             .map(|field| {
                                 Ok(PortableRecordTypeFieldV1 {
                                     key: portable_field_key(&field.key),
-                                    ty: self.type_recipe(field.ty, depth + 1)?,
+                                    ty: self.type_recipe(field.ty, depth + 1, preserve_parameter_identity)?,
                                 })
                             })
                             .collect::<ProjectionResult<Vec<_>>>()?,
@@ -1195,12 +1297,12 @@ impl SemanticPoolProjector<'_> {
                             .map(|parameter| {
                                 Ok(PortableCallableTypeParameterV1 {
                                     label: parameter.label.as_ref().map(ToString::to_string),
-                                    ty: self.type_recipe(parameter.ty, depth + 1)?,
+                                    ty: self.type_recipe(parameter.ty, depth + 1, preserve_parameter_identity)?,
                                     rest: parameter.rest,
                                 })
                             })
                             .collect::<ProjectionResult<Vec<_>>>()?,
-                        return_type: self.type_recipe(return_type, depth + 1)?,
+                        return_type: self.type_recipe(return_type, depth + 1, preserve_parameter_identity)?,
                     },
                     crate::typing::overlay::RuntimeOverlayTypeNode::TypeLambda { parameters, body } => {
                         let mut portable_parameters = Vec::with_capacity(parameters.len());
@@ -1212,7 +1314,7 @@ impl SemanticPoolProjector<'_> {
                         }
                         PortableTypeRecipeV1::TypeLambda {
                             parameters: portable_parameters,
-                            body: self.type_recipe(body, depth + 1)?,
+                            body: self.type_recipe(body, depth + 1, preserve_parameter_identity)?,
                         }
                     }
                     crate::typing::overlay::RuntimeOverlayTypeNode::Special(name) => PortableTypeRecipeV1::Special { name: name.to_string() },
@@ -1428,6 +1530,17 @@ fn portable_field_key(key: &phalcom_semantic::field_key::FieldKey) -> PortableFi
             decimal: value.to_bigint().to_string(),
         },
         phalcom_semantic::field_key::FieldKey::Bool(value) => PortableFieldKeyV1::Boolean { value: *value },
+    }
+}
+
+fn portable_field_key_ref(key: &phalcom_type_meta::field_key::FieldKeyRef) -> PortableFieldKeyV1 {
+    match key {
+        phalcom_type_meta::field_key::FieldKeyRef::Symbol(text) => PortableFieldKeyV1::Symbol { text: text.to_string() },
+        phalcom_type_meta::field_key::FieldKeyRef::String(text) => PortableFieldKeyV1::String { text: text.to_string() },
+        phalcom_type_meta::field_key::FieldKeyRef::Int(value) => PortableFieldKeyV1::Integer {
+            decimal: value.to_bigint().to_string(),
+        },
+        phalcom_type_meta::field_key::FieldKeyRef::Bool(value) => PortableFieldKeyV1::Boolean { value: *value },
     }
 }
 

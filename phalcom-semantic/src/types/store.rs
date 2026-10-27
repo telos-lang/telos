@@ -762,8 +762,13 @@ impl TypeStore {
     }
 
     pub fn find_type_parameter_id(&self, owner: &TypeParameterOwner, index: u32) -> Option<TypeParameterId> {
-        if let Some(&id) = self.parameter_to_id.get(&(owner.clone(), index)) {
-            return Some(id);
+        // Artifact-loaded stores keep their canonical parameter index in the
+        // frozen prefix and leave this overlay empty. Avoid cloning a
+        // potentially allocating owner just to probe an empty local map.
+        if !self.parameter_to_id.is_empty() {
+            if let Some(&id) = self.parameter_to_id.get(&(owner.clone(), index)) {
+                return Some(id);
+            }
         }
         if let Some(frozen) = &self.frozen {
             if let Some(id) = frozen.find_parameter(owner, index) {
@@ -775,16 +780,14 @@ impl TypeStore {
 
     pub fn parameter_bindings(&self) -> impl Iterator<Item = (&TypeParameterOwner, u32, TypeParameterId)> {
         let frozen_bindings = self.frozen.as_ref().map(|f| {
-            f.parameter_to_id
-                .iter()
-                .filter(|&&id| {
-                    let param = &f.type_parameters[id.index()];
-                    self.parameter_to_id.get(&(param.owner.clone(), param.index)).is_none()
-                })
-                .map(|&id| {
-                    let param = &f.type_parameters[id.index()];
-                    (&param.owner, param.index, id)
-                })
+            f.parameter_to_id.iter().filter_map(|&id| {
+                let param = &f.type_parameters[id.index()];
+                if !self.parameter_to_id.is_empty() && self.parameter_to_id.get(&(param.owner.clone(), param.index)).is_some() {
+                    None
+                } else {
+                    Some((&param.owner, param.index, id))
+                }
+            })
         });
         let overlay_bindings = self.parameter_to_id.iter().map(|((owner, index), id)| (owner, *index, *id));
         frozen_bindings.into_iter().flatten().chain(overlay_bindings)

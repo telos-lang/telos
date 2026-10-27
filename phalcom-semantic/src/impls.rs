@@ -646,7 +646,7 @@ impl ConformanceAssociatedTypePlan {
             diagnostics,
             fingerprint: ProductFingerprint::default(),
         };
-        plan.fingerprint = associated_type_plan_fingerprint(&plan, store);
+        plan.fingerprint = crate::conformance_identity::associated_plan_fingerprint_uncached(&plan, store);
         plan
     }
 
@@ -1985,7 +1985,7 @@ impl ConformanceWitnessPlan {
             completeness,
             diagnostics,
         };
-        plan.fingerprint = conformance_witness_plan_fingerprint(&plan, store);
+        plan.fingerprint = crate::conformance_identity::witness_plan_identity_uncached(&plan, store);
         plan
     }
 }
@@ -2465,6 +2465,30 @@ pub(crate) fn conformance_evidence_fingerprint(
     store: &TypeStore,
 ) -> ProductFingerprint {
     crate::conformance_identity::conformance_evidence_identity(
+        source_plan,
+        target,
+        trait_ref,
+        environment,
+        requirement_views,
+        requirements,
+        associated_types,
+        trait_header_contract,
+        store,
+    )
+}
+
+pub(crate) fn conformance_evidence_fingerprint_uncached(
+    source_plan: ProductFingerprint,
+    target: TypeId,
+    trait_ref: &TraitRef,
+    environment: &TypeEnvironment,
+    requirement_views: &AnalysisMap<crate::traits::TraitRequirementId, InstantiatedTraitRequirement>,
+    requirements: &AnalysisMap<crate::traits::TraitRequirementId, RequirementSelectionTemplate>,
+    associated_types: &AnalysisMap<crate::traits::AssociatedTypeRequirementId, ExactAssociatedTypeBinding>,
+    trait_header_contract: &[GenericConstraint],
+    store: &TypeStore,
+) -> ProductFingerprint {
+    crate::conformance_identity::conformance_evidence_identity_uncached(
         source_plan,
         target,
         trait_ref,

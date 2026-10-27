@@ -293,6 +293,7 @@ impl VM {
                 if let Some(metadata_bundle) = canonical.program().semantic_metadata.clone() {
                     vm.install_semantic_metadata_bundle(metadata_bundle)
                         .map_err(crate::error::VmBootstrapError::Runtime)?;
+                    vm.pending_metadata_project_universe = Some(canonical.program().project_universe.clone());
                 }
                 trace_semantic_bootstrap!("metadata complete");
 

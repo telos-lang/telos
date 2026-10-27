@@ -422,20 +422,6 @@ fn target_out(target: &LinkedReadSpec, ids: &BTreeMap<ModuleId, ArtifactModuleId
         },
     })
 }
-fn target_in(target: &TargetV1, ids: &[ModuleId], allocations: &mut AllocationBudget) -> Result<LinkedReadSpec, ArtifactError> {
-    Ok(match target {
-        TargetV1::Module { module } => LinkedReadSpec::Module(module_id(ids, *module, allocations)?),
-        TargetV1::Binding { module, name } => {
-            if name.is_empty() {
-                return Err(invalid("empty linked symbol"));
-            }
-            LinkedReadSpec::Binding(SymbolId {
-                module: module_id(ids, *module, allocations)?,
-                name: allocations.boxed_str(name).map_err(allocation_error)?,
-            })
-        }
-    })
-}
 fn node_out(node: &SemanticNodeId, ids: &BTreeMap<ModuleId, ArtifactModuleId>) -> Result<SemanticNodeV1, ArtifactError> {
     Ok(match node {
         SemanticNodeId::Module(module) => SemanticNodeV1::Module {
@@ -445,20 +431,6 @@ fn node_out(node: &SemanticNodeId, ids: &BTreeMap<ModuleId, ArtifactModuleId>) -
             module: portable_id(ids, module)?,
             name: name.to_string(),
         },
-    })
-}
-fn node_in(node: &SemanticNodeV1, ids: &[ModuleId], allocations: &mut AllocationBudget) -> Result<SemanticNodeId, ArtifactError> {
-    Ok(match node {
-        SemanticNodeV1::Module { module } => SemanticNodeId::Module(module_id(ids, *module, allocations)?),
-        SemanticNodeV1::Declaration { module, name } => {
-            if name.is_empty() {
-                return Err(invalid("empty semantic declaration name"));
-            }
-            SemanticNodeId::Declaration {
-                module: module_id(ids, *module, allocations)?,
-                name: allocations.boxed_str(name).map_err(allocation_error)?,
-            }
-        }
     })
 }
 fn ordered_names<'a>(names: impl IntoIterator<Item = &'a str>) -> Result<(), ArtifactError> {
@@ -1429,6 +1401,552 @@ fn availability_producer_out(producer: RuntimeRequirementProducer) -> Availabili
     }
 }
 
+/// Borrowed input to native module-authority materialization. This adapter
+/// keeps schema compatibility at the read boundary instead of lowering the
+/// complete validated wire world into a separately allocated DTO.
+#[derive(Clone, Copy)]
+enum ModuleWorldRead<'a> {
+    V4(&'a ModuleWorldV4),
+    V5(&'a ModuleWorldV5),
+}
+
+#[derive(Clone, Copy)]
+enum ModuleReferenceRead {
+    Local(ArtifactModuleId),
+    External(phalcom_compiler_artifact::module_world_v5::ExternalModuleIndex),
+}
+
+#[derive(Clone, Copy)]
+enum TargetRead<'a> {
+    Module(ModuleReferenceRead),
+    Binding { module: ModuleReferenceRead, name: &'a str },
+}
+
+#[derive(Clone, Copy)]
+enum UnlinkedTargetRead<'a> {
+    Local { name: &'a str },
+    ReExport { path: &'a ImportPathV1, remote: &'a str },
+    CanonicalDeclaration { module: ModuleReferenceRead, name: &'a str },
+}
+
+#[derive(Clone, Copy)]
+struct ExportRead<'a> {
+    exported_name: &'a str,
+    internal_name: &'a str,
+    target: UnlinkedTargetRead<'a>,
+    span: &'a SpanV1,
+}
+
+#[derive(Clone, Copy)]
+struct LinkedExportRead<'a> {
+    name: &'a str,
+    target: TargetRead<'a>,
+    span: &'a SpanV1,
+}
+
+#[derive(Clone, Copy)]
+struct ReferenceRead<'a> {
+    target: ModuleReferenceRead,
+    kind: &'a ReferenceKindV1,
+    span: &'a SpanV1,
+}
+
+#[derive(Clone, Copy)]
+struct RuntimeEdgeRead<'a> {
+    dependency: ModuleReferenceRead,
+    reason: &'a RuntimeReasonV1,
+    span: &'a SpanV1,
+}
+
+#[derive(Clone, Copy)]
+enum SemanticNodeRead<'a> {
+    Module(ModuleReferenceRead),
+    Declaration { module: ModuleReferenceRead, name: &'a str },
+}
+
+#[derive(Clone, Copy)]
+struct SemanticEdgeRead<'a> {
+    target: SemanticNodeRead<'a>,
+    kind: &'a SemanticEdgeKindV1,
+    span: &'a SpanV1,
+}
+
+#[derive(Clone, Copy)]
+enum ModuleRowRead<'a> {
+    V2(&'a ModuleV2),
+    V5(&'a phalcom_compiler_artifact::module_world_v5::ModuleV3),
+}
+
+#[derive(Clone, Copy)]
+enum SemanticRowRead<'a> {
+    V2(&'a SemanticRowV1),
+    V5(&'a phalcom_compiler_artifact::module_world_v5::SemanticRowV2),
+}
+
+impl<'a> ModuleWorldRead<'a> {
+    fn entry(self) -> ArtifactModuleId {
+        match self {
+            Self::V4(world) => world.previous.world.entry,
+            Self::V5(world) => world.entry,
+        }
+    }
+
+    fn initialization_order(self) -> &'a [ArtifactModuleId] {
+        match self {
+            Self::V4(world) => &world.previous.world.initialization_order,
+            Self::V5(world) => &world.initialization_order,
+        }
+    }
+
+    fn external_projects(self) -> &'a [StableProjectRef] {
+        match self {
+            Self::V4(world) => &world.previous.world.external_projects,
+            Self::V5(world) => &world.external_projects,
+        }
+    }
+
+    fn external_module_count(self) -> usize {
+        match self {
+            Self::V5(world) => world.external_modules.len(),
+            Self::V4(_) => 0,
+        }
+    }
+
+    fn external_module(self, index: usize) -> Option<&'a StableModuleRef> {
+        match self {
+            Self::V5(world) => world.external_modules.get(index),
+            Self::V4(_) => None,
+        }
+    }
+
+    fn module_count(self) -> usize {
+        match self {
+            Self::V4(world) => world.previous.world.modules.len(),
+            Self::V5(world) => world.modules.len(),
+        }
+    }
+
+    fn module(self, index: usize) -> Option<ModuleRowRead<'a>> {
+        match self {
+            Self::V4(world) => world.previous.world.modules.get(index).map(ModuleRowRead::V2),
+            Self::V5(world) => world.modules.get(index).map(ModuleRowRead::V5),
+        }
+    }
+
+    fn semantic_row_count(self) -> usize {
+        match self {
+            Self::V4(world) => world.previous.world.semantic_rows.len(),
+            Self::V5(world) => world.semantic_rows.len(),
+        }
+    }
+
+    fn semantic_row(self, index: usize) -> Option<SemanticRowRead<'a>> {
+        match self {
+            Self::V4(world) => world.previous.world.semantic_rows.get(index).map(SemanticRowRead::V2),
+            Self::V5(world) => world.semantic_rows.get(index).map(SemanticRowRead::V5),
+        }
+    }
+
+    fn portable_topology_fingerprint(self) -> Result<u64, ArtifactError> {
+        match self {
+            Self::V4(world) => world.previous.world.portable_topology_fingerprint(),
+            Self::V5(world) => world.portable_topology_fingerprint(),
+        }
+    }
+
+    fn topology_fingerprint(self) -> u64 {
+        match self {
+            Self::V4(world) => world.previous.world.topology_fingerprint,
+            Self::V5(world) => world.topology_fingerprint,
+        }
+    }
+}
+
+impl<'a> ModuleRowRead<'a> {
+    fn identity(self) -> &'a StableModuleRef {
+        match self {
+            Self::V2(row) => &row.identity,
+            Self::V5(row) => &row.identity,
+        }
+    }
+
+    fn path(self) -> &'a [String] {
+        match self {
+            Self::V2(row) => &row.path,
+            Self::V5(row) => &row.path,
+        }
+    }
+
+    fn kind(self) -> &'a ModuleKindV1 {
+        match self {
+            Self::V2(row) => &row.kind,
+            Self::V5(row) => &row.kind,
+        }
+    }
+
+    fn declarations(self) -> &'a [DeclarationV1] {
+        match self {
+            Self::V2(row) => &row.declarations,
+            Self::V5(row) => &row.declarations,
+        }
+    }
+
+    fn imports(self) -> &'a [ImportV1] {
+        match self {
+            Self::V2(row) => &row.imports,
+            Self::V5(row) => &row.imports,
+        }
+    }
+
+    fn exposed_children(self) -> &'a [String] {
+        match self {
+            Self::V2(row) => &row.exposed_children,
+            Self::V5(row) => &row.exposed_children,
+        }
+    }
+
+    fn metadata(self) -> &'a [MetadataV1] {
+        match self {
+            Self::V2(row) => &row.metadata,
+            Self::V5(row) => &row.metadata,
+        }
+    }
+
+    fn globals(self) -> &'a [BindingV1] {
+        match self {
+            Self::V2(row) => &row.globals,
+            Self::V5(row) => &row.globals,
+        }
+    }
+
+    fn import_bindings(self) -> &'a [BindingV1] {
+        match self {
+            Self::V2(row) => &row.import_bindings,
+            Self::V5(row) => &row.import_bindings,
+        }
+    }
+
+    fn interface_fingerprint(self) -> u64 {
+        match self {
+            Self::V2(row) => row.interface_fingerprint,
+            Self::V5(row) => row.interface_fingerprint,
+        }
+    }
+
+    fn linked_interface_fingerprint(self) -> u64 {
+        match self {
+            Self::V2(row) => row.linked_interface_fingerprint,
+            Self::V5(row) => row.linked_interface_fingerprint,
+        }
+    }
+
+    fn dependency_fingerprint(self) -> u64 {
+        match self {
+            Self::V2(row) => row.dependency_fingerprint,
+            Self::V5(row) => row.dependency_fingerprint,
+        }
+    }
+
+    fn topology_parent(self) -> Option<ArtifactModuleId> {
+        match self {
+            Self::V2(row) => row.topology_parent,
+            Self::V5(row) => row.topology_parent,
+        }
+    }
+
+    fn topology_children(self) -> &'a [ArtifactModuleId] {
+        match self {
+            Self::V2(row) => &row.topology_children,
+            Self::V5(row) => &row.topology_children,
+        }
+    }
+
+    fn export_count(self) -> usize {
+        match self {
+            Self::V2(row) => row.exports.len(),
+            Self::V5(row) => row.exports.len(),
+        }
+    }
+
+    fn export(self, index: usize) -> Option<ExportRead<'a>> {
+        match self {
+            Self::V2(row) => row.exports.get(index).map(|export| ExportRead {
+                exported_name: &export.exported_name,
+                internal_name: &export.internal_name,
+                target: match &export.target {
+                    UnlinkedTargetV1::Local { name } => UnlinkedTargetRead::Local { name },
+                    UnlinkedTargetV1::ReExport { path, remote } => UnlinkedTargetRead::ReExport { path, remote },
+                    UnlinkedTargetV1::CanonicalDeclaration { module, name } => UnlinkedTargetRead::CanonicalDeclaration {
+                        module: ModuleReferenceRead::Local(*module),
+                        name,
+                    },
+                },
+                span: &export.span,
+            }),
+            Self::V5(row) => row.exports.get(index).map(|export| ExportRead {
+                exported_name: &export.exported_name,
+                internal_name: &export.internal_name,
+                target: match &export.target {
+                    phalcom_compiler_artifact::module_world_v5::UnlinkedTargetV2::Local { name } => UnlinkedTargetRead::Local { name },
+                    phalcom_compiler_artifact::module_world_v5::UnlinkedTargetV2::ReExport { path, remote } => UnlinkedTargetRead::ReExport { path, remote },
+                    phalcom_compiler_artifact::module_world_v5::UnlinkedTargetV2::CanonicalDeclaration { module, name } => {
+                        UnlinkedTargetRead::CanonicalDeclaration {
+                            module: module_reference_read(*module),
+                            name,
+                        }
+                    }
+                },
+                span: &export.span,
+            }),
+        }
+    }
+
+    fn linked_export_count(self) -> usize {
+        match self {
+            Self::V2(row) => row.linked_exports.len(),
+            Self::V5(row) => row.linked_exports.len(),
+        }
+    }
+
+    fn linked_export(self, index: usize) -> Option<LinkedExportRead<'a>> {
+        match self {
+            Self::V2(row) => row.linked_exports.get(index).map(|export| LinkedExportRead {
+                name: &export.name,
+                target: target_read_v1(&export.target),
+                span: &export.span,
+            }),
+            Self::V5(row) => row.linked_exports.get(index).map(|export| LinkedExportRead {
+                name: &export.name,
+                target: target_read_v2(&export.target),
+                span: &export.span,
+            }),
+        }
+    }
+
+    fn linked_read_count(self) -> usize {
+        match self {
+            Self::V2(row) => row.linked_reads.len(),
+            Self::V5(row) => row.linked_reads.len(),
+        }
+    }
+
+    fn linked_read(self, index: usize) -> Option<TargetRead<'a>> {
+        match self {
+            Self::V2(row) => row.linked_reads.get(index).map(target_read_v1),
+            Self::V5(row) => row.linked_reads.get(index).map(target_read_v2),
+        }
+    }
+
+    fn runtime_dependency_count(self) -> usize {
+        match self {
+            Self::V2(row) => row.runtime_dependencies.len(),
+            Self::V5(row) => row.runtime_dependencies.len(),
+        }
+    }
+
+    fn runtime_dependency(self, index: usize) -> Option<ModuleReferenceRead> {
+        match self {
+            Self::V2(row) => row.runtime_dependencies.get(index).copied().map(ModuleReferenceRead::Local),
+            Self::V5(row) => row.runtime_dependencies.get(index).copied().map(module_reference_read),
+        }
+    }
+
+    fn reference_count(self) -> usize {
+        match self {
+            Self::V2(row) => row.references.len(),
+            Self::V5(row) => row.references.len(),
+        }
+    }
+
+    fn reference(self, index: usize) -> Option<ReferenceRead<'a>> {
+        match self {
+            Self::V2(row) => row.references.get(index).map(|reference| ReferenceRead {
+                target: ModuleReferenceRead::Local(reference.target),
+                kind: &reference.kind,
+                span: &reference.span,
+            }),
+            Self::V5(row) => row.references.get(index).map(|reference| ReferenceRead {
+                target: module_reference_read(reference.target),
+                kind: &reference.kind,
+                span: &reference.span,
+            }),
+        }
+    }
+
+    fn runtime_edge_count(self) -> usize {
+        match self {
+            Self::V2(row) => row.runtime_edges.len(),
+            Self::V5(row) => row.runtime_edges.len(),
+        }
+    }
+
+    fn runtime_edge(self, index: usize) -> Option<RuntimeEdgeRead<'a>> {
+        match self {
+            Self::V2(row) => row.runtime_edges.get(index).map(|edge| RuntimeEdgeRead {
+                dependency: ModuleReferenceRead::Local(edge.dependency),
+                reason: &edge.reason,
+                span: &edge.span,
+            }),
+            Self::V5(row) => row.runtime_edges.get(index).map(|edge| RuntimeEdgeRead {
+                dependency: module_reference_read(edge.dependency),
+                reason: &edge.reason,
+                span: &edge.span,
+            }),
+        }
+    }
+}
+
+fn module_reference_read(reference: phalcom_compiler_artifact::module_world_v5::ModuleRefV1) -> ModuleReferenceRead {
+    use phalcom_compiler_artifact::module_world_v5::ModuleRefV1;
+    match reference {
+        ModuleRefV1::Local { module } => ModuleReferenceRead::Local(module),
+        ModuleRefV1::External { module } => ModuleReferenceRead::External(module),
+    }
+}
+
+fn target_read_v1(target: &TargetV1) -> TargetRead<'_> {
+    match target {
+        TargetV1::Module { module } => TargetRead::Module(ModuleReferenceRead::Local(*module)),
+        TargetV1::Binding { module, name } => TargetRead::Binding {
+            module: ModuleReferenceRead::Local(*module),
+            name,
+        },
+    }
+}
+
+fn target_read_v2(target: &phalcom_compiler_artifact::module_world_v5::TargetV2) -> TargetRead<'_> {
+    use phalcom_compiler_artifact::module_world_v5::TargetV2;
+    match target {
+        TargetV2::Module { module } => TargetRead::Module(module_reference_read(*module)),
+        TargetV2::Binding { module, name } => TargetRead::Binding {
+            module: module_reference_read(*module),
+            name,
+        },
+    }
+}
+
+impl<'a> SemanticRowRead<'a> {
+    fn node(self) -> SemanticNodeRead<'a> {
+        match self {
+            Self::V2(row) => semantic_node_read_v1(&row.node),
+            Self::V5(row) => semantic_node_read_v1(&row.node),
+        }
+    }
+
+    fn edge_count(self) -> usize {
+        match self {
+            Self::V2(row) => row.edges.len(),
+            Self::V5(row) => row.edges.len(),
+        }
+    }
+
+    fn edge(self, index: usize) -> Option<SemanticEdgeRead<'a>> {
+        match self {
+            Self::V2(row) => row.edges.get(index).map(|edge| SemanticEdgeRead {
+                target: semantic_node_read_v1(&edge.target),
+                kind: &edge.kind,
+                span: &edge.span,
+            }),
+            Self::V5(row) => row.edges.get(index).map(|edge| SemanticEdgeRead {
+                target: semantic_node_read_v2(&edge.target),
+                kind: &edge.kind,
+                span: &edge.span,
+            }),
+        }
+    }
+}
+
+fn semantic_node_read_v1(node: &SemanticNodeV1) -> SemanticNodeRead<'_> {
+    match node {
+        SemanticNodeV1::Module { module } => SemanticNodeRead::Module(ModuleReferenceRead::Local(*module)),
+        SemanticNodeV1::Declaration { module, name } => SemanticNodeRead::Declaration {
+            module: ModuleReferenceRead::Local(*module),
+            name,
+        },
+    }
+}
+
+fn semantic_node_read_v2(node: &phalcom_compiler_artifact::module_world_v5::SemanticNodeV2) -> SemanticNodeRead<'_> {
+    use phalcom_compiler_artifact::module_world_v5::SemanticNodeV2;
+    match node {
+        SemanticNodeV2::Module { module } => SemanticNodeRead::Module(module_reference_read(*module)),
+        SemanticNodeV2::Declaration { module, name } => SemanticNodeRead::Declaration {
+            module: module_reference_read(*module),
+            name,
+        },
+    }
+}
+
+fn module_reference_id(
+    locals: &[ModuleId],
+    externals: &[ModuleId],
+    reference: ModuleReferenceRead,
+    allocations: &mut AllocationBudget,
+) -> Result<ModuleId, ArtifactError> {
+    match reference {
+        ModuleReferenceRead::Local(module) => module_id(locals, module, allocations),
+        ModuleReferenceRead::External(module) => {
+            let index = usize::try_from(module.0).map_err(|_| invalid("external module index exceeds address space"))?;
+            let module = externals.get(index).ok_or_else(|| invalid("external module reference is out of range"))?;
+            module.clone_with_allocation_budget(allocations).map_err(allocation_error)
+        }
+    }
+}
+
+fn target_read_in(
+    target: TargetRead<'_>,
+    locals: &[ModuleId],
+    externals: &[ModuleId],
+    allocations: &mut AllocationBudget,
+) -> Result<LinkedReadSpec, ArtifactError> {
+    match target {
+        TargetRead::Module(module) => Ok(LinkedReadSpec::Module(module_reference_id(locals, externals, module, allocations)?)),
+        TargetRead::Binding { module, name } => Ok(LinkedReadSpec::Binding(SymbolId {
+            module: module_reference_id(locals, externals, module, allocations)?,
+            name: {
+                if name.is_empty() {
+                    return Err(invalid("empty linked symbol"));
+                }
+                allocations.boxed_str(name).map_err(allocation_error)?
+            },
+        })),
+    }
+}
+
+fn semantic_node_read_in(
+    node: SemanticNodeRead<'_>,
+    locals: &[ModuleId],
+    externals: &[ModuleId],
+    allocations: &mut AllocationBudget,
+) -> Result<SemanticNodeId, ArtifactError> {
+    match node {
+        SemanticNodeRead::Module(module) => Ok(SemanticNodeId::Module(module_reference_id(locals, externals, module, allocations)?)),
+        SemanticNodeRead::Declaration { module, name } => Ok(SemanticNodeId::Declaration {
+            module: module_reference_id(locals, externals, module, allocations)?,
+            name: {
+                if name.is_empty() {
+                    return Err(invalid("empty semantic declaration name"));
+                }
+                allocations.boxed_str(name).map_err(allocation_error)?
+            },
+        }),
+    }
+}
+
+fn module_reference_order_key(reference: ModuleReferenceRead) -> (u8, u32) {
+    match reference {
+        ModuleReferenceRead::Local(module) => (0, module.0),
+        ModuleReferenceRead::External(module) => (1, module.0),
+    }
+}
+
+fn semantic_node_order_key(node: SemanticNodeRead<'_>) -> ((u8, u32), u8, &str) {
+    match node {
+        SemanticNodeRead::Module(module) => (module_reference_order_key(module), 0, ""),
+        SemanticNodeRead::Declaration { module, name } => (module_reference_order_key(module), 1, name),
+    }
+}
+
 /// Loads completed canonical products directly, with no source parsing or linking.
 pub fn load_module_world(wire: &ModuleWorldV5, limits: &ValidationLimits) -> Result<CanonicalExternalModuleWorld, ArtifactError> {
     let budget_limit = usize::try_from(limits.max_decoded_section_bytes).map_err(|_| allocation_error(AllocationError::Overflow))?;
@@ -1442,13 +1960,30 @@ pub fn load_module_world_with_allocation_budget(
     limits: &ValidationLimits,
     transaction: &mut AllocationBudget,
 ) -> Result<CanonicalExternalModuleWorld, ArtifactError> {
-    let wire = &lower_closed_world(wire)?;
-    if wire.portable_topology_fingerprint()? != wire.topology_fingerprint {
-        return Err(invalid("portable module topology fingerprint mismatch"));
-    }
-
+    let wire = ModuleWorldRead::V5(wire);
     let section_limit = usize::try_from(limits.max_decoded_section_bytes).map_err(|_| allocation_error(AllocationError::Overflow))?;
     let mut allocations = transaction.child(section_limit);
+    if wire.portable_topology_fingerprint()? != wire.topology_fingerprint() {
+        return Err(invalid("portable module topology fingerprint mismatch"));
+    }
+    let projects = allocations.arc(ProjectUniverse::new()).map_err(allocation_error)?;
+    let world = load_module_world_inner(wire, limits, &mut allocations, projects)?;
+    transaction.commit_child(allocations).map_err(allocation_error)?;
+    Ok(world)
+}
+
+/// Loads the closed V4 module-world schema directly from borrowed wire rows.
+pub fn load_module_world_v4_with_allocation_budget(
+    wire: &ModuleWorldV4,
+    limits: &ValidationLimits,
+    transaction: &mut AllocationBudget,
+) -> Result<CanonicalExternalModuleWorld, ArtifactError> {
+    let wire = ModuleWorldRead::V4(wire);
+    let section_limit = usize::try_from(limits.max_decoded_section_bytes).map_err(|_| allocation_error(AllocationError::Overflow))?;
+    let mut allocations = transaction.child(section_limit);
+    if wire.portable_topology_fingerprint()? != wire.topology_fingerprint() {
+        return Err(invalid("portable module topology fingerprint mismatch"));
+    }
     let projects = allocations.arc(ProjectUniverse::new()).map_err(allocation_error)?;
     let world = load_module_world_inner(wire, limits, &mut allocations, projects)?;
     transaction.commit_child(allocations).map_err(allocation_error)?;
@@ -1462,14 +1997,14 @@ pub fn load_module_world_with_project_catalog_and_allocation_budget(
     transaction: &mut AllocationBudget,
     projects: Arc<ProjectUniverse>,
 ) -> Result<CanonicalExternalModuleWorld, ArtifactError> {
-    let wire = &lower_closed_world(wire)?;
-    // The caller-owned project catalog does not weaken the wire integrity
-    // contract enforced by the self-contained module-world import path.
-    if wire.portable_topology_fingerprint()? != wire.topology_fingerprint {
-        return Err(invalid("portable module topology fingerprint mismatch"));
-    }
+    let wire = ModuleWorldRead::V5(wire);
     let section_limit = usize::try_from(limits.max_decoded_section_bytes).map_err(|_| allocation_error(AllocationError::Overflow))?;
     let mut allocations = transaction.child(section_limit);
+    // The caller-owned project catalog does not weaken the wire integrity
+    // contract enforced by the self-contained module-world import path.
+    if wire.portable_topology_fingerprint()? != wire.topology_fingerprint() {
+        return Err(invalid("portable module topology fingerprint mismatch"));
+    }
     let world = load_module_world_inner(wire, limits, &mut allocations, projects)?;
     transaction.commit_child(allocations).map_err(allocation_error)?;
     Ok(world)
@@ -1491,25 +2026,24 @@ pub fn load_module_world_with_prefix_authority(
     projects: Arc<ProjectUniverse>,
     prefix: &dyn ExternalModuleAuthority,
 ) -> Result<CanonicalExternalModuleWorld, ArtifactError> {
-    if wire.portable_topology_fingerprint()? != wire.topology_fingerprint {
-        return Err(invalid("portable module topology fingerprint mismatch"));
-    }
-    let base = u32::try_from(wire.modules.len()).map_err(|_| invalid("module count exceeds the artifact reference space"))?;
-    let lowered = wire
-        .relocated_v4(Some(base))
-        .map(|world| world.previous.world)
-        .ok_or_else(|| invalid("module world reference is outside its local and external tables"))?;
+    let wire = ModuleWorldRead::V5(wire);
     let section_limit = usize::try_from(limits.max_decoded_section_bytes).map_err(|_| allocation_error(AllocationError::Overflow))?;
     let mut allocations = transaction.child(section_limit);
-    let mut external_ids = allocations.vector::<ModuleId>(wire.external_modules.len()).map_err(allocation_error)?;
-    for external in &wire.external_modules {
+    if wire.portable_topology_fingerprint()? != wire.topology_fingerprint() {
+        return Err(invalid("portable module topology fingerprint mismatch"));
+    }
+    let mut external_ids = allocations.vector::<ModuleId>(wire.external_module_count()).map_err(allocation_error)?;
+    for index in 0..wire.external_module_count() {
+        let external = wire
+            .external_module(index)
+            .ok_or_else(|| invalid("external module table changed during loading"))?;
         let id = resolve_external_module(external, &projects, limits, &mut allocations)?;
         if !prefix.contains(&id) {
             return Err(invalid(format!("external module {id} is absent from admitted prefix authority")));
         }
         external_ids.push(id);
     }
-    let world = load_module_world_inner_with_prefix(&lowered, limits, &mut allocations, projects, &external_ids, Some(prefix))?;
+    let world = load_module_world_inner_with_prefix(wire, limits, &mut allocations, projects, &external_ids, Some(prefix))?;
     transaction.commit_child(allocations).map_err(allocation_error)?;
     Ok(world)
 }
@@ -1540,16 +2074,6 @@ fn resolve_external_module(
     Ok(ModuleId { project, path })
 }
 
-/// Lowers a module world to the closed schema-2 form this loader reads.
-///
-/// External module references are not yet resolved by this loader (rule
-/// `MW5-M2`); they are rejected with a typed error instead of being dropped.
-fn lower_closed_world(wire: &ModuleWorldV5) -> Result<ModuleWorldV2, ArtifactError> {
-    wire.try_into_v4()
-        .map(|world| world.previous.world)
-        .ok_or_else(|| invalid("external module references are not supported by the module-world loader"))
-}
-
 fn allocation_error(error: AllocationError) -> ArtifactError {
     ArtifactError::Allocation(error)
 }
@@ -1562,7 +2086,7 @@ fn authority_error(error: ModuleAuthorityBuildError) -> ArtifactError {
 }
 
 fn load_module_world_inner(
-    wire: &ModuleWorldV2,
+    wire: ModuleWorldRead<'_>,
     limits: &ValidationLimits,
     allocations: &mut AllocationBudget,
     universe: Arc<ProjectUniverse>,
@@ -1573,7 +2097,7 @@ fn load_module_world_inner(
 /// Shared loader body. Indices below `wire.modules.len()` name local rows;
 /// indices past it name `external_ids` (already proven members of `prefix`).
 fn load_module_world_inner_with_prefix(
-    wire: &ModuleWorldV2,
+    wire: ModuleWorldRead<'_>,
     limits: &ValidationLimits,
     allocations: &mut AllocationBudget,
     universe: Arc<ProjectUniverse>,
@@ -1581,12 +2105,13 @@ fn load_module_world_inner_with_prefix(
     prefix: Option<&dyn ExternalModuleAuthority>,
 ) -> Result<CanonicalExternalModuleWorld, ArtifactError> {
     // Validate external projects
-    for project in &wire.external_projects {
+    let external_projects = wire.external_projects();
+    for project in external_projects {
         if matches!(project, StableProjectRef::Session { .. }) {
             return Err(invalid("session project identity in external_projects is not permitted"));
         }
     }
-    for adjacent in wire.external_projects.windows(2) {
+    for adjacent in external_projects.windows(2) {
         if adjacent[0] == adjacent[1] {
             return Err(invalid(format!("duplicate external project identity: {:?}", adjacent[0])));
         }
@@ -1595,28 +2120,32 @@ fn load_module_world_inner_with_prefix(
         }
     }
 
-    if wire.modules.is_empty() || wire.modules.len() > limits.max_modules {
+    let module_count = wire.module_count();
+    if module_count == 0 || module_count > limits.max_modules {
         return Err(invalid("invalid canonical module count"));
     }
-    let mut ids = allocations.vector::<ModuleId>(wire.modules.len()).map_err(allocation_error)?;
-    for module in &wire.modules {
-        if matches!(module.identity.project, StableProjectRef::Session { .. }) {
+    let mut ids = allocations.vector::<ModuleId>(module_count).map_err(allocation_error)?;
+    for index in 0..module_count {
+        let module = wire.module(index).ok_or_else(|| invalid("module table changed during loading"))?;
+        let identity = module.identity();
+        let module_path = module.path();
+        if matches!(identity.project, StableProjectRef::Session { .. }) {
             return Err(invalid("session project identity in module identity is not permitted"));
         }
         let project = universe
-            .resolve_stable_project(&module.identity.project)
-            .ok_or_else(|| invalid(format!("module project has no exact workspace binding: {:?}", module.identity.project)))?;
-        if module.path.len() > limits.max_recursion_depth {
+            .resolve_stable_project(&identity.project)
+            .ok_or_else(|| invalid(format!("module project has no exact workspace binding: {:?}", identity.project)))?;
+        if module_path.len() > limits.max_recursion_depth {
             return Err(invalid("module path exceeds depth limit"));
         }
-        if module.path.len() != module.identity.path.len() || !module.path.iter().zip(module.identity.path.iter()).all(|(a, b)| a.as_str() == b.as_ref()) {
+        if module_path.len() != identity.path.len() || !module_path.iter().zip(identity.path.iter()).all(|(a, b)| a.as_str() == b.as_ref()) {
             return Err(invalid(format!(
                 "module path does not match stable module identity: {:?} vs {:?}",
-                module.path, module.identity.path
+                module_path, identity.path
             )));
         }
-        let mut components = allocations.vector::<ModuleComponent>(module.path.len()).map_err(allocation_error)?;
-        for part in &module.path {
+        let mut components = allocations.vector::<ModuleComponent>(module_path.len()).map_err(allocation_error)?;
+        for part in module_path {
             ModuleComponent::validate_identifier(part).map_err(invalid)?;
             let boxed = allocations.boxed_str(part).map_err(allocation_error)?;
             let comp = ModuleComponent::from_owned_identifier(boxed).map_err(|_| invalid("invalid identifier"))?;
@@ -1630,53 +2159,48 @@ fn load_module_world_inner_with_prefix(
         }
         ids.push(id);
     }
-    let ref_count = ids
-        .len()
-        .checked_add(external_ids.len())
-        .ok_or_else(|| allocation_error(AllocationError::Overflow))?;
-    let mut ref_ids = allocations.vector::<ModuleId>(ref_count).map_err(allocation_error)?;
-    for id in ids.iter().chain(external_ids) {
-        ref_ids.push(id.clone_with_allocation_budget(allocations).map_err(allocation_error)?);
-    }
-    let entry = module_id(&ids, wire.entry, allocations)?;
+    let entry = module_id(&ids, wire.entry(), allocations)?;
     if !entry.path.is_root() {
         return Err(invalid("canonical artifact entry must be its project root module"));
     }
     let mut interfaces_entries = allocations
-        .vector::<(ModuleId, Arc<UnlinkedModuleInterface>)>(wire.modules.len())
+        .vector::<(ModuleId, Arc<UnlinkedModuleInterface>)>(module_count)
         .map_err(allocation_error)?;
-    let mut modules_entries = allocations.vector::<(ModuleId, LinkedModule)>(wire.modules.len()).map_err(allocation_error)?;
-    let mut ref_graph_entries = allocations
-        .vector::<(ModuleId, Vec<ReferenceEdge>)>(wire.modules.len())
-        .map_err(allocation_error)?;
+    let mut modules_entries = allocations.vector::<(ModuleId, LinkedModule)>(module_count).map_err(allocation_error)?;
+    let mut ref_graph_entries = allocations.vector::<(ModuleId, Vec<ReferenceEdge>)>(module_count).map_err(allocation_error)?;
     let mut runtime_graph_entries = allocations
-        .vector::<(ModuleId, Vec<RuntimeDependencyEdge>)>(wire.modules.len())
+        .vector::<(ModuleId, Vec<RuntimeDependencyEdge>)>(module_count)
         .map_err(allocation_error)?;
-    let mut nodes_entries = allocations.vector::<(ModuleId, TopologyNode)>(wire.modules.len()).map_err(allocation_error)?;
+    let mut nodes_entries = allocations.vector::<(ModuleId, TopologyNode)>(module_count).map_err(allocation_error)?;
     let mut children_entries = allocations
-        .vector::<(ModuleId, ModuleAuthoritySet<ModuleId>)>(wire.modules.len())
+        .vector::<(ModuleId, ModuleAuthoritySet<ModuleId>)>(module_count)
         .map_err(allocation_error)?;
     let mut exposed_entries = allocations
-        .vector::<(ModuleId, ModuleAuthoritySet<ModuleComponent>)>(wire.modules.len())
+        .vector::<(ModuleId, ModuleAuthoritySet<ModuleComponent>)>(module_count)
         .map_err(allocation_error)?;
 
-    for (index, payload) in wire.modules.iter().enumerate() {
+    for index in 0..module_count {
+        let payload = wire.module(index).ok_or_else(|| invalid("module table changed during loading"))?;
         let id = &ids[index];
-        let kind = kind_in(&payload.kind);
+        let kind = kind_in(payload.kind());
         if id.path.is_root() && kind != ModuleKind::Package {
             return Err(invalid("project root must be a package"));
         }
-        ordered_names(payload.declarations.iter().map(|value| value.name.as_str()))?;
-        ordered_names(payload.exports.iter().map(|value| value.exported_name.as_str()))?;
-        ordered_names(payload.linked_exports.iter().map(|value| value.name.as_str()))?;
-        ordered_names(payload.globals.iter().map(|value| value.name.as_str()))?;
-        ordered_names(payload.import_bindings.iter().map(|value| value.name.as_str()))?;
-        ordered_names(payload.exposed_children.iter().map(String::as_str))?;
+        ordered_names(payload.declarations().iter().map(|value| value.name.as_str()))?;
+        ordered_names((0..payload.export_count()).filter_map(|i| payload.export(i)).map(|value| value.exported_name))?;
+        ordered_names(
+            (0..payload.linked_export_count())
+                .filter_map(|i| payload.linked_export(i))
+                .map(|value| value.name),
+        )?;
+        ordered_names(payload.globals().iter().map(|value| value.name.as_str()))?;
+        ordered_names(payload.import_bindings().iter().map(|value| value.name.as_str()))?;
+        ordered_names(payload.exposed_children().iter().map(String::as_str))?;
 
         let mut decl_entries = allocations
-            .vector::<(String, DeclarationSurface)>(payload.declarations.len())
+            .vector::<(String, DeclarationSurface)>(payload.declarations().len())
             .map_err(allocation_error)?;
-        for value in &payload.declarations {
+        for value in payload.declarations() {
             let key_name = allocations.string(&value.name).map_err(allocation_error)?;
             let surface_name = allocations.string(&value.name).map_err(allocation_error)?;
             decl_entries.push((
@@ -1694,19 +2218,22 @@ fn load_module_world_inner_with_prefix(
         }
         let declarations = ModuleAuthorityMap::from_budgeted_sorted_entries(decl_entries, allocations).map_err(authority_error)?;
 
-        let mut export_entries = allocations.vector::<(String, ExportSurface)>(payload.exports.len()).map_err(allocation_error)?;
-        for value in &payload.exports {
+        let mut export_entries = allocations
+            .vector::<(String, ExportSurface)>(payload.export_count())
+            .map_err(allocation_error)?;
+        for export_index in 0..payload.export_count() {
+            let value = payload.export(export_index).ok_or_else(|| invalid("export table changed during loading"))?;
             let key_name = allocations.string(&value.exported_name).map_err(allocation_error)?;
             let exported_name = allocations.string(&value.exported_name).map_err(allocation_error)?;
             let internal_name = allocations.string(&value.internal_name).map_err(allocation_error)?;
-            let target = match &value.target {
-                UnlinkedTargetV1::Local { name } => UnlinkedExportTarget::Local(allocations.string(name).map_err(allocation_error)?),
-                UnlinkedTargetV1::ReExport { path, remote } => UnlinkedExportTarget::ReExport {
+            let target = match value.target {
+                UnlinkedTargetRead::Local { name } => UnlinkedExportTarget::Local(allocations.string(name).map_err(allocation_error)?),
+                UnlinkedTargetRead::ReExport { path, remote } => UnlinkedExportTarget::ReExport {
                     path: path_in(path, allocations)?,
                     remote: allocations.string(remote).map_err(allocation_error)?,
                 },
-                UnlinkedTargetV1::CanonicalDeclaration { module, name } => UnlinkedExportTarget::CanonicalDeclaration {
-                    module: module_id(&ref_ids, *module, allocations)?,
+                UnlinkedTargetRead::CanonicalDeclaration { module, name } => UnlinkedExportTarget::CanonicalDeclaration {
+                    module: module_reference_id(&ids, external_ids, module, allocations)?,
                     name: allocations.string(name).map_err(allocation_error)?,
                 },
             };
@@ -1722,15 +2249,15 @@ fn load_module_world_inner_with_prefix(
         }
         let exports = ModuleAuthorityMap::from_budgeted_sorted_entries(export_entries, allocations).map_err(authority_error)?;
 
-        let mut imports = allocations.vector::<ImportSurface>(payload.imports.len()).map_err(allocation_error)?;
-        for import in &payload.imports {
+        let mut imports = allocations.vector::<ImportSurface>(payload.imports().len()).map_err(allocation_error)?;
+        for import in payload.imports() {
             imports.push(import_in(import, allocations)?);
         }
 
         let mut exposed_vec = allocations
-            .vector::<ModuleComponent>(payload.exposed_children.len())
+            .vector::<ModuleComponent>(payload.exposed_children().len())
             .map_err(allocation_error)?;
-        for value in &payload.exposed_children {
+        for value in payload.exposed_children() {
             ModuleComponent::validate_identifier(value).map_err(invalid)?;
             let boxed = allocations.boxed_str(value).map_err(allocation_error)?;
             let comp = ModuleComponent::from_owned_identifier(boxed).map_err(|_| invalid("invalid identifier"))?;
@@ -1741,7 +2268,7 @@ fn load_module_world_inner_with_prefix(
             return Err(invalid("ordinary module cannot expose children"));
         }
 
-        let unlinked_metadata = metadata_in(&payload.metadata, limits, allocations)?;
+        let unlinked_metadata = metadata_in(payload.metadata(), limits, allocations)?;
         for attribute in &unlinked_metadata.attributes {
             if attribute.target
                 != match kind {
@@ -1752,7 +2279,7 @@ fn load_module_world_inner_with_prefix(
                 return Err(invalid("metadata target differs from module kind"));
             }
         }
-        let linked_metadata = metadata_in(&payload.metadata, limits, allocations)?;
+        let linked_metadata = metadata_in(payload.metadata(), limits, allocations)?;
 
         let interface = UnlinkedModuleInterface {
             id: id.clone_with_allocation_budget(allocations).map_err(allocation_error)?,
@@ -1763,15 +2290,18 @@ fn load_module_world_inner_with_prefix(
             exposed_children: exposed_children.clone(),
             metadata: unlinked_metadata,
         };
-        if interface.fingerprint().raw() != payload.interface_fingerprint {
+        if interface.fingerprint().raw() != payload.interface_fingerprint() {
             return Err(invalid("unlinked interface fingerprint mismatch"));
         }
 
         let mut linked_export_entries = allocations
-            .vector::<(Box<str>, LinkedExport)>(payload.linked_exports.len())
+            .vector::<(Box<str>, LinkedExport)>(payload.linked_export_count())
             .map_err(allocation_error)?;
-        for value in &payload.linked_exports {
-            let target = match target_in(&value.target, &ref_ids, allocations)? {
+        for export_index in 0..payload.linked_export_count() {
+            let value = payload
+                .linked_export(export_index)
+                .ok_or_else(|| invalid("linked export table changed during loading"))?;
+            let target = match target_read_in(value.target, &ids, external_ids, allocations)? {
                 LinkedReadSpec::Module(module) => LinkedExportTarget::Module(module),
                 LinkedReadSpec::Binding(symbol) => LinkedExportTarget::Binding(symbol),
             };
@@ -1787,11 +2317,9 @@ fn load_module_world_inner_with_prefix(
             ));
         }
         let linked_exports = ModuleAuthorityMap::from_budgeted_sorted_entries(linked_export_entries, allocations).map_err(authority_error)?;
-        if interface
-            .exports
-            .keys()
-            .map(String::as_str)
-            .ne(payload.linked_exports.iter().map(|value| value.name.as_str()))
+        if interface.exports.keys().map(String::as_str).ne((0..payload.linked_export_count())
+            .filter_map(|i| payload.linked_export(i))
+            .map(|value| value.name))
         {
             return Err(invalid("unlinked and linked public export names disagree"));
         }
@@ -1801,36 +2329,42 @@ fn load_module_world_inner_with_prefix(
             exports: linked_exports,
             metadata: linked_metadata,
         };
-        if linked_interface.fingerprint().raw() != payload.linked_interface_fingerprint {
+        if linked_interface.fingerprint().raw() != payload.linked_interface_fingerprint() {
             return Err(invalid("linked interface fingerprint mismatch"));
         }
 
         let mut globals_entries = allocations
-            .vector::<(Box<str>, GlobalBindingId)>(payload.globals.len())
+            .vector::<(Box<str>, GlobalBindingId)>(payload.globals().len())
             .map_err(allocation_error)?;
-        for value in &payload.globals {
+        for value in payload.globals() {
             let name = allocations.boxed_str(&value.name).map_err(allocation_error)?;
             globals_entries.push((name, GlobalBindingId(value.index)));
         }
         let globals = ModuleAuthorityMap::from_budgeted_sorted_entries(globals_entries, allocations).map_err(authority_error)?;
 
         let mut import_binding_entries = allocations
-            .vector::<(Box<str>, ImportBindingId)>(payload.import_bindings.len())
+            .vector::<(Box<str>, ImportBindingId)>(payload.import_bindings().len())
             .map_err(allocation_error)?;
-        for value in &payload.import_bindings {
+        for value in payload.import_bindings() {
             let name = allocations.boxed_str(&value.name).map_err(allocation_error)?;
             import_binding_entries.push((name, ImportBindingId(value.index)));
         }
         let import_bindings = ModuleAuthorityMap::from_budgeted_sorted_entries(import_binding_entries, allocations).map_err(authority_error)?;
 
-        let mut linked_reads = allocations.vector::<LinkedReadSpec>(payload.linked_reads.len()).map_err(allocation_error)?;
-        for target in &payload.linked_reads {
-            linked_reads.push(target_in(target, &ref_ids, allocations)?);
+        let mut linked_reads = allocations.vector::<LinkedReadSpec>(payload.linked_read_count()).map_err(allocation_error)?;
+        for target_index in 0..payload.linked_read_count() {
+            let target = payload
+                .linked_read(target_index)
+                .ok_or_else(|| invalid("linked read table changed during loading"))?;
+            linked_reads.push(target_read_in(target, &ids, external_ids, allocations)?);
         }
 
-        let mut runtime_dependencies = allocations.vector::<ModuleId>(payload.runtime_dependencies.len()).map_err(allocation_error)?;
-        for value in &payload.runtime_dependencies {
-            runtime_dependencies.push(module_id(&ref_ids, *value, allocations)?);
+        let mut runtime_dependencies = allocations.vector::<ModuleId>(payload.runtime_dependency_count()).map_err(allocation_error)?;
+        for dependency_index in 0..payload.runtime_dependency_count() {
+            let value = payload
+                .runtime_dependency(dependency_index)
+                .ok_or_else(|| invalid("runtime dependency table changed during loading"))?;
+            runtime_dependencies.push(module_reference_id(&ids, external_ids, value, allocations)?);
         }
 
         let linked_module = LinkedModule {
@@ -1842,48 +2376,52 @@ fn load_module_world_inner_with_prefix(
             linked_reads,
             runtime_dependencies,
         };
-        if crate::fingerprint::linked_dependency_fingerprint(&linked_module).raw() != payload.dependency_fingerprint {
+        if crate::fingerprint::linked_dependency_fingerprint(&linked_module).raw() != payload.dependency_fingerprint() {
             return Err(invalid("private linkage fingerprint mismatch"));
         }
-        let mut global_indices = allocations.vector::<bool>(payload.globals.len()).map_err(allocation_error)?;
-        global_indices.resize(payload.globals.len(), false);
-        for value in &payload.globals {
+        let mut global_indices = allocations.vector::<bool>(payload.globals().len()).map_err(allocation_error)?;
+        global_indices.resize(payload.globals().len(), false);
+        for value in payload.globals() {
             let index = value.index as usize;
-            if index >= payload.globals.len() || global_indices[index] || !interface.declarations.contains_key(&value.name) {
+            if index >= payload.globals().len() || global_indices[index] || !interface.declarations.contains_key(&value.name) {
                 return Err(invalid("invalid global binding layout"));
             }
             global_indices[index] = true;
         }
-        let mut import_indices = allocations.vector::<bool>(payload.linked_reads.len()).map_err(allocation_error)?;
-        import_indices.resize(payload.linked_reads.len(), false);
-        for value in &payload.import_bindings {
+        let mut import_indices = allocations.vector::<bool>(payload.linked_read_count()).map_err(allocation_error)?;
+        import_indices.resize(payload.linked_read_count(), false);
+        for value in payload.import_bindings() {
             let index = value.index as usize;
-            if index >= payload.linked_reads.len() || import_indices[index] || interface.declarations.contains_key(&value.name) {
+            if index >= payload.linked_read_count() || import_indices[index] || interface.declarations.contains_key(&value.name) {
                 return Err(invalid("invalid import binding layout"));
             }
             import_indices[index] = true;
         }
 
-        let mut ref_edges = allocations.vector::<ReferenceEdge>(payload.references.len()).map_err(allocation_error)?;
-        for edge in &payload.references {
+        let mut ref_edges = allocations.vector::<ReferenceEdge>(payload.reference_count()).map_err(allocation_error)?;
+        for edge_index in 0..payload.reference_count() {
+            let edge = payload.reference(edge_index).ok_or_else(|| invalid("reference table changed during loading"))?;
             ref_edges.push(ReferenceEdge {
                 from: id.clone_with_allocation_budget(allocations).map_err(allocation_error)?,
-                to: module_id(&ref_ids, edge.target, allocations)?,
-                kind: reference_in(&edge.kind),
-                range: range(&edge.span)?,
+                to: module_reference_id(&ids, external_ids, edge.target, allocations)?,
+                kind: reference_in(edge.kind),
+                range: range(edge.span)?,
             });
         }
         ref_graph_entries.push((id.clone_with_allocation_budget(allocations).map_err(allocation_error)?, ref_edges));
 
         let mut rt_edges = allocations
-            .vector::<RuntimeDependencyEdge>(payload.runtime_edges.len())
+            .vector::<RuntimeDependencyEdge>(payload.runtime_edge_count())
             .map_err(allocation_error)?;
-        for edge in &payload.runtime_edges {
+        for edge_index in 0..payload.runtime_edge_count() {
+            let edge = payload
+                .runtime_edge(edge_index)
+                .ok_or_else(|| invalid("runtime edge table changed during loading"))?;
             rt_edges.push(RuntimeDependencyEdge {
                 importer: id.clone_with_allocation_budget(allocations).map_err(allocation_error)?,
-                dependency: module_id(&ref_ids, edge.dependency, allocations)?,
-                reason: runtime_in(&edge.reason),
-                range: range(&edge.span)?,
+                dependency: module_reference_id(&ids, external_ids, edge.dependency, allocations)?,
+                reason: runtime_in(edge.reason),
+                range: range(edge.span)?,
                 provenance: None,
             });
         }
@@ -1896,7 +2434,7 @@ fn load_module_world_inner_with_prefix(
         }
         runtime_graph_entries.push((id.clone_with_allocation_budget(allocations).map_err(allocation_error)?, rt_edges));
 
-        let parent = payload.topology_parent.map(|value| module_id(&ids, value, allocations)).transpose()?;
+        let parent = payload.topology_parent().map(|value| module_id(&ids, value, allocations)).transpose()?;
         if !has_expected_topology_parent(id, parent.as_ref()) {
             return Err(invalid("topology parent differs from logical module path"));
         }
@@ -1912,8 +2450,8 @@ fn load_module_world_inner_with_prefix(
             },
         ));
 
-        let mut child_indices = allocations.vector::<u32>(payload.topology_children.len()).map_err(allocation_error)?;
-        for value in &payload.topology_children {
+        let mut child_indices = allocations.vector::<u32>(payload.topology_children().len()).map_err(allocation_error)?;
+        for value in payload.topology_children() {
             validate_module_id(&ids, *value)?;
             child_indices.push(value.0);
         }
@@ -1977,33 +2515,36 @@ fn load_module_world_inner_with_prefix(
         }
     }
 
-    let mut semantic_node_refs = allocations.vector::<&SemanticNodeV1>(wire.semantic_rows.len()).map_err(allocation_error)?;
-    semantic_node_refs.extend(wire.semantic_rows.iter().map(|row| &row.node));
-    fn semantic_node_key(node: &SemanticNodeV1) -> (ArtifactModuleId, u8, &str) {
-        match node {
-            SemanticNodeV1::Module { module } => (*module, 0_u8, ""),
-            SemanticNodeV1::Declaration { module, name } => (*module, 1_u8, name.as_str()),
-        }
-    }
-    semantic_node_refs.sort_unstable_by_key(|node| semantic_node_key(node));
-    if semantic_node_refs
-        .windows(2)
-        .any(|pair| semantic_node_key(pair[0]) == semantic_node_key(pair[1]))
-    {
+    let semantic_row_count = wire.semantic_row_count();
+    let mut semantic_node_order = allocations.vector::<usize>(semantic_row_count).map_err(allocation_error)?;
+    semantic_node_order.extend(0..semantic_row_count);
+    semantic_node_order.sort_unstable_by_key(|index| {
+        let row = wire.semantic_row(*index).expect("semantic row index is in range");
+        semantic_node_order_key(row.node())
+    });
+    if semantic_node_order.windows(2).any(|pair| {
+        let left = wire.semantic_row(pair[0]).expect("semantic row index is in range");
+        let right = wire.semantic_row(pair[1]).expect("semantic row index is in range");
+        semantic_node_order_key(left.node()) == semantic_node_order_key(right.node())
+    }) {
         return Err(invalid("duplicate semantic graph row"));
     }
     let mut semantic_entries = allocations
-        .vector::<(SemanticNodeId, Vec<SemanticEdge>)>(wire.semantic_rows.len())
+        .vector::<(SemanticNodeId, Vec<SemanticEdge>)>(semantic_row_count)
         .map_err(allocation_error)?;
-    for row in &wire.semantic_rows {
-        let node = node_in(&row.node, &ref_ids, allocations)?;
-        let mut edges = allocations.vector::<SemanticEdge>(row.edges.len()).map_err(allocation_error)?;
-        for edge in &row.edges {
+    for row_index in 0..semantic_row_count {
+        let row = wire
+            .semantic_row(row_index)
+            .ok_or_else(|| invalid("semantic row table changed during loading"))?;
+        let node = semantic_node_read_in(row.node(), &ids, external_ids, allocations)?;
+        let mut edges = allocations.vector::<SemanticEdge>(row.edge_count()).map_err(allocation_error)?;
+        for edge_index in 0..row.edge_count() {
+            let edge = row.edge(edge_index).ok_or_else(|| invalid("semantic edge table changed during loading"))?;
             edges.push(SemanticEdge {
                 from: node.clone_with_allocation_budget(allocations).map_err(allocation_error)?,
-                to: node_in(&edge.target, &ref_ids, allocations)?,
-                kind: semantic_in(&edge.kind),
-                range: range(&edge.span)?,
+                to: semantic_node_read_in(edge.target, &ids, external_ids, allocations)?,
+                kind: semantic_in(edge.kind),
+                range: range(edge.span)?,
             });
         }
         semantic_entries.push((node, edges));
@@ -2036,8 +2577,8 @@ fn load_module_world_inner_with_prefix(
 
     let mut positions = allocations.vector::<Option<usize>>(ids.len()).map_err(allocation_error)?;
     positions.resize(ids.len(), None);
-    let mut initialization_order = allocations.vector::<ModuleId>(wire.initialization_order.len()).map_err(allocation_error)?;
-    for (pos, &value) in wire.initialization_order.iter().enumerate() {
+    let mut initialization_order = allocations.vector::<ModuleId>(wire.initialization_order().len()).map_err(allocation_error)?;
+    for (pos, &value) in wire.initialization_order().iter().enumerate() {
         let index = value.0 as usize;
         if index >= ids.len() {
             return Err(invalid("out-of-range artifact module reference"));

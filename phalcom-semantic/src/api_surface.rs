@@ -55,7 +55,7 @@ pub struct ApiSurfaceProjection {
     pub total_eligible: usize,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 enum ApiTokenKind {
     Keyword,
     Identifier,
@@ -75,6 +75,7 @@ struct ApiSignatureTokenDraft {
     text: Box<str>,
     target: Option<Box<str>>,
     target_entity: Option<PortableApiEntityRefV1>,
+    semantic_identity: Option<StablePresentationTypeTermKey>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -89,6 +90,42 @@ fn source_class_has_explicit_superclass(snapshot: &SemanticSnapshot, declaration
         phalcom_ast::ast::Statement::Class(class) if class.name == declaration.name.as_ref() => Some(class.superclass.is_some()),
         _ => None,
     })
+}
+
+fn source_ordered_variant_ids<'a>(
+    source_case_names: impl IntoIterator<Item = &'a str>,
+    variants: &'a [crate::identity::VariantId],
+) -> Vec<&'a crate::identity::VariantId> {
+    let mut used = vec![false; variants.len()];
+    let mut ordered = Vec::with_capacity(variants.len());
+    for name in source_case_names {
+        if let Some((index, variant)) = variants
+            .iter()
+            .enumerate()
+            .find(|(index, variant)| !used[*index] && matches!(&variant.selector.base, phalcom_common::selector::SelectorBase::Named(base) if base == name))
+        {
+            used[index] = true;
+            ordered.push(variant);
+        }
+    }
+    ordered.extend(variants.iter().enumerate().filter_map(|(index, variant)| (!used[index]).then_some(variant)));
+    ordered
+}
+
+fn presentation_variant_order<'a>(
+    snapshot: &'a SemanticSnapshot,
+    declaration: &crate::identity::DeclarationId,
+    variants: &'a [crate::identity::VariantId],
+) -> Vec<&'a crate::identity::VariantId> {
+    let source_case_names = snapshot.sources.get(&declaration.module).and_then(|unit| {
+        unit.program.statements.iter().find_map(|statement| match statement {
+            phalcom_ast::ast::Statement::Data(data) if data.name == declaration.name.as_ref() => {
+                data.cases().map(|cases| cases.iter().map(|case| case.name.as_str()).collect::<Vec<_>>())
+            }
+            _ => None,
+        })
+    });
+    source_case_names.map_or_else(|| variants.iter().collect(), |names| source_ordered_variant_ids(names, variants))
 }
 
 fn finalize_signature(draft: ApiSignatureDraft, references: &mut ReferenceTableBuilder) -> Result<PortableApiSignature, ApiSurfaceError> {
@@ -304,6 +341,7 @@ fn signature_token(kind: ApiTokenKind, text: impl Into<Box<str>>, target_entity:
         text: text.into(),
         target: None,
         target_entity,
+        semantic_identity: None,
     }
 }
 
@@ -583,11 +621,23 @@ fn type_signature_tokens(
         }
         TypeData::Union(types) => {
             let mut tokens = Vec::new();
-            for (index, member) in types.iter().enumerate() {
+            let mut members = types
+                .iter()
+                .copied()
+                .map(|member| {
+                    let member_tokens = type_signature_tokens(member, store, identity_context, snapshot);
+                    (
+                        presentation_type_term_key(&TypeTerm::Canonical(member), store, identity_context, snapshot),
+                        member_tokens,
+                    )
+                })
+                .collect::<Vec<_>>();
+            members.sort_by(|left, right| left.0.cmp(&right.0));
+            for (index, (_, member_tokens)) in members.into_iter().enumerate() {
                 if index > 0 {
                     tokens.push(punctuation(" | "));
                 }
-                tokens.extend(type_signature_tokens(*member, store, identity_context, snapshot));
+                tokens.extend(member_tokens);
             }
             tokens
         }
@@ -773,14 +823,24 @@ fn type_signature_tokens(
         }
         TypeData::Parameter(parameter) => {
             let parameter = store.type_parameter(*parameter);
-            vec![signature_token(
+            let mut token = signature_token(
                 ApiTokenKind::TypeParameter,
                 parameter.name.as_ref(),
                 type_parameter_entity(parameter, identity_context),
-            )]
+            );
+            token.semantic_identity = Some(presentation_parameter_key(parameter, identity_context));
+            vec![token]
         }
         TypeData::Lambda(lambda) => signature_presenter::type_lambda_signature_tokens(*lambda, store, identity_context, snapshot),
-        TypeData::SelfType(_) => vec![signature_token(ApiTokenKind::Type, "Self", None)],
+        TypeData::SelfType(value) => {
+            let mut token = signature_token(ApiTokenKind::Type, "Self", None);
+            token.semantic_identity = Some(StablePresentationTypeTermKey::SelfType {
+                owner: crate::metadata::stable_identity::to_stable_declaration_with_context(&value.owner, identity_context),
+                side: crate::metadata::stable_identity::to_stable_dispatch_side(value.side),
+                role: value.role,
+            });
+            vec![token]
+        }
         TypeData::AssociatedProjection(projection) => {
             let name = snapshot
                 .and_then(|snapshot| snapshot.trait_surfaces.get(&projection.requirement.owner))
@@ -844,9 +904,33 @@ fn type_signature_tokens(
                 })
             });
             let name = constructor.map_or_else(|| "static-case".to_owned(), |constructor| constructor.case_name.to_string());
-            vec![signature_token(ApiTokenKind::Type, name, target)]
+            let mut token = signature_token(ApiTokenKind::Type, name, target);
+            token.semantic_identity = Some(presentation_static_data_key(term, store, identity_context, snapshot));
+            vec![token]
         }
     }
+}
+
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+struct StablePresentationTokenKey {
+    kind: ApiTokenKind,
+    entity: Option<PortableApiEntityRefV1>,
+    semantic_identity: Option<StablePresentationTypeTermKey>,
+    text: Box<str>,
+    target: Option<Box<str>>,
+}
+
+fn presentation_token_key(tokens: &[ApiSignatureTokenDraft]) -> Vec<StablePresentationTokenKey> {
+    tokens
+        .iter()
+        .map(|token| StablePresentationTokenKey {
+            kind: token.kind,
+            entity: token.target_entity.clone(),
+            semantic_identity: token.semantic_identity.clone(),
+            text: token.text.clone(),
+            target: token.target.clone(),
+        })
+        .collect()
 }
 
 fn declared_type_signature_tokens(
@@ -896,6 +980,7 @@ fn format_callable_signature(
         text: name.into(),
         target: None,
         target_entity: entity,
+        semantic_identity: None,
     });
 
     if let Some(generics) = &sig.generics {
@@ -907,6 +992,7 @@ fn format_callable_signature(
         text: "(".into(),
         target: None,
         target_entity: None,
+        semantic_identity: None,
     });
 
     for (i, param) in sig.parameters.iter().enumerate() {
@@ -916,6 +1002,7 @@ fn format_callable_signature(
                 text: ", ".into(),
                 target: None,
                 target_entity: None,
+                semantic_identity: None,
             });
         }
         let rest = match param.rest {
@@ -942,12 +1029,14 @@ fn format_callable_signature(
             },
             target: None,
             target_entity: None,
+            semantic_identity: None,
         });
         tokens.push(ApiSignatureTokenDraft {
             kind: ApiTokenKind::Punctuation,
             text: ": ".into(),
             target: None,
             target_entity: None,
+            semantic_identity: None,
         });
         match &param.ty {
             TypeKnowledge::Known(evidence) => tokens.extend(type_signature_tokens(evidence.ty(), store, identity_context, Some(snapshot))),
@@ -965,6 +1054,7 @@ fn format_callable_signature(
         text: ")".into(),
         target: None,
         target_entity: None,
+        semantic_identity: None,
     });
 
     if let TypeKnowledge::Known(evidence) = &sig.return_type {
@@ -974,6 +1064,7 @@ fn format_callable_signature(
                 text: " -> ".into(),
                 target: None,
                 target_entity: None,
+                semantic_identity: None,
             });
             tokens.extend(type_signature_tokens(evidence.ty(), store, identity_context, Some(snapshot)));
         }
@@ -1003,6 +1094,7 @@ fn format_type_parameters(generics: &GenericSignature, store: &TypeStore, identi
         text: "<".into(),
         target: None,
         target_entity: None,
+        semantic_identity: None,
     }];
     for (i, &param_id) in generics.parameters.iter().enumerate() {
         if i > 0 {
@@ -1011,6 +1103,7 @@ fn format_type_parameters(generics: &GenericSignature, store: &TypeStore, identi
                 text: ", ".into(),
                 target: None,
                 target_entity: None,
+                semantic_identity: None,
             });
         }
         let parameter = store.type_parameter(param_id);
@@ -1028,6 +1121,7 @@ fn format_type_parameters(generics: &GenericSignature, store: &TypeStore, identi
             text: parameter.name.clone(),
             target: None,
             target_entity: type_parameter_entity(parameter, identity_context),
+            semantic_identity: None,
         });
         if !is_pack {
             if let Some(&kind) = generics.parameter_kinds.get(i) {
@@ -1036,6 +1130,7 @@ fn format_type_parameters(generics: &GenericSignature, store: &TypeStore, identi
                     text: ": ".into(),
                     target: None,
                     target_entity: None,
+                    semantic_identity: None,
                 });
                 tokens.extend(format_kind_signature_tokens(kind, store, identity_context));
             }
@@ -1046,6 +1141,7 @@ fn format_type_parameters(generics: &GenericSignature, store: &TypeStore, identi
         text: ">".into(),
         target: None,
         target_entity: None,
+        semantic_identity: None,
     });
     tokens
 }
@@ -1133,6 +1229,7 @@ fn format_requirement_signature(
         text: name.into(),
         target: None,
         target_entity: None,
+        semantic_identity: None,
     });
     if let Some(generics) = generics {
         tokens.extend(format_type_parameters(generics, store, identity_context));
@@ -1142,6 +1239,7 @@ fn format_requirement_signature(
         text: "(".into(),
         target: None,
         target_entity: None,
+        semantic_identity: None,
     });
     for (i, parameter) in parameters.iter().enumerate() {
         if i > 0 {
@@ -1150,6 +1248,7 @@ fn format_requirement_signature(
                 text: ", ".into(),
                 target: None,
                 target_entity: None,
+                semantic_identity: None,
             });
         }
         let rest = match parameter.rest {
@@ -1174,12 +1273,14 @@ fn format_requirement_signature(
             },
             target: None,
             target_entity: None,
+            semantic_identity: None,
         });
         tokens.push(ApiSignatureTokenDraft {
             kind: ApiTokenKind::Punctuation,
             text: ": ".into(),
             target: None,
             target_entity: None,
+            semantic_identity: None,
         });
         tokens.extend(declared_type_signature_tokens(
             &parameter.declared_type,
@@ -1193,6 +1294,7 @@ fn format_requirement_signature(
         text: ")".into(),
         target: None,
         target_entity: None,
+        semantic_identity: None,
     });
     if matches!(declared_return.state, DeclaredTypeState::Known(_)) {
         tokens.push(ApiSignatureTokenDraft {
@@ -1200,6 +1302,7 @@ fn format_requirement_signature(
             text: " -> ".into(),
             target: None,
             target_entity: None,
+            semantic_identity: None,
         });
         tokens.extend(declared_type_signature_tokens(declared_return, store, identity_context, Some(snapshot)));
     }
@@ -1223,51 +1326,377 @@ fn format_where_clause(
             text: " ".into(),
             target: None,
             target_entity: None,
+            semantic_identity: None,
         },
         ApiSignatureTokenDraft {
             kind: ApiTokenKind::Keyword,
             text: "where".into(),
             target: None,
             target_entity: None,
+            semantic_identity: None,
         },
         ApiSignatureTokenDraft {
             kind: ApiTokenKind::Text,
             text: " ".into(),
             target: None,
             target_entity: None,
+            semantic_identity: None,
         },
     ];
-    for (i, constraint) in generics.constraints.iter().enumerate() {
+    let normalized = canonical_presentation_constraints(generics, store, identity_context, Some(snapshot));
+    for (i, constraint) in normalized.iter().enumerate() {
         if i > 0 {
             tokens.push(ApiSignatureTokenDraft {
                 kind: ApiTokenKind::Punctuation,
                 text: ", ".into(),
                 target: None,
                 target_entity: None,
+                semantic_identity: None,
             });
         }
-        tokens.extend(format_constraint(constraint, store, identity_context, snapshot));
+        tokens.extend(format_constraint(constraint, store, identity_context, Some(snapshot)));
     }
     tokens
+}
+
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+enum StablePresentationTypeTermKey {
+    Canonical(Vec<StablePresentationTokenKey>),
+    Parameter {
+        owner: StablePresentationParameterOwner,
+        index: u32,
+    },
+    SelfType {
+        owner: phalcom_type_meta::identity::StableDeclarationRef,
+        side: phalcom_type_meta::identity::StableDispatchSide,
+        role: crate::types::parameter::SelfRole,
+    },
+    AssociatedProjection {
+        subject: Box<StablePresentationTypeTermKey>,
+        trait_owner: phalcom_type_meta::identity::StableDeclarationRef,
+        trait_arguments: Vec<StablePresentationTypeTermKey>,
+        requirement_owner: phalcom_type_meta::identity::StableDeclarationRef,
+        requirement_index: u32,
+        requirement_name: Box<str>,
+    },
+    TypeMemberProjection {
+        subject: StablePresentationProjectionSubject,
+        selector: crate::types::type_member::TypeMemberSelector,
+        source: Option<phalcom_type_meta::identity::StableTypeMemberRef>,
+        arguments: Vec<StablePresentationTypeMemberArgument>,
+    },
+    StaticData {
+        domain: StablePresentationStaticDomain,
+        constructor_owner: phalcom_type_meta::identity::StableDeclarationRef,
+        constructor: Box<str>,
+        arguments: Vec<StablePresentationStaticArgument>,
+    },
+    Inference,
+}
+
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+enum StablePresentationProjectionSubject {
+    Type(Box<StablePresentationTypeTermKey>),
+    RecordRow(Vec<StablePresentationTokenKey>),
+}
+
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+enum StablePresentationTypeMemberArgument {
+    Type(StablePresentationTypeTermKey),
+    ConstInt(crate::scalar::StaticInt),
+    RecordRow(Vec<StablePresentationTokenKey>),
+}
+
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+enum StablePresentationStaticDomain {
+    ConstInt,
+    Nominal(phalcom_type_meta::identity::StableDeclarationRef),
+    Associated {
+        declaration: phalcom_type_meta::identity::StableAssociatedStaticDomainDeclarationRef,
+        owner_arguments: Vec<StablePresentationStaticArgument>,
+    },
+}
+
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+enum StablePresentationStaticArgument {
+    Term(StablePresentationTypeTermKey),
+    RecordRow(Vec<StablePresentationTokenKey>),
+    DynamicType,
+}
+
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+enum StablePresentationParameterOwner {
+    Declaration(phalcom_type_meta::identity::StableDeclarationRef),
+    Callable(phalcom_type_meta::identity::StableCallableRef),
+    Impl(phalcom_type_meta::identity::StableImplRef),
+}
+
+fn presentation_parameter_key(
+    parameter: &crate::types::parameter::TypeParameterData,
+    identity_context: &StableIdentityContext<'_>,
+) -> StablePresentationTypeTermKey {
+    use crate::types::parameter::TypeParameterOwner;
+    let owner = match &parameter.owner {
+        TypeParameterOwner::Declaration(owner) => {
+            StablePresentationParameterOwner::Declaration(crate::metadata::stable_identity::to_stable_declaration_with_context(owner, identity_context))
+        }
+        TypeParameterOwner::Callable(owner) => {
+            StablePresentationParameterOwner::Callable(crate::metadata::stable_identity::to_stable_callable_with_context(owner, identity_context))
+        }
+        TypeParameterOwner::Impl(owner) => {
+            StablePresentationParameterOwner::Impl(crate::metadata::stable_identity::to_stable_impl_with_context(owner, identity_context))
+        }
+    };
+    StablePresentationTypeTermKey::Parameter { owner, index: parameter.index }
+}
+
+fn presentation_static_argument_key(
+    argument: crate::types::store::StaticArgument,
+    store: &TypeStore,
+    identity_context: &StableIdentityContext<'_>,
+    snapshot: Option<&SemanticSnapshot>,
+) -> StablePresentationStaticArgument {
+    use crate::types::store::StaticArgument;
+    match argument {
+        StaticArgument::Term(argument) => {
+            StablePresentationStaticArgument::Term(presentation_type_term_key(&TypeTerm::Canonical(argument), store, identity_context, snapshot))
+        }
+        StaticArgument::RecordRow(row) => {
+            StablePresentationStaticArgument::RecordRow(presentation_token_key(&row_signature_tokens(row, store, identity_context, snapshot)))
+        }
+        StaticArgument::DynamicType => StablePresentationStaticArgument::DynamicType,
+    }
+}
+
+fn presentation_static_data_key(
+    term: &crate::types::store::AlgebraicStaticTerm,
+    store: &TypeStore,
+    identity_context: &StableIdentityContext<'_>,
+    snapshot: Option<&SemanticSnapshot>,
+) -> StablePresentationTypeTermKey {
+    use crate::types::store::StaticDomainData;
+    let domain = match store.static_domain(term.domain).expect("canonical static terms have a valid domain") {
+        StaticDomainData::ConstInt => StablePresentationStaticDomain::ConstInt,
+        StaticDomainData::Nominal { declaration } => StablePresentationStaticDomain::Nominal(
+            crate::metadata::stable_identity::to_stable_declaration_with_context(declaration, identity_context),
+        ),
+        StaticDomainData::Associated { declaration, owner_arguments } => StablePresentationStaticDomain::Associated {
+            declaration: phalcom_type_meta::identity::StableAssociatedStaticDomainDeclarationRef {
+                owner: crate::metadata::stable_identity::to_stable_declaration_with_context(&declaration.owner, identity_context),
+                name: declaration.name.clone(),
+            },
+            owner_arguments: owner_arguments
+                .iter()
+                .copied()
+                .map(|argument| presentation_static_argument_key(argument, store, identity_context, snapshot))
+                .collect(),
+        },
+    };
+    let constructor = store
+        .static_constructor(term.constructor)
+        .expect("canonical static terms have a valid constructor");
+    StablePresentationTypeTermKey::StaticData {
+        domain,
+        constructor_owner: crate::metadata::stable_identity::to_stable_declaration_with_context(&constructor.declaration, identity_context),
+        constructor: constructor.case_name.clone(),
+        arguments: term
+            .arguments
+            .iter()
+            .copied()
+            .map(|argument| presentation_static_argument_key(argument, store, identity_context, snapshot))
+            .collect(),
+    }
+}
+
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+enum StablePresentationConstraintKey {
+    Subtype(StablePresentationTypeTermKey, StablePresentationTypeTermKey),
+    Equivalent(StablePresentationTypeTermKey, StablePresentationTypeTermKey),
+    Conforms {
+        subject: StablePresentationTypeTermKey,
+        trait_owner: phalcom_type_meta::identity::StableDeclarationRef,
+        arguments: Vec<StablePresentationTypeTermKey>,
+    },
+}
+
+struct CanonicalPresentationConstraint {
+    key: StablePresentationConstraintKey,
+    constraint: GenericConstraint,
+}
+
+fn presentation_type_term_key(
+    term: &TypeTerm,
+    store: &TypeStore,
+    identity_context: &StableIdentityContext<'_>,
+    snapshot: Option<&SemanticSnapshot>,
+) -> StablePresentationTypeTermKey {
+    match term {
+        TypeTerm::Canonical(ty) => match store.get(*ty) {
+            TypeData::Parameter(parameter) => {
+                let parameter = store.type_parameter(*parameter);
+                presentation_parameter_key(parameter, identity_context)
+            }
+            TypeData::SelfType(value) => StablePresentationTypeTermKey::SelfType {
+                owner: crate::metadata::stable_identity::to_stable_declaration_with_context(&value.owner, identity_context),
+                side: crate::metadata::stable_identity::to_stable_dispatch_side(value.side),
+                role: value.role,
+            },
+            TypeData::AssociatedProjection(projection) => {
+                let requirement_name = snapshot
+                    .and_then(|snapshot| snapshot.trait_surfaces.get(&projection.requirement.owner))
+                    .and_then(|surface| surface.associated_types.get(&projection.requirement))
+                    .map_or_else(|| "associated".into(), |requirement| requirement.name.clone());
+                StablePresentationTypeTermKey::AssociatedProjection {
+                    subject: Box::new(presentation_type_term_key(
+                        &TypeTerm::Canonical(projection.subject),
+                        store,
+                        identity_context,
+                        snapshot,
+                    )),
+                    trait_owner: crate::metadata::stable_identity::to_stable_declaration_with_context(&projection.trait_ref.declaration, identity_context),
+                    trait_arguments: projection
+                        .trait_ref
+                        .arguments
+                        .iter()
+                        .copied()
+                        .map(|argument| presentation_type_term_key(&TypeTerm::Canonical(argument), store, identity_context, snapshot))
+                        .collect(),
+                    requirement_owner: crate::metadata::stable_identity::to_stable_declaration_with_context(&projection.requirement.owner, identity_context),
+                    requirement_index: projection.requirement.index,
+                    requirement_name,
+                }
+            }
+            TypeData::TypeMemberProjection(projection) => {
+                use crate::types::type_member::{ProjectionSubject, TypeMemberArgument};
+                let subject = match projection.subject {
+                    ProjectionSubject::Type(subject) => StablePresentationProjectionSubject::Type(Box::new(presentation_type_term_key(
+                        &TypeTerm::Canonical(subject),
+                        store,
+                        identity_context,
+                        snapshot,
+                    ))),
+                    ProjectionSubject::RecordRow(row) => {
+                        StablePresentationProjectionSubject::RecordRow(presentation_token_key(&row_signature_tokens(row, store, identity_context, snapshot)))
+                    }
+                };
+                StablePresentationTypeTermKey::TypeMemberProjection {
+                    subject,
+                    selector: projection.selector.clone(),
+                    source: projection
+                        .source_declaration
+                        .as_ref()
+                        .map(|member| phalcom_type_meta::identity::StableTypeMemberRef {
+                            owner: crate::metadata::stable_identity::to_stable_declaration_with_context(&member.owner, identity_context),
+                            selector: member.selector.name().into(),
+                        }),
+                    arguments: projection
+                        .arguments
+                        .iter()
+                        .map(|argument| match argument {
+                            TypeMemberArgument::Type(argument) => StablePresentationTypeMemberArgument::Type(presentation_type_term_key(
+                                &TypeTerm::Canonical(*argument),
+                                store,
+                                identity_context,
+                                snapshot,
+                            )),
+                            TypeMemberArgument::Const(crate::types::type_member::ConstTerm::Int(value)) => {
+                                StablePresentationTypeMemberArgument::ConstInt(value.clone())
+                            }
+                            TypeMemberArgument::RecordRow(row) => StablePresentationTypeMemberArgument::RecordRow(presentation_token_key(
+                                &row_signature_tokens(*row, store, identity_context, snapshot),
+                            )),
+                        })
+                        .collect(),
+                }
+            }
+            TypeData::StaticData(term) => presentation_static_data_key(term, store, identity_context, snapshot),
+            _ => StablePresentationTypeTermKey::Canonical(presentation_token_key(&type_signature_tokens(*ty, store, identity_context, snapshot))),
+        },
+        TypeTerm::SelfType(value) => StablePresentationTypeTermKey::SelfType {
+            owner: crate::metadata::stable_identity::to_stable_declaration_with_context(&value.owner, identity_context),
+            side: crate::metadata::stable_identity::to_stable_dispatch_side(value.side),
+            role: value.role,
+        },
+        TypeTerm::Infer(_) => StablePresentationTypeTermKey::Inference,
+    }
+}
+
+/// Produces one presentation-owned canonical sequence for both rendered
+/// constraints and structured constraint facts. Type operands are ordered by
+/// their typed signature-token structure and stable entity links, never by
+/// local TypeId coordinates. The token sequence itself remains the renderer's
+/// original compiler-owned representation; no text is reparsed.
+fn canonical_presentation_constraints(
+    generics: &GenericSignature,
+    store: &TypeStore,
+    identity_context: &StableIdentityContext<'_>,
+    snapshot: Option<&SemanticSnapshot>,
+) -> Vec<GenericConstraint> {
+    let mut projected = generics
+        .constraints
+        .iter()
+        .map(|constraint| canonicalize_presentation_constraint(constraint, store, identity_context, snapshot))
+        .collect::<Vec<_>>();
+    projected.sort_by(|left, right| left.key.cmp(&right.key));
+    projected.dedup_by(|left, right| left.key == right.key);
+    projected.into_iter().map(|item| item.constraint).collect()
+}
+
+fn canonicalize_presentation_constraint(
+    constraint: &GenericConstraint,
+    store: &TypeStore,
+    identity_context: &StableIdentityContext<'_>,
+    snapshot: Option<&SemanticSnapshot>,
+) -> CanonicalPresentationConstraint {
+    let mut normalized = constraint.clone();
+    let key = match &mut normalized {
+        GenericConstraint::Subtype { lower, upper } => StablePresentationConstraintKey::Subtype(
+            presentation_type_term_key(lower, store, identity_context, snapshot),
+            presentation_type_term_key(upper, store, identity_context, snapshot),
+        ),
+        GenericConstraint::Equivalent { left, right } => {
+            let left_key = presentation_type_term_key(left, store, identity_context, snapshot);
+            let right_key = presentation_type_term_key(right, store, identity_context, snapshot);
+            if right_key < left_key {
+                std::mem::swap(left, right);
+                StablePresentationConstraintKey::Equivalent(right_key, left_key)
+            } else {
+                StablePresentationConstraintKey::Equivalent(left_key, right_key)
+            }
+        }
+        GenericConstraint::Conforms { subject, trait_ref } => StablePresentationConstraintKey::Conforms {
+            subject: presentation_type_term_key(subject, store, identity_context, snapshot),
+            trait_owner: crate::metadata::stable_identity::to_stable_declaration_with_context(&trait_ref.declaration, identity_context),
+            arguments: trait_ref
+                .arguments
+                .iter()
+                .copied()
+                .map(|argument| presentation_type_term_key(&TypeTerm::Canonical(argument), store, identity_context, snapshot))
+                .collect(),
+        },
+    };
+    CanonicalPresentationConstraint { key, constraint: normalized }
 }
 
 fn format_constraint(
     constraint: &GenericConstraint,
     store: &TypeStore,
     identity_context: &StableIdentityContext<'_>,
-    snapshot: &SemanticSnapshot,
+    snapshot: Option<&SemanticSnapshot>,
 ) -> Vec<ApiSignatureTokenDraft> {
     let punctuation = |text: &str| ApiSignatureTokenDraft {
         kind: ApiTokenKind::Punctuation,
         text: text.into(),
         target: None,
         target_entity: None,
+        semantic_identity: None,
     };
     let constraint_mark = |text: &str| ApiSignatureTokenDraft {
         kind: ApiTokenKind::Constraint,
         text: text.into(),
         target: None,
         target_entity: None,
+        semantic_identity: None,
     };
     match constraint {
         GenericConstraint::Conforms { subject, trait_ref } => {
@@ -1280,6 +1709,7 @@ fn format_constraint(
                 target_entity: Some(PortableApiEntityRefV1::Declaration(
                     crate::metadata::stable_identity::to_stable_declaration_with_context(&trait_ref.declaration, identity_context),
                 )),
+                semantic_identity: None,
             });
             if !trait_ref.arguments.is_empty() {
                 tokens.push(punctuation("<"));
@@ -1287,7 +1717,7 @@ fn format_constraint(
                     if i > 0 {
                         tokens.push(punctuation(", "));
                     }
-                    tokens.extend(type_signature_tokens(*argument, store, identity_context, Some(snapshot)));
+                    tokens.extend(type_signature_tokens(*argument, store, identity_context, snapshot));
                 }
                 tokens.push(punctuation(">"));
             }
@@ -1308,9 +1738,14 @@ fn format_constraint(
     }
 }
 
-fn format_term(term: &TypeTerm, store: &TypeStore, identity_context: &StableIdentityContext<'_>, snapshot: &SemanticSnapshot) -> Vec<ApiSignatureTokenDraft> {
+fn format_term(
+    term: &TypeTerm,
+    store: &TypeStore,
+    identity_context: &StableIdentityContext<'_>,
+    snapshot: Option<&SemanticSnapshot>,
+) -> Vec<ApiSignatureTokenDraft> {
     match term {
-        TypeTerm::Canonical(ty) => type_signature_tokens(*ty, store, identity_context, Some(snapshot)),
+        TypeTerm::Canonical(ty) => type_signature_tokens(*ty, store, identity_context, snapshot),
         TypeTerm::SelfType(_) => vec![signature_token(ApiTokenKind::Type, "Self", None)],
         TypeTerm::Infer(_) => vec![signature_token(ApiTokenKind::Type, "_", None)],
     }
@@ -1327,7 +1762,7 @@ fn format_declaration_signature(
     superclass: Option<&str>,
     superclass_declaration: Option<&crate::identity::DeclarationId>,
     supertype: Option<TypeId>,
-    alias_form: Option<TypeId>,
+    alias_info: Option<&crate::type_alias::TypeAliasInfo>,
     store: &TypeStore,
     identity_context: &StableIdentityContext<'_>,
 ) -> Vec<ApiSignatureTokenDraft> {
@@ -1352,12 +1787,14 @@ fn format_declaration_signature(
         text: kw.into(),
         target: None,
         target_entity: None,
+        semantic_identity: None,
     });
     tokens.push(ApiSignatureTokenDraft {
         kind: ApiTokenKind::Text,
         text: " ".into(),
         target: None,
         target_entity: None,
+        semantic_identity: None,
     });
     tokens.push(ApiSignatureTokenDraft {
         kind: ApiTokenKind::Identifier,
@@ -1366,6 +1803,7 @@ fn format_declaration_signature(
         target_entity: Some(PortableApiEntityRefV1::Declaration(
             crate::metadata::stable_identity::to_stable_declaration_with_context(declaration, identity_context),
         )),
+        semantic_identity: None,
     });
     if let Some(generics) = generics {
         tokens.extend(format_type_parameters(generics, store, identity_context));
@@ -1376,18 +1814,21 @@ fn format_declaration_signature(
             text: " ".into(),
             target: None,
             target_entity: None,
+            semantic_identity: None,
         });
         tokens.push(ApiSignatureTokenDraft {
             kind: ApiTokenKind::Keyword,
             text: "is".into(),
             target: None,
             target_entity: None,
+            semantic_identity: None,
         });
         tokens.push(ApiSignatureTokenDraft {
             kind: ApiTokenKind::Text,
             text: " ".into(),
             target: None,
             target_entity: None,
+            semantic_identity: None,
         });
         if let Some(supertype) = supertype {
             tokens.extend(type_signature_tokens(supertype, store, identity_context, Some(snapshot)));
@@ -1402,18 +1843,38 @@ fn format_declaration_signature(
                         identity_context,
                     ))
                 }),
+                semantic_identity: None,
             });
         }
     }
     if kind == PortableApiSymbolKind::TypeAlias {
-        if let Some(alias_form) = alias_form {
+        if let Some(alias_info) = alias_info {
             tokens.push(ApiSignatureTokenDraft {
                 kind: ApiTokenKind::Punctuation,
                 text: " = ".into(),
                 target: None,
                 target_entity: None,
+                semantic_identity: None,
             });
-            tokens.extend(type_signature_tokens(alias_form, store, identity_context, Some(snapshot)));
+            if let TypeData::Lambda(lambda) = store.get(alias_info.form) {
+                let binder_names = alias_info.generic_signature.as_ref().map(|signature| {
+                    signature
+                        .parameters
+                        .iter()
+                        .map(|parameter| store.type_parameter(*parameter).name.clone())
+                        .collect::<Vec<_>>()
+                });
+                let binder_names = binder_names.filter(|names| names.len() == store.arena().get_lambda(*lambda).parameter_kinds.len());
+                tokens.extend(signature_presenter::type_lambda_signature_tokens_for_use(
+                    *lambda,
+                    store,
+                    identity_context,
+                    Some(snapshot),
+                    binder_names.as_deref(),
+                ));
+            } else {
+                tokens.extend(type_signature_tokens(alias_info.form, store, identity_context, Some(snapshot)));
+            }
         }
     }
     tokens.extend(format_where_clause(generics, store, identity_context, snapshot));
@@ -1439,6 +1900,7 @@ fn format_field_signature(
         text: name.into(),
         target: None,
         target_entity: Some(entity),
+        semantic_identity: None,
     });
     if fact.is_known() {
         tokens.push(ApiSignatureTokenDraft {
@@ -1446,6 +1908,7 @@ fn format_field_signature(
             text: ": ".into(),
             target: None,
             target_entity: None,
+            semantic_identity: None,
         });
         tokens.extend(declared_type_signature_tokens(fact, store, identity_context, Some(snapshot)));
     }
@@ -1473,12 +1936,14 @@ fn format_declared_field_signature(
             text: binding.into(),
             target: None,
             target_entity: Some(entity),
+            semantic_identity: None,
         },
         ApiSignatureTokenDraft {
             kind: ApiTokenKind::Punctuation,
             text: ": ".into(),
             target: None,
             target_entity: None,
+            semantic_identity: None,
         },
     ];
     tokens.extend(declared_type_signature_tokens(declared, store, identity_context, Some(snapshot)));
@@ -1500,6 +1965,7 @@ fn format_variant_signature(
         text: name.into(),
         target: None,
         target_entity: Some(entity),
+        semantic_identity: None,
     }];
     let record = variant.payload_kind == AlgebraicCasePayloadKind::Record;
     let (open, close) = match variant.payload_kind {
@@ -1512,6 +1978,7 @@ fn format_variant_signature(
         text: open.into(),
         target: None,
         target_entity: None,
+        semantic_identity: None,
     });
     for (i, field) in variant.fields.iter().enumerate() {
         if i > 0 {
@@ -1520,6 +1987,7 @@ fn format_variant_signature(
                 text: ", ".into(),
                 target: None,
                 target_entity: None,
+                semantic_identity: None,
             });
         }
         // Tuple fields show their external label, or `_` when positional. Record fields are named by their own label.
@@ -1542,12 +2010,14 @@ fn format_variant_signature(
             text: parameter_name.into(),
             target: None,
             target_entity: None,
+            semantic_identity: None,
         });
         tokens.push(ApiSignatureTokenDraft {
             kind: ApiTokenKind::Punctuation,
             text: ": ".into(),
             target: None,
             target_entity: None,
+            semantic_identity: None,
         });
         tokens.extend(declared_type_signature_tokens(&field.declared_type, store, identity_context, Some(snapshot)));
     }
@@ -1556,6 +2026,7 @@ fn format_variant_signature(
         text: close.into(),
         target: None,
         target_entity: None,
+        semantic_identity: None,
     });
     tokens
 }
@@ -1763,7 +2234,7 @@ pub fn build_api_surface(
                 (kind == PortableApiSymbolKind::Class)
                     .then(|| snapshot.hierarchy.supertype_template(decl_id).map(|template| template.supertype))
                     .flatten(),
-                snapshot.type_aliases.get(decl_id).map(|alias| alias.form),
+                snapshot.type_aliases.get(decl_id),
                 &snapshot.store,
                 identity_context,
             );
@@ -1779,7 +2250,7 @@ pub fn build_api_surface(
 
             // Every declared variant is a member, documented or not, and gets its own anchor.
             if let Some(enum_info) = snapshot.enum_semantics.enum_info(decl_id) {
-                for variant_id in enum_info.variants.iter() {
+                for variant_id in presentation_variant_order(snapshot, decl_id, &enum_info.variants) {
                     let Some(variant) = snapshot.enum_semantics.variant_info(variant_id) else {
                         continue;
                     };
@@ -3030,12 +3501,14 @@ pub fn build_api_declaration_type_graph(
         owner: &PortableApiEntityRefV1,
         key_owner: &StableOwnerRef,
         identity: &StableIdentityContext<'_>,
+        snapshot: &SemanticSnapshot,
         roots: &mut Vec<(PortableApiEntityRefV1, StableOwnerRef, SignatureRootRoleV1, u32, Root)>,
         constraints: &mut Vec<SignatureConstraintV1>,
     ) -> Result<(), phalcom_compiler_artifact::ArtifactError> {
         use phalcom_compiler_artifact::semantic::type_store::{SelfRoleV1, SelfTypeV1};
         let mut next_root = 0u32;
-        for (index, constraint) in generics.constraints.iter().enumerate() {
+        let normalized = canonical_presentation_constraints(generics, &snapshot.store, identity, Some(snapshot));
+        for (index, constraint) in normalized.iter().enumerate() {
             let mut term = |value: &TypeTerm| -> Result<SignatureConstraintTermV1, phalcom_compiler_artifact::ArtifactError> {
                 match value {
                     TypeTerm::Canonical(ty) => {
@@ -3142,6 +3615,7 @@ pub fn build_api_declaration_type_graph(
                     &owner,
                     &StableOwnerRef::Declaration(stable.clone()),
                     identity_context,
+                    snapshot,
                     &mut roots,
                     &mut constraints,
                 )?;
@@ -3196,7 +3670,7 @@ pub fn build_api_declaration_type_graph(
                         roots.push((member.clone(), key_owner.clone(), SignatureRootRoleV1::ReturnDeclared, 0, Root::Type(ty)));
                     }
                     if let Some(generics) = &requirement.signature.generics {
-                        append_constraints(generics, &member, &key_owner, identity_context, &mut roots, &mut constraints)?;
+                        append_constraints(generics, &member, &key_owner, identity_context, snapshot, &mut roots, &mut constraints)?;
                         for (index, &parameter) in generics.parameters.iter().enumerate() {
                             let ordinal = u32::try_from(index).map_err(|_| {
                                 phalcom_compiler_artifact::error::ValidationError::ReferentialIntegrity("generic parameter ordinal overflow".into())
@@ -3375,7 +3849,7 @@ pub fn build_api_declaration_type_graph(
                 roots.push((owner.clone(), key_owner.clone(), SignatureRootRoleV1::ReturnResolved, 0, Root::Type(ty)));
             }
             if let Some(generics) = &signature.generics {
-                append_constraints(generics, &owner, &key_owner, identity_context, &mut roots, &mut constraints)?;
+                append_constraints(generics, &owner, &key_owner, identity_context, snapshot, &mut roots, &mut constraints)?;
                 for (index, &parameter) in generics.parameters.iter().enumerate() {
                     let ordinal = u32::try_from(index)
                         .map_err(|_| phalcom_compiler_artifact::error::ValidationError::ReferentialIntegrity("generic parameter ordinal overflow".into()))?;
@@ -3473,8 +3947,239 @@ pub fn build_api_declaration_type_graph(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::identity::DeclarationId;
+    use crate::types::parameter::{TypeParameterData, TypeParameterOwner};
     use crate::types::row::{RecordRowField, RecordRowTail};
     use phalcom_modules::ProjectUniverse;
+
+    fn generic_signature(owner: DeclarationId, constraints: Vec<GenericConstraint>) -> GenericSignature {
+        GenericSignature {
+            owner: TypeParameterOwner::Declaration(owner),
+            parameters: Vec::new().into_boxed_slice(),
+            parameter_kinds: Vec::new().into_boxed_slice(),
+            parameter_kind_shapes: Vec::new().into_boxed_slice(),
+            parameter_variances: Vec::new().into_boxed_slice(),
+            parameter_modes: Vec::new().into_boxed_slice(),
+            constraint_shapes: Vec::new().into_boxed_slice(),
+            constraints: constraints.into_boxed_slice(),
+        }
+    }
+
+    fn stable_constraint_keys(signature: &GenericSignature, store: &TypeStore, identity: &StableIdentityContext<'_>) -> Vec<StablePresentationConstraintKey> {
+        canonical_presentation_constraints(signature, store, identity, None)
+            .iter()
+            .map(|constraint| canonicalize_presentation_constraint(&constraint, store, identity, None).key)
+            .collect()
+    }
+
+    fn rendered_constraint_tokens(signature: &GenericSignature, store: &TypeStore, identity: &StableIdentityContext<'_>) -> Vec<StablePresentationTokenKey> {
+        let mut tokens = Vec::new();
+        for constraint in canonical_presentation_constraints(signature, store, identity, None) {
+            tokens.extend(format_constraint(&constraint, store, identity, None));
+        }
+        presentation_token_key(&tokens)
+    }
+
+    #[test]
+    fn presentation_constraints_ignore_type_store_interning_order() {
+        use crate::types::id::KindId;
+        use crate::types::parameter::TypeTerm;
+
+        let projects = ProjectUniverse::new();
+        let identity = StableIdentityContext::new(&projects);
+        let owner = DeclarationId::new(ModuleId::universe_root(), "Owner".into());
+        let left = DeclarationId::new(ModuleId::universe_root(), "Left".into());
+        let right = DeclarationId::new(ModuleId::universe_root(), "Right".into());
+        let trait_decl = DeclarationId::new(ModuleId::universe_root(), "Marker".into());
+
+        let mut cold_store = TypeStore::new();
+        let left_cold = cold_store.nominal_type(left.clone());
+        let right_cold = cold_store.nominal_type(right.clone());
+        let cold = generic_signature(
+            owner.clone(),
+            vec![
+                GenericConstraint::Equivalent {
+                    left: TypeTerm::Canonical(left_cold),
+                    right: TypeTerm::Canonical(right_cold),
+                },
+                GenericConstraint::Conforms {
+                    subject: TypeTerm::Canonical(left_cold),
+                    trait_ref: crate::traits::TraitRef::new(trait_decl.clone(), Vec::<TypeId>::new()),
+                },
+                GenericConstraint::Subtype {
+                    lower: TypeTerm::Canonical(left_cold),
+                    upper: TypeTerm::Canonical(right_cold),
+                },
+            ],
+        );
+
+        let mut warm_store = TypeStore::new();
+        let right_warm = warm_store.nominal_type(right);
+        let left_warm = warm_store.nominal_type(left);
+        let warm = generic_signature(
+            owner.clone(),
+            vec![
+                GenericConstraint::Subtype {
+                    lower: TypeTerm::Canonical(left_warm),
+                    upper: TypeTerm::Canonical(right_warm),
+                },
+                GenericConstraint::Conforms {
+                    subject: TypeTerm::Canonical(left_warm),
+                    trait_ref: crate::traits::TraitRef::new(trait_decl, Vec::<TypeId>::new()),
+                },
+                GenericConstraint::Equivalent {
+                    left: TypeTerm::Canonical(right_warm),
+                    right: TypeTerm::Canonical(left_warm),
+                },
+            ],
+        );
+
+        assert_ne!(left_cold, left_warm, "the fixture must reverse local type coordinates");
+        assert_eq!(
+            stable_constraint_keys(&cold, &cold_store, &identity),
+            stable_constraint_keys(&warm, &warm_store, &identity)
+        );
+        assert_eq!(
+            rendered_constraint_tokens(&cold, &cold_store, &identity),
+            rendered_constraint_tokens(&warm, &warm_store, &identity),
+            "rendered constraint tokens use the same stable canonical ordering"
+        );
+
+        let forward = generic_signature(
+            owner.clone(),
+            vec![GenericConstraint::Subtype {
+                lower: TypeTerm::Canonical(left_cold),
+                upper: TypeTerm::Canonical(right_cold),
+            }],
+        );
+        let reverse = generic_signature(
+            owner,
+            vec![GenericConstraint::Subtype {
+                lower: TypeTerm::Canonical(right_cold),
+                upper: TypeTerm::Canonical(left_cold),
+            }],
+        );
+        assert_ne!(
+            stable_constraint_keys(&forward, &cold_store, &identity),
+            stable_constraint_keys(&reverse, &cold_store, &identity),
+            "subtype constraints preserve their lower-to-upper direction"
+        );
+
+        let first_owner = DeclarationId::new(ModuleId::universe_root(), "FirstOwner".into());
+        let second_owner = DeclarationId::new(ModuleId::universe_root(), "SecondOwner".into());
+        let first_parameter = cold_store.intern_type_parameter(TypeParameterData::new(TypeParameterOwner::Declaration(first_owner), 0, "T", KindId::TYPE));
+        let second_parameter = cold_store.intern_type_parameter(TypeParameterData::new(TypeParameterOwner::Declaration(second_owner), 0, "T", KindId::TYPE));
+        let first_type = cold_store.parameter_form(first_parameter);
+        let second_type = cold_store.parameter_form(second_parameter);
+        let different_binders = generic_signature(
+            DeclarationId::new(ModuleId::universe_root(), "BinderOwner".into()),
+            vec![GenericConstraint::Equivalent {
+                left: TypeTerm::Canonical(first_type),
+                right: TypeTerm::Canonical(second_type),
+            }],
+        );
+        let keys = stable_constraint_keys(&different_binders, &cold_store, &identity);
+        assert_eq!(keys.len(), 1);
+        assert!(
+            matches!(
+                &keys[0],
+                StablePresentationConstraintKey::Equivalent(left, right) if left != right
+            ),
+            "same-named generic parameters retain their distinct owners"
+        );
+
+        let first_impl = crate::identity::ImplId::new(owner_module(), crate::identity::ImplLocalId(3));
+        let second_impl = crate::identity::ImplId::new(owner_module(), crate::identity::ImplLocalId(4));
+        let first_impl_parameter = cold_store.intern_type_parameter(TypeParameterData::new(TypeParameterOwner::Impl(first_impl), 0, "T", KindId::TYPE));
+        let second_impl_parameter = cold_store.intern_type_parameter(TypeParameterData::new(TypeParameterOwner::Impl(second_impl), 0, "T", KindId::TYPE));
+        let first_argument = cold_store.parameter_form(first_impl_parameter);
+        let first_applied = cold_store.tuple(vec![crate::types::store::TupleTypeElement::unlabeled(first_argument)].into_boxed_slice());
+        let second_argument = cold_store.parameter_form(second_impl_parameter);
+        let second_applied = cold_store.tuple(vec![crate::types::store::TupleTypeElement::unlabeled(second_argument)].into_boxed_slice());
+        let first_nested = generic_signature(
+            DeclarationId::new(ModuleId::universe_root(), "FirstNestedOwner".into()),
+            vec![GenericConstraint::Subtype {
+                lower: TypeTerm::Canonical(first_applied),
+                upper: TypeTerm::Canonical(left_cold),
+            }],
+        );
+        let second_nested = generic_signature(
+            DeclarationId::new(ModuleId::universe_root(), "SecondNestedOwner".into()),
+            vec![GenericConstraint::Subtype {
+                lower: TypeTerm::Canonical(second_applied),
+                upper: TypeTerm::Canonical(left_cold),
+            }],
+        );
+        assert_ne!(
+            stable_constraint_keys(&first_nested, &cold_store, &identity),
+            stable_constraint_keys(&second_nested, &cold_store, &identity),
+            "nested same-named implementation parameters retain distinct stable owners"
+        );
+    }
+
+    #[test]
+    fn type_alias_lambda_binder_names_are_selected_per_use() {
+        use crate::types::id::KindId;
+        use crate::types::type_lambda::{ScopedTypeData, TypeLambdaProvenance};
+
+        let projects = ProjectUniverse::new();
+        let identity = StableIdentityContext::new(&projects);
+        let mut store = TypeStore::new();
+        let body = store.arena_mut().intern_scoped(ScopedTypeData::Bound { depth: 0, index: 0 });
+        let first = store.arena_mut().intern_lambda(
+            vec![KindId::TYPE].into_boxed_slice(),
+            body,
+            KindId::TYPE,
+            Some(TypeLambdaProvenance {
+                parameter_names: vec!["T".into()].into_boxed_slice(),
+                ..TypeLambdaProvenance::default()
+            }),
+        );
+        let second = store.arena_mut().intern_lambda(
+            vec![KindId::TYPE].into_boxed_slice(),
+            body,
+            KindId::TYPE,
+            Some(TypeLambdaProvenance {
+                parameter_names: vec!["U".into()].into_boxed_slice(),
+                ..TypeLambdaProvenance::default()
+            }),
+        );
+        assert_eq!(first, second, "alpha-equivalent source lambdas share semantic identity");
+
+        let render = |name: &str| {
+            signature_presenter::type_lambda_signature_tokens_for_use(first, &store, &identity, None, Some(&[name.into()]))
+                .into_iter()
+                .map(|token| token.text.to_string())
+                .collect::<String>()
+        };
+        assert!(render("T").contains("type lambda<T: Type> => T"));
+        assert!(render("U").contains("type lambda<U: Type> => U"));
+    }
+
+    #[test]
+    fn enum_presentation_keeps_source_variant_order() {
+        use crate::identity::VariantId;
+        use phalcom_common::selector::Selector;
+
+        let owner = DeclarationId::new(ModuleId::universe_root(), "Ordering".into());
+        let variants = ["Equal", "Greater", "Less", "Unordered"]
+            .into_iter()
+            .map(|name| VariantId::new(owner.clone(), Selector::getter(name).unwrap()))
+            .collect::<Vec<_>>();
+        let ordered = source_ordered_variant_ids(["Less", "Equal", "Greater", "Unordered"], &variants);
+        let names = ordered
+            .iter()
+            .map(|variant| match &variant.selector.base {
+                phalcom_common::selector::SelectorBase::Named(name) => name.as_ref(),
+                phalcom_common::selector::SelectorBase::Subscript => "[]",
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(names, ["Less", "Equal", "Greater", "Unordered"]);
+    }
+
+    fn owner_module() -> ModuleId {
+        ModuleId::universe_root()
+    }
 
     #[test]
     fn unresolved_and_dynamic_declared_types_remain_distinct() {

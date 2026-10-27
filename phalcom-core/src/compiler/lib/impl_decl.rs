@@ -104,7 +104,8 @@ impl<'vm> Compiler<'vm> {
             .map(|lowering| lowering.detached_methods.values().cloned().collect::<Vec<_>>())
             .unwrap_or_default();
         for spec in specs {
-            if self.vm.detached_method_objects.contains_key(&spec.callable) {
+            if let Some(&method) = self.vm.detached_method_objects.get(&spec.callable) {
+                self.register_detached_method_metadata(&spec.callable, method)?;
                 continue;
             }
             let member = match &spec.source {
@@ -137,8 +138,40 @@ impl<'vm> Compiler<'vm> {
                 }
             };
             let compiled = self.compile_behavior_member(&member, &spec.callable)?;
-            self.vm.detached_method_objects.insert(spec.callable, compiled.method_obj);
+            self.register_detached_method_metadata(&spec.callable, compiled.method_obj)?;
         }
+        Ok(())
+    }
+
+    fn register_detached_method_metadata(&mut self, callable: &CallableId, method: ObjRef) -> Result<(), CompilerError> {
+        if let Some(existing) = self.vm.detached_method_objects.get(callable).copied() {
+            if existing != method {
+                return Err(CompilerError::Message(format!(
+                    "detached callable {callable:?} was compiled to conflicting method objects {existing:?} and {method:?}"
+                )));
+            }
+        } else {
+            self.vm.detached_method_objects.insert(callable.clone(), method);
+        }
+
+        let stable_callable = if let Some(projects) = self.vm.pending_metadata_project_universe.as_deref() {
+            phalcom_semantic::metadata::stable_identity::to_stable_callable_with_context(
+                callable,
+                &phalcom_semantic::metadata::stable_identity::StableIdentityContext::new(projects),
+            )
+        } else if callable.owner.module().project.is_universe() {
+            // Source-built Universe bootstrap has a single accepted builtin
+            // identity even before ordinary package materialization installs
+            // its project-universe context.
+            phalcom_semantic::metadata::stable_identity::to_stable_callable(callable)
+        } else {
+            return Err(CompilerError::Message(format!(
+                "detached callable {callable:?} has no explicit stable project identity context"
+            )));
+        };
+        self.vm
+            .bind_detached_callable_metadata(&stable_callable, method)
+            .map_err(|error| CompilerError::Message(error.to_string()))?;
         Ok(())
     }
 
@@ -489,7 +522,7 @@ impl<'vm> Compiler<'vm> {
             return Ok(());
         };
         let method = self.get_or_compile_conditional_method(&callable)?;
-        self.vm.detached_method_objects.insert(callable, method);
+        self.register_detached_method_metadata(&callable, method)?;
         Ok(())
     }
 
@@ -523,7 +556,7 @@ impl<'vm> Compiler<'vm> {
                 };
                 self.conditional_method_objects.insert(member_lowering.callable.clone(), compiled.method_obj);
                 if spec.is_conditional {
-                    self.vm.detached_method_objects.insert(member_lowering.callable.clone(), compiled.method_obj);
+                    self.register_detached_method_metadata(&member_lowering.callable, compiled.method_obj)?;
                 }
                 if !spec.is_conditional {
                     self.emit(Bytecode::Constant(compiled.method_obj_idx), compiled.range);

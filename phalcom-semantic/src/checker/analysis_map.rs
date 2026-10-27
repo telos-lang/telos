@@ -232,6 +232,15 @@ pub enum AnalysisMapIter<'a, K, V> {
     Frozen(std::slice::Iter<'a, (K, V)>),
 }
 
+impl<'a, K, V> Clone for AnalysisMapIter<'a, K, V> {
+    fn clone(&self) -> Self {
+        match self {
+            Self::Source(iter) => Self::Source(iter.clone()),
+            Self::Frozen(iter) => Self::Frozen(iter.clone()),
+        }
+    }
+}
+
 impl<'a, K, V> Iterator for AnalysisMapIter<'a, K, V> {
     type Item = (&'a K, &'a V);
 

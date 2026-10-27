@@ -1268,6 +1268,11 @@ pub fn register_semantic_world_roots_scoped(
         r.generic(&info.generic_signature)?;
         r.static_data(&info.static_data)?;
         r.ty(info.default_result_type)?;
+        for variant_id in &info.variants {
+            if let Some(variant) = snapshot.enum_semantics.variant_info(variant_id) {
+                r.ty(variant.exact_case_template)?;
+            }
+        }
     }
     for (id, info) in snapshot.enum_semantics.variants.iter() {
         if !scope.owns_variant(id) {

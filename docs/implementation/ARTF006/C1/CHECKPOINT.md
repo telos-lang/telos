@@ -3,7 +3,7 @@ id: ARTF006.C1
 program: ARTF006
 kind: checkpoint
 status: COMPLETE
-completion: IMPLEMENTED
+completion: FULL
 verification: FOCUSED_TESTED
 requires:
   - ARTF005.C1
@@ -38,6 +38,7 @@ record of predecessor work; this checkpoint owns the reclosure.
 | Plan | Status | Completion | Verification | Outcome |
 |---|---|---|---|---|
 | [ARTF006.C1.P1](../ARTF006.C1.P1-luna-patch-grade-implementation-plan.md) | COMPLETE | IMPLEMENTED | FOCUSED_TESTED | P1.1–P1.12 implemented; focused behavior gates and real-Universe acceptance pass. The subsequent AST full-range failure is resolved and the AST package passes; broader workspace tests remain incomplete with baseline failures. Formatting, build, and strict all-target Clippy pass; release certification remains unrun. |
+| [ARTF006.C1.P2](ARTF006.C1.P2-stabilization-closure.md) | COMPLETE | IMPLEMENTED | FOCUSED_TESTED | Exact runtime metadata binding and artifact type environments resolve `Complex<Int>`/`Complex<Float>`. Semantic import achieves exact ledger equality (delta 0 across all sub-stages) and N-1 fails closed. Enum variant source order is rooted under EnumContract, yielding byte-for-byte warm/cold artifact parity across Reassembled, Relowered, and Incremental modes. `committed_universe_artifact_is_current` passes. |
 
 ## Delivery state
 
@@ -78,6 +79,15 @@ also committed and pushed separately to `origin/main`.
   getters for backend attachment; semantic identity remains `ExpressionId`.
 - Frontend routes consume the typed schema. Heavy graph layout stays behind
   the measured lazy worker path.
+- Detached conformance methods bind exact `StableCallableRef` metadata idempotently
+  and conflict-safely at VM materialization.
+- Artifact template type recipes structurally encode parameter owners, preventing
+  structural digest collisions across open parameters in runtime type environments.
+- Enum variants and exact case templates are rooted in source declaration order
+  under `CanonicalRootFamilyTag::EnumContract`, ensuring deterministic export
+  and warm/cold byte identity across reassembled, relowered, and incremental builds.
+- Semantic import uses uncached fingerprinting for derived conformance rules and
+  evidence identity, preventing memo-table allocation leaks during artifact import.
 
 ## Stable interface and takeover map
 
@@ -120,6 +130,10 @@ also committed and pushed separately to `origin/main`.
 | Stage 7c: real-data assertions | Schema and ARTF006 Universe assertions | PASS | `corepack pnpm@10.30.1 verify:universe /tmp/artf006-universe-bundle/final-api-docs.json` passed, including Object class inheritance from Class, Object class `InstanceOf` Metaclass, and `Object → Object class`. Metrics: 24,062,532 bytes, 401 symbols, 2,785 references, 2,533 search documents, 406 graph nodes, and 1,637 edges. |
 | Stage 7d: bundle determinism | Two bundle generations from the same artifact | PASS | The final JSON and the second JSON compared byte-identically with `cmp`. |
 | P1.12: performance and chunk measurements | Universe graph, worker, bundle, and JS chunks | PASS | Measurements are recorded below and in the walkthrough. Heavy graph layout is absent from ordinary API page chunks. |
+| P2 Gate G1: generic realization | Artifact-backed and source-bootstrap contextual realization | PASS | `RUSTFLAGS='' cargo test -p phalcom-core --test core generic_assumed_receiver_realizes_exact_complex_types` — 2 passed; verifies exact `Complex<Int>` and `Complex<Float>` realization without debug probes. |
+| P2 Gate G2: semantic import allocation exactness | Full Universe semantic import ledger equality and N-1 rejection | PASS | `RUSTFLAGS='' cargo test -p phalcom-core --features allocation-diagnostics --test artifact-allocation full_universe_telosc_load_allocation_equality_and_n_minus_one` — semantic import exact check: ledger=327662748, observed=327662748, delta=0 across all sub-stages; N-1 section limit fails closed with 0 committed child debit. |
+| P2 Gate G3: warm/cold presentation determinism | S4 incremental regressions across build dispositions | PASS | `RUSTFLAGS='' cargo test -p phalcom-core --lib s4_universe_warm_modes_match_cold` — 1 passed (275.81s); all artifact sections byte-for-byte identical across Reassembled, Relowered, and Incremental modes. |
+| P2 Universe artifact sync | Fresh cold artifact freshness check | PASS | `RUSTFLAGS='' cargo test -p phalcom-core --test core committed_universe_artifact_is_current` — 1 passed; committed `artifacts/universe.telosc` matches the cold source build. |
 
 ## Performance and determinism baseline
 
@@ -168,12 +182,16 @@ TDR-0073. Keep those public ranges and disambiguate generated getter recipes by
 their parser-local `InterpolationSiteId`. The ID is attachment metadata only;
 it does not replace `ExpressionId` or become a cross-file identity.
 
+For P2 stabilization, the user ratified:
+1. Preserving enum variant source order across presentation and metadata projections;
+2. Preserving type-alias lambda binder spelling per use;
+3. Extending artifact-only runtime diagnosis into artifact type environments.
+
 ## Active plan and next action
 
-`ARTF006.C1.P1` remains complete as `IMPLEMENTED` / `FOCUSED_TESTED`. The AST
-full-range issue is resolved; workspace formatting, all-target build, strict
-Clippy, the full AST package, and the focused recipe regression pass. Broader
-workspace tests remain incomplete and baseline-blocked by the failures listed
-above. Release certification remains unrun. The consolidation is complete;
-choose the next baseline stabilization cluster before defining a successor
-plan.
+`ARTF006.C1.P1` and `ARTF006.C1.P2` are both complete as `IMPLEMENTED` / `FOCUSED_TESTED`.
+Checkpoint `ARTF006.C1` is complete. All three stabilization objectives (generic
+realization, semantic import allocation equality with N-1 rejection, and warm/cold
+presentation determinism) are verified. Unrelated baseline failures in the full
+loader stages and CLI/typing probes remain documented. Checkpoint is ready for
+handoff or next program continuation.

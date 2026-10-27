@@ -129,6 +129,18 @@ pub enum OrderedMapIter<'a, K, V> {
     },
 }
 
+impl<'a, K, V> Clone for OrderedMapIter<'a, K, V> {
+    fn clone(&self) -> Self {
+        match self {
+            Self::Source(iter) => Self::Source(iter.clone()),
+            Self::Merged { frozen, local } => Self::Merged {
+                frozen: frozen.clone(),
+                local: local.clone(),
+            },
+        }
+    }
+}
+
 impl<'a, K: Ord, V> Iterator for OrderedMapIter<'a, K, V> {
     type Item = (&'a K, &'a V);
 

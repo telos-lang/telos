@@ -2096,7 +2096,7 @@ impl<'a> CallableEvidenceImporter<'a> {
             .transpose()?;
         record_callable_import_allocation_diagnostic_stage(34, self.allocations, &mut diagnostic_previous_observed, &mut diagnostic_previous_ledger);
 
-        let fingerprint = crate::impls::conformance_evidence_fingerprint(
+        let fingerprint = crate::impls::conformance_evidence_fingerprint_uncached(
             source_plan_fingerprint,
             exact_target,
             &exact_trait_ref,
@@ -2241,7 +2241,7 @@ fn validate_relocated_conformance_evidence_fingerprint(
     source_plan_fingerprint: crate::db::ProductFingerprint,
     store: &TypeStore,
 ) -> Result<(), ArtifactError> {
-    let reconstructed = crate::impls::conformance_evidence_fingerprint(
+    let reconstructed = crate::impls::conformance_evidence_fingerprint_uncached(
         source_plan_fingerprint,
         evidence.exact_target,
         &evidence.exact_trait_ref,
@@ -2547,7 +2547,7 @@ pub(crate) fn import_callable_expression_dispatch_authority(
                     }),
                     PortableTraitDispatch::Evidenced { selection } => {
                         let evidence = importer.evidence(&record.conformance_evidence, selection.evidence, 0)?;
-                        let evidence_fingerprint = crate::db::fingerprint::generic_conformance_evidence_fingerprint(&evidence, importer.store);
+                        let evidence_fingerprint = crate::db::fingerprint::generic_conformance_evidence_fingerprint_uncached(&evidence, importer.store);
                         let mut targets = importer
                             .allocations
                             .vector::<(crate::traits::TraitRequirementId, crate::impls::RequirementSelectionTemplate)>(selection.requirement_targets.len())
@@ -2631,7 +2631,7 @@ fn import_callable_trait_dispatch_candidate(
     use phalcom_compiler_artifact::semantic::world::CallableTraitDispatchConvergenceV1 as Portable;
 
     let evidence = importer.evidence(evidence_nodes, candidate.evidence, 0)?;
-    let evidence_fingerprint = crate::db::fingerprint::generic_conformance_evidence_fingerprint(&evidence, importer.store);
+    let evidence_fingerprint = crate::db::fingerprint::generic_conformance_evidence_fingerprint_uncached(&evidence, importer.store);
     let mut targets = importer.allocations.vector(candidate.requirement_targets.len()).map_err(allocation_error)?;
     for target in &candidate.requirement_targets {
         targets.push((
@@ -5176,7 +5176,7 @@ fn import_callable_trait_selection(
     importer: &mut CallableEvidenceImporter<'_>,
 ) -> Result<crate::trait_dispatch::TraitDispatchSelection, ArtifactError> {
     let evidence = importer.evidence(evidence_nodes, selection.evidence, 0)?;
-    let evidence_fingerprint = crate::db::fingerprint::generic_conformance_evidence_fingerprint(&evidence, importer.store);
+    let evidence_fingerprint = crate::db::fingerprint::generic_conformance_evidence_fingerprint_uncached(&evidence, importer.store);
     let mut targets = importer.allocations.vector(selection.requirement_targets.len()).map_err(allocation_error)?;
     for target in &selection.requirement_targets {
         targets.push((
@@ -6071,7 +6071,7 @@ pub(super) fn import_callable_analysis_records(
             status: import_callable_analysis_status(&record.status),
         };
         record_callable_import_allocation_diagnostic_stage(13, &child, &mut diagnostic_previous_observed, &mut diagnostic_previous_ledger);
-        analysis.dependency_fingerprint = crate::db::fingerprint::callable_body_product_fingerprint(&analysis, store);
+        analysis.dependency_fingerprint = crate::db::fingerprint::callable_body_product_fingerprint_uncached(&analysis, store);
         record_callable_import_allocation_diagnostic_stage(14, &child, &mut diagnostic_previous_observed, &mut diagnostic_previous_ledger);
         rows.push((callable, child.arc(analysis).map_err(allocation_error)?));
     }
@@ -6688,6 +6688,31 @@ fn validate_and_import_semantic_world_inner(
     world: SemanticWorldV4,
     module_world: Option<&phalcom_compiler_artifact::module_world_v5::ModuleWorldV5>,
     projects: Option<&phalcom_modules::ProjectUniverse>,
+    receiving_type_store: Option<&mut TypeStore>,
+    receiving_static_values: Option<&mut StaticValueStore>,
+    upstream_witness_fingerprints: &[(crate::identity::ImplId, crate::db::ProductFingerprint)],
+    limits: &ValidationLimits,
+    allocations: &mut AllocationBudget,
+) -> Result<ValidatedSemanticParts, ArtifactError> {
+    crate::artifact::identity::ambient::with_optional_owner_scope(module_world, projects, || {
+        validate_and_import_semantic_world_inner_scoped(
+            world,
+            module_world,
+            projects,
+            receiving_type_store,
+            receiving_static_values,
+            upstream_witness_fingerprints,
+            limits,
+            allocations,
+        )
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn validate_and_import_semantic_world_inner_scoped(
+    world: SemanticWorldV4,
+    module_world: Option<&phalcom_compiler_artifact::module_world_v5::ModuleWorldV5>,
+    projects: Option<&phalcom_modules::ProjectUniverse>,
     mut receiving_type_store: Option<&mut TypeStore>,
     mut receiving_static_values: Option<&mut StaticValueStore>,
     upstream_witness_fingerprints: &[(crate::identity::ImplId, crate::db::ProductFingerprint)],
@@ -6721,12 +6746,6 @@ fn validate_and_import_semantic_world_inner(
                 "module world and project universe are required to resolve artifact semantic owners",
             ));
         }
-    };
-    // Nested owner families without a catalog parameter resolve through this
-    // scope (LD-C4) for the rest of the import transaction.
-    let _ambient_owners = match (module_world, projects) {
-        (Some(module_world), Some(projects)) => Some(crate::artifact::identity::ambient::AmbientOwnerScope::enter(module_world, projects)),
-        _ => None,
     };
     record_import_allocation_diagnostic_stage(2, allocations);
     // 3. Checked TypeRelocation. Multi-artifact callers may supply a private
@@ -7497,6 +7516,7 @@ fn validate_and_import_semantic_world_inner(
         )?;
         imported_derived_conformance_rules.push(rule);
     }
+
     let derived_conformance_rules =
         crate::derived_conformance::DerivedConformanceRuleIndex::from_frozen_rules_with_allocation_budget(imported_derived_conformance_rules, allocations)
             .map_err(|error| match error {
@@ -7505,11 +7525,13 @@ fn validate_and_import_semantic_world_inner(
                     referential("derived conformance rule implementation is duplicated after identity relocation")
                 }
             })?;
+
     let trait_dispatch_index = crate::trait_dispatch::TraitDispatchIndex::build_with_allocation_budget(&conformance_index, &trait_surfaces, allocations)
         .map_err(|error| match error {
             crate::trait_dispatch::FrozenTraitDispatchIndexError::Allocation(error) => allocation_error(error),
             crate::trait_dispatch::FrozenTraitDispatchIndexError::DuplicateBucket => referential("trait dispatch index contains a duplicate bucket"),
         })?;
+
     record_import_allocation_diagnostic_stage(13, allocations);
 
     let mut constructor_entries = allocations.vector(world.constructor_initializations.len()).map_err(allocation_error)?;
@@ -7652,6 +7674,7 @@ fn validate_and_import_semantic_world_inner(
     let snap_semantic_structure_shards = allocations.arc(BTreeMap::new()).map_err(allocation_error)?;
     let snap_import_phase_products = allocations.arc(import_phase_products).map_err(allocation_error)?;
     let snap_generated_runtime_requirements = allocations.arc_slice(generated_runtime_requirements).map_err(allocation_error)?;
+    let snap_documentation = allocations.arc(crate::documentation::DocumentationIndex::new()).map_err(allocation_error)?;
 
     let snapshot = crate::snapshot::SemanticSnapshot {
         id: crate::identity::SnapshotId::new(crate::identity::WorkspaceId(1), crate::identity::SemanticRevision(1), type_store.id()),
@@ -7659,7 +7682,7 @@ fn validate_and_import_semantic_world_inner(
         store: Arc::clone(&type_store),
         sources: snap_sources,
         presentation_sources: snap_presentation_sources,
-        documentation: Arc::new(crate::documentation::DocumentationIndex::new()),
+        documentation: snap_documentation,
         surfaces,
         dispatch: snap_dispatch,
         callable_signatures: snap_callable_signatures,

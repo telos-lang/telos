@@ -95,7 +95,7 @@ impl DerivedConformanceRule {
             fingerprint: ProductFingerprint::default(),
             source,
         };
-        rule.fingerprint = derived_conformance_rule_fingerprint(&rule, store);
+        rule.fingerprint = derived_conformance_rule_fingerprint_uncached(&rule, store);
         rule
     }
 }
@@ -363,6 +363,10 @@ impl DerivedConformanceRuleIndex {
 /// different stores have identical fingerprints.
 pub fn derived_conformance_rule_fingerprint(rule: &DerivedConformanceRule, store: &TypeStore) -> ProductFingerprint {
     crate::conformance_identity::derived_rule_identity(rule, store)
+}
+
+pub(crate) fn derived_conformance_rule_fingerprint_uncached(rule: &DerivedConformanceRule, store: &TypeStore) -> ProductFingerprint {
+    crate::conformance_identity::derived_rule_identity_uncached(rule, store)
 }
 
 #[cfg(test)]

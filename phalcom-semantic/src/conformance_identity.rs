@@ -54,10 +54,15 @@ use crate::types::type_lambda::{
 use crate::types::type_member::{ProjectionSubject, TypeLevelProjection, TypeMemberArgument};
 
 /// Hashes an ordered sequence of already-computed digests, length first.
-pub(crate) fn sequence(digests: impl IntoIterator<Item = u64>) -> u64 {
-    let digests: Vec<u64> = digests.into_iter().collect();
+pub(crate) fn sequence<I>(digests: I) -> u64
+where
+    I: IntoIterator<Item = u64>,
+    I::IntoIter: ExactSizeIterator,
+{
+    let digests = digests.into_iter();
+    let len = digests.len();
     let mut hasher = StableHasher::new();
-    digests.len().hash(&mut hasher);
+    len.hash(&mut hasher);
     for digest in digests {
         digest.hash(&mut hasher);
     }
@@ -68,10 +73,35 @@ pub(crate) fn sequence(digests: impl IntoIterator<Item = u64>) -> u64 {
 ///
 /// Used for collections whose storage order follows arena ids, such as type
 /// unions and map-shaped environments, which renumber across generations.
-pub(crate) fn unordered(digests: impl IntoIterator<Item = u64>) -> u64 {
-    let mut digests: Vec<u64> = digests.into_iter().collect();
-    digests.sort_unstable();
-    sequence(digests)
+pub(crate) fn unordered<I>(digests: I) -> u64
+where
+    I: IntoIterator<Item = u64>,
+    I::IntoIter: ExactSizeIterator + Clone,
+{
+    let digests = digests.into_iter();
+    let len = digests.len();
+    let mut hasher = StableHasher::new();
+    len.hash(&mut hasher);
+
+    // Preserve the exact sorted-multiset byte sequence without allocating a
+    // collection proportional to the input. These semantic sets are small;
+    // repeated minimum selection also preserves duplicate values.
+    let mut emitted = 0;
+    let mut previous = None;
+    while emitted < len {
+        let minimum = digests
+            .clone()
+            .filter(|digest| previous.is_none_or(|previous| *digest > previous))
+            .min()
+            .expect("the number of emitted digests is bounded by the exact iterator length");
+        let occurrences = digests.clone().filter(|digest| *digest == minimum).count();
+        for _ in 0..occurrences {
+            minimum.hash(&mut hasher);
+        }
+        emitted += occurrences;
+        previous = Some(minimum);
+    }
+    hasher.finish()
 }
 
 /// Digests a keyed entry from its portable key and the digest of its value.
@@ -141,6 +171,7 @@ fn scoped_pack_remainder(remainder: &ScopedPackRemainder, digest: impl Fn(Scoped
 pub(crate) struct PortableIdentity<'store> {
     store: &'store TypeStore,
     types: RefCell<HashMap<TypeId, u64>>,
+    memoize_types: bool,
     /// Whether type parameter names are left out of their digests.
     abstract_parameter_names: bool,
 }
@@ -151,6 +182,18 @@ impl<'store> PortableIdentity<'store> {
         Self {
             store,
             types: RefCell::new(HashMap::new()),
+            memoize_types: true,
+            abstract_parameter_names: false,
+        }
+    }
+
+    /// Creates a scratch-free digest source for allocation-accounted artifact
+    /// import. The recomputation must not allocate an untracked memo table.
+    pub(crate) fn new_uncached(store: &'store TypeStore) -> Self {
+        Self {
+            store,
+            types: RefCell::new(HashMap::new()),
+            memoize_types: false,
             abstract_parameter_names: false,
         }
     }
@@ -164,9 +207,18 @@ impl<'store> PortableIdentity<'store> {
         }
     }
 
+    /// Creates an uncached digest source that ignores type parameter names,
+    /// so artifact import recomputations do not allocate an untracked memo table.
+    pub(crate) fn alpha_equivalent_uncached(store: &'store TypeStore) -> Self {
+        Self {
+            abstract_parameter_names: true,
+            ..Self::new_uncached(store)
+        }
+    }
+
     /// Digests one canonical type by structure.
     pub(crate) fn ty(&self, id: TypeId) -> u64 {
-        let cached = self.types.borrow().get(&id).copied();
+        let cached = self.memoize_types.then(|| self.types.borrow().get(&id).copied()).flatten();
         if let Some(digest) = cached {
             return digest;
         }
@@ -174,7 +226,9 @@ impl<'store> PortableIdentity<'store> {
             Some(data) => self.type_data(data),
             None => unresolved("type", id.0),
         };
-        self.types.borrow_mut().insert(id, digest);
+        if self.memoize_types {
+            self.types.borrow_mut().insert(id, digest);
+        }
         digest
     }
 
@@ -1573,6 +1627,15 @@ fn conformance_source_kind(source: &crate::checker::analysis::GenericCallConform
 /// they describe the same semantic witness, regardless of arena numbering.
 pub(crate) fn witness_plan_identity(plan: &ConformanceWitnessPlan, store: &TypeStore) -> ProductFingerprint {
     let identity = PortableIdentity::new(store);
+    witness_plan_identity_with(plan, &identity)
+}
+
+pub(crate) fn witness_plan_identity_uncached(plan: &ConformanceWitnessPlan, store: &TypeStore) -> ProductFingerprint {
+    let identity = PortableIdentity::new_uncached(store);
+    witness_plan_identity_with(plan, &identity)
+}
+
+fn witness_plan_identity_with(plan: &ConformanceWitnessPlan, identity: &PortableIdentity<'_>) -> ProductFingerprint {
     let ConformanceWitnessPlan {
         impl_id,
         source_module,
@@ -1616,7 +1679,16 @@ pub(crate) fn witness_plan_identity(plan: &ConformanceWitnessPlan, store: &TypeS
 /// Portable semantic fingerprint of one associated-type binding plan.
 pub(crate) fn associated_plan_fingerprint(plan: &ConformanceAssociatedTypePlan, store: &TypeStore) -> ProductFingerprint {
     let identity = PortableIdentity::new(store);
-    ProductFingerprint::new(associated_plan_identity(plan, &identity))
+    associated_plan_fingerprint_with(plan, &identity)
+}
+
+pub(crate) fn associated_plan_fingerprint_uncached(plan: &ConformanceAssociatedTypePlan, store: &TypeStore) -> ProductFingerprint {
+    let identity = PortableIdentity::new_uncached(store);
+    associated_plan_fingerprint_with(plan, &identity)
+}
+
+fn associated_plan_fingerprint_with(plan: &ConformanceAssociatedTypePlan, identity: &PortableIdentity<'_>) -> ProductFingerprint {
+    ProductFingerprint::new(associated_plan_identity(plan, identity))
 }
 
 /// Digests an associated-type plan within an existing identity source.
@@ -1648,6 +1720,15 @@ fn associated_plan_identity(plan: &ConformanceAssociatedTypePlan, identity: &Por
 /// rule by its impl, and the dispatch fingerprint carries that key.
 pub(crate) fn derived_rule_identity(rule: &DerivedConformanceRule, store: &TypeStore) -> ProductFingerprint {
     let identity = PortableIdentity::alpha_equivalent(store);
+    derived_rule_identity_with_identity(rule, &identity)
+}
+
+pub(crate) fn derived_rule_identity_uncached(rule: &DerivedConformanceRule, store: &TypeStore) -> ProductFingerprint {
+    let identity = PortableIdentity::alpha_equivalent_uncached(store);
+    derived_rule_identity_with_identity(rule, &identity)
+}
+
+fn derived_rule_identity_with_identity(rule: &DerivedConformanceRule, identity: &PortableIdentity<'_>) -> ProductFingerprint {
     let DerivedConformanceRule {
         impl_id: _,
         source_module: _,
@@ -1704,6 +1785,55 @@ pub(crate) fn conformance_evidence_identity(
     store: &TypeStore,
 ) -> ProductFingerprint {
     let identity = PortableIdentity::new(store);
+    conformance_evidence_identity_with_identity(
+        source_plan,
+        target,
+        trait_ref,
+        environment,
+        requirement_views,
+        requirements,
+        associated_types,
+        trait_header_contract,
+        &identity,
+    )
+}
+
+pub(crate) fn conformance_evidence_identity_uncached(
+    source_plan: ProductFingerprint,
+    target: TypeId,
+    trait_ref: &TraitRef,
+    environment: &TypeEnvironment,
+    requirement_views: &AnalysisMap<TraitRequirementId, InstantiatedTraitRequirement>,
+    requirements: &AnalysisMap<TraitRequirementId, RequirementSelectionTemplate>,
+    associated_types: &AnalysisMap<AssociatedTypeRequirementId, ExactAssociatedTypeBinding>,
+    trait_header_contract: &[GenericConstraint],
+    store: &TypeStore,
+) -> ProductFingerprint {
+    let identity = PortableIdentity::new_uncached(store);
+    conformance_evidence_identity_with_identity(
+        source_plan,
+        target,
+        trait_ref,
+        environment,
+        requirement_views,
+        requirements,
+        associated_types,
+        trait_header_contract,
+        &identity,
+    )
+}
+
+fn conformance_evidence_identity_with_identity(
+    source_plan: ProductFingerprint,
+    target: TypeId,
+    trait_ref: &TraitRef,
+    environment: &TypeEnvironment,
+    requirement_views: &AnalysisMap<TraitRequirementId, InstantiatedTraitRequirement>,
+    requirements: &AnalysisMap<TraitRequirementId, RequirementSelectionTemplate>,
+    associated_types: &AnalysisMap<AssociatedTypeRequirementId, ExactAssociatedTypeBinding>,
+    trait_header_contract: &[GenericConstraint],
+    identity: &PortableIdentity<'_>,
+) -> ProductFingerprint {
     let mut hasher = StableHasher::new();
     source_plan.hash(&mut hasher);
     identity.ty(target).hash(&mut hasher);
@@ -1731,4 +1861,30 @@ pub(crate) fn conformance_evidence_identity(
     .hash(&mut hasher);
     unordered(trait_header_contract.iter().map(|constraint| identity.generic_constraint(constraint))).hash(&mut hasher);
     ProductFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(hasher.finish128()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{StableHasher, sequence, unordered};
+    use std::hash::{Hash, Hasher};
+
+    fn legacy_sequence(digests: &[u64]) -> u64 {
+        let mut hasher = StableHasher::new();
+        digests.len().hash(&mut hasher);
+        for digest in digests {
+            digest.hash(&mut hasher);
+        }
+        hasher.finish()
+    }
+
+    #[test]
+    fn streaming_digest_helpers_preserve_the_legacy_hash_sequence() {
+        for values in [vec![], vec![7], vec![5, 1, 5, 9, 1], (0..31).rev().collect()] {
+            assert_eq!(sequence(values.iter().copied()), legacy_sequence(&values));
+
+            let mut sorted = values.clone();
+            sorted.sort_unstable();
+            assert_eq!(unordered(values.iter().copied()), legacy_sequence(&sorted));
+        }
+    }
 }

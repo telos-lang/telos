@@ -197,41 +197,74 @@ fn allocation_error(error: AllocationError) -> ArtifactError {
 /// and fall back to Universe-only resolution only when the catalog refuses.
 pub(crate) mod ambient {
     use super::*;
-    use std::cell::RefCell;
-    use std::rc::Rc;
+    use std::cell::Cell;
 
-    type OwnedOwners = Rc<(ModuleWorldV5, ProjectUniverse)>;
-
-    thread_local! {
-        static ACTIVE: RefCell<Vec<OwnedOwners>> = const { RefCell::new(Vec::new()) };
+    #[derive(Clone, Copy)]
+    struct BorrowedOwners {
+        module_world: *const ModuleWorldV5,
+        projects: *const ProjectUniverse,
     }
 
-    /// Guard installing one artifact's owner catalog for the current thread.
-    pub(crate) struct AmbientOwnerScope(());
+    thread_local! {
+        static ACTIVE: Cell<Option<BorrowedOwners>> = const { Cell::new(None) };
+    }
 
-    impl AmbientOwnerScope {
-        /// Installs `module_world` + `projects` until the guard drops.
-        pub(crate) fn enter(module_world: &ModuleWorldV5, projects: &ProjectUniverse) -> Self {
-            ACTIVE.with(|active| active.borrow_mut().push(Rc::new((module_world.clone(), projects.clone()))));
-            Self(())
+    /// Internal guard for one non-escaping ambient-owner closure.
+    struct ActiveOwnerScope {
+        previous: Option<BorrowedOwners>,
+    }
+
+    impl ActiveOwnerScope {
+        fn install(module_world: &ModuleWorldV5, projects: &ProjectUniverse) -> Self {
+            let previous = ACTIVE.with(|active| active.replace(Some(BorrowedOwners { module_world, projects })));
+            Self { previous }
         }
     }
 
-    impl Drop for AmbientOwnerScope {
+    impl Drop for ActiveOwnerScope {
         fn drop(&mut self) {
-            ACTIVE.with(|active| {
-                active.borrow_mut().pop();
-            });
+            ACTIVE.with(|active| active.set(self.previous));
+        }
+    }
+
+    /// Runs an operation while stable-owner helpers resolve against borrowed
+    /// artifact owners. The references cannot outlive this function call, and
+    /// the guard itself never escapes to code that could forget it. Nested
+    /// scopes save and restore the previous thread-local value without allocating.
+    pub(crate) fn with_owner_scope<T>(module_world: &ModuleWorldV5, projects: &ProjectUniverse, operation: impl FnOnce() -> T) -> T {
+        let _scope = ActiveOwnerScope::install(module_world, projects);
+        operation()
+    }
+
+    /// Optional form used by legacy import paths that may resolve only
+    /// Universe-owned rows. A mismatched pair remains the caller's validation
+    /// responsibility and does not install ambient package authority.
+    pub(crate) fn with_optional_owner_scope<T>(module_world: Option<&ModuleWorldV5>, projects: Option<&ProjectUniverse>, operation: impl FnOnce() -> T) -> T {
+        match (module_world, projects) {
+            (Some(module_world), Some(projects)) => with_owner_scope(module_world, projects, operation),
+            _ => operation(),
         }
     }
 
     fn with_catalog<T>(resolve: impl FnOnce(&StableOwnerCatalog<'_>) -> Result<T, ArtifactError>) -> Option<Result<T, String>> {
-        let owners = ACTIVE.with(|active| active.borrow().last().cloned())?;
-        let catalog = match StableOwnerCatalog::new(&owners.0, &owners.1) {
-            Ok(catalog) => catalog,
-            Err(error) => return Some(Err(error.to_string())),
-        };
-        Some(resolve(&catalog).map_err(|error| error.to_string()))
+        ACTIVE.with(|active| {
+            let owners = active.get()?;
+            // SAFETY: `with_owner_scope` keeps both input references borrowed
+            // for the whole closure that can reach this function, while the
+            // private guard restores the prior thread-local entry on normal
+            // return or unwinding. Callers cannot retain or forget the guard.
+            // The thread-local value is accessed only on this thread; nested
+            // scopes preserve the prior entry, and owner references remain
+            // borrowed for their complete closure.
+            let module_world = unsafe { &*owners.module_world };
+            // SAFETY: same guard and thread-local lifetime invariant as above.
+            let projects = unsafe { &*owners.projects };
+            let catalog = match StableOwnerCatalog::new(module_world, projects) {
+                Ok(catalog) => catalog,
+                Err(error) => return Some(Err(error.to_string())),
+            };
+            Some(resolve(&catalog).map_err(|error| error.to_string()))
+        })
     }
 
     fn scoped<T>(catalog: impl FnOnce(&StableOwnerCatalog<'_>) -> Result<T, ArtifactError>, universe: impl FnOnce() -> Result<T, String>) -> Result<T, String> {

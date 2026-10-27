@@ -278,6 +278,65 @@ impl VM {
         Ok(registered)
     }
 
+    /// Attaches the already-validated metadata record for `stable_callable`
+    /// to a detached executable method by exact identity.
+    ///
+    /// Detached methods have no class dictionary entry from which their
+    /// conformance owner or dispatch side could be recovered. Their metadata
+    /// must therefore be registered at the same point as their callable
+    /// identity, never inferred from a selector or holder.
+    pub(crate) fn bind_detached_callable_metadata(
+        &mut self,
+        stable_callable: &phalcom_type_meta::identity::StableCallableRef,
+        method: crate::heap::ObjRef,
+    ) -> PhResult<()> {
+        let Some(crate::heap::Object::Method(method_object)) = self.heap.try_get(method) else {
+            return Err(RuntimeError::Internal(format!(
+                "detached callable metadata binding requires a live MethodObject for {stable_callable:?}"
+            ))
+            .into());
+        };
+        let selector = self.resolve_symbol(method_object.signature.selector);
+        if selector != stable_callable.selector.as_ref() {
+            return Err(RuntimeError::Internal(format!(
+                "detached callable selector mismatch: method `{selector}` vs metadata `{}`",
+                stable_callable.selector
+            ))
+            .into());
+        }
+
+        let metadata_ref = self
+            .typing_registry
+            .lookup_callable_metadata(stable_callable)
+            .ok_or_else(|| RuntimeError::Internal(format!("detached callable metadata is missing for {stable_callable:?}")))?;
+        let metadata = self
+            .typing_registry
+            .get_pool(metadata_ref.pool)
+            .and_then(|pool| pool.bundle.callables.get(metadata_ref.record.0 as usize))
+            .ok_or_else(|| RuntimeError::Internal(format!("detached callable metadata record is unavailable for {stable_callable:?}")))?;
+        if metadata.callable != *stable_callable {
+            return Err(RuntimeError::Internal(format!(
+                "detached callable metadata identity mismatch: record {:?} vs requested {:?}",
+                metadata.callable, stable_callable
+            ))
+            .into());
+        }
+
+        let callable_ref = crate::typing::side_table::RuntimeCallableRef {
+            pool: metadata_ref.pool,
+            record: metadata_ref.record,
+        };
+        self.typing_registry
+            .method_semantics
+            .insert_if_consistent(method, callable_ref)
+            .map_err(|existing| {
+                RuntimeError::Internal(format!(
+                    "detached method {method:?} already has conflicting callable metadata {existing:?}; requested {callable_ref:?}"
+                ))
+            })?;
+        Ok(())
+    }
+
     /// Materializes one linked interface's public exports into runtime module
     /// references. This is the single runtime projection from canonical linked
     /// export identity to [`RuntimeExportRef`], shared by ordinary programs and

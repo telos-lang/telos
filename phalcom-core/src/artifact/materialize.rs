@@ -112,14 +112,17 @@ impl<'a> ExecutableMaterializer<'a> {
         // conformance selection, never class lookup; register them by callable.
         for detached in self.image.detached_methods.clone() {
             let callable = phalcom_semantic::metadata::stable_identity::from_stable_callable(&detached.callable).map_err(internal)?;
-            if self.vm.detached_method_objects.contains_key(&callable) {
-                continue;
-            }
-            let method = self
-                .materialize_constant(detached.method_constant)?
-                .as_obj()
-                .ok_or_else(|| internal("artifact detached method is not an object"))?;
-            self.vm.detached_method_objects.insert(callable, method);
+            let method = if let Some(method) = self.vm.detached_method_objects.get(&callable).copied() {
+                method
+            } else {
+                let method = self
+                    .materialize_constant(detached.method_constant)?
+                    .as_obj()
+                    .ok_or_else(|| internal("artifact detached method is not an object"))?;
+                self.vm.detached_method_objects.insert(callable, method);
+                method
+            };
+            self.vm.bind_detached_callable_metadata(&detached.callable, method)?;
         }
 
         let eager = self.image.bootstrap.eager_modules.clone();

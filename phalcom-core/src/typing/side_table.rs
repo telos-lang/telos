@@ -27,6 +27,19 @@ impl MethodSemanticIndex {
         self.by_method.insert(method, callable);
     }
 
+    /// Associates `method` with exact callable metadata without replacing an
+    /// existing identity. Repeating the same association is idempotent.
+    pub fn insert_if_consistent(&mut self, method: ObjRef, callable: RuntimeCallableRef) -> Result<(), RuntimeCallableRef> {
+        match self.by_method.get(&method).copied() {
+            Some(existing) if existing != callable => Err(existing),
+            Some(_) => Ok(()),
+            None => {
+                self.by_method.insert(method, callable);
+                Ok(())
+            }
+        }
+    }
+
     pub fn get(&self, method: ObjRef) -> Option<RuntimeCallableRef> {
         self.by_method.get(&method).copied()
     }
@@ -37,6 +50,31 @@ impl MethodSemanticIndex {
 
     pub fn clear(&mut self) {
         self.by_method.clear();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use slotmap::Key;
+
+    #[test]
+    fn exact_method_metadata_registration_is_idempotent_and_conflict_safe() {
+        let method = ObjRef::null();
+        let first = RuntimeCallableRef {
+            pool: MetadataPoolId(1),
+            record: CallableRecordId(7),
+        };
+        let conflicting = RuntimeCallableRef {
+            pool: MetadataPoolId(1),
+            record: CallableRecordId(8),
+        };
+        let mut index = MethodSemanticIndex::new();
+
+        assert_eq!(index.insert_if_consistent(method, first), Ok(()));
+        assert_eq!(index.insert_if_consistent(method, first), Ok(()));
+        assert_eq!(index.insert_if_consistent(method, conflicting), Err(first));
+        assert_eq!(index.get(method), Some(first));
     }
 }
 

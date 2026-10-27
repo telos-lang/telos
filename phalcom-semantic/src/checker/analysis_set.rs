@@ -148,6 +148,15 @@ pub enum AnalysisSetIter<'a, T> {
     Frozen(std::slice::Iter<'a, T>),
 }
 
+impl<'a, T> Clone for AnalysisSetIter<'a, T> {
+    fn clone(&self) -> Self {
+        match self {
+            Self::Source(iter) => Self::Source(iter.clone()),
+            Self::Frozen(iter) => Self::Frozen(iter.clone()),
+        }
+    }
+}
+
 impl<'a, T> Iterator for AnalysisSetIter<'a, T> {
     type Item = &'a T;
 

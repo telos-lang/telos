@@ -1295,8 +1295,23 @@ pub(crate) fn generic_conformance_evidence_fingerprint(
     store: &TypeStore,
 ) -> ProductFingerprint {
     let identity = PortableIdentity::new(store);
+    generic_conformance_evidence_fingerprint_with_identity(evidence, &identity)
+}
+
+pub(crate) fn generic_conformance_evidence_fingerprint_uncached(
+    evidence: &crate::generic_evidence::GenericConformanceEvidence,
+    store: &TypeStore,
+) -> ProductFingerprint {
+    let identity = PortableIdentity::new_uncached(store);
+    generic_conformance_evidence_fingerprint_with_identity(evidence, &identity)
+}
+
+fn generic_conformance_evidence_fingerprint_with_identity(
+    evidence: &crate::generic_evidence::GenericConformanceEvidence,
+    identity: &PortableIdentity<'_>,
+) -> ProductFingerprint {
     let mut hasher = phalcom_type_meta::stable_hash::StableHasher::new();
-    hash_generic_conformance_evidence(evidence, &identity, &mut hasher);
+    hash_generic_conformance_evidence(evidence, identity, &mut hasher);
     ProductFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(hasher.finish128()))
 }
 
@@ -2267,20 +2282,31 @@ pub fn source_resolution_input_fingerprint(interfaces: &BTreeMap<ModuleId, Arc<U
 /// Computes product fingerprint for a callable body analysis result.
 pub fn callable_body_product_fingerprint(analysis: &CallableAnalysis, store: &TypeStore) -> ProductFingerprint {
     let identity = PortableIdentity::new(store);
+    callable_body_product_fingerprint_with_identity(analysis, &identity)
+}
+
+/// Recomputes an imported callable fingerprint without allocating a type-digest
+/// memo table outside the artifact import allocation budget.
+pub(crate) fn callable_body_product_fingerprint_uncached(analysis: &CallableAnalysis, store: &TypeStore) -> ProductFingerprint {
+    let identity = PortableIdentity::new_uncached(store);
+    callable_body_product_fingerprint_with_identity(analysis, &identity)
+}
+
+fn callable_body_product_fingerprint_with_identity(analysis: &CallableAnalysis, identity: &PortableIdentity<'_>) -> ProductFingerprint {
     let mut hasher = StableHasher::new();
     analysis.callable.hash(&mut hasher);
     analysis.body_source_owner.hash(&mut hasher);
 
     analysis.expressions.len().hash(&mut hasher);
     for (expression_id, expression) in &analysis.expressions {
-        hash_expression_analysis(expression_id, expression, &analysis.internal_incidents, &identity, &mut hasher);
+        hash_expression_analysis(expression_id, expression, &analysis.internal_incidents, identity, &mut hasher);
     }
 
-    hash_associated_resolutions(&analysis.associated_resolutions, &identity, &mut hasher);
+    hash_associated_resolutions(&analysis.associated_resolutions, identity, &mut hasher);
 
     analysis.bindings.len().hash(&mut hasher);
     for (binding_id, binding) in &analysis.bindings {
-        hash_binding_state(binding_id, binding, &identity, &mut hasher);
+        hash_binding_state(binding_id, binding, identity, &mut hasher);
     }
 
     analysis.binding_origins.len().hash(&mut hasher);
@@ -2296,22 +2322,22 @@ pub fn callable_body_product_fingerprint(analysis: &CallableAnalysis, store: &Ty
         }
     }
 
-    hash_match_resolutions(&analysis.match_resolutions, &identity, &mut hasher);
-    hash_pattern_site_resolutions(&analysis.pattern_site_resolutions, &identity, &mut hasher);
-    hash_callable_proof_graph(&analysis.local_proof_graph, &identity, &mut hasher);
-    hash_iteration_lanes(&analysis.for_iteration_lanes, &identity, &mut hasher);
-    hash_positional_expansions(&analysis.positional_expansions, &identity, &mut hasher);
-    hash_known_invalid_positional_expansions(&analysis.known_invalid_positional_expansions, &identity, &mut hasher);
-    hash_sequence_literals(&analysis.sequence_literals, &identity, &mut hasher);
-    hash_callable_reference_resolutions(&analysis.callable_reference_resolutions, &identity, &mut hasher);
-    hash_family_application_resolutions(&analysis.family_applications, &identity, &mut hasher);
+    hash_match_resolutions(&analysis.match_resolutions, identity, &mut hasher);
+    hash_pattern_site_resolutions(&analysis.pattern_site_resolutions, identity, &mut hasher);
+    hash_callable_proof_graph(&analysis.local_proof_graph, identity, &mut hasher);
+    hash_iteration_lanes(&analysis.for_iteration_lanes, identity, &mut hasher);
+    hash_positional_expansions(&analysis.positional_expansions, identity, &mut hasher);
+    hash_known_invalid_positional_expansions(&analysis.known_invalid_positional_expansions, identity, &mut hasher);
+    hash_sequence_literals(&analysis.sequence_literals, identity, &mut hasher);
+    hash_callable_reference_resolutions(&analysis.callable_reference_resolutions, identity, &mut hasher);
+    hash_family_application_resolutions(&analysis.family_applications, identity, &mut hasher);
     hash_flow_graph_semantics(&analysis.flow_graph, &mut hasher);
-    hash_flow_summary(&analysis.entry_flow, &identity, &mut hasher);
-    hash_exit_facts(&analysis.exits, &identity, &mut hasher);
+    hash_flow_summary(&analysis.entry_flow, identity, &mut hasher);
+    hash_exit_facts(&analysis.exits, identity, &mut hasher);
 
     analysis.internal_incidents.len().hash(&mut hasher);
     for incident in analysis.internal_incidents.iter() {
-        hash_internal_incident_shape(incident, &identity, &mut hasher);
+        hash_internal_incident_shape(incident, identity, &mut hasher);
     }
 
     // `dependencies` and `semantic_dependencies` are evidence, not product:
@@ -2321,7 +2347,7 @@ pub fn callable_body_product_fingerprint(analysis: &CallableAnalysis, store: &Ty
     // adding hierarchy evidence) publish a new product and recompute every
     // consumer even though its observable analysis is identical.
     analysis.constructor_super_initializer.hash(&mut hasher);
-    hash_callable_analysis_status(analysis.status, &analysis.internal_incidents, &identity, &mut hasher);
+    hash_callable_analysis_status(analysis.status, &analysis.internal_incidents, identity, &mut hasher);
     hash_return_contract_validation(analysis.return_validation, &mut hasher);
     // `dependency_fingerprint` is assigned from this fingerprint after
     // computation. Hashing it would make the product definition recursive.

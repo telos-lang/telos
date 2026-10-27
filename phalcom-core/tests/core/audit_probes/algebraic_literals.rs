@@ -24,6 +24,14 @@ fn run(source: &str) -> (VM, ObjRef) {
     (vm, module)
 }
 
+fn run_from_source_bootstrap(source: &str) -> (VM, ObjRef) {
+    let (_temp, program) = compile(source);
+    let mut vm = VM::new_from_source();
+    vm.run_compiled(&program).expect("algebraic literal package executes on source-built Universe");
+    let module = vm.module_registry.get(&program.entry).expect("entry module").object;
+    (vm, module)
+}
+
 fn global(vm: &VM, module: ObjRef, name: &str) -> Value {
     vm.heap
         .module(module)
@@ -318,7 +326,36 @@ class ImaginaryFactory {
 #[test]
 fn generic_assumed_receiver_realizes_exact_complex_types() {
     on_algebraic_stack("algebraic-realization-generic", || {
-        let (vm, module) = run(r#"
+        let (vm, module) = run(GENERIC_ASSUMED_RECEIVER_SOURCE);
+        let int_imag = global(&vm, module, "intImag");
+        let float_imag = global(&vm, module, "floatImag");
+        assert_eq!(exact_data_type(&vm, int_imag), "Complex<Int>");
+        assert_eq!(exact_data_type(&vm, float_imag), "Complex<Float>");
+        assert_eq!(
+            global(&vm, module, "intExact"),
+            Value::bool(true),
+            "integer realization must match Complex<Int>(0, 1)"
+        );
+        assert_eq!(
+            global(&vm, module, "floatExact"),
+            Value::bool(true),
+            "floating realization must match Complex<Float>(0.0, 1.0)"
+        );
+    });
+}
+
+#[test]
+fn generic_assumed_receiver_realizes_exact_complex_types_from_source_bootstrap() {
+    on_algebraic_stack("algebraic-realization-generic-source", || {
+        let (vm, module) = run_from_source_bootstrap(GENERIC_ASSUMED_RECEIVER_SOURCE);
+        assert_eq!(exact_data_type(&vm, global(&vm, module, "intImag")), "Complex<Int>");
+        assert_eq!(exact_data_type(&vm, global(&vm, module, "floatImag")), "Complex<Float>");
+        assert_eq!(global(&vm, module, "intExact"), Value::bool(true));
+        assert_eq!(global(&vm, module, "floatExact"), Value::bool(true));
+    });
+}
+
+const GENERIC_ASSUMED_RECEIVER_SOURCE: &str = r#"
 from universe.numbers import Complex, i, Zero, One
 class ImaginaryFactory {
   @class
@@ -328,13 +365,7 @@ let intImag = ImaginaryFactory.makeImaginary(1)
 let floatImag = ImaginaryFactory.makeImaginary(1.0)
 let intExact = intImag === Complex(0, 1)
 let floatExact = floatImag === Complex(0.0, 1.0)
-"#);
-        assert_eq!(global(&vm, module, "intExact"), Value::bool(true));
-        assert_eq!(global(&vm, module, "floatExact"), Value::bool(true));
-        assert_eq!(exact_data_type(&vm, global(&vm, module, "intImag")), "Complex<Int>");
-        assert_eq!(exact_data_type(&vm, global(&vm, module, "floatImag")), "Complex<Float>");
-    });
-}
+"#;
 
 #[test]
 fn open_world_real_embedding_keeps_exact_user_target_type() {
