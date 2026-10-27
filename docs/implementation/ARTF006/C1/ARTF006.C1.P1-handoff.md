@@ -15,14 +15,18 @@ consolidate it onto `main`. That branch began from `main@38291f4d3` and included
 Telos inspect commit `5678f3b8e` and plan commit `90dca5b4e`; it was
 fast-forwarded through lifecycle closeout commit `b7c8571c4`. The local and
 remote feature refs were deleted after confirming their commits were contained
-in `main`. Workspace-wide formatting and strict Clippy cleanup are in the
-current working tree. No push of `main` was performed. Unrelated staged Mosaic
-example files remain preserved.
+in `main`. Consolidation commit `78b62d13d` is pushed to `origin/main`, and the
+feature refs are gone. The user-directed all-changes commit included the staged
+Mosaic manifest and three empty source/test placeholders. Follow-up
+stabilization was also committed and pushed to `origin/main`.
 
 The plan is `COMPLETE` / `IMPLEMENTED` / `FOCUSED_TESTED`. Focused behavior,
-real-Universe, workspace format, and strict workspace Clippy gates passed.
-Workspace tests/build and release certification remain unrun; see the
-verification ledger in [CHECKPOINT.md](CHECKPOINT.md).
+real-Universe, workspace format/build, and strict workspace Clippy gates
+passed. Archon diagnostics and vertical tests passed after correcting a stale
+UUID diagnostic expectation and serializing docsite integration builds. The
+workspace suite remains blocked by an unrelated AST parser failure; release
+certification is unrun. See the verification ledger in
+[CHECKPOINT.md](CHECKPOINT.md).
 
 ## Stable interface and invariants
 
@@ -46,26 +50,27 @@ verification ledger in [CHECKPOINT.md](CHECKPOINT.md).
 
 ## Must-read files
 
-- `docs/implementation/ARTF006/C1/CHECKPOINT.md` — authoritative lifecycle
+- `docs/implementation/ARTF006/C1/CHECKPOINT.md`: authoritative lifecycle
   state, verification evidence, performance baseline, and the user-directed
   metaclass test-scope amendment.
-- `docs/implementation/ARTF006/ARTF006.C1.P1-luna-patch-grade-implementation-plan.md`
-  — plan contract and acceptance matrix.
-- `phalcom-compiler-artifact/src/presentation.rs` — portable wire and
-  validation.
-- `phalcom-semantic/src/api_surface.rs` and `phalcom-semantic/src/api_surface/`
-  — semantic projection.
-- `telos-doc-site/src/bundle.rs` and `apps/telos-docs/src/schema/api-docs.ts`
-  — derived bundle and frontend schema.
-- `apps/telos-docs/scripts/verify-universe-bundle.ts` — real-Universe
-  assertions.
+- Plan contract and acceptance matrix:
+  `docs/implementation/ARTF006/ARTF006.C1.P1-luna-patch-grade-implementation-plan.md`.
+- Portable wire and validation: `phalcom-compiler-artifact/src/presentation.rs`.
+- Semantic projection: `phalcom-semantic/src/api_surface.rs` and
+  `phalcom-semantic/src/api_surface/`.
+- Derived bundle and frontend schema: `telos-doc-site/src/bundle.rs` and
+  `apps/telos-docs/src/schema/api-docs.ts`.
+- Real-Universe assertions:
+  `apps/telos-docs/scripts/verify-universe-bundle.ts`.
 
 ## Verification limits
 
-Workspace format and strict all-target Clippy pass. Workspace tests/build and
-release certification remain unrun.
+Workspace format, all-target build, and strict all-target Clippy pass. The
+workspace test run stops at an unrelated AST parser failure; release
+certification remains unrun.
 
 ## Next action
 
-The local fast-forward and feature-ref cleanup are complete, and no successor
-plan is defined. No push of `main` was performed.
+The local fast-forward, remote push, and feature-ref cleanup are complete. The
+AST parser test failure is the next candidate for stabilization; no successor
+plan is defined.

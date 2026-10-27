@@ -10,7 +10,7 @@ use phalcom_core::modules::canonical_artifact::{build_full_universe_telosc, writ
 use phalcom_core::modules::canonical_universe::canonical_universe_program;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 
 /// The Universe all tests share. `PHALCOM_TEST_FULL_TELOSC_PATH` names a
 /// reusable location: it is used if present and written if absent.
@@ -38,6 +38,13 @@ fn universe_path() -> &'static Path {
 
 fn archon(args: &[&str]) -> u8 {
     archon::cli::execute(std::iter::once("archon").chain(args.iter().copied()).map(OsString::from))
+}
+
+fn archon_docsite_build(args: &[&str]) -> u8 {
+    static DOCSITE_BUILD_LOCK: Mutex<()> = Mutex::new(());
+    let _guard = DOCSITE_BUILD_LOCK.lock().expect("docsite build lock");
+    // Docsite tests share the Vite app and its dist/client output.
+    archon(args)
 }
 
 fn path(path: &Path) -> &str {
@@ -156,7 +163,10 @@ fn doc_build_generates_the_modern_site_in_package_local_state() {
     let scratch = tempfile::tempdir().expect("scratch");
     let manifest = standalone_app(scratch.path());
     let toolchain = toolchain_with_docsite(scratch.path());
-    assert_eq!(archon(&["doc", "--manifest-path", path(&manifest), "--toolchain", path(&toolchain)]), 0);
+    assert_eq!(
+        archon_docsite_build(&["doc", "--manifest-path", path(&manifest), "--toolchain", path(&toolchain)]),
+        0
+    );
     let site = scratch.path().join("solo/.telos/doc/site");
     assert!(site.join("index.html").is_file());
     assert!(site.join("api-docs.json").is_file());
@@ -169,7 +179,7 @@ fn doc_no_universe_omits_the_toolchain_universe() {
     let manifest = standalone_app(scratch.path());
     let toolchain = toolchain_with_docsite(scratch.path());
     assert_eq!(
-        archon(&["doc", "--no-universe", "--manifest-path", path(&manifest), "--toolchain", path(&toolchain)]),
+        archon_docsite_build(&["doc", "--no-universe", "--manifest-path", path(&manifest), "--toolchain", path(&toolchain)]),
         0
     );
     let bundles = scratch.path().join("solo/.telos/doc/bundles");
@@ -186,7 +196,7 @@ fn doc_dependencies_emits_a_bundle_for_every_resolved_package() {
     let manifest = app_with_path_dependency(scratch.path());
     let toolchain = toolchain_with_docsite(scratch.path());
     assert_eq!(
-        archon(&["doc", "--dependencies", "--manifest-path", path(&manifest), "--toolchain", path(&toolchain)]),
+        archon_docsite_build(&["doc", "--dependencies", "--manifest-path", path(&manifest), "--toolchain", path(&toolchain)]),
         0
     );
     let bundles = scratch.path().join("app/.telos/doc/bundles");

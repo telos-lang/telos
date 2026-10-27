@@ -10,15 +10,16 @@ verification: FOCUSED_TESTED
 ## Objective and outcome
 
 The plan reclosed the compiler-to-docsite semantic presentation path. The
-compiler publishes typed declaration, member, signature, reference, and
-relationship facts. The site bundle derives navigation, reference, search,
-and graph views. The frontend consumes those products and keeps large graph
-layout behind a worker.
+compiler publishes typed facts about declarations, members, signatures,
+references, and relationships. The site bundle derives navigation, reference,
+search, and graph views. The frontend consumes those products and keeps large
+graph layout behind a worker.
 
 The plan is `IMPLEMENTED`. Focused behavior, frontend, and real-Universe gates
-passed. Workspace formatting and strict all-target Clippy also pass. Workspace
-tests/build and release certification remain unrun, so verification is
-`FOCUSED_TESTED`.
+passed. Workspace formatting, all-target build, and strict all-target Clippy
+also pass. The workspace test command is blocked by an unrelated AST parser
+failure, so verification remains `FOCUSED_TESTED`; release certification was
+not run.
 
 ## Architecture and files
 
@@ -101,8 +102,8 @@ had a 46.9 ms median across reload samples; the first cold startup measured
 
 ## Workspace quality follow-up
 
-`cargo fmt --all -- --check` passes across the workspace. Strict Clippy passes
-for every workspace target with warnings denied:
+The workspace format check and strict Clippy gate pass:
+`cargo fmt --all -- --check` and
 `RUSTFLAGS='' RUSTC_WRAPPER='' cargo clippy --workspace --all-targets -- -D warnings`.
 
 The Clippy cleanup replaces index-based table iteration with column/width
@@ -111,14 +112,27 @@ source spans as a range, scopes decoder borrows before allocation-budget
 commit, uses a named documentation projection result, moves semantic tests
 after production items, uses descending sort keys, removes an unused lifetime,
 and removes a needless borrow. Focused regressions for the affected packages
-passed. Workspace tests/build and release certification were not run.
+passed.
+
+The later all-target workspace build passed:
+`RUSTFLAGS='' RUSTC_WRAPPER='' cargo build --workspace --all-targets`. The
+full workspace test run passed all 14 Archon
+vertical tests after a test-only mutex serialized builds that share the Vite
+app's `dist/client` output. Archon's three diagnostics tests also passed after
+replacing a stale UUID compiler-error expectation with the current successful
+build behavior. The workspace test command then stopped at
+`phalcom-ast`'s `parser::interpolated_string_synthetic_getters_use_outer_range`
+(325 passed, 1 failed, 1 ignored). That test and its implementation were
+untouched by this work. Release certification remains unrun.
 
 ## Follow-up
 
 The requested branch consolidation is complete. The local and remote
 `feat/telos-inspect` refs were deleted after confirming they had no commits
-missing from `main`. No push of `main` was performed. No successor plan is
-defined.
+missing from `main`. Consolidation commit `78b62d13d` and the follow-up
+stabilization commit are pushed to `origin/main`. The user-directed
+all-changes commit included the staged Mosaic manifest and three empty
+source/test placeholders. No successor plan is defined.
 
 ## Final review
 
@@ -126,5 +140,6 @@ The author performed a read-only self-review of the source, schema, bundle,
 frontend, and test changes because the user prohibited delegation. No
 Critical or Important implementation findings remained after the collection
 reference-state gap was fixed and covered by the new failing-then-passing
-regression. Workspace format and strict Clippy gates pass; workspace tests and
-release certification remain outside this closeout.
+regression. Workspace format, build, and strict Clippy gates pass. The
+workspace test gate remains blocked by the unrelated AST parser failure above;
+release certification remains outside this closeout.

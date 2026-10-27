@@ -9,9 +9,10 @@ verification: FOCUSED_TESTED
 
 The checkpoint objective is implemented. Focused wire, semantic projection,
 runtime parity, bundle, frontend, and fresh-Universe gates passed. Workspace
-formatting and strict all-target Clippy pass. Workspace tests/build and release
-certification remain unrun. See [CHECKPOINT.md](CHECKPOINT.md) for the
-verification ledger, amendment, baselines, and remaining gates.
+formatting, all-target build, and strict all-target Clippy pass. The workspace
+test run is blocked by one unrelated AST parser failure; release certification
+remains unrun. See [CHECKPOINT.md](CHECKPOINT.md) for the verification ledger,
+amendment, baselines, and remaining gates.
 
 | Plan | State |
 |---|---|

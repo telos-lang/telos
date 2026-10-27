@@ -37,16 +37,16 @@ record of predecessor work; this checkpoint owns the reclosure.
 
 | Plan | Status | Completion | Verification | Outcome |
 |---|---|---|---|---|
-| [ARTF006.C1.P1](../ARTF006.C1.P1-luna-patch-grade-implementation-plan.md) | COMPLETE | IMPLEMENTED | FOCUSED_TESTED | P1.1–P1.12 implemented; focused behavior gates and real-Universe acceptance pass. Workspace formatting and strict all-target Clippy pass. Workspace tests/build and release certification remain unrun. |
+| [ARTF006.C1.P1](../ARTF006.C1.P1-luna-patch-grade-implementation-plan.md) | COMPLETE | IMPLEMENTED | FOCUSED_TESTED | P1.1–P1.12 implemented; focused behavior gates and real-Universe acceptance pass. Workspace formatting, build, and strict all-target Clippy pass. The workspace test run reaches an unrelated AST parser failure; release certification remains unrun. |
 
 ## Delivery state
 
 The user-directed `feat/telos-inspect` branch was fast-forwarded onto local
 `main`, then deleted locally and from `origin` after confirming its commits
-were contained in `main`. The scoped formatting commit `147b77a44` is committed;
-workspace-wide format and Clippy fixes are in the current uncommitted working
-tree. No push of `main` was performed. Unrelated staged Mosaic example files
-were preserved.
+were contained in `main`. Consolidation commit `78b62d13d` is pushed to
+`origin/main`; the user-directed all-changes commit included the staged Mosaic
+manifest and three empty source/test placeholders. Follow-up stabilization was
+also committed and pushed separately to `origin/main`.
 
 ## Established invariants
 
@@ -103,6 +103,10 @@ were preserved.
 | Consolidated Telos inspect regression | Formatting-only change to inspect implementation | PASS | `RUSTFLAGS='' cargo test -p telos-cli --test inspect_cli` — 12 passed. |
 | Stage 5b: Clippy | Entire workspace, all targets, warnings denied | PASS | `RUSTFLAGS='' RUSTC_WRAPPER='' cargo clippy --workspace --all-targets -- -D warnings` exits 0 after the workspace lint fixes. |
 | Stage 5c: Rust documentation | `telos-doc-site` rustdoc with warnings denied | PASS | `RUSTDOCFLAGS="-D warnings" cargo doc -p telos-doc-site --no-deps` exits 0. |
+| Workspace build | Entire workspace, all targets | PASS | `RUSTFLAGS='' RUSTC_WRAPPER='' cargo build --workspace --all-targets` exits 0. |
+| Workspace tests | Entire workspace, all targets | BASELINE_BLOCKED | Archon diagnostics passed (3) and the serialized vertical suite passed (14). The run then stopped in `phalcom-ast` at `parser::interpolated_string_synthetic_getters_use_outer_range` (325 passed, 1 failed, 1 ignored); its test and implementation files were untouched by this consolidation. |
+| Archon docsite test isolation | Shared `apps/telos-docs/dist/client` output | PASS | Concurrent docsite integration builds shared one Vite output directory. The tests now share a private mutex around builds; all 14 vertical tests passed. |
+| UUID diagnostics regression | Archon package build behavior | PASS | `RUSTFLAGS='' cargo test -p archon --test diagnostics uuid_build_accepts_private_component_accessors -- --exact` — 1 passed; the prior test expected a compiler error for already-correct private accessors. |
 | Stage 6a: frontend tests | Schema, graph, routes, semantic rendering, and DOM behavior | PASS | `corepack pnpm@10.30.1 test` — 68 passed, including collection reference availability, keyboard access, hover/focus cards, storage facts, and variant-field anchors. |
 | Stage 6b: frontend typecheck | Application and verification-script types | PASS | `corepack pnpm@10.30.1 typecheck` — `tsc --noEmit` passed. |
 | Stage 6c: frontend production build | Static production build and Universe prerender | PASS | `TELOS_DOCS_BUNDLE=/tmp/artf006-universe-bundle/api-docs.json corepack pnpm@10.30.1 build` completed and prerendered the Universe pages. |
@@ -133,9 +137,10 @@ were preserved.
   certification.
 
 ## Deferred verification
-- Workspace tests, workspace build, and release certification were not run.
-  Strict all-target workspace Clippy did pass. No release-complete claim is
-  made.
+- The workspace test command did not complete successfully because of the
+  unrelated AST parser failure recorded above. A predecessor comparison was
+  not run. Workspace build, formatting, and strict all-target Clippy passed.
+- Release certification was not run. No release-complete claim is made.
 
 ## User-directed plan amendment
 
@@ -149,6 +154,7 @@ P1.6 and P1.11 sections record this scope.
 ## Active plan and next action
 
 `ARTF006.C1.P1` is complete as `IMPLEMENTED` / `FOCUSED_TESTED`. All named
-focused behavior gates, real-Universe checks, workspace formatting, and strict
-workspace Clippy pass. Workspace tests/build and release certification remain
-unrun. The local consolidation is complete; no successor plan is defined.
+focused behavior gates, real-Universe checks, workspace formatting/build, and
+strict workspace Clippy pass. Workspace tests are baseline-blocked by the AST
+parser failure above; release certification remains unrun. The local and
+remote consolidation is complete; no successor plan is defined.

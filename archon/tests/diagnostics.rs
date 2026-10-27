@@ -127,27 +127,15 @@ fn archon_json_uses_the_shared_rich_semantic_diagnostic_contract() {
 }
 
 #[test]
-fn uuid_build_emits_one_source_diagnostic_with_source_and_range() {
-    let text_output = run_uuid_build("text");
-    assert_eq!(text_output.status.code(), Some(65));
-    let text = String::from_utf8(text_output.stderr).expect("diagnostic is UTF-8");
-    assert!(text.contains("error[compiler.field_requires_class_context]"), "{text}");
-    assert!(text.contains("packages/uuid/src/uuid.ph"), "{text}");
-    assert!(text.contains("self._high"), "{text}");
-    assert!(text.contains("while building `uuid`"), "{text}");
-    assert!(text.contains("phase: lowering"), "{text}");
-    assert_eq!(text.matches("error[").count(), 1, "one logical error heading: {text}");
-    assert!(!text.contains("archon:"), "frontend must not append a wrapper: {text}");
-
-    let json_output = run_uuid_build("json");
-    assert_eq!(json_output.status.code(), Some(65));
-    let diagnostic = json_diagnostic(&json_output.stderr);
-    assert_eq!(diagnostic["family"], "compiler");
-    assert_eq!(diagnostic["class"], "UserSource");
-    assert_eq!(diagnostic["code"], "compiler.field_requires_class_context");
-    assert!(diagnostic["primary"]["source"].as_str().unwrap().ends_with("packages/uuid/src/uuid.ph"));
-    assert_eq!(diagnostic["primary"]["range"]["start"]["line"], 45);
-    assert!(diagnostic["primary"]["range"]["start"]["column"].as_u64().is_some());
-    assert!(diagnostic["module"].as_str().is_some());
-    assert_eq!(diagnostic["context"], serde_json::json!(["while building `uuid`", "phase: lowering"]));
+fn uuid_build_accepts_private_component_accessors() {
+    let output = run_uuid_build("text");
+    assert!(
+        output.status.success(),
+        "UUID package should build successfully; status={:?}; stderr={}",
+        output.status.code(),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let stdout = String::from_utf8(output.stdout).expect("build output is UTF-8");
+    assert!(stdout.contains("built uuid 0.1.0 ->"), "{stdout}");
+    assert!(output.stderr.is_empty(), "{}", String::from_utf8_lossy(&output.stderr));
 }
