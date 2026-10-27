@@ -179,28 +179,12 @@ pub fn render_compatibility_human(report: &CompatibilityReport, config: &RenderC
 
     let mut res_list = FieldList::new().title("Result").indent(2);
     if report.fully_compatible {
-        res_list.styled_field(
-            format!("{} fully compatible with this toolchain", glyphs.valid_marker),
-            "",
-            Role::Valid,
-        );
+        res_list.styled_field(format!("{} fully compatible with this toolchain", glyphs.valid_marker), "", Role::Valid);
     } else if report.compiler_compatible {
-        res_list.styled_field(
-            format!("{} compiler authority inspectable", glyphs.partial_marker),
-            "",
-            Role::Changed,
-        );
-        res_list.styled_field(
-            format!("{} executable image incompatible", glyphs.incompatible_marker),
-            "",
-            Role::Invalid,
-        );
+        res_list.styled_field(format!("{} compiler authority inspectable", glyphs.partial_marker), "", Role::Changed);
+        res_list.styled_field(format!("{} executable image incompatible", glyphs.incompatible_marker), "", Role::Invalid);
     } else {
-        res_list.styled_field(
-            format!("{} incompatible with this toolchain", glyphs.incompatible_marker),
-            "",
-            Role::Invalid,
-        );
+        res_list.styled_field(format!("{} incompatible with this toolchain", glyphs.incompatible_marker), "", Role::Invalid);
     }
     out.push_str(&res_list.render(config));
 
@@ -300,30 +284,17 @@ pub fn render_dependencies_human(report: &DependenciesReport, config: &RenderCon
 
     let mut ref_list = FieldList::new().title("External references").indent(2);
     ref_list.field("modules", report.external_references_modules.to_string());
-    ref_list.field(
-        "declarations",
-        report.external_references_declarations.to_string(),
-    );
-    ref_list.field(
-        "callable references",
-        report.external_references_callables.to_string(),
-    );
+    ref_list.field("declarations", report.external_references_declarations.to_string());
+    ref_list.field("callable references", report.external_references_callables.to_string());
     out.push_str(&ref_list.render(config));
     out.push('\n');
 
     let mut comp_list = FieldList::new().title("Composition").indent(2);
-    comp_list.styled_field(
-        format!("{} unchecked", glyphs.unchecked_marker),
-        "",
-        Role::Changed,
-    );
+    comp_list.styled_field(format!("{} unchecked", glyphs.unchecked_marker), "", Role::Changed);
     out.push_str(&comp_list.render(config));
     out.push('\n');
 
-    let _ = writeln!(
-        out,
-        "note: inspection does not search registries, source trees, or neighboring files"
-    );
+    let _ = writeln!(out, "note: inspection does not search registries, source trees, or neighboring files");
 
     out
 }
@@ -354,11 +325,7 @@ pub struct AuthorityStatusReport {
     pub satisfied: bool,
 }
 
-pub fn inspect_composition(
-    loader: &ArtifactLoader<'_>,
-    universe_path: Option<&Path>,
-    artifact_paths: &[PathBuf],
-) -> CompositionReport {
+pub fn inspect_composition(loader: &ArtifactLoader<'_>, universe_path: Option<&Path>, artifact_paths: &[PathBuf]) -> CompositionReport {
     let header = loader.view.header();
     let (_, _, root_package) = package_strings(&header.package_identity);
 
@@ -484,31 +451,19 @@ pub fn render_composition_human(report: &CompositionReport, config: &RenderConfi
     let mut check_list = FieldList::new().indent(2);
     check_list.field(
         "External projects",
-        format!(
-            "{} / {} satisfied",
-            report.external_projects_satisfied, report.external_projects_total
-        ),
+        format!("{} / {} satisfied", report.external_projects_satisfied, report.external_projects_total),
     );
     check_list.field(
         "External modules",
-        format!(
-            "{} / {} satisfied",
-            report.external_modules_satisfied, report.external_modules_total
-        ),
+        format!("{} / {} satisfied", report.external_modules_satisfied, report.external_modules_total),
     );
     check_list.field(
         "External declarations",
-        format!(
-            "{} / {} satisfied",
-            report.external_declarations_satisfied, report.external_declarations_total
-        ),
+        format!("{} / {} satisfied", report.external_declarations_satisfied, report.external_declarations_total),
     );
     check_list.field(
         "Executable references",
-        format!(
-            "{} / {} satisfied",
-            report.executable_references_satisfied, report.executable_references_total
-        ),
+        format!("{} / {} satisfied", report.executable_references_satisfied, report.executable_references_total),
     );
     out.push_str(&check_list.render(config));
     out.push('\n');
@@ -524,11 +479,7 @@ pub fn render_composition_human(report: &CompositionReport, config: &RenderConfi
 
     let mut res_list = FieldList::new().title("Result").indent(2);
     if report.composition_complete {
-        res_list.styled_field(
-            format!("{} composition complete", glyphs.valid_marker),
-            "",
-            Role::Valid,
-        );
+        res_list.styled_field(format!("{} composition complete", glyphs.valid_marker), "", Role::Valid);
     } else {
         res_list.styled_field(
             format!(

@@ -179,13 +179,7 @@ pub struct ReferencesReport {
     pub documentation_links_count: usize,
 }
 
-pub fn inspect_references(
-    loader: &ArtifactLoader<'_>,
-    identity: &str,
-    _incoming: bool,
-    _outgoing: bool,
-    _kind: Option<&str>,
-) -> ReferencesReport {
+pub fn inspect_references(loader: &ArtifactLoader<'_>, identity: &str, _incoming: bool, _outgoing: bool, _kind: Option<&str>) -> ReferencesReport {
     let mut semantic_references = Vec::new();
     let mut query_dependents_count = 0;
     let mut executable_references_count = 0;
@@ -252,18 +246,12 @@ pub fn render_references_human(report: &ReferencesReport, config: &RenderConfig)
     out.push('\n');
 
     let mut q_list = FieldList::new().title("Queries").indent(2);
-    q_list.bullet(format!(
-        "{} retained roots depend on this identity",
-        report.query_dependents_count
-    ));
+    q_list.bullet(format!("{} retained roots depend on this identity", report.query_dependents_count));
     out.push_str(&q_list.render(config));
     out.push('\n');
 
     let mut exec_list = FieldList::new().title("Executable").indent(2);
-    exec_list.bullet(format!(
-        "{} prototypes reference related witness authority",
-        report.executable_references_count
-    ));
+    exec_list.bullet(format!("{} prototypes reference related witness authority", report.executable_references_count));
     out.push_str(&exec_list.render(config));
     out.push('\n');
 

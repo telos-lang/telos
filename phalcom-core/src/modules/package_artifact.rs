@@ -315,12 +315,18 @@ pub fn project_documentation_section(
         documented_symbols: u32::try_from(records.len()).map_err(|_| incomplete("documentation record count exceeds u32"))?,
         total_symbols: u32::try_from(total_symbols.max(records.len())).map_err(|_| incomplete("documentable symbol count exceeds u32"))?,
     };
-    let type_projection = phalcom_semantic::api_surface::build_api_declaration_type_graph(
-        &image.snapshot, &owned_modules, &api_surface.symbols, identity_context, limits,
-    ).map_err(|error| incomplete(error.to_string()))?;
+    let type_projection =
+        phalcom_semantic::api_surface::build_api_declaration_type_graph(&image.snapshot, &owned_modules, &api_surface.symbols, identity_context, limits)
+            .map_err(|error| incomplete(error.to_string()))?;
     let mut section = PresentationSectionV1::with_api_surface(
-        retention, coverage, api_surface.symbols, api_surface.signatures, api_surface.relationships, records,
-    ).with_references(api_surface.references);
+        retention,
+        coverage,
+        api_surface.symbols,
+        api_surface.signatures,
+        api_surface.relationships,
+        records,
+    )
+    .with_references(api_surface.references);
     section.type_graph = type_projection.graph;
     section.type_roots = type_projection.roots;
     section.type_facts = type_projection.facts;

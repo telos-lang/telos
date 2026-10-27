@@ -24,11 +24,10 @@ pub enum ApiSurfaceError {
 
 use phalcom_common::modifier::{ImplementationKind, Visibility};
 use phalcom_compiler_artifact::presentation::{
-    DocumentationRetentionV1, PortableApiBinderOwnerV1, PortableApiDeclarationShapeV1, PortableApiEntityRefV1, PortableApiFoundationV1, PortableApiGroupRoleV1, PortableApiMember,
-    PortableApiMemberFlagsV1, PortableApiMemberKindV1, PortableApiMutabilityV1,
-    PortableApiReferenceV1, PortableApiRelationship, PortableApiRelationshipKind, PortableApiSignature, PortableApiSignatureElementV1,
-    PortableApiSuperclassOriginV1, PortableApiSymbol, PortableApiSymbolKind, PortableApiTokenRoleV1, PortableApiTypeProvenanceV1,
-    PortableApiVisibility, PortableDocMemberSideV1,
+    DocumentationRetentionV1, PortableApiBinderOwnerV1, PortableApiDeclarationShapeV1, PortableApiEntityRefV1, PortableApiFoundationV1, PortableApiGroupRoleV1,
+    PortableApiMember, PortableApiMemberFlagsV1, PortableApiMemberKindV1, PortableApiMutabilityV1, PortableApiReferenceV1, PortableApiRelationship,
+    PortableApiRelationshipKind, PortableApiSignature, PortableApiSignatureElementV1, PortableApiSuperclassOriginV1, PortableApiSymbol, PortableApiSymbolKind,
+    PortableApiTokenRoleV1, PortableApiTypeProvenanceV1, PortableApiVisibility, PortableDocMemberSideV1,
 };
 use phalcom_modules::ModuleId;
 
@@ -57,7 +56,18 @@ pub struct ApiSurfaceProjection {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum ApiTokenKind { Keyword, Identifier, Punctuation, Type, TypeParameter, Parameter, Constraint, Literal, Operator, Text }
+enum ApiTokenKind {
+    Keyword,
+    Identifier,
+    Punctuation,
+    Type,
+    TypeParameter,
+    Parameter,
+    Constraint,
+    Literal,
+    Operator,
+    Text,
+}
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct ApiSignatureTokenDraft {
@@ -68,7 +78,10 @@ struct ApiSignatureTokenDraft {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-struct ApiSignatureDraft { id: Box<str>, tokens: Box<[ApiSignatureTokenDraft]> }
+struct ApiSignatureDraft {
+    id: Box<str>,
+    tokens: Box<[ApiSignatureTokenDraft]>,
+}
 
 fn source_class_has_explicit_superclass(snapshot: &SemanticSnapshot, declaration: &crate::identity::DeclarationId) -> Option<bool> {
     let unit = snapshot.sources.get(&declaration.module)?;
@@ -109,20 +122,34 @@ fn finalize_signature(draft: ApiSignatureDraft, references: &mut ReferenceTableB
             ApiTokenKind::Operator => PortableApiTokenRoleV1::Operator,
             ApiTokenKind::Text => PortableApiTokenRoleV1::Text,
         };
-        let reference = token.target_entity.clone().map(|entity| references.intern(entity, &token.text, token.target.as_deref())).transpose()?;
+        let reference = token
+            .target_entity
+            .clone()
+            .map(|entity| references.intern(entity, &token.text, token.target.as_deref()))
+            .transpose()?;
         if token.kind == ApiTokenKind::Punctuation && token.text.as_ref() == ", " {
             elements.push(PortableApiSignatureElementV1::Break { flat: token.text.clone() });
         } else {
-            elements.push(PortableApiSignatureElementV1::Atom { role, text: token.text.clone(), reference, anchor: None });
+            elements.push(PortableApiSignatureElementV1::Atom {
+                role,
+                text: token.text.clone(),
+                reference,
+                anchor: None,
+            });
         }
         if matches!(token.text.as_ref(), ")" | ">") && groups.last().is_some_and(|end| *end == token.text.as_ref()) {
             groups.pop();
             elements.push(PortableApiSignatureElementV1::GroupEnd);
         }
     }
-    while groups.pop().is_some() { elements.push(PortableApiSignatureElementV1::GroupEnd); }
+    while groups.pop().is_some() {
+        elements.push(PortableApiSignatureElementV1::GroupEnd);
+    }
     elements.push(PortableApiSignatureElementV1::GroupEnd);
-    Ok(PortableApiSignature { id: draft.id, elements: elements.into_boxed_slice() })
+    Ok(PortableApiSignature {
+        id: draft.id,
+        elements: elements.into_boxed_slice(),
+    })
 }
 
 fn api_member(
@@ -163,7 +190,13 @@ fn api_relationship(
     source_entity: PortableApiEntityRefV1,
     target_entity: PortableApiEntityRefV1,
 ) -> PortableApiRelationship {
-    PortableApiRelationship { source: source.into(), target: target.into(), kind, source_entity, target_entity }
+    PortableApiRelationship {
+        source: source.into(),
+        target: target.into(),
+        kind,
+        source_entity,
+        target_entity,
+    }
 }
 
 fn foundation_name(foundation: PortableApiFoundationV1) -> &'static str {
@@ -181,18 +214,14 @@ fn stable_static_domain_declaration(
     identity_context: &StableIdentityContext<'_>,
 ) -> phalcom_type_meta::identity::StableStaticDomainDeclarationRef {
     match domain {
-        crate::identity::StaticDomainDeclarationId::Nominal(owner) => {
-            phalcom_type_meta::identity::StableStaticDomainDeclarationRef::Nominal(
-                crate::metadata::stable_identity::to_stable_declaration_with_context(owner, identity_context),
-            )
-        }
+        crate::identity::StaticDomainDeclarationId::Nominal(owner) => phalcom_type_meta::identity::StableStaticDomainDeclarationRef::Nominal(
+            crate::metadata::stable_identity::to_stable_declaration_with_context(owner, identity_context),
+        ),
         crate::identity::StaticDomainDeclarationId::Associated(declaration) => {
-            phalcom_type_meta::identity::StableStaticDomainDeclarationRef::Associated(
-                phalcom_type_meta::identity::StableAssociatedStaticDomainDeclarationRef {
-                    owner: crate::metadata::stable_identity::to_stable_declaration_with_context(&declaration.owner, identity_context),
-                    name: declaration.name.clone(),
-                },
-            )
+            phalcom_type_meta::identity::StableStaticDomainDeclarationRef::Associated(phalcom_type_meta::identity::StableAssociatedStaticDomainDeclarationRef {
+                owner: crate::metadata::stable_identity::to_stable_declaration_with_context(&declaration.owner, identity_context),
+                name: declaration.name.clone(),
+            })
         }
     }
 }
@@ -217,7 +246,10 @@ fn format_type_member_signature(
     identity_context: &StableIdentityContext<'_>,
     snapshot: &SemanticSnapshot,
 ) -> Vec<ApiSignatureTokenDraft> {
-    let mut tokens = vec![signature_token(ApiTokenKind::Keyword, "type", None), signature_token(ApiTokenKind::Text, " ", None)];
+    let mut tokens = vec![
+        signature_token(ApiTokenKind::Keyword, "type", None),
+        signature_token(ApiTokenKind::Text, " ", None),
+    ];
     tokens.push(signature_token(ApiTokenKind::Identifier, id.selector.name(), Some(entity)));
     if !signature.parameters.is_empty() {
         tokens.push(signature_token(ApiTokenKind::Punctuation, "<", None));
@@ -240,12 +272,21 @@ fn is_operator(name: &str) -> bool {
     name.chars().next().is_some_and(|c| !c.is_alphanumeric() && c != '_')
 }
 
-fn callable_member_kind(snapshot: &SemanticSnapshot, callable: Option<&CallableId>, selector: &phalcom_common::selector::Selector, name: &str) -> PortableApiMemberKindV1 {
+fn callable_member_kind(
+    snapshot: &SemanticSnapshot,
+    callable: Option<&CallableId>,
+    selector: &phalcom_common::selector::Selector,
+    name: &str,
+) -> PortableApiMemberKindV1 {
     use crate::source_index::SourceCallableKind;
-    let source_kind = callable.and_then(|callable| snapshot.source_index().callable_source(callable)).map(|source| source.kind);
+    let source_kind = callable
+        .and_then(|callable| snapshot.source_index().callable_source(callable))
+        .map(|source| source.kind);
     match source_kind {
         Some(SourceCallableKind::Constructor) => PortableApiMemberKindV1::Constructor,
-        Some(SourceCallableKind::Getter | SourceCallableKind::Setter | SourceCallableKind::IndexGet | SourceCallableKind::IndexSet) => PortableApiMemberKindV1::Property,
+        Some(SourceCallableKind::Getter | SourceCallableKind::Setter | SourceCallableKind::IndexGet | SourceCallableKind::IndexSet) => {
+            PortableApiMemberKindV1::Property
+        }
         Some(SourceCallableKind::Method) | None => match selector.kind {
             phalcom_common::selector::SelectorKind::Getter
             | phalcom_common::selector::SelectorKind::Setter
@@ -281,7 +322,9 @@ fn declaration_modifiers(snapshot: &SemanticSnapshot, declaration: &crate::ident
                     Some((definition.implementation, definition.is_primitive))
                 }
                 phalcom_ast::ast::Statement::Data(definition) if definition.name == declaration.name.as_ref() => Some((definition.implementation, false)),
-                phalcom_ast::ast::Statement::TypeDefinition(definition) if definition.name == declaration.name.as_ref() => Some((definition.implementation, false)),
+                phalcom_ast::ast::Statement::TypeDefinition(definition) if definition.name == declaration.name.as_ref() => {
+                    Some((definition.implementation, false))
+                }
                 #[allow(deprecated)]
                 phalcom_ast::ast::Statement::TypeAlias(definition) if definition.name == declaration.name.as_ref() => Some((definition.implementation, false)),
                 _ => None,
@@ -292,37 +335,88 @@ fn declaration_modifiers(snapshot: &SemanticSnapshot, declaration: &crate::ident
 
 fn callable_source_modifiers(snapshot: &SemanticSnapshot, callable: &CallableId, native_fallback: bool) -> (ImplementationKind, bool) {
     let CallableOwnerId::Declaration(owner) = &callable.owner else {
-        return (if native_fallback { ImplementationKind::Native } else { ImplementationKind::Phalcom }, false);
+        return (
+            if native_fallback {
+                ImplementationKind::Native
+            } else {
+                ImplementationKind::Phalcom
+            },
+            false,
+        );
     };
     let source_member = snapshot.sources.get(&owner.module).and_then(|unit| {
         unit.program.statements.iter().find_map(|statement| {
             let phalcom_ast::ast::Statement::Class(class) = statement else { return None };
-            if class.name != owner.name.as_ref() { return None; }
+            if class.name != owner.name.as_ref() {
+                return None;
+            }
             class.members.iter().find_map(|member| {
                 use phalcom_ast::ast::ClassMember;
                 let (name, is_static, kind, implementation, is_primitive, params) = match member {
-                    ClassMember::Method(method) => (method.name.as_str(), method.is_static, phalcom_common::selector::SelectorKind::Method, method.implementation, method.is_primitive, method.params.as_slice()),
-                    ClassMember::Getter(getter) => (getter.name.as_str(), getter.is_static, phalcom_common::selector::SelectorKind::Getter, getter.implementation, getter.is_primitive, &[][..]),
-                    ClassMember::Setter(setter) => (setter.name.as_str(), setter.is_static, phalcom_common::selector::SelectorKind::Setter, setter.implementation, setter.is_primitive, std::slice::from_ref(&setter.param)),
+                    ClassMember::Method(method) => (
+                        method.name.as_str(),
+                        method.is_static,
+                        phalcom_common::selector::SelectorKind::Method,
+                        method.implementation,
+                        method.is_primitive,
+                        method.params.as_slice(),
+                    ),
+                    ClassMember::Getter(getter) => (
+                        getter.name.as_str(),
+                        getter.is_static,
+                        phalcom_common::selector::SelectorKind::Getter,
+                        getter.implementation,
+                        getter.is_primitive,
+                        &[][..],
+                    ),
+                    ClassMember::Setter(setter) => (
+                        setter.name.as_str(),
+                        setter.is_static,
+                        phalcom_common::selector::SelectorKind::Setter,
+                        setter.implementation,
+                        setter.is_primitive,
+                        std::slice::from_ref(&setter.param),
+                    ),
                     _ => return None,
                 };
-                let phalcom_common::selector::SelectorBase::Named(selector_name) = &callable.selector.base else { return None; };
-                if name != selector_name || is_static != (callable.side == DispatchSide::Class) || kind != callable.selector.kind || params.len() != callable.selector.slots.len() {
+                let phalcom_common::selector::SelectorBase::Named(selector_name) = &callable.selector.base else {
+                    return None;
+                };
+                if name != selector_name
+                    || is_static != (callable.side == DispatchSide::Class)
+                    || kind != callable.selector.kind
+                    || params.len() != callable.selector.slots.len()
+                {
                     return None;
                 }
-                let slots_match = params.iter().zip(callable.selector.slots.iter()).all(|(param, slot)| match (param.label.as_deref(), slot) {
-                    (None, phalcom_common::selector::SelectorSlot::Positional) => true,
-                    (Some(label), phalcom_common::selector::SelectorSlot::Label(slot_label)) => label == slot_label,
-                    _ => false,
-                });
+                let slots_match = params
+                    .iter()
+                    .zip(callable.selector.slots.iter())
+                    .all(|(param, slot)| match (param.label.as_deref(), slot) {
+                        (None, phalcom_common::selector::SelectorSlot::Positional) => true,
+                        (Some(label), phalcom_common::selector::SelectorSlot::Label(slot_label)) => label == slot_label,
+                        _ => false,
+                    });
                 slots_match.then_some((implementation, is_primitive))
             })
         })
     });
-    source_member.unwrap_or((if native_fallback { ImplementationKind::Native } else { ImplementationKind::Phalcom }, false))
+    source_member.unwrap_or((
+        if native_fallback {
+            ImplementationKind::Native
+        } else {
+            ImplementationKind::Phalcom
+        },
+        false,
+    ))
 }
 
-fn row_signature_tokens(row: crate::types::id::RecordRowId, store: &TypeStore, identity_context: &StableIdentityContext<'_>, snapshot: Option<&SemanticSnapshot>) -> Vec<ApiSignatureTokenDraft> {
+fn row_signature_tokens(
+    row: crate::types::id::RecordRowId,
+    store: &TypeStore,
+    identity_context: &StableIdentityContext<'_>,
+    snapshot: Option<&SemanticSnapshot>,
+) -> Vec<ApiSignatureTokenDraft> {
     use crate::types::row::{AnonymousRecordRemainder, RecordRowTail};
     let row = store.record_row(row);
     let mut tokens = vec![signature_token(ApiTokenKind::Punctuation, "{", None)];
@@ -353,7 +447,11 @@ fn row_signature_tokens(row: crate::types::id::RecordRowId, store: &TypeStore, i
             RecordRowTail::Closed => {}
             RecordRowTail::Parameter(parameter) => {
                 let parameter = store.type_parameter(parameter);
-                tokens.push(signature_token(ApiTokenKind::TypeParameter, parameter.name.as_ref(), type_parameter_entity(parameter, identity_context)));
+                tokens.push(signature_token(
+                    ApiTokenKind::TypeParameter,
+                    parameter.name.as_ref(),
+                    type_parameter_entity(parameter, identity_context),
+                ));
             }
             RecordRowTail::Projection(ty) => tokens.extend(type_signature_tokens(ty, store, identity_context, snapshot)),
             RecordRowTail::Anonymous(AnonymousRecordRemainder::Unconstrained { key_type }) => {
@@ -379,12 +477,12 @@ fn type_parameter_entity(
 ) -> Option<PortableApiEntityRefV1> {
     use crate::types::parameter::TypeParameterOwner;
     let owner = match &parameter.owner {
-        TypeParameterOwner::Declaration(owner) => PortableApiBinderOwnerV1::Declaration(
-            crate::metadata::stable_identity::to_stable_declaration_with_context(owner, identity_context),
-        ),
-        TypeParameterOwner::Callable(owner) => PortableApiBinderOwnerV1::Callable(
-            crate::metadata::stable_identity::to_stable_callable_with_context(owner, identity_context),
-        ),
+        TypeParameterOwner::Declaration(owner) => {
+            PortableApiBinderOwnerV1::Declaration(crate::metadata::stable_identity::to_stable_declaration_with_context(owner, identity_context))
+        }
+        TypeParameterOwner::Callable(owner) => {
+            PortableApiBinderOwnerV1::Callable(crate::metadata::stable_identity::to_stable_callable_with_context(owner, identity_context))
+        }
         TypeParameterOwner::Impl(_) => return None,
     };
     Some(PortableApiEntityRefV1::TypeParameter { owner, index: parameter.index })
@@ -411,11 +509,24 @@ fn stable_static_domain(
 }
 
 /// Preserve canonical type structure and typed targets for interactive documentation.
-fn type_signature_tokens(ty: TypeId, store: &TypeStore, identity_context: &StableIdentityContext<'_>, snapshot: Option<&SemanticSnapshot>) -> Vec<ApiSignatureTokenDraft> {
+fn type_signature_tokens(
+    ty: TypeId,
+    store: &TypeStore,
+    identity_context: &StableIdentityContext<'_>,
+    snapshot: Option<&SemanticSnapshot>,
+) -> Vec<ApiSignatureTokenDraft> {
     let punctuation = |text: &str| signature_token(ApiTokenKind::Punctuation, text, None);
     match store.get(ty) {
-        TypeData::Never => vec![signature_token(ApiTokenKind::Type, "Never", Some(PortableApiEntityRefV1::Foundation(PortableApiFoundationV1::Never)))],
-        TypeData::Unit => vec![signature_token(ApiTokenKind::Type, "Unit", Some(PortableApiEntityRefV1::Foundation(PortableApiFoundationV1::Unit)))],
+        TypeData::Never => vec![signature_token(
+            ApiTokenKind::Type,
+            "Never",
+            Some(PortableApiEntityRefV1::Foundation(PortableApiFoundationV1::Never)),
+        )],
+        TypeData::Unit => vec![signature_token(
+            ApiTokenKind::Type,
+            "Unit",
+            Some(PortableApiEntityRefV1::Foundation(PortableApiFoundationV1::Unit)),
+        )],
         TypeData::Nominal { declaration } => vec![signature_token(
             ApiTokenKind::Type,
             declaration.name.as_ref(),
@@ -435,14 +546,19 @@ fn type_signature_tokens(ty: TypeId, store: &TypeStore, identity_context: &Stabl
         ],
         TypeData::StaticDomainForm { domain } => {
             let target = stable_static_domain(*domain, store, identity_context);
-            let name = target.as_ref().map_or_else(|| "ConstInt".to_owned(), |domain| match domain {
-                phalcom_type_meta::identity::StableStaticDomainDeclarationRef::Nominal(declaration) => declaration.path.iter().map(|part| part.as_ref()).collect::<Vec<_>>().join("."),
-                phalcom_type_meta::identity::StableStaticDomainDeclarationRef::Associated(declaration) => format!(
-                    "{}::{}",
-                    declaration.owner.path.iter().map(|part| part.as_ref()).collect::<Vec<_>>().join("."),
-                    declaration.name
-                ),
-            });
+            let name = target.as_ref().map_or_else(
+                || "ConstInt".to_owned(),
+                |domain| match domain {
+                    phalcom_type_meta::identity::StableStaticDomainDeclarationRef::Nominal(declaration) => {
+                        declaration.path.iter().map(|part| part.as_ref()).collect::<Vec<_>>().join(".")
+                    }
+                    phalcom_type_meta::identity::StableStaticDomainDeclarationRef::Associated(declaration) => format!(
+                        "{}::{}",
+                        declaration.owner.path.iter().map(|part| part.as_ref()).collect::<Vec<_>>().join("."),
+                        declaration.name
+                    ),
+                },
+            );
             vec![signature_token(ApiTokenKind::Type, name, target.map(PortableApiEntityRefV1::StaticDomain))]
         }
         TypeData::Applied { origin, arguments } => {
@@ -455,7 +571,11 @@ fn type_signature_tokens(ty: TypeId, store: &TypeStore, identity_context: &Stabl
                 match argument {
                     crate::types::store::StaticArgument::Term(argument) => tokens.extend(type_signature_tokens(*argument, store, identity_context, snapshot)),
                     crate::types::store::StaticArgument::RecordRow(row) => tokens.extend(row_signature_tokens(*row, store, identity_context, snapshot)),
-                    crate::types::store::StaticArgument::DynamicType => tokens.push(signature_token(ApiTokenKind::Type, "Dynamic", Some(PortableApiEntityRefV1::Foundation(PortableApiFoundationV1::Dynamic)))),
+                    crate::types::store::StaticArgument::DynamicType => tokens.push(signature_token(
+                        ApiTokenKind::Type,
+                        "Dynamic",
+                        Some(PortableApiEntityRefV1::Foundation(PortableApiFoundationV1::Dynamic)),
+                    )),
                 }
             }
             tokens.push(punctuation(">"));
@@ -539,13 +659,17 @@ fn type_signature_tokens(ty: TypeId, store: &TypeStore, identity_context: &Stabl
             vec![signature_token(
                 ApiTokenKind::Type,
                 format!("{}::{}", variant.owner.name, variant.selector.encode()),
-                Some(PortableApiEntityRefV1::Variant(crate::metadata::stable_identity::to_stable_variant_with_context(variant, identity_context))),
+                Some(PortableApiEntityRefV1::Variant(
+                    crate::metadata::stable_identity::to_stable_variant_with_context(variant, identity_context),
+                )),
             )]
         }
         TypeData::TypePack(elements) => {
             let mut tokens = vec![punctuation("[")];
             for (index, element) in elements.iter().enumerate() {
-                if index > 0 { tokens.push(punctuation(", ")); }
+                if index > 0 {
+                    tokens.push(punctuation(", "));
+                }
                 tokens.extend(type_signature_tokens(*element, store, identity_context, snapshot));
             }
             tokens.push(punctuation("]"));
@@ -554,7 +678,9 @@ fn type_signature_tokens(ty: TypeId, store: &TypeStore, identity_context: &Stabl
         TypeData::LabeledTypePack(elements) => {
             let mut tokens = vec![punctuation("[")];
             for (index, element) in elements.iter().enumerate() {
-                if index > 0 { tokens.push(punctuation(", ")); }
+                if index > 0 {
+                    tokens.push(punctuation(", "));
+                }
                 tokens.push(signature_token(ApiTokenKind::Parameter, element.label.as_ref(), None));
                 tokens.push(punctuation(": "));
                 tokens.extend(type_signature_tokens(element.element, store, identity_context, snapshot));
@@ -573,7 +699,9 @@ fn type_signature_tokens(ty: TypeId, store: &TypeStore, identity_context: &Stabl
         TypeData::TypePackConcat(segments) | TypeData::LabeledTypePackConcat(segments) => {
             let mut tokens = Vec::new();
             for (index, segment) in segments.iter().enumerate() {
-                if index > 0 { tokens.push(punctuation(" ++ ")); }
+                if index > 0 {
+                    tokens.push(punctuation(" ++ "));
+                }
                 tokens.extend(type_signature_tokens(*segment, store, identity_context, snapshot));
             }
             tokens
@@ -589,7 +717,9 @@ fn type_signature_tokens(ty: TypeId, store: &TypeStore, identity_context: &Stabl
         TypeData::Pack(pack) => {
             let mut tokens = vec![signature_token(ApiTokenKind::Type, "Pack", None), punctuation("<")];
             for (index, element) in pack.elements.iter().enumerate() {
-                if index > 0 { tokens.push(punctuation(", ")); }
+                if index > 0 {
+                    tokens.push(punctuation(", "));
+                }
                 if let Some(label) = &element.label {
                     tokens.push(signature_token(ApiTokenKind::Parameter, label.as_ref(), None));
                     tokens.push(punctuation(": "));
@@ -607,7 +737,11 @@ fn type_signature_tokens(ty: TypeId, store: &TypeStore, identity_context: &Stabl
             tokens.push(punctuation(")"));
             tokens
         }
-        TypeData::CallableFromPacks { positionals, labeled, return_type } => {
+        TypeData::CallableFromPacks {
+            positionals,
+            labeled,
+            return_type,
+        } => {
             let mut tokens = vec![signature_token(ApiTokenKind::Type, "CallableFromPacks", None), punctuation("<")];
             tokens.extend(type_signature_tokens(*positionals, store, identity_context, snapshot));
             tokens.push(punctuation(", "));
@@ -620,7 +754,9 @@ fn type_signature_tokens(ty: TypeId, store: &TypeStore, identity_context: &Stabl
         TypeData::Family(family) => {
             let mut tokens = vec![signature_token(ApiTokenKind::Type, "family", None), punctuation(" { ")];
             for (index, member) in store.get_family(*family).members.iter().enumerate() {
-                if index > 0 { tokens.push(punctuation("; ")); }
+                if index > 0 {
+                    tokens.push(punctuation("; "));
+                }
                 let operation = match member.operation.kind {
                     phalcom_common::selector::SelectorKind::Method => "method",
                     phalcom_common::selector::SelectorKind::Getter => "getter",
@@ -637,7 +773,11 @@ fn type_signature_tokens(ty: TypeId, store: &TypeStore, identity_context: &Stabl
         }
         TypeData::Parameter(parameter) => {
             let parameter = store.type_parameter(*parameter);
-            vec![signature_token(ApiTokenKind::TypeParameter, parameter.name.as_ref(), type_parameter_entity(parameter, identity_context))]
+            vec![signature_token(
+                ApiTokenKind::TypeParameter,
+                parameter.name.as_ref(),
+                type_parameter_entity(parameter, identity_context),
+            )]
         }
         TypeData::Lambda(lambda) => signature_presenter::type_lambda_signature_tokens(*lambda, store, identity_context, snapshot),
         TypeData::SelfType(_) => vec![signature_token(ApiTokenKind::Type, "Self", None)],
@@ -649,23 +789,33 @@ fn type_signature_tokens(ty: TypeId, store: &TypeStore, identity_context: &Stabl
             let mut tokens = vec![punctuation("<")];
             tokens.extend(type_signature_tokens(projection.subject, store, identity_context, snapshot));
             tokens.push(punctuation(" as "));
-            tokens.push(signature_token(ApiTokenKind::Type, projection.trait_ref.declaration.name.as_ref(), Some(PortableApiEntityRefV1::Declaration(
-                crate::metadata::stable_identity::to_stable_declaration_with_context(&projection.trait_ref.declaration, identity_context),
-            ))));
+            tokens.push(signature_token(
+                ApiTokenKind::Type,
+                projection.trait_ref.declaration.name.as_ref(),
+                Some(PortableApiEntityRefV1::Declaration(
+                    crate::metadata::stable_identity::to_stable_declaration_with_context(&projection.trait_ref.declaration, identity_context),
+                )),
+            ));
             if !projection.trait_ref.arguments.is_empty() {
                 tokens.push(punctuation("<"));
                 for (index, argument) in projection.trait_ref.arguments.iter().enumerate() {
-                    if index > 0 { tokens.push(punctuation(", ")); }
+                    if index > 0 {
+                        tokens.push(punctuation(", "));
+                    }
                     tokens.extend(type_signature_tokens(*argument, store, identity_context, snapshot));
                 }
                 tokens.push(punctuation(">"));
             }
             tokens.push(punctuation(">::"));
             let display = name.clone().unwrap_or_else(|| "associated".into());
-            tokens.push(signature_token(ApiTokenKind::Type, display.as_ref(), name.map(|name| PortableApiEntityRefV1::AssociatedType {
-                owner: crate::metadata::stable_identity::to_stable_declaration_with_context(&projection.requirement.owner, identity_context),
-                name,
-            })));
+            tokens.push(signature_token(
+                ApiTokenKind::Type,
+                display.as_ref(),
+                name.map(|name| PortableApiEntityRefV1::AssociatedType {
+                    owner: crate::metadata::stable_identity::to_stable_declaration_with_context(&projection.requirement.owner, identity_context),
+                    name,
+                }),
+            ));
             tokens
         }
         TypeData::TypeMemberProjection(projection) => {
@@ -674,10 +824,12 @@ fn type_signature_tokens(ty: TypeId, store: &TypeStore, identity_context: &Stabl
                 crate::types::type_member::ProjectionSubject::RecordRow(row) => row_signature_tokens(row, store, identity_context, snapshot),
             };
             tokens.push(punctuation("."));
-            let target = projection.source_declaration.as_ref().map(|member| PortableApiEntityRefV1::TypeMember(phalcom_type_meta::identity::StableTypeMemberRef {
-                owner: crate::metadata::stable_identity::to_stable_declaration_with_context(&member.owner, identity_context),
-                selector: member.selector.name().into(),
-            }));
+            let target = projection.source_declaration.as_ref().map(|member| {
+                PortableApiEntityRefV1::TypeMember(phalcom_type_meta::identity::StableTypeMemberRef {
+                    owner: crate::metadata::stable_identity::to_stable_declaration_with_context(&member.owner, identity_context),
+                    selector: member.selector.name().into(),
+                })
+            });
             tokens.push(signature_token(ApiTokenKind::Identifier, projection.selector.name(), target));
             tokens
         }
@@ -685,21 +837,32 @@ fn type_signature_tokens(ty: TypeId, store: &TypeStore, identity_context: &Stabl
         TypeData::StaticData(term) => {
             let constructor = store.static_constructor(term.constructor);
             let domain = stable_static_domain(term.domain, store, identity_context);
-            let target = constructor.and_then(|constructor| domain.map(|domain| PortableApiEntityRefV1::StaticCase {
-                domain,
-                selector: constructor.case_name.clone(),
-            }));
+            let target = constructor.and_then(|constructor| {
+                domain.map(|domain| PortableApiEntityRefV1::StaticCase {
+                    domain,
+                    selector: constructor.case_name.clone(),
+                })
+            });
             let name = constructor.map_or_else(|| "static-case".to_owned(), |constructor| constructor.case_name.to_string());
             vec![signature_token(ApiTokenKind::Type, name, target)]
         }
     }
 }
 
-fn declared_type_signature_tokens(fact: &DeclaredTypeFact, store: &TypeStore, identity_context: &StableIdentityContext<'_>, snapshot: Option<&SemanticSnapshot>) -> Vec<ApiSignatureTokenDraft> {
+fn declared_type_signature_tokens(
+    fact: &DeclaredTypeFact,
+    store: &TypeStore,
+    identity_context: &StableIdentityContext<'_>,
+    snapshot: Option<&SemanticSnapshot>,
+) -> Vec<ApiSignatureTokenDraft> {
     match &fact.state {
         DeclaredTypeState::Known(TypeTerm::Canonical(ty)) => type_signature_tokens(*ty, store, identity_context, snapshot),
         DeclaredTypeState::Known(TypeTerm::SelfType(_)) => vec![signature_token(ApiTokenKind::Type, "Self", None)],
-        DeclaredTypeState::Dynamic(_) => vec![signature_token(ApiTokenKind::Type, "Dynamic", Some(PortableApiEntityRefV1::Foundation(PortableApiFoundationV1::Dynamic)))],
+        DeclaredTypeState::Dynamic(_) => vec![signature_token(
+            ApiTokenKind::Type,
+            "Dynamic",
+            Some(PortableApiEntityRefV1::Foundation(PortableApiFoundationV1::Dynamic)),
+        )],
         DeclaredTypeState::Known(TypeTerm::Infer(_)) | DeclaredTypeState::Unknown(_) => {
             vec![signature_token(ApiTokenKind::Type, "_", None)]
         }
@@ -891,7 +1054,10 @@ fn format_kind_signature_tokens(kind: KindId, store: &TypeStore, identity_contex
     match store.get_kind(kind) {
         KindData::Arrow { parameters, result } => {
             let mut tokens = Vec::new();
-            let parenthesize = parameters.len() != 1 || parameters.first().is_some_and(|parameter| matches!(store.get_kind(*parameter), KindData::Arrow { .. }));
+            let parenthesize = parameters.len() != 1
+                || parameters
+                    .first()
+                    .is_some_and(|parameter| matches!(store.get_kind(*parameter), KindData::Arrow { .. }));
             if parenthesize {
                 tokens.push(signature_token(ApiTokenKind::Punctuation, "(", None));
             }
@@ -922,18 +1088,22 @@ fn format_kind_signature_tokens(kind: KindId, store: &TypeStore, identity_contex
                 Some(crate::types::store::StaticDomainData::ConstInt) => ("ConstInt".to_owned(), None),
                 Some(crate::types::store::StaticDomainData::Nominal { declaration }) => (
                     declaration.name.to_string(),
-                    Some(PortableApiEntityRefV1::StaticDomain(phalcom_type_meta::identity::StableStaticDomainDeclarationRef::Nominal(
-                        crate::metadata::stable_identity::to_stable_declaration_with_context(declaration, identity_context),
-                    ))),
+                    Some(PortableApiEntityRefV1::StaticDomain(
+                        phalcom_type_meta::identity::StableStaticDomainDeclarationRef::Nominal(
+                            crate::metadata::stable_identity::to_stable_declaration_with_context(declaration, identity_context),
+                        ),
+                    )),
                 ),
                 Some(crate::types::store::StaticDomainData::Associated { declaration, .. }) => (
                     declaration.name.to_string(),
-                    Some(PortableApiEntityRefV1::StaticDomain(phalcom_type_meta::identity::StableStaticDomainDeclarationRef::Associated(
-                        phalcom_type_meta::identity::StableAssociatedStaticDomainDeclarationRef {
-                            owner: crate::metadata::stable_identity::to_stable_declaration_with_context(&declaration.owner, identity_context),
-                            name: declaration.name.clone(),
-                        },
-                    ))),
+                    Some(PortableApiEntityRefV1::StaticDomain(
+                        phalcom_type_meta::identity::StableStaticDomainDeclarationRef::Associated(
+                            phalcom_type_meta::identity::StableAssociatedStaticDomainDeclarationRef {
+                                owner: crate::metadata::stable_identity::to_stable_declaration_with_context(&declaration.owner, identity_context),
+                                name: declaration.name.clone(),
+                            },
+                        ),
+                    )),
                 ),
                 None => ("StaticDomain".to_owned(), None),
             };
@@ -1011,7 +1181,12 @@ fn format_requirement_signature(
             target: None,
             target_entity: None,
         });
-        tokens.extend(declared_type_signature_tokens(&parameter.declared_type, store, identity_context, Some(snapshot)));
+        tokens.extend(declared_type_signature_tokens(
+            &parameter.declared_type,
+            store,
+            identity_context,
+            Some(snapshot),
+        ));
     }
     tokens.push(ApiSignatureTokenDraft {
         kind: ApiTokenKind::Punctuation,
@@ -1033,7 +1208,12 @@ fn format_requirement_signature(
 }
 
 /// The `where` clause of a declaration or callable, or nothing when it has no constraints.
-fn format_where_clause(generics: Option<&GenericSignature>, store: &TypeStore, identity_context: &StableIdentityContext<'_>, snapshot: &SemanticSnapshot) -> Vec<ApiSignatureTokenDraft> {
+fn format_where_clause(
+    generics: Option<&GenericSignature>,
+    store: &TypeStore,
+    identity_context: &StableIdentityContext<'_>,
+    snapshot: &SemanticSnapshot,
+) -> Vec<ApiSignatureTokenDraft> {
     let Some(generics) = generics.filter(|generics| !generics.constraints.is_empty()) else {
         return Vec::new();
     };
@@ -1071,7 +1251,12 @@ fn format_where_clause(generics: Option<&GenericSignature>, store: &TypeStore, i
     tokens
 }
 
-fn format_constraint(constraint: &GenericConstraint, store: &TypeStore, identity_context: &StableIdentityContext<'_>, snapshot: &SemanticSnapshot) -> Vec<ApiSignatureTokenDraft> {
+fn format_constraint(
+    constraint: &GenericConstraint,
+    store: &TypeStore,
+    identity_context: &StableIdentityContext<'_>,
+    snapshot: &SemanticSnapshot,
+) -> Vec<ApiSignatureTokenDraft> {
     let punctuation = |text: &str| ApiSignatureTokenDraft {
         kind: ApiTokenKind::Punctuation,
         text: text.into(),
@@ -1442,9 +1627,8 @@ pub fn build_api_surface(
             } else {
                 format!("{module_id_str}.{decl_name}")
             };
-            let symbol_entity = PortableApiEntityRefV1::Declaration(
-                crate::metadata::stable_identity::to_stable_declaration_with_context(decl_id, identity_context),
-            );
+            let symbol_entity =
+                PortableApiEntityRefV1::Declaration(crate::metadata::stable_identity::to_stable_declaration_with_context(decl_id, identity_context));
 
             // The source index is the canonical declaration-family product.
             // Not every declaration registered in the nominal namespace is a
@@ -1482,9 +1666,7 @@ pub fn build_api_surface(
                 }
             }
 
-            let superclass_declaration = (kind == PortableApiSymbolKind::Class)
-                .then(|| snapshot.hierarchy.superclass(decl_id))
-                .flatten();
+            let superclass_declaration = (kind == PortableApiSymbolKind::Class).then(|| snapshot.hierarchy.superclass(decl_id)).flatten();
             let superclass_name = superclass_declaration.map(|super_id| {
                 let super_module = super_id
                     .module
@@ -1502,16 +1684,26 @@ pub fn build_api_surface(
             });
 
             if let (Some(super_id), Some(super_declaration)) = (&superclass_name, superclass_declaration) {
-                let source_entity = PortableApiEntityRefV1::Declaration(crate::metadata::stable_identity::to_stable_declaration_with_context(
-                    decl_id,
-                    identity_context,
-                ));
+                let source_entity =
+                    PortableApiEntityRefV1::Declaration(crate::metadata::stable_identity::to_stable_declaration_with_context(decl_id, identity_context));
                 let target_entity = PortableApiEntityRefV1::Declaration(crate::metadata::stable_identity::to_stable_declaration_with_context(
                     super_declaration,
                     identity_context,
                 ));
-                relationships.push(api_relationship(symbol_id.clone(), super_id.clone(), PortableApiRelationshipKind::Inherits, source_entity.clone(), target_entity.clone()));
-                relationships.push(api_relationship(symbol_id.clone(), super_id.clone(), PortableApiRelationshipKind::Subtypes, source_entity, target_entity));
+                relationships.push(api_relationship(
+                    symbol_id.clone(),
+                    super_id.clone(),
+                    PortableApiRelationshipKind::Inherits,
+                    source_entity.clone(),
+                    target_entity.clone(),
+                ));
+                relationships.push(api_relationship(
+                    symbol_id.clone(),
+                    super_id.clone(),
+                    PortableApiRelationshipKind::Subtypes,
+                    source_entity,
+                    target_entity,
+                ));
             }
 
             for (_, contribution) in snapshot.conformance_index.iter() {
@@ -1530,13 +1722,29 @@ pub fn build_api_surface(
                     } else {
                         format!("{trait_mod}.{}", trait_id.name)
                     };
-                    let source_entity = PortableApiEntityRefV1::Declaration(crate::metadata::stable_identity::to_stable_declaration_with_context(decl_id, identity_context));
-                    let target_entity = PortableApiEntityRefV1::Declaration(crate::metadata::stable_identity::to_stable_declaration_with_context(trait_id, identity_context));
-                    relationships.push(api_relationship(symbol_id.clone(), trait_sym.clone(), PortableApiRelationshipKind::ConformsTo, source_entity.clone(), target_entity.clone()));
-                    if snapshot.conformance_witness_plans.get(&contribution.impl_id).is_some_and(|plan| {
-                        plan.completeness == crate::impls::ConformanceCompleteness::Complete
-                    }) {
-                        relationships.push(api_relationship(symbol_id.clone(), trait_sym, PortableApiRelationshipKind::Implements, source_entity, target_entity));
+                    let source_entity =
+                        PortableApiEntityRefV1::Declaration(crate::metadata::stable_identity::to_stable_declaration_with_context(decl_id, identity_context));
+                    let target_entity =
+                        PortableApiEntityRefV1::Declaration(crate::metadata::stable_identity::to_stable_declaration_with_context(trait_id, identity_context));
+                    relationships.push(api_relationship(
+                        symbol_id.clone(),
+                        trait_sym.clone(),
+                        PortableApiRelationshipKind::ConformsTo,
+                        source_entity.clone(),
+                        target_entity.clone(),
+                    ));
+                    if snapshot
+                        .conformance_witness_plans
+                        .get(&contribution.impl_id)
+                        .is_some_and(|plan| plan.completeness == crate::impls::ConformanceCompleteness::Complete)
+                    {
+                        relationships.push(api_relationship(
+                            symbol_id.clone(),
+                            trait_sym,
+                            PortableApiRelationshipKind::Implements,
+                            source_entity,
+                            target_entity,
+                        ));
                     }
                 }
             }
@@ -1610,23 +1818,36 @@ pub fn build_api_surface(
                     total_eligible += 1;
                     members.push(api_member(
                         PortableApiEntityRefV1::Variant(crate::metadata::stable_identity::to_stable_variant_with_context(variant_id, identity_context)),
-                        Some(symbol_entity.clone()), anchor.clone(), member_name, PortableApiMemberKindV1::Variant, None, None, None,
-                        signature_id, PortableApiMemberFlagsV1::default(), variant_doc.and_then(|d| d.summary.clone()), variant_doc.map(|d| d.body_markdown.clone()),
+                        Some(symbol_entity.clone()),
+                        anchor.clone(),
+                        member_name,
+                        PortableApiMemberKindV1::Variant,
+                        None,
+                        None,
+                        None,
+                        signature_id,
+                        PortableApiMemberFlagsV1::default(),
+                        variant_doc.and_then(|d| d.summary.clone()),
+                        variant_doc.map(|d| d.body_markdown.clone()),
                     ));
 
                     if retention == DocumentationRetentionV1::Public && variant.visibility.payload != Visibility::Public {
                         continue;
                     }
-                    let variant_entity = PortableApiEntityRefV1::Variant(
-                        crate::metadata::stable_identity::to_stable_variant_with_context(variant_id, identity_context),
-                    );
+                    let variant_entity =
+                        PortableApiEntityRefV1::Variant(crate::metadata::stable_identity::to_stable_variant_with_context(variant_id, identity_context));
                     for field in variant.fields.iter() {
-                        let field_name = if field.local_name.is_empty() { field.id.index.to_string() } else { field.local_name.to_string() };
+                        let field_name = if field.local_name.is_empty() {
+                            field.id.index.to_string()
+                        } else {
+                            field.local_name.to_string()
+                        };
                         let field_anchor = format!("{anchor}.{field_name}");
                         let field_signature_id = format!("{symbol_id}#{field_anchor}");
-                        let field_entity = PortableApiEntityRefV1::VariantField(
-                            crate::metadata::stable_identity::to_stable_variant_field_with_context(&field.id, identity_context),
-                        );
+                        let field_entity = PortableApiEntityRefV1::VariantField(crate::metadata::stable_identity::to_stable_variant_field_with_context(
+                            &field.id,
+                            identity_context,
+                        ));
                         let tokens = format_declared_field_signature(
                             &field.local_name,
                             field.external_label.as_deref(),
@@ -1636,7 +1857,13 @@ pub fn build_api_surface(
                             identity_context,
                             snapshot,
                         );
-                        signatures.insert(field_signature_id.clone(), ApiSignatureDraft { id: field_signature_id.clone().into(), tokens: tokens.into_boxed_slice() });
+                        signatures.insert(
+                            field_signature_id.clone(),
+                            ApiSignatureDraft {
+                                id: field_signature_id.clone().into(),
+                                tokens: tokens.into_boxed_slice(),
+                            },
+                        );
                         let field_doc = snapshot.documentation.get(&DocumentationOwnerId::VariantField(field.id.clone()));
                         total_eligible += 1;
                         members.push(api_member(
@@ -1685,10 +1912,21 @@ pub fn build_api_surface(
 
                     total_eligible += 1;
                     members.push(api_member(
-                        PortableApiEntityRefV1::DataComponent(crate::metadata::stable_identity::to_stable_data_component_with_context(&component.id, identity_context)),
-                        Some(symbol_entity.clone()), anchor, component.local_name.to_string(), PortableApiMemberKindV1::DataComponent, None,
-                        Some(PortableApiMutabilityV1::Immutable), Some(portable_type_provenance(&component.declared_type)), Some(member_sig_id.into()),
-                        PortableApiMemberFlagsV1::default(), component_doc.and_then(|d| d.summary.clone()), component_doc.map(|d| d.body_markdown.clone()),
+                        PortableApiEntityRefV1::DataComponent(crate::metadata::stable_identity::to_stable_data_component_with_context(
+                            &component.id,
+                            identity_context,
+                        )),
+                        Some(symbol_entity.clone()),
+                        anchor,
+                        component.local_name.to_string(),
+                        PortableApiMemberKindV1::DataComponent,
+                        None,
+                        Some(PortableApiMutabilityV1::Immutable),
+                        Some(portable_type_provenance(&component.declared_type)),
+                        Some(member_sig_id.into()),
+                        PortableApiMemberFlagsV1::default(),
+                        component_doc.and_then(|d| d.summary.clone()),
+                        component_doc.map(|d| d.body_markdown.clone()),
                     ));
                 }
             }
@@ -1743,12 +1981,24 @@ pub fn build_api_surface(
 
                     total_eligible += 1;
                     members.push(api_member(
-                        PortableApiEntityRefV1::Callable(crate::metadata::stable_identity::to_stable_callable_with_context(&requirement.callable, identity_context)),
-                        Some(symbol_entity.clone()), anchor, member_name.clone(), callable_member_kind(snapshot, Some(&requirement.callable), &requirement.callable.selector, &member_name),
-                        Some(crate::metadata::stable_identity::to_stable_dispatch_side(requirement.callable.side)), None,
+                        PortableApiEntityRefV1::Callable(crate::metadata::stable_identity::to_stable_callable_with_context(
+                            &requirement.callable,
+                            identity_context,
+                        )),
+                        Some(symbol_entity.clone()),
+                        anchor,
+                        member_name.clone(),
+                        callable_member_kind(snapshot, Some(&requirement.callable), &requirement.callable.selector, &member_name),
+                        Some(crate::metadata::stable_identity::to_stable_dispatch_side(requirement.callable.side)),
+                        None,
                         Some(portable_type_provenance(&signature.declared_return)),
-                        Some(member_sig_id.into()), PortableApiMemberFlagsV1 { is_abstract: true, ..Default::default() },
-                        requirement_doc.and_then(|d| d.summary.clone()), requirement_doc.map(|d| d.body_markdown.clone()),
+                        Some(member_sig_id.into()),
+                        PortableApiMemberFlagsV1 {
+                            is_abstract: true,
+                            ..Default::default()
+                        },
+                        requirement_doc.and_then(|d| d.summary.clone()),
+                        requirement_doc.map(|d| d.body_markdown.clone()),
                     ));
                 }
 
@@ -1768,8 +2018,16 @@ pub fn build_api_surface(
                     ];
                     let mut tokens = tokens;
                     tokens.extend(type_member_domain_tokens(associated.domain, &snapshot.store, identity_context, snapshot));
-                    signatures.insert(signature_id.clone(), ApiSignatureDraft { id: signature_id.clone().into(), tokens: tokens.into_boxed_slice() });
-                    let doc = snapshot.documentation.get(&DocumentationOwnerId::AssociatedType(associated.requirement.clone()));
+                    signatures.insert(
+                        signature_id.clone(),
+                        ApiSignatureDraft {
+                            id: signature_id.clone().into(),
+                            tokens: tokens.into_boxed_slice(),
+                        },
+                    );
+                    let doc = snapshot
+                        .documentation
+                        .get(&DocumentationOwnerId::AssociatedType(associated.requirement.clone()));
                     relationships.push(api_relationship(
                         symbol_id.clone(),
                         format!("{symbol_id}#{anchor}"),
@@ -1802,15 +2060,14 @@ pub fn build_api_surface(
                 });
                 let anchor = format!("{}:type-member", type_member_id.selector.name());
                 let signature_id = format!("{symbol_id}#{anchor}");
-                let tokens = format_type_member_signature(
-                    type_member_id,
-                    &product.signature,
-                    entity.clone(),
-                    &snapshot.store,
-                    identity_context,
-                    snapshot,
+                let tokens = format_type_member_signature(type_member_id, &product.signature, entity.clone(), &snapshot.store, identity_context, snapshot);
+                signatures.insert(
+                    signature_id.clone(),
+                    ApiSignatureDraft {
+                        id: signature_id.clone().into(),
+                        tokens: tokens.into_boxed_slice(),
+                    },
                 );
-                signatures.insert(signature_id.clone(), ApiSignatureDraft { id: signature_id.clone().into(), tokens: tokens.into_boxed_slice() });
                 let doc = snapshot.documentation.get(&DocumentationOwnerId::TypeMember(type_member_id.clone()));
                 total_eligible += 1;
                 members.push(api_member(
@@ -1835,7 +2092,10 @@ pub fn build_api_surface(
             }) {
                 let stable_domain = stable_static_domain_declaration(domain, identity_context);
                 for case in catalog.cases.iter() {
-                    let entity = PortableApiEntityRefV1::StaticCase { domain: stable_domain.clone(), selector: case.id.selector.encode().into() };
+                    let entity = PortableApiEntityRefV1::StaticCase {
+                        domain: stable_domain.clone(),
+                        selector: case.id.selector.encode().into(),
+                    };
                     let member_name = match &case.id.selector.base {
                         phalcom_common::selector::SelectorBase::Named(name) => name.to_string(),
                         phalcom_common::selector::SelectorBase::Subscript => "[]".to_owned(),
@@ -1847,7 +2107,13 @@ pub fn build_api_surface(
                         signature_token(ApiTokenKind::Text, " ", None),
                         signature_token(ApiTokenKind::Identifier, member_name.as_str(), Some(entity.clone())),
                     ];
-                    signatures.insert(signature_id.clone(), ApiSignatureDraft { id: signature_id.clone().into(), tokens: tokens.into_boxed_slice() });
+                    signatures.insert(
+                        signature_id.clone(),
+                        ApiSignatureDraft {
+                            id: signature_id.clone().into(),
+                            tokens: tokens.into_boxed_slice(),
+                        },
+                    );
                     let doc = snapshot.documentation.get(&DocumentationOwnerId::StaticCase(case.id.clone()));
                     total_eligible += 1;
                     members.push(api_member(
@@ -1885,14 +2151,23 @@ pub fn build_api_surface(
                     let (implementation, is_primitive) = callable_id
                         .as_ref()
                         .map(|callable| callable_source_modifiers(snapshot, callable, sig.kind == crate::dispatch::CallableSemanticKind::Native))
-                        .unwrap_or((if sig.kind == crate::dispatch::CallableSemanticKind::Native { ImplementationKind::Native } else { ImplementationKind::Phalcom }, false));
+                        .unwrap_or((
+                            if sig.kind == crate::dispatch::CallableSemanticKind::Native {
+                                ImplementationKind::Native
+                            } else {
+                                ImplementationKind::Phalcom
+                            },
+                            false,
+                        ));
                     let member_tokens = format_callable_signature(
                         &member_name,
                         sig,
                         DispatchSide::Instance,
                         implementation,
                         is_primitive,
-                        callable_id.as_ref().map(|callable| PortableApiEntityRefV1::Callable(crate::metadata::stable_identity::to_stable_callable_with_context(callable, identity_context))),
+                        callable_id.as_ref().map(|callable| {
+                            PortableApiEntityRefV1::Callable(crate::metadata::stable_identity::to_stable_callable_with_context(callable, identity_context))
+                        }),
                         &snapshot.store,
                         identity_context,
                         snapshot,
@@ -1912,12 +2187,26 @@ pub fn build_api_surface(
                     total_eligible += 1;
                     members.push(api_member(
                         PortableApiEntityRefV1::Callable(crate::metadata::stable_identity::to_stable_callable_with_context(
-                            &callable_id.clone().unwrap_or_else(|| CallableId::new(CallableOwnerId::Declaration(decl_id.clone()), selector.clone(), DispatchSide::Instance)), identity_context)),
-                        Some(symbol_entity.clone()), anchor, member_name.clone(), callable_member_kind(snapshot, callable_id.as_ref(), selector, &member_name),
-                        Some(phalcom_type_meta::identity::StableDispatchSide::Instance), None,
-                        Some(portable_type_provenance(&DeclaredTypeFact::from_knowledge(&sig.return_type))), Some(member_sig_id.into()),
-                        PortableApiMemberFlagsV1 { is_native: implementation == ImplementationKind::Native, is_primitive, ..Default::default() },
-                        member_doc.and_then(|d| d.summary.clone()), member_doc.map(|d| d.body_markdown.clone()),
+                            &callable_id
+                                .clone()
+                                .unwrap_or_else(|| CallableId::new(CallableOwnerId::Declaration(decl_id.clone()), selector.clone(), DispatchSide::Instance)),
+                            identity_context,
+                        )),
+                        Some(symbol_entity.clone()),
+                        anchor,
+                        member_name.clone(),
+                        callable_member_kind(snapshot, callable_id.as_ref(), selector, &member_name),
+                        Some(phalcom_type_meta::identity::StableDispatchSide::Instance),
+                        None,
+                        Some(portable_type_provenance(&DeclaredTypeFact::from_knowledge(&sig.return_type))),
+                        Some(member_sig_id.into()),
+                        PortableApiMemberFlagsV1 {
+                            is_native: implementation == ImplementationKind::Native,
+                            is_primitive,
+                            ..Default::default()
+                        },
+                        member_doc.and_then(|d| d.summary.clone()),
+                        member_doc.map(|d| d.body_markdown.clone()),
                     ));
                 }
 
@@ -1938,14 +2227,23 @@ pub fn build_api_surface(
                     let (implementation, is_primitive) = callable_id
                         .as_ref()
                         .map(|callable| callable_source_modifiers(snapshot, callable, sig.kind == crate::dispatch::CallableSemanticKind::Native))
-                        .unwrap_or((if sig.kind == crate::dispatch::CallableSemanticKind::Native { ImplementationKind::Native } else { ImplementationKind::Phalcom }, false));
+                        .unwrap_or((
+                            if sig.kind == crate::dispatch::CallableSemanticKind::Native {
+                                ImplementationKind::Native
+                            } else {
+                                ImplementationKind::Phalcom
+                            },
+                            false,
+                        ));
                     let member_tokens = format_callable_signature(
                         &member_name,
                         sig,
                         DispatchSide::Class,
                         implementation,
                         is_primitive,
-                        callable_id.as_ref().map(|callable| PortableApiEntityRefV1::Callable(crate::metadata::stable_identity::to_stable_callable_with_context(callable, identity_context))),
+                        callable_id.as_ref().map(|callable| {
+                            PortableApiEntityRefV1::Callable(crate::metadata::stable_identity::to_stable_callable_with_context(callable, identity_context))
+                        }),
                         &snapshot.store,
                         identity_context,
                         snapshot,
@@ -1965,12 +2263,26 @@ pub fn build_api_surface(
                     total_eligible += 1;
                     members.push(api_member(
                         PortableApiEntityRefV1::Callable(crate::metadata::stable_identity::to_stable_callable_with_context(
-                            &callable_id.clone().unwrap_or_else(|| CallableId::new(CallableOwnerId::Declaration(decl_id.clone()), selector.clone(), DispatchSide::Class)), identity_context)),
-                        Some(symbol_entity.clone()), anchor, member_name.clone(), callable_member_kind(snapshot, callable_id.as_ref(), selector, &member_name),
-                        Some(phalcom_type_meta::identity::StableDispatchSide::Class), None,
-                        Some(portable_type_provenance(&DeclaredTypeFact::from_knowledge(&sig.return_type))), Some(member_sig_id.into()),
-                        PortableApiMemberFlagsV1 { is_native: implementation == ImplementationKind::Native, is_primitive, ..Default::default() },
-                        member_doc.and_then(|d| d.summary.clone()), member_doc.map(|d| d.body_markdown.clone()),
+                            &callable_id
+                                .clone()
+                                .unwrap_or_else(|| CallableId::new(CallableOwnerId::Declaration(decl_id.clone()), selector.clone(), DispatchSide::Class)),
+                            identity_context,
+                        )),
+                        Some(symbol_entity.clone()),
+                        anchor,
+                        member_name.clone(),
+                        callable_member_kind(snapshot, callable_id.as_ref(), selector, &member_name),
+                        Some(phalcom_type_meta::identity::StableDispatchSide::Class),
+                        None,
+                        Some(portable_type_provenance(&DeclaredTypeFact::from_knowledge(&sig.return_type))),
+                        Some(member_sig_id.into()),
+                        PortableApiMemberFlagsV1 {
+                            is_native: implementation == ImplementationKind::Native,
+                            is_primitive,
+                            ..Default::default()
+                        },
+                        member_doc.and_then(|d| d.summary.clone()),
+                        member_doc.map(|d| d.body_markdown.clone()),
                     ));
                 }
 
@@ -1991,17 +2303,39 @@ pub fn build_api_surface(
                     let anchor = format!("{}:{suffix}", field.name);
                     let member_sig_id = format!("{symbol_id}#{anchor}");
                     let field_doc = snapshot.documentation.get(&DocumentationOwnerId::Field(field_id.clone()));
-                    let field_tokens = format_field_signature(&field.name, &field.declared_type, field.mutable, entity.clone(), &snapshot.store, identity_context, snapshot);
-                    signatures.insert(member_sig_id.clone(), ApiSignatureDraft { id: member_sig_id.clone().into(), tokens: field_tokens.into_boxed_slice() });
+                    let field_tokens = format_field_signature(
+                        &field.name,
+                        &field.declared_type,
+                        field.mutable,
+                        entity.clone(),
+                        &snapshot.store,
+                        identity_context,
+                        snapshot,
+                    );
+                    signatures.insert(
+                        member_sig_id.clone(),
+                        ApiSignatureDraft {
+                            id: member_sig_id.clone().into(),
+                            tokens: field_tokens.into_boxed_slice(),
+                        },
+                    );
                     total_eligible += 1;
                     members.push(api_member(
                         entity,
                         Some(symbol_entity.clone()),
                         anchor,
                         field.name.to_string(),
-                        if field.side == DispatchSide::Class { PortableApiMemberKindV1::ClassField } else { PortableApiMemberKindV1::InstanceField },
+                        if field.side == DispatchSide::Class {
+                            PortableApiMemberKindV1::ClassField
+                        } else {
+                            PortableApiMemberKindV1::InstanceField
+                        },
                         Some(crate::metadata::stable_identity::to_stable_dispatch_side(field.side)),
-                        Some(if field.mutable { PortableApiMutabilityV1::Mutable } else { PortableApiMutabilityV1::Immutable }),
+                        Some(if field.mutable {
+                            PortableApiMutabilityV1::Mutable
+                        } else {
+                            PortableApiMutabilityV1::Immutable
+                        }),
                         Some(portable_type_provenance(&field.declared_type)),
                         Some(member_sig_id.into()),
                         PortableApiMemberFlagsV1::default(),
@@ -2018,24 +2352,25 @@ pub fn build_api_surface(
                         {
                             continue;
                         }
-                        let Some(callable) = side_surface.callables_by_selector.get(selector) else { continue };
+                        let Some(callable) = side_surface.callables_by_selector.get(selector) else {
+                            continue;
+                        };
                         if callable.try_declaration_owner() != Some(decl_id) || source_index.callable_source(callable).is_none() {
                             continue;
                         }
                         let Some(ancestor) = owners.iter().skip(1).find(|owner| {
-                            snapshot.surfaces.get(&owner.declaration).is_some_and(|ancestor_surface| {
-                                ancestor_surface.get_callable(owner.side, selector).is_some()
-                            })
+                            snapshot
+                                .surfaces
+                                .get(&owner.declaration)
+                                .is_some_and(|ancestor_surface| ancestor_surface.get_callable(owner.side, selector).is_some())
                         }) else {
                             continue;
                         };
                         let inherited = CallableId::new(CallableOwnerId::Declaration(ancestor.declaration.clone()), selector.clone(), ancestor.side);
-                        let source_entity = PortableApiEntityRefV1::Callable(
-                            crate::metadata::stable_identity::to_stable_callable_with_context(callable, identity_context),
-                        );
-                        let target_entity = PortableApiEntityRefV1::Callable(
-                            crate::metadata::stable_identity::to_stable_callable_with_context(&inherited, identity_context),
-                        );
+                        let source_entity =
+                            PortableApiEntityRefV1::Callable(crate::metadata::stable_identity::to_stable_callable_with_context(callable, identity_context));
+                        let target_entity =
+                            PortableApiEntityRefV1::Callable(crate::metadata::stable_identity::to_stable_callable_with_context(&inherited, identity_context));
                         let side_name = if side == DispatchSide::Class { "class" } else { "instance" };
                         let inherited_side_name = if ancestor.side == DispatchSide::Class { "class" } else { "instance" };
                         relationships.push(api_relationship(
@@ -2056,24 +2391,37 @@ pub fn build_api_surface(
                     if left.kind == PortableApiMemberKindV1::Variant {
                         std::cmp::Ordering::Equal
                     } else {
-                    (&left.dispatch_side, &left.anchor, &left.entity).cmp(&(&right.dispatch_side, &right.anchor, &right.entity))
+                        (&left.dispatch_side, &left.anchor, &left.entity).cmp(&(&right.dispatch_side, &right.anchor, &right.entity))
                     }
                 })
             });
             let shape = match kind {
                 PortableApiSymbolKind::Class => {
-                    let PortableApiEntityRefV1::Declaration(stable_declaration) = &symbol_entity else { unreachable!("class projection has declaration identity") };
+                    let PortableApiEntityRefV1::Declaration(stable_declaration) = &symbol_entity else {
+                        unreachable!("class projection has declaration identity")
+                    };
                     let metaclass_entity = PortableApiEntityRefV1::Metaclass(stable_declaration.clone());
                     let metaclass_id = format!("{symbol_id}.class");
                     let metaclass_name = format!("{decl_name} class");
                     let metaclass = references.intern(metaclass_entity.clone(), &metaclass_name, Some(&metaclass_id))?;
-                    let effective_superclass = superclass_declaration.map(|superclass| {
-                        let target = PortableApiEntityRefV1::Declaration(crate::metadata::stable_identity::to_stable_declaration_with_context(superclass, identity_context));
-                        references.intern(target, superclass.name.as_ref(), Some(superclass_name.as_deref().unwrap_or(superclass.name.as_ref())))
-                    }).transpose()?;
+                    let effective_superclass = superclass_declaration
+                        .map(|superclass| {
+                            let target = PortableApiEntityRefV1::Declaration(crate::metadata::stable_identity::to_stable_declaration_with_context(
+                                superclass,
+                                identity_context,
+                            ));
+                            references.intern(
+                                target,
+                                superclass.name.as_ref(),
+                                Some(superclass_name.as_deref().unwrap_or(superclass.name.as_ref())),
+                            )
+                        })
+                        .transpose()?;
                     let object_root = *decl_id == crate::core_surface::universe_declaration(phalcom_native_meta::UniverseKey::Object);
                     if effective_superclass.is_none() && !object_root {
-                        return Err(ApiSurfaceError::MissingEffectiveSuperclass { declaration: symbol_id.clone().into() });
+                        return Err(ApiSurfaceError::MissingEffectiveSuperclass {
+                            declaration: symbol_id.clone().into(),
+                        });
                     }
 
                     let meta_superclass_entity = if object_root {
@@ -2088,23 +2436,18 @@ pub fn build_api_surface(
                     let meta_superclass_id = if object_root {
                         declaration_symbol_id(&crate::core_surface::universe_declaration(phalcom_native_meta::UniverseKey::Class))
                     } else {
-                        format!("{}.class", declaration_symbol_id(superclass_declaration.expect("non-root classes have a semantic superclass")))
+                        format!(
+                            "{}.class",
+                            declaration_symbol_id(superclass_declaration.expect("non-root classes have a semantic superclass"))
+                        )
                     };
                     let meta_superclass_name = if object_root {
                         "Class".to_owned()
                     } else {
                         format!("{} class", superclass_declaration.expect("non-root classes have a semantic superclass").name)
                     };
-                    let instance_class = references.intern(
-                        symbol_entity.clone(),
-                        decl_name,
-                        Some(&symbol_id),
-                    )?;
-                    let meta_superclass = references.intern(
-                        meta_superclass_entity.clone(),
-                        &meta_superclass_name,
-                        Some(&meta_superclass_id),
-                    )?;
+                    let instance_class = references.intern(symbol_entity.clone(), decl_name, Some(&symbol_id))?;
+                    let meta_superclass = references.intern(meta_superclass_entity.clone(), &meta_superclass_name, Some(&meta_superclass_id))?;
 
                     let metaclass_of = PortableApiEntityRefV1::Metaclass(stable_declaration.clone());
                     relationships.push(api_relationship(
@@ -2151,7 +2494,10 @@ pub fn build_api_surface(
                         signature_id: None,
                         summary: None,
                         body_markdown: None,
-                        shape: PortableApiDeclarationShapeV1::Metaclass { instance_class, effective_superclass: meta_superclass },
+                        shape: PortableApiDeclarationShapeV1::Metaclass {
+                            instance_class,
+                            effective_superclass: meta_superclass,
+                        },
                         members: Box::new([]),
                     });
                     let superclass_origin = if object_root {
@@ -2161,7 +2507,11 @@ pub fn build_api_surface(
                     } else {
                         PortableApiSuperclassOriginV1::Explicit
                     };
-                    PortableApiDeclarationShapeV1::Class { effective_superclass, superclass_origin, metaclass }
+                    PortableApiDeclarationShapeV1::Class {
+                        effective_superclass,
+                        superclass_origin,
+                        metaclass,
+                    }
                 }
                 PortableApiSymbolKind::Trait => {
                     let refines = snapshot
@@ -2171,7 +2521,10 @@ pub fn build_api_surface(
                         .into_iter()
                         .flat_map(|generics| generics.constraints.iter())
                         .filter_map(|constraint| match constraint {
-                            GenericConstraint::Conforms { subject: TypeTerm::SelfType(_), trait_ref } => Some(trait_ref),
+                            GenericConstraint::Conforms {
+                                subject: TypeTerm::SelfType(_),
+                                trait_ref,
+                            } => Some(trait_ref),
                             _ => None,
                         })
                         .map(|trait_ref| {
@@ -2191,7 +2544,9 @@ pub fn build_api_surface(
                             Ok::<u32, ApiSurfaceError>(index)
                         })
                         .collect::<Result<Vec<_>, _>>()?;
-                    PortableApiDeclarationShapeV1::Trait { refines: refines.into_boxed_slice() }
+                    PortableApiDeclarationShapeV1::Trait {
+                        refines: refines.into_boxed_slice(),
+                    }
                 }
                 PortableApiSymbolKind::Data
                     if snapshot.enum_semantics.enum_info(decl_id).is_some() || source_kind == crate::source_index::SourceDeclarationKind::TypeData =>
@@ -2202,7 +2557,9 @@ pub fn build_api_surface(
                 PortableApiSymbolKind::TypeAlias => PortableApiDeclarationShapeV1::TypeAlias,
                 PortableApiSymbolKind::Constant => PortableApiDeclarationShapeV1::Constant,
                 PortableApiSymbolKind::Function => PortableApiDeclarationShapeV1::Function,
-                PortableApiSymbolKind::Module | PortableApiSymbolKind::Metaclass => unreachable!("declaration source classification excludes module/meta symbols"),
+                PortableApiSymbolKind::Module | PortableApiSymbolKind::Metaclass => {
+                    unreachable!("declaration source classification excludes module/meta symbols")
+                }
             };
 
             for member in &members {
@@ -2239,7 +2596,12 @@ pub fn build_api_surface(
             });
         }
 
-        for binding in source_module.structure.bindings.values().filter(|binding| binding.kind == crate::source_index::SourceBindingKind::TopLevelConst) {
+        for binding in source_module
+            .structure
+            .bindings
+            .values()
+            .filter(|binding| binding.kind == crate::source_index::SourceBindingKind::TopLevelConst)
+        {
             if retention == DocumentationRetentionV1::Public && !is_exported(module_id, &binding.name) {
                 continue;
             }
@@ -2247,7 +2609,11 @@ pub fn build_api_surface(
                 module: crate::metadata::stable_identity::to_stable_module_with_context(module_id, identity_context),
                 name: binding.name.clone(),
             };
-            let symbol_id = if module_id_str.is_empty() { binding.name.to_string() } else { format!("{module_id_str}.{}", binding.name) };
+            let symbol_id = if module_id_str.is_empty() {
+                binding.name.to_string()
+            } else {
+                format!("{module_id_str}.{}", binding.name)
+            };
             let signature_id = format!("sig:{symbol_id}");
             let mut tokens = vec![
                 signature_token(ApiTokenKind::Keyword, "const", None),
@@ -2256,13 +2622,26 @@ pub fn build_api_surface(
             ];
             let constant_id = crate::static_constant::StaticConstantId::new(module_id.clone(), binding.name.clone());
             if let Some(ty) = snapshot.static_constants.get(&constant_id).and_then(|product| {
-                product.checked.as_ref().and_then(|checked| checked.result_type).or_else(|| product.authority.as_ref().and_then(|authority| authority.result_type))
+                product
+                    .checked
+                    .as_ref()
+                    .and_then(|checked| checked.result_type)
+                    .or_else(|| product.authority.as_ref().and_then(|authority| authority.result_type))
             }) {
                 tokens.push(signature_token(ApiTokenKind::Punctuation, ": ", None));
                 tokens.extend(type_signature_tokens(ty, &snapshot.store, identity_context, Some(snapshot)));
             }
-            signatures.insert(signature_id.clone(), ApiSignatureDraft { id: signature_id.clone().into(), tokens: tokens.into_boxed_slice() });
-            let symbol = phalcom_modules::linker::SymbolId { module: module_id.clone(), name: binding.name.clone() };
+            signatures.insert(
+                signature_id.clone(),
+                ApiSignatureDraft {
+                    id: signature_id.clone().into(),
+                    tokens: tokens.into_boxed_slice(),
+                },
+            );
+            let symbol = phalcom_modules::linker::SymbolId {
+                module: module_id.clone(),
+                name: binding.name.clone(),
+            };
             let doc = snapshot.documentation.get(&DocumentationOwnerId::ModuleBinding(symbol));
             let is_public = is_exported(module_id, &binding.name);
             total_eligible += 1;
@@ -2281,7 +2660,11 @@ pub fn build_api_surface(
                 module: module_path_boxed.clone(),
                 name: binding.name.clone(),
                 kind: PortableApiSymbolKind::Constant,
-                visibility: if is_public { PortableApiVisibility::Public } else { PortableApiVisibility::Internal },
+                visibility: if is_public {
+                    PortableApiVisibility::Public
+                } else {
+                    PortableApiVisibility::Internal
+                },
                 documented: doc.is_some(),
                 signature_id: Some(signature_id.into()),
                 summary: doc.and_then(|doc| doc.summary.clone()),
@@ -2306,10 +2689,12 @@ pub fn build_api_surface(
         never_entity.clone(),
         any_entity.clone(),
     ));
-    for symbol in symbols
-        .iter()
-        .filter(|symbol| matches!(symbol.kind, PortableApiSymbolKind::Class | PortableApiSymbolKind::Metaclass | PortableApiSymbolKind::Data))
-    {
+    for symbol in symbols.iter().filter(|symbol| {
+        matches!(
+            symbol.kind,
+            PortableApiSymbolKind::Class | PortableApiSymbolKind::Metaclass | PortableApiSymbolKind::Data
+        )
+    }) {
         relationships.push(api_relationship(
             foundation_name(PortableApiFoundationV1::Never),
             symbol.id.clone(),
@@ -2330,25 +2715,42 @@ pub fn build_api_surface(
     relationships.sort_by(|a, b| (&a.source_entity, &a.target_entity, a.kind as u8).cmp(&(&b.source_entity, &b.target_entity, b.kind as u8)));
     relationships.dedup();
 
-    let mut signatures = signatures.into_values().map(|signature| finalize_signature(signature, &mut references)).collect::<Result<Vec<_>, _>>()?;
+    let mut signatures = signatures
+        .into_values()
+        .map(|signature| finalize_signature(signature, &mut references))
+        .collect::<Result<Vec<_>, _>>()?;
     let (reference_records, reference_remap) = references.finish();
     let remap = |index: &mut u32| {
         *index = reference_remap[*index as usize];
     };
     for symbol in &mut symbols {
         match &mut symbol.shape {
-            PortableApiDeclarationShapeV1::Class { effective_superclass, metaclass, .. } => {
-                if let Some(index) = effective_superclass { remap(index); }
+            PortableApiDeclarationShapeV1::Class {
+                effective_superclass,
+                metaclass,
+                ..
+            } => {
+                if let Some(index) = effective_superclass {
+                    remap(index);
+                }
                 remap(metaclass);
             }
-            PortableApiDeclarationShapeV1::Metaclass { instance_class, effective_superclass } => { remap(instance_class); remap(effective_superclass); }
+            PortableApiDeclarationShapeV1::Metaclass {
+                instance_class,
+                effective_superclass,
+            } => {
+                remap(instance_class);
+                remap(effective_superclass);
+            }
             PortableApiDeclarationShapeV1::Trait { refines } => refines.iter_mut().for_each(&remap),
             _ => {}
         }
     }
     for signature in &mut signatures {
         for element in signature.elements.iter_mut() {
-            if let PortableApiSignatureElementV1::Atom { reference: Some(index), .. } = element { remap(index); }
+            if let PortableApiSignatureElementV1::Atom { reference: Some(index), .. } = element {
+                remap(index);
+            }
         }
     }
     Ok(ApiSurfaceProjection {
@@ -2374,7 +2776,10 @@ mod tests {
         let identity = StableIdentityContext::new(&projects);
         let store = TypeStore::new();
         let unknown = DeclaredTypeFact::unknown(UnknownReason::UnderconstrainedTypeVariable);
-        let dynamic = DeclaredTypeFact { state: DeclaredTypeState::Dynamic(DynamicReason::ExplicitEscape), basis: DeclaredTypeBasis::SourceAnnotation };
+        let dynamic = DeclaredTypeFact {
+            state: DeclaredTypeState::Dynamic(DynamicReason::ExplicitEscape),
+            basis: DeclaredTypeBasis::SourceAnnotation,
+        };
         assert_eq!(declared_type_signature_tokens(&unknown, &store, &identity, None)[0].text.as_ref(), "_");
         assert_eq!(declared_type_signature_tokens(&dynamic, &store, &identity, None)[0].text.as_ref(), "Dynamic");
     }
@@ -2409,21 +2814,34 @@ fn portable_unknown_reason(reason: &crate::types::evidence::UnknownReason) -> ph
     use crate::types::evidence::UnknownReason as U;
     use phalcom_compiler_artifact::presentation::SignatureUnknownReasonV1 as P;
     match reason {
-        U::NoTypeEvidence => P::NoTypeEvidence, U::MissingInitializer => P::MissingInitializer,
-        U::UnannotatedDeclaration => P::UnannotatedDeclaration, U::UnresolvedName(name) => P::UnresolvedName { name: name.to_string() },
-        U::DynamicMessageSend => P::DynamicMessageSend, U::OpaqueNative => P::OpaqueNative, U::RecursiveFixpoint => P::RecursiveFixpoint,
-        U::UncheckedExpression => P::UncheckedExpression, U::SyntaxError => P::SyntaxError,
-        U::UnderconstrainedTypeVariable => P::UnderconstrainedTypeVariable, U::InferenceConflict => P::InferenceConflict,
-        U::InferenceAmbiguous => P::InferenceAmbiguous, U::InferenceBlocked => P::InferenceBlocked,
-        U::InferenceCancelled => P::InferenceCancelled, U::InferenceBudgetExceeded => P::InferenceBudgetExceeded,
-        U::SuppressedByInvalidCause => P::SuppressedByInvalidCause, U::ExistentialEscape => P::ExistentialEscape,
+        U::NoTypeEvidence => P::NoTypeEvidence,
+        U::MissingInitializer => P::MissingInitializer,
+        U::UnannotatedDeclaration => P::UnannotatedDeclaration,
+        U::UnresolvedName(name) => P::UnresolvedName { name: name.to_string() },
+        U::DynamicMessageSend => P::DynamicMessageSend,
+        U::OpaqueNative => P::OpaqueNative,
+        U::RecursiveFixpoint => P::RecursiveFixpoint,
+        U::UncheckedExpression => P::UncheckedExpression,
+        U::SyntaxError => P::SyntaxError,
+        U::UnderconstrainedTypeVariable => P::UnderconstrainedTypeVariable,
+        U::InferenceConflict => P::InferenceConflict,
+        U::InferenceAmbiguous => P::InferenceAmbiguous,
+        U::InferenceBlocked => P::InferenceBlocked,
+        U::InferenceCancelled => P::InferenceCancelled,
+        U::InferenceBudgetExceeded => P::InferenceBudgetExceeded,
+        U::SuppressedByInvalidCause => P::SuppressedByInvalidCause,
+        U::ExistentialEscape => P::ExistentialEscape,
     }
 }
 
 fn portable_dynamic_reason(reason: &crate::types::evidence::DynamicReason) -> phalcom_compiler_artifact::presentation::SignatureDynamicReasonV1 {
     use crate::types::evidence::DynamicReason as D;
     use phalcom_compiler_artifact::presentation::SignatureDynamicReasonV1 as P;
-    match reason { D::ExplicitEscape => P::ExplicitEscape, D::DynamicRestPack => P::DynamicRestPack, D::RuntimeReflection => P::RuntimeReflection }
+    match reason {
+        D::ExplicitEscape => P::ExplicitEscape,
+        D::DynamicRestPack => P::DynamicRestPack,
+        D::RuntimeReflection => P::RuntimeReflection,
+    }
 }
 
 fn portable_declared_fact(fact: &DeclaredTypeFact, identity: &StableIdentityContext<'_>) -> phalcom_compiler_artifact::presentation::SignatureFactKnowledgeV1 {
@@ -2432,37 +2850,79 @@ fn portable_declared_fact(fact: &DeclaredTypeFact, identity: &StableIdentityCont
     use phalcom_compiler_artifact::presentation::{SignatureDeclaredBasisV1 as P, SignatureFactKnowledgeV1, SignatureTypeStateV1 as S};
     use phalcom_compiler_artifact::semantic::type_store::{SelfRoleV1, SelfTypeV1};
     let basis = match fact.basis {
-        B::Unspecified => P::Unspecified, B::SourceAnnotation => P::SourceAnnotation, B::NativeSignature => P::NativeSignature,
-        B::DeclarationSemantics => P::DeclarationSemantics, B::ConstructorSemantics => P::ConstructorSemantics,
-        B::InitializerInference => P::InitializerInference, B::BodyInference => P::BodyInference,
-        B::ContextualTyping => P::ContextualTyping, B::PatternDecomposition => P::PatternDecomposition,
+        B::Unspecified => P::Unspecified,
+        B::SourceAnnotation => P::SourceAnnotation,
+        B::NativeSignature => P::NativeSignature,
+        B::DeclarationSemantics => P::DeclarationSemantics,
+        B::ConstructorSemantics => P::ConstructorSemantics,
+        B::InitializerInference => P::InitializerInference,
+        B::BodyInference => P::BodyInference,
+        B::ContextualTyping => P::ContextualTyping,
+        B::PatternDecomposition => P::PatternDecomposition,
     };
     let state = match &fact.state {
         DeclaredTypeState::Known(TypeTerm::Canonical(_)) => S::Canonical,
         DeclaredTypeState::Known(TypeTerm::Infer(_)) => S::Inference,
-        DeclaredTypeState::Known(TypeTerm::SelfType(term)) => S::SelfType { value: SelfTypeV1 {
-            owner: crate::metadata::stable_identity::to_stable_declaration_with_context(&term.owner, identity),
-            side: crate::metadata::stable_identity::to_stable_dispatch_side(term.side),
-            role: match term.role { SelfRole::InstanceType => SelfRoleV1::InstanceType, SelfRole::ReceiverValue => SelfRoleV1::ReceiverValue },
-        } },
-        DeclaredTypeState::Unknown(reason) => S::Unknown { reason: portable_unknown_reason(reason) },
-        DeclaredTypeState::Dynamic(reason) => S::Dynamic { reason: portable_dynamic_reason(reason) },
+        DeclaredTypeState::Known(TypeTerm::SelfType(term)) => S::SelfType {
+            value: SelfTypeV1 {
+                owner: crate::metadata::stable_identity::to_stable_declaration_with_context(&term.owner, identity),
+                side: crate::metadata::stable_identity::to_stable_dispatch_side(term.side),
+                role: match term.role {
+                    SelfRole::InstanceType => SelfRoleV1::InstanceType,
+                    SelfRole::ReceiverValue => SelfRoleV1::ReceiverValue,
+                },
+            },
+        },
+        DeclaredTypeState::Unknown(reason) => S::Unknown {
+            reason: portable_unknown_reason(reason),
+        },
+        DeclaredTypeState::Dynamic(reason) => S::Dynamic {
+            reason: portable_dynamic_reason(reason),
+        },
     };
     SignatureFactKnowledgeV1::Declared { state, basis }
 }
 
 fn portable_inferred_fact(fact: &TypeKnowledge) -> phalcom_compiler_artifact::presentation::SignatureFactKnowledgeV1 {
     use crate::types::evidence::{EvidenceOrigin as O, EvidenceStatus};
-    use phalcom_compiler_artifact::presentation::{SignatureEvidenceOriginV1 as P, SignatureEvidenceStatusV1, SignatureFactKnowledgeV1, SignatureTypeStateV1 as S};
+    use phalcom_compiler_artifact::presentation::{
+        SignatureEvidenceOriginV1 as P, SignatureEvidenceStatusV1, SignatureFactKnowledgeV1, SignatureTypeStateV1 as S,
+    };
     let (state, status, origin) = match fact {
-        TypeKnowledge::Known(evidence) => (S::Canonical, Some(match evidence.status() { EvidenceStatus::Established => SignatureEvidenceStatusV1::Established, EvidenceStatus::Assumed => SignatureEvidenceStatusV1::Assumed }), Some(match evidence.origin() {
-            O::Syntax => P::Syntax, O::DeclarationSemantics => P::DeclarationSemantics, O::ConstructorSemantics => P::ConstructorSemantics,
-            O::CallableSignature => P::CallableSignature, O::NativeSignature => P::NativeSignature, O::DeveloperAnnotation => P::DeveloperAnnotation,
-            O::GenericInference => P::GenericInference, O::Flow => P::Flow, O::FieldLifecycle => P::FieldLifecycle,
-            O::ContextualDerivation => P::ContextualDerivation, O::PatternDecomposition => P::PatternDecomposition,
-        })),
-        TypeKnowledge::Unknown(reason) => (S::Unknown { reason: portable_unknown_reason(reason) }, None, None),
-        TypeKnowledge::Dynamic(reason) => (S::Dynamic { reason: portable_dynamic_reason(reason) }, None, None),
+        TypeKnowledge::Known(evidence) => (
+            S::Canonical,
+            Some(match evidence.status() {
+                EvidenceStatus::Established => SignatureEvidenceStatusV1::Established,
+                EvidenceStatus::Assumed => SignatureEvidenceStatusV1::Assumed,
+            }),
+            Some(match evidence.origin() {
+                O::Syntax => P::Syntax,
+                O::DeclarationSemantics => P::DeclarationSemantics,
+                O::ConstructorSemantics => P::ConstructorSemantics,
+                O::CallableSignature => P::CallableSignature,
+                O::NativeSignature => P::NativeSignature,
+                O::DeveloperAnnotation => P::DeveloperAnnotation,
+                O::GenericInference => P::GenericInference,
+                O::Flow => P::Flow,
+                O::FieldLifecycle => P::FieldLifecycle,
+                O::ContextualDerivation => P::ContextualDerivation,
+                O::PatternDecomposition => P::PatternDecomposition,
+            }),
+        ),
+        TypeKnowledge::Unknown(reason) => (
+            S::Unknown {
+                reason: portable_unknown_reason(reason),
+            },
+            None,
+            None,
+        ),
+        TypeKnowledge::Dynamic(reason) => (
+            S::Dynamic {
+                reason: portable_dynamic_reason(reason),
+            },
+            None,
+            None,
+        ),
     };
     SignatureFactKnowledgeV1::Inferred { state, status, origin }
 }
@@ -2488,13 +2948,10 @@ pub fn build_api_declaration_type_graph(
     use crate::types::id::TypeParameterId;
     use crate::types::store::artifact::TypeExportContext;
     use phalcom_compiler_artifact::presentation::{
-        SignatureGraphRefV1, SignatureRootRoleV1, SignatureTypeRootV1, SignatureTypeFactV1,
-        SignatureParameterV1, SignatureRestModeV1, SignatureParameterContractV1,
-        SignatureConstraintV1, SignatureConstraintTermV1, SignatureConstraintKindV1,
+        SignatureConstraintKindV1, SignatureConstraintTermV1, SignatureConstraintV1, SignatureGraphRefV1, SignatureParameterContractV1, SignatureParameterV1,
+        SignatureRestModeV1, SignatureRootRoleV1, SignatureTypeFactV1, SignatureTypeRootV1,
     };
-    use phalcom_compiler_artifact::semantic::type_store::{
-        CanonicalRootFamilyTag, CanonicalTypeRootKey, StableOwnerRef,
-    };
+    use phalcom_compiler_artifact::semantic::type_store::{CanonicalRootFamilyTag, CanonicalTypeRootKey, StableOwnerRef};
     use std::collections::BTreeSet;
 
     #[derive(Clone, Copy, Eq, PartialEq)]
@@ -2516,35 +2973,104 @@ pub fn build_api_declaration_type_graph(
         use phalcom_ast::ast::RestMode;
         for parameter in signature.parameters.iter() {
             let ordinal = parameter.index();
-            let rest = match parameter.rest { RestMode::None => SignatureRestModeV1::None, RestMode::Positional => SignatureRestModeV1::Positional, RestMode::Labeled => SignatureRestModeV1::Labeled, RestMode::Complete => SignatureRestModeV1::Complete };
+            let rest = match parameter.rest {
+                RestMode::None => SignatureRestModeV1::None,
+                RestMode::Positional => SignatureRestModeV1::Positional,
+                RestMode::Labeled => SignatureRestModeV1::Labeled,
+                RestMode::Complete => SignatureRestModeV1::Complete,
+            };
             let contract = match &parameter.contract {
                 ParameterContract::Fixed(fact) => {
-                    facts.push(SignatureTypeFactV1 { owner: owner.clone(), role: SignatureRootRoleV1::ParameterContract, ordinal, knowledge: portable_declared_fact(fact, identity) });
+                    facts.push(SignatureTypeFactV1 {
+                        owner: owner.clone(),
+                        role: SignatureRootRoleV1::ParameterContract,
+                        ordinal,
+                        knowledge: portable_declared_fact(fact, identity),
+                    });
                     if let Some(ty) = fact.canonical_type() {
-                        roots.push((owner.clone(), key_owner.clone(), SignatureRootRoleV1::ParameterContract, ordinal, Root::Type(ty)));
+                        roots.push((
+                            owner.clone(),
+                            key_owner.clone(),
+                            SignatureRootRoleV1::ParameterContract,
+                            ordinal,
+                            Root::Type(ty),
+                        ));
                     }
                     SignatureParameterContractV1::Fixed
-                },
-                ParameterContract::Rest { contract: RestValueContract::Unconstrained, .. } => SignatureParameterContractV1::Unconstrained,
-                ParameterContract::Rest { contract: RestValueContract::Element(fact), .. } => {
-                    facts.push(SignatureTypeFactV1 { owner: owner.clone(), role: SignatureRootRoleV1::ParameterContract, ordinal, knowledge: portable_declared_fact(fact, identity) });
+                }
+                ParameterContract::Rest {
+                    contract: RestValueContract::Unconstrained,
+                    ..
+                } => SignatureParameterContractV1::Unconstrained,
+                ParameterContract::Rest {
+                    contract: RestValueContract::Element(fact),
+                    ..
+                } => {
+                    facts.push(SignatureTypeFactV1 {
+                        owner: owner.clone(),
+                        role: SignatureRootRoleV1::ParameterContract,
+                        ordinal,
+                        knowledge: portable_declared_fact(fact, identity),
+                    });
                     if let Some(ty) = fact.canonical_type() {
-                        roots.push((owner.clone(), key_owner.clone(), SignatureRootRoleV1::ParameterContract, ordinal, Root::Type(ty)));
+                        roots.push((
+                            owner.clone(),
+                            key_owner.clone(),
+                            SignatureRootRoleV1::ParameterContract,
+                            ordinal,
+                            Root::Type(ty),
+                        ));
                     }
                     SignatureParameterContractV1::Element
-                },
-                ParameterContract::Rest { contract: RestValueContract::Lane(ty), .. } => {
-                    roots.push((owner.clone(), key_owner.clone(), SignatureRootRoleV1::ParameterContract, ordinal, Root::Type(*ty)));
+                }
+                ParameterContract::Rest {
+                    contract: RestValueContract::Lane(ty),
+                    ..
+                } => {
+                    roots.push((
+                        owner.clone(),
+                        key_owner.clone(),
+                        SignatureRootRoleV1::ParameterContract,
+                        ordinal,
+                        Root::Type(*ty),
+                    ));
                     SignatureParameterContractV1::Lane
+                }
+                ParameterContract::Rest {
+                    contract: RestValueContract::Invalid(reason),
+                    ..
+                } => SignatureParameterContractV1::Invalid {
+                    reason: portable_unknown_reason(reason),
                 },
-                ParameterContract::Rest { contract: RestValueContract::Invalid(reason), .. } => SignatureParameterContractV1::Invalid { reason: portable_unknown_reason(reason) },
             };
-            parameters.push(SignatureParameterV1 { owner: owner.clone(), ordinal, local_name: parameter.local_name.to_string(), external_label: parameter.external_label.as_ref().map(|label| label.to_string()), rest, contract });
-            facts.push(SignatureTypeFactV1 { owner: owner.clone(), role: SignatureRootRoleV1::ParameterDeclared, ordinal, knowledge: portable_declared_fact(&parameter.declared_type, identity) });
+            parameters.push(SignatureParameterV1 {
+                owner: owner.clone(),
+                ordinal,
+                local_name: parameter.local_name.to_string(),
+                external_label: parameter.external_label.as_ref().map(|label| label.to_string()),
+                rest,
+                contract,
+            });
+            facts.push(SignatureTypeFactV1 {
+                owner: owner.clone(),
+                role: SignatureRootRoleV1::ParameterDeclared,
+                ordinal,
+                knowledge: portable_declared_fact(&parameter.declared_type, identity),
+            });
         }
-        facts.push(SignatureTypeFactV1 { owner: owner.clone(), role: SignatureRootRoleV1::ReturnDeclared, ordinal: 0, knowledge: portable_declared_fact(&signature.declared_return, identity) });
+        facts.push(SignatureTypeFactV1 {
+            owner: owner.clone(),
+            role: SignatureRootRoleV1::ReturnDeclared,
+            ordinal: 0,
+            knowledge: portable_declared_fact(&signature.declared_return, identity),
+        });
         if let Some(inferred) = &signature.inferred_return {
-            facts.push(SignatureTypeFactV1 { owner: owner.clone(), role: SignatureRootRoleV1::ReturnResolved, ordinal: 0, knowledge: portable_inferred_fact(inferred) });
+            facts.push(SignatureTypeFactV1 {
+                owner: owner.clone(),
+                role: SignatureRootRoleV1::ReturnResolved,
+                ordinal: 0,
+                knowledge: portable_inferred_fact(inferred),
+            });
         }
     }
     fn append_constraints(
@@ -2562,41 +3088,62 @@ pub fn build_api_declaration_type_graph(
                 match value {
                     TypeTerm::Canonical(ty) => {
                         let ordinal = next_root;
-                        next_root = next_root.checked_add(1).ok_or_else(|| phalcom_compiler_artifact::error::ValidationError::ReferentialIntegrity("constraint operand ordinal overflow".into()))?;
+                        next_root = next_root.checked_add(1).ok_or_else(|| {
+                            phalcom_compiler_artifact::error::ValidationError::ReferentialIntegrity("constraint operand ordinal overflow".into())
+                        })?;
                         roots.push((owner.clone(), key_owner.clone(), SignatureRootRoleV1::Constraint, ordinal, Root::Type(*ty)));
                         Ok(SignatureConstraintTermV1::TypeRoot { ordinal })
                     }
-                    TypeTerm::SelfType(value) => Ok(SignatureConstraintTermV1::SelfType { value: SelfTypeV1 {
-                        owner: crate::metadata::stable_identity::to_stable_declaration_with_context(&value.owner, identity),
-                        side: crate::metadata::stable_identity::to_stable_dispatch_side(value.side),
-                        role: match value.role { crate::types::parameter::SelfRole::InstanceType => SelfRoleV1::InstanceType, crate::types::parameter::SelfRole::ReceiverValue => SelfRoleV1::ReceiverValue },
-                    } }),
+                    TypeTerm::SelfType(value) => Ok(SignatureConstraintTermV1::SelfType {
+                        value: SelfTypeV1 {
+                            owner: crate::metadata::stable_identity::to_stable_declaration_with_context(&value.owner, identity),
+                            side: crate::metadata::stable_identity::to_stable_dispatch_side(value.side),
+                            role: match value.role {
+                                crate::types::parameter::SelfRole::InstanceType => SelfRoleV1::InstanceType,
+                                crate::types::parameter::SelfRole::ReceiverValue => SelfRoleV1::ReceiverValue,
+                            },
+                        },
+                    }),
                     TypeTerm::Infer(_) => Ok(SignatureConstraintTermV1::Inference),
                 }
             };
             let kind = match constraint {
-                GenericConstraint::Subtype { lower, upper } => SignatureConstraintKindV1::Subtype { lower: term(lower)?, upper: term(upper)? },
-                GenericConstraint::Equivalent { left, right } => SignatureConstraintKindV1::Equivalent { left: term(left)?, right: term(right)? },
+                GenericConstraint::Subtype { lower, upper } => SignatureConstraintKindV1::Subtype {
+                    lower: term(lower)?,
+                    upper: term(upper)?,
+                },
+                GenericConstraint::Equivalent { left, right } => SignatureConstraintKindV1::Equivalent {
+                    left: term(left)?,
+                    right: term(right)?,
+                },
                 GenericConstraint::Conforms { subject, trait_ref } => {
                     let subject = term(subject)?;
                     let mut arguments = Vec::with_capacity(trait_ref.arguments.len());
                     for &argument in trait_ref.arguments.iter() {
-                        let SignatureConstraintTermV1::TypeRoot { ordinal } = term(&TypeTerm::Canonical(argument))? else { unreachable!("canonical argument") };
+                        let SignatureConstraintTermV1::TypeRoot { ordinal } = term(&TypeTerm::Canonical(argument))? else {
+                            unreachable!("canonical argument")
+                        };
                         arguments.push(ordinal);
                     }
-                    SignatureConstraintKindV1::Conforms { subject, trait_owner: crate::metadata::stable_identity::to_stable_declaration_with_context(&trait_ref.declaration, identity), arguments }
+                    SignatureConstraintKindV1::Conforms {
+                        subject,
+                        trait_owner: crate::metadata::stable_identity::to_stable_declaration_with_context(&trait_ref.declaration, identity),
+                        arguments,
+                    }
                 }
             };
-            constraints.push(SignatureConstraintV1 { owner: owner.clone(), ordinal: u32::try_from(index).map_err(|_| phalcom_compiler_artifact::error::ValidationError::ReferentialIntegrity("constraint ordinal overflow".into()))?, kind });
+            constraints.push(SignatureConstraintV1 {
+                owner: owner.clone(),
+                ordinal: u32::try_from(index)
+                    .map_err(|_| phalcom_compiler_artifact::error::ValidationError::ReferentialIntegrity("constraint ordinal overflow".into()))?,
+                kind,
+            });
         }
         Ok(())
     }
     let retained = symbols
         .iter()
-        .flat_map(|symbol| {
-            std::iter::once(&symbol.entity)
-                .chain(symbol.members.iter().map(|member| &member.entity))
-        })
+        .flat_map(|symbol| std::iter::once(&symbol.entity).chain(symbol.members.iter().map(|member| &member.entity)))
         .collect::<BTreeSet<_>>();
     let mut roots = Vec::new();
     let mut facts = Vec::<SignatureTypeFactV1>::new();
@@ -2607,10 +3154,7 @@ pub fn build_api_declaration_type_graph(
             continue;
         };
         for declaration in source.structure.declaration_sources.keys() {
-            let stable = crate::metadata::stable_identity::to_stable_declaration_with_context(
-                declaration,
-                identity_context,
-            );
+            let stable = crate::metadata::stable_identity::to_stable_declaration_with_context(declaration, identity_context);
             let owner = PortableApiEntityRefV1::Declaration(stable.clone());
             if !retained.contains(&owner) {
                 continue;
@@ -2637,32 +3181,21 @@ pub fn build_api_declaration_type_graph(
                 .declarations
                 .get(declaration)
                 .and_then(|info| info.generic_signature.as_ref())
-                .or_else(|| {
-                    snapshot
-                        .trait_headers
-                        .get(declaration)
-                        .and_then(|header| header.generic_signature.as_ref())
-                })
-                .or_else(|| {
-                    snapshot
-                        .enum_semantics
-                        .enum_info(declaration)
-                        .and_then(|info| info.generic_signature.as_ref())
-                })
-                .or_else(|| {
-                    snapshot
-                        .data_semantics
-                        .get(declaration)
-                        .and_then(|info| info.generic_signature.as_ref())
-                });
+                .or_else(|| snapshot.trait_headers.get(declaration).and_then(|header| header.generic_signature.as_ref()))
+                .or_else(|| snapshot.enum_semantics.enum_info(declaration).and_then(|info| info.generic_signature.as_ref()))
+                .or_else(|| snapshot.data_semantics.get(declaration).and_then(|info| info.generic_signature.as_ref()));
             if let Some(generics) = generics {
-                append_constraints(generics, &owner, &StableOwnerRef::Declaration(stable.clone()), identity_context, &mut roots, &mut constraints)?;
+                append_constraints(
+                    generics,
+                    &owner,
+                    &StableOwnerRef::Declaration(stable.clone()),
+                    identity_context,
+                    &mut roots,
+                    &mut constraints,
+                )?;
                 for (index, &parameter) in generics.parameters.iter().enumerate() {
-                    let ordinal = u32::try_from(index).map_err(|_| {
-                        phalcom_compiler_artifact::error::ValidationError::ReferentialIntegrity(
-                            "generic parameter ordinal overflow".into(),
-                        )
-                    })?;
+                    let ordinal = u32::try_from(index)
+                        .map_err(|_| phalcom_compiler_artifact::error::ValidationError::ReferentialIntegrity("generic parameter ordinal overflow".into()))?;
                     roots.push((
                         owner.clone(),
                         StableOwnerRef::Declaration(stable.clone()),
@@ -2681,17 +3214,21 @@ pub fn build_api_declaration_type_graph(
             }
             if let Some(trait_surface) = snapshot.trait_surfaces.get(declaration) {
                 for (_, requirement) in trait_surface.members.iter() {
-                    let callable =
-                        crate::metadata::stable_identity::to_stable_callable_with_context(
-                            &requirement.callable,
-                            identity_context,
-                        );
+                    let callable = crate::metadata::stable_identity::to_stable_callable_with_context(&requirement.callable, identity_context);
                     let member = PortableApiEntityRefV1::Callable(callable.clone());
                     if !retained.contains(&member) {
                         continue;
                     }
                     let key_owner = StableOwnerRef::Callable(callable);
-                    append_callable_facts(&requirement.signature, &member, &key_owner, identity_context, &mut roots, &mut facts, &mut parameters);
+                    append_callable_facts(
+                        &requirement.signature,
+                        &member,
+                        &key_owner,
+                        identity_context,
+                        &mut roots,
+                        &mut facts,
+                        &mut parameters,
+                    );
                     for parameter in requirement.signature.parameters.iter() {
                         if let Some(ty) = parameter.declared_type.canonical_type() {
                             roots.push((
@@ -2704,18 +3241,14 @@ pub fn build_api_declaration_type_graph(
                         }
                     }
                     if let Some(ty) = requirement.signature.declared_return.canonical_type() {
-                        roots.push((
-                            member.clone(),
-                            key_owner.clone(),
-                            SignatureRootRoleV1::ReturnDeclared,
-                            0,
-                            Root::Type(ty),
-                        ));
+                        roots.push((member.clone(), key_owner.clone(), SignatureRootRoleV1::ReturnDeclared, 0, Root::Type(ty)));
                     }
                     if let Some(generics) = &requirement.signature.generics {
                         append_constraints(generics, &member, &key_owner, identity_context, &mut roots, &mut constraints)?;
                         for (index, &parameter) in generics.parameters.iter().enumerate() {
-                            let ordinal = u32::try_from(index).map_err(|_| phalcom_compiler_artifact::error::ValidationError::ReferentialIntegrity("generic parameter ordinal overflow".into()))?;
+                            let ordinal = u32::try_from(index).map_err(|_| {
+                                phalcom_compiler_artifact::error::ValidationError::ReferentialIntegrity("generic parameter ordinal overflow".into())
+                            })?;
                             roots.push((
                                 member.clone(),
                                 key_owner.clone(),
@@ -2737,20 +3270,45 @@ pub fn build_api_declaration_type_graph(
             if let Some(surface) = snapshot.surfaces.get(declaration) {
                 for (side, side_surface) in [(DispatchSide::Instance, &surface.instance), (DispatchSide::Class, &surface.class)] {
                     for (selector, signature) in side_surface.callable_signatures.iter() {
-                        let callable = side_surface.callables_by_selector.get(selector).cloned().unwrap_or_else(|| CallableId::new(CallableOwnerId::Declaration(declaration.clone()), selector.clone(), side));
-                        if callable.owner != CallableOwnerId::Declaration(declaration.clone()) { continue; }
+                        let callable = side_surface
+                            .callables_by_selector
+                            .get(selector)
+                            .cloned()
+                            .unwrap_or_else(|| CallableId::new(CallableOwnerId::Declaration(declaration.clone()), selector.clone(), side));
+                        if callable.owner != CallableOwnerId::Declaration(declaration.clone()) {
+                            continue;
+                        }
                         let stable_callable = crate::metadata::stable_identity::to_stable_callable_with_context(&callable, identity_context);
                         let member = PortableApiEntityRefV1::Callable(stable_callable.clone());
-                        if !retained.contains(&member) { continue; }
-                        let Some(canonical) = snapshot.callable_signatures().get(&callable) else { continue };
+                        if !retained.contains(&member) {
+                            continue;
+                        }
+                        let Some(canonical) = snapshot.callable_signatures().get(&callable) else {
+                            continue;
+                        };
                         if canonical.parameters.len() != signature.parameters.len() {
-                            return Err(phalcom_compiler_artifact::error::ValidationError::ReferentialIntegrity("surface and canonical callable parameter counts disagree".into()).into());
+                            return Err(phalcom_compiler_artifact::error::ValidationError::ReferentialIntegrity(
+                                "surface and canonical callable parameter counts disagree".into(),
+                            )
+                            .into());
                         }
                         for (index, parameter) in signature.parameters.iter().enumerate() {
-                            let ordinal = u32::try_from(index).map_err(|_| phalcom_compiler_artifact::error::ValidationError::ReferentialIntegrity("parameter ordinal overflow".into()))?;
-                            facts.push(SignatureTypeFactV1 { owner: member.clone(), role: SignatureRootRoleV1::ParameterResolved, ordinal, knowledge: portable_inferred_fact(&parameter.ty) });
+                            let ordinal = u32::try_from(index)
+                                .map_err(|_| phalcom_compiler_artifact::error::ValidationError::ReferentialIntegrity("parameter ordinal overflow".into()))?;
+                            facts.push(SignatureTypeFactV1 {
+                                owner: member.clone(),
+                                role: SignatureRootRoleV1::ParameterResolved,
+                                ordinal,
+                                knowledge: portable_inferred_fact(&parameter.ty),
+                            });
                             if let Some(ty) = parameter.ty.ty() {
-                                roots.push((member.clone(), StableOwnerRef::Callable(stable_callable.clone()), SignatureRootRoleV1::ParameterResolved, ordinal, Root::Type(ty)));
+                                roots.push((
+                                    member.clone(),
+                                    StableOwnerRef::Callable(stable_callable.clone()),
+                                    SignatureRootRoleV1::ParameterResolved,
+                                    ordinal,
+                                    Root::Type(ty),
+                                ));
                             }
                         }
                     }
@@ -2765,14 +3323,14 @@ pub fn build_api_declaration_type_graph(
                 let Some(signature) = snapshot.field_signatures.get(field) else {
                     continue;
                 };
-                let field_owner = PortableApiEntityRefV1::Field(
-                    crate::metadata::stable_identity::to_stable_field_with_context(
-                        field,
-                        identity_context,
-                    ),
-                );
+                let field_owner = PortableApiEntityRefV1::Field(crate::metadata::stable_identity::to_stable_field_with_context(field, identity_context));
                 if retained.contains(&field_owner) {
-                    facts.push(SignatureTypeFactV1 { owner: field_owner.clone(), role: SignatureRootRoleV1::FieldDeclared, ordinal: 0, knowledge: portable_declared_fact(&signature.declared_type, identity_context) });
+                    facts.push(SignatureTypeFactV1 {
+                        owner: field_owner.clone(),
+                        role: SignatureRootRoleV1::FieldDeclared,
+                        ordinal: 0,
+                        knowledge: portable_declared_fact(&signature.declared_type, identity_context),
+                    });
                     if let Some(ty) = signature.declared_type.canonical_type() {
                         roots.push((
                             field_owner.clone(),
@@ -2782,24 +3340,42 @@ pub fn build_api_declaration_type_graph(
                             Root::Type(ty),
                         ));
                     }
-                    if let Some(resolved) = snapshot.surfaces.get(declaration).and_then(|surface| surface.get_field(signature.side, &signature.name)) {
-                        facts.push(SignatureTypeFactV1 { owner: field_owner.clone(), role: SignatureRootRoleV1::FieldResolved, ordinal: 0, knowledge: portable_inferred_fact(resolved) });
+                    if let Some(resolved) = snapshot
+                        .surfaces
+                        .get(declaration)
+                        .and_then(|surface| surface.get_field(signature.side, &signature.name))
+                    {
+                        facts.push(SignatureTypeFactV1 {
+                            owner: field_owner.clone(),
+                            role: SignatureRootRoleV1::FieldResolved,
+                            ordinal: 0,
+                            knowledge: portable_inferred_fact(resolved),
+                        });
                         if let Some(ty) = resolved.ty() {
-                            roots.push((field_owner, StableOwnerRef::Declaration(stable.clone()), SignatureRootRoleV1::FieldResolved, 0, Root::Type(ty)));
+                            roots.push((
+                                field_owner,
+                                StableOwnerRef::Declaration(stable.clone()),
+                                SignatureRootRoleV1::FieldResolved,
+                                0,
+                                Root::Type(ty),
+                            ));
                         }
                     }
                 }
             }
             if let Some(data) = snapshot.data_semantics.get(declaration) {
                 for component in data.components.iter() {
-                    let component_owner = PortableApiEntityRefV1::DataComponent(
-                        crate::metadata::stable_identity::to_stable_data_component_with_context(
-                            &component.id,
-                            identity_context,
-                        ),
-                    );
+                    let component_owner = PortableApiEntityRefV1::DataComponent(crate::metadata::stable_identity::to_stable_data_component_with_context(
+                        &component.id,
+                        identity_context,
+                    ));
                     if retained.contains(&component_owner) {
-                        facts.push(SignatureTypeFactV1 { owner: component_owner.clone(), role: SignatureRootRoleV1::FieldDeclared, ordinal: 0, knowledge: portable_declared_fact(&component.declared_type, identity_context) });
+                        facts.push(SignatureTypeFactV1 {
+                            owner: component_owner.clone(),
+                            role: SignatureRootRoleV1::FieldDeclared,
+                            ordinal: 0,
+                            knowledge: portable_declared_fact(&component.declared_type, identity_context),
+                        });
                         if let Some(ty) = component.declared_type.canonical_type() {
                             roots.push((
                                 component_owner,
@@ -2822,10 +3398,7 @@ pub fn build_api_declaration_type_graph(
             let Some(signature) = snapshot.callable_signatures().get(callable) else {
                 continue;
             };
-            let stable = crate::metadata::stable_identity::to_stable_callable_with_context(
-                callable,
-                identity_context,
-            );
+            let stable = crate::metadata::stable_identity::to_stable_callable_with_context(callable, identity_context);
             let owner = PortableApiEntityRefV1::Callable(stable.clone());
             if !retained.contains(&owner) {
                 continue;
@@ -2844,35 +3417,16 @@ pub fn build_api_declaration_type_graph(
                 }
             }
             if let Some(ty) = signature.declared_return.canonical_type() {
-                roots.push((
-                    owner.clone(),
-                    key_owner.clone(),
-                    SignatureRootRoleV1::ReturnDeclared,
-                    0,
-                    Root::Type(ty),
-                ));
+                roots.push((owner.clone(), key_owner.clone(), SignatureRootRoleV1::ReturnDeclared, 0, Root::Type(ty)));
             }
-            if let Some(ty) = signature
-                .inferred_return
-                .as_ref()
-                .and_then(TypeKnowledge::ty)
-            {
-                roots.push((
-                    owner.clone(),
-                    key_owner.clone(),
-                    SignatureRootRoleV1::ReturnResolved,
-                    0,
-                    Root::Type(ty),
-                ));
+            if let Some(ty) = signature.inferred_return.as_ref().and_then(TypeKnowledge::ty) {
+                roots.push((owner.clone(), key_owner.clone(), SignatureRootRoleV1::ReturnResolved, 0, Root::Type(ty)));
             }
             if let Some(generics) = &signature.generics {
                 append_constraints(generics, &owner, &key_owner, identity_context, &mut roots, &mut constraints)?;
                 for (index, &parameter) in generics.parameters.iter().enumerate() {
-                    let ordinal = u32::try_from(index).map_err(|_| {
-                        phalcom_compiler_artifact::error::ValidationError::ReferentialIntegrity(
-                            "generic parameter ordinal overflow".into(),
-                        )
-                    })?;
+                    let ordinal = u32::try_from(index)
+                        .map_err(|_| phalcom_compiler_artifact::error::ValidationError::ReferentialIntegrity("generic parameter ordinal overflow".into()))?;
                     roots.push((
                         owner.clone(),
                         key_owner.clone(),
@@ -2913,19 +3467,18 @@ pub fn build_api_declaration_type_graph(
     }
     constraints.dedup_by(|a, b| (&a.owner, a.ordinal) == (&b.owner, b.ordinal));
     if roots.is_empty() {
-        return Ok(ApiSignatureTypeProjection { graph: None, roots: Vec::new(), facts, parameters, constraints });
+        return Ok(ApiSignatureTypeProjection {
+            graph: None,
+            roots: Vec::new(),
+            facts,
+            parameters,
+            constraints,
+        });
     }
     roots.sort_by(|a, b| (&a.0, a.2, a.3).cmp(&(&b.0, b.2, b.3)));
     for pair in roots.windows(2) {
-        if (&pair[0].0, pair[0].2, pair[0].3) == (&pair[1].0, pair[1].2, pair[1].3)
-            && pair[0].4 != pair[1].4
-        {
-            return Err(
-                phalcom_compiler_artifact::error::ValidationError::ReferentialIntegrity(
-                    "conflicting semantic signature roots".into(),
-                )
-                .into(),
-            );
+        if (&pair[0].0, pair[0].2, pair[0].3) == (&pair[1].0, pair[1].2, pair[1].3) && pair[0].4 != pair[1].4 {
+            return Err(phalcom_compiler_artifact::error::ValidationError::ReferentialIntegrity("conflicting semantic signature roots".into()).into());
         }
     }
     roots.dedup_by(|a, b| (&a.0, a.2, a.3) == (&b.0, b.2, b.3));
@@ -2934,17 +3487,12 @@ pub fn build_api_declaration_type_graph(
         let key = CanonicalTypeRootKey {
             family_tag: CanonicalRootFamilyTag::SelectedQueryRoot,
             owner: owner.clone(),
-            product_subkey: u32::try_from(index).map_err(|_| {
-                phalcom_compiler_artifact::error::ValidationError::ReferentialIntegrity(
-                    "signature root count overflow".into(),
-                )
-            })?,
+            product_subkey: u32::try_from(index)
+                .map_err(|_| phalcom_compiler_artifact::error::ValidationError::ReferentialIntegrity("signature root count overflow".into()))?,
         };
         match value {
             Root::Type(id) => export.register_type_root(export.expected_lineage(), key, *id)?,
-            Root::Parameter(id) => {
-                export.register_parameter_root(export.expected_lineage(), key, *id)?
-            }
+            Root::Parameter(id) => export.register_parameter_root(export.expected_lineage(), key, *id)?,
             Root::Kind(id) => export.register_kind_root(export.expected_lineage(), key, *id)?,
         }
     }
@@ -2958,13 +3506,14 @@ pub fn build_api_declaration_type_graph(
                 Root::Parameter(id) => SignatureGraphRefV1::Parameter(export.parameter(id)?),
                 Root::Kind(id) => SignatureGraphRefV1::Kind(export.kind(id)?),
             };
-            Ok(SignatureTypeRootV1 {
-                owner,
-                role,
-                ordinal,
-                value,
-            })
+            Ok(SignatureTypeRootV1 { owner, role, ordinal, value })
         })
         .collect::<Result<Vec<_>, phalcom_compiler_artifact::ArtifactError>>()?;
-    Ok(ApiSignatureTypeProjection { graph: Some(graph), roots, facts, parameters, constraints })
+    Ok(ApiSignatureTypeProjection {
+        graph: Some(graph),
+        roots,
+        facts,
+        parameters,
+        constraints,
+    })
 }

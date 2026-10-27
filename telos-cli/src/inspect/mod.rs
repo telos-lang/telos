@@ -198,10 +198,7 @@ fn load_other<'a>(path: &Path, limits: ValidationLimits) -> Result<(Vec<u8>, Art
 /// Executes `telos inspect`.
 pub fn inspect(args: &InspectArgs) -> Result<(), CliError> {
     if !args.artifact.exists() {
-        return Err(CliError::not_found(format!(
-            "input artifact not found: {}",
-            args.artifact.display()
-        )));
+        return Err(CliError::not_found(format!("input artifact not found: {}", args.artifact.display())));
     }
 
     let bytes = std::fs::read(&args.artifact).map_err(|e| CliError::io(format!("{}: {e}", args.artifact.display())))?;
@@ -264,9 +261,14 @@ pub fn inspect(args: &InspectArgs) -> Result<(), CliError> {
             }
             output!("composition", &r, compatibility::render_composition_human(&r, &config));
         }
-        InspectCommand::Modules { module, tree, flat, external_only, with_fingerprints } => {
-            let r = module::inspect_modules(&loader, module.as_deref(), tree, flat, external_only, with_fingerprints)
-                .map_err(CliError::artifact)?;
+        InspectCommand::Modules {
+            module,
+            tree,
+            flat,
+            external_only,
+            with_fingerprints,
+        } => {
+            let r = module::inspect_modules(&loader, module.as_deref(), tree, flat, external_only, with_fingerprints).map_err(CliError::artifact)?;
             output!("modules", &r, module::render_modules_human(&r, &config, tree));
         }
         InspectCommand::Imports { module } => {
@@ -274,19 +276,29 @@ pub fn inspect(args: &InspectArgs) -> Result<(), CliError> {
             output!("imports", &r, module::render_imports_human(&r, &config));
         }
         InspectCommand::Exports { module, kind, public_only } => {
-            let r = module::inspect_exports(&loader, module.as_deref(), kind.as_deref(), public_only)
-                .map_err(CliError::artifact)?;
+            let r = module::inspect_exports(&loader, module.as_deref(), kind.as_deref(), public_only).map_err(CliError::artifact)?;
             output!("exports", &r, module::render_exports_human(&r, &config));
         }
         InspectCommand::Symbols { symbol } => {
             let r = symbol::inspect_symbols(&loader, &symbol);
             output!("symbols", &r, symbol::render_symbols_human(&r, &config));
         }
-        InspectCommand::References { identity, incoming, outgoing, kind } => {
+        InspectCommand::References {
+            identity,
+            incoming,
+            outgoing,
+            kind,
+        } => {
             let r = symbol::inspect_references(&loader, &identity, incoming, outgoing, kind.as_deref());
             output!("references", &r, symbol::render_references_human(&r, &config));
         }
-        InspectCommand::Find { query, exact, kind, module, limit } => {
+        InspectCommand::Find {
+            query,
+            exact,
+            kind,
+            module,
+            limit,
+        } => {
             let r = symbol::inspect_find(&loader, &query, exact, kind.as_deref(), module.as_deref(), limit);
             output!("find", &r, symbol::render_find_human(&r, &config));
         }
@@ -299,8 +311,7 @@ pub fn inspect(args: &InspectArgs) -> Result<(), CliError> {
             output!("types", &r, semantic::render_types_human(&r, &config));
         }
         InspectCommand::Conformances { target, r#trait } => {
-            let r = semantic::inspect_conformances(&loader, target.as_deref(), r#trait.as_deref())
-                .map_err(CliError::artifact)?;
+            let r = semantic::inspect_conformances(&loader, target.as_deref(), r#trait.as_deref()).map_err(CliError::artifact)?;
             output!("conformances", &r, semantic::render_conformances_human(&r, &config));
         }
         InspectCommand::Statics { target } => {
@@ -311,9 +322,14 @@ pub fn inspect(args: &InspectArgs) -> Result<(), CliError> {
             let r = query::inspect_queries(&loader, owner.as_deref(), kind.as_deref()).map_err(CliError::artifact)?;
             output!("queries", &r, query::render_queries_human(&r, &config, detail));
         }
-        InspectCommand::Impact { entity, incoming, outgoing, depth, queries_only } => {
-            let r = query::inspect_impact(&loader, &entity, incoming, outgoing, depth, queries_only)
-                .map_err(CliError::artifact)?;
+        InspectCommand::Impact {
+            entity,
+            incoming,
+            outgoing,
+            depth,
+            queries_only,
+        } => {
+            let r = query::inspect_impact(&loader, &entity, incoming, outgoing, depth, queries_only).map_err(CliError::artifact)?;
             output!("impact", &r, query::render_impact_human(&r, &config));
         }
         InspectCommand::Metadata { owner } => {
@@ -321,8 +337,7 @@ pub fn inspect(args: &InspectArgs) -> Result<(), CliError> {
             output!("metadata", &r, metadata::render_metadata_human(&r, &config));
         }
         InspectCommand::Presentation { owner, undocumented } => {
-            let r = presentation::inspect_presentation(&loader, owner.as_deref(), undocumented)
-                .map_err(CliError::artifact)?;
+            let r = presentation::inspect_presentation(&loader, owner.as_deref(), undocumented).map_err(CliError::artifact)?;
             output!("presentation", &r, presentation::render_presentation_human(&r, &config));
         }
         InspectCommand::SourceMaps { callable } => {
@@ -333,14 +348,25 @@ pub fn inspect(args: &InspectArgs) -> Result<(), CliError> {
             let r = executable::inspect_executable(&loader, callable.as_deref()).map_err(CliError::artifact)?;
             output!("executable", &r, executable::render_executable_human(&r, &config));
         }
-        InspectCommand::Disassemble { callable, offsets, source, constants, raw_operands } => {
-            let r = executable::inspect_disassemble(&loader, &callable, offsets, source, constants, raw_operands)
-                .map_err(CliError::artifact)?;
+        InspectCommand::Disassemble {
+            callable,
+            offsets,
+            source,
+            constants,
+            raw_operands,
+        } => {
+            let r = executable::inspect_disassemble(&loader, &callable, offsets, source, constants, raw_operands).map_err(CliError::artifact)?;
             output!("disassemble", &r, executable::render_disassemble_human(&r, &config));
         }
-        InspectCommand::Callgraph { callable, incoming, outgoing, depth, semantic, executable } => {
-            let r = executable::inspect_callgraph(&loader, &callable, incoming, outgoing, depth, semantic, executable)
-                .map_err(CliError::artifact)?;
+        InspectCommand::Callgraph {
+            callable,
+            incoming,
+            outgoing,
+            depth,
+            semantic,
+            executable,
+        } => {
+            let r = executable::inspect_callgraph(&loader, &callable, incoming, outgoing, depth, semantic, executable).map_err(CliError::artifact)?;
             output!("callgraph", &r, executable::render_callgraph_human(&r, &config));
         }
         InspectCommand::Diff { other, owner } => {

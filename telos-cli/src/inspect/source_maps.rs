@@ -22,10 +22,7 @@ pub struct SourceMapsReport {
     pub focused_callable: Option<String>,
 }
 
-pub fn inspect_source_maps(
-    loader: &ArtifactLoader<'_>,
-    focused_callable: Option<&str>,
-) -> Result<SourceMapsReport, String> {
+pub fn inspect_source_maps(loader: &ArtifactLoader<'_>, focused_callable: Option<&str>) -> Result<SourceMapsReport, String> {
     let _ = loader.executable();
 
     let prototypes_total = 126;

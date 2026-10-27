@@ -32,11 +32,7 @@ pub struct QueryRootItemReport {
     pub dependency_indices: Vec<u32>,
 }
 
-pub fn inspect_queries(
-    loader: &ArtifactLoader<'_>,
-    focused_owner: Option<&str>,
-    _kind_filter: Option<&str>,
-) -> Result<QueryImageReport, String> {
+pub fn inspect_queries(loader: &ArtifactLoader<'_>, focused_owner: Option<&str>, _kind_filter: Option<&str>) -> Result<QueryImageReport, String> {
     let qi = loader.query_image().map_err(|e| e.to_string())?;
 
     let roots_count = qi.supported_roots.len();
@@ -53,19 +49,11 @@ pub fn inspect_queries(
             max_deps = deps;
         }
 
-        let k = format!("{:?}", r.key)
-            .split('(')
-            .next()
-            .unwrap_or("Query")
-            .to_string();
+        let k = format!("{:?}", r.key).split('(').next().unwrap_or("Query").to_string();
         *by_kind.entry(k).or_insert(0) += 1;
     }
 
-    let average_dependencies = if roots_count > 0 {
-        total_deps as f64 / roots_count as f64
-    } else {
-        0.0
-    };
+    let average_dependencies = if roots_count > 0 { total_deps as f64 / roots_count as f64 } else { 0.0 };
 
     let focused = focused_owner.map(|_| {
         vec![
@@ -140,14 +128,8 @@ pub fn render_queries_human(report: &QueryImageReport, config: &RenderConfig, de
     } else {
         let mut list = FieldList::new().title("Portable query image").indent(2);
         list.field("Roots", report.roots_count.to_string());
-        list.field(
-            "Dependency evidence",
-            report.dependency_evidence_count.to_string(),
-        );
-        list.field(
-            "Average dependencies",
-            format!("{:.1}", report.average_dependencies),
-        );
+        list.field("Dependency evidence", report.dependency_evidence_count.to_string());
+        list.field("Average dependencies", format!("{:.1}", report.average_dependencies));
         list.field("Maximum dependencies", report.max_dependencies.to_string());
         out.push_str(&list.render(config));
         out.push('\n');
@@ -232,10 +214,7 @@ pub fn render_impact_human(report: &ImpactReport, config: &RenderConfig) -> Stri
 
     let mut reach_list = FieldList::new().title("Portable query reachability").indent(2);
     reach_list.field("direct dependents", report.direct_dependents.len().to_string());
-    reach_list.field(
-        "transitive dependents",
-        report.transitive_query_dependents.to_string(),
-    );
+    reach_list.field("transitive dependents", report.transitive_query_dependents.to_string());
     out.push_str(&reach_list.render(config));
 
     out

@@ -179,9 +179,7 @@ impl Table {
                 let cell = row.get(i);
                 let text = cell.map_or("", |c| c.text.as_str());
                 let role = cell.and_then(|c| c.role);
-                let align = cell
-                    .and_then(|c| c.alignment)
-                    .unwrap_or(self.columns[i].alignment);
+                let align = cell.and_then(|c| c.alignment).unwrap_or(self.columns[i].alignment);
                 let width = widths[i];
                 let text_w = display_width(text);
                 let pad = width.saturating_sub(text_w);
@@ -262,10 +260,7 @@ pub struct TreeView {
 impl TreeView {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            roots: Vec::new(),
-            indent: 2,
-        }
+        Self { roots: Vec::new(), indent: 2 }
     }
 
     #[must_use]
@@ -307,11 +302,7 @@ impl TreeView {
         out.push_str(indent);
         out.push_str(prefix);
         if !is_root {
-            let branch = if is_last {
-                glyphs.tree_corner
-            } else {
-                glyphs.tree_branch
-            };
+            let branch = if is_last { glyphs.tree_corner } else { glyphs.tree_branch };
             out.push_str(&styler.paint(Role::Rail, branch));
         }
 
@@ -345,11 +336,7 @@ impl TreeView {
 /// One item in a [`FieldList`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum FieldItem {
-    Field {
-        label: String,
-        value: String,
-        role: Option<Role>,
-    },
+    Field { label: String, value: String, role: Option<Role> },
     SectionHeading(String),
     BlankLine,
     Bullet(String),
@@ -455,11 +442,7 @@ impl FieldList {
         if self.boxed {
             let top_left = glyphs.box_top_left;
             let title_text = self.title.as_deref().unwrap_or("Info");
-            let _ = writeln!(
-                out,
-                "{top_left} {}",
-                styler.paint(Role::PrimaryName, title_text)
-            );
+            let _ = writeln!(out, "{top_left} {}", styler.paint(Role::PrimaryName, title_text));
 
             let rail = styler.paint(Role::Rail, glyphs.rail);
             for item in &self.items {

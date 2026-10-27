@@ -24,18 +24,16 @@ use phalcom_compiler_artifact::module_world::{
     ArtifactModuleId, AvailabilityAuthorityV1, AvailabilityProductV1, AvailabilityTimingV1, MODULE_WORLD_SCHEMA_V4, TargetV1,
 };
 use phalcom_compiler_artifact::module_world_v5::ModuleWorldV5;
-use phalcom_compiler_artifact::presentation::{
-    DocumentationCoverageV1, DocumentationRetentionV1, PRESENTATION_SCHEMA_V2, PresentationSectionV1,
-};
+use phalcom_compiler_artifact::presentation::{DocumentationCoverageV1, DocumentationRetentionV1, PRESENTATION_SCHEMA_V2, PresentationSectionV1};
 use phalcom_compiler_artifact::query::{QUERY_IMAGE_SCHEMA_V4, QueryImageV4};
 use phalcom_compiler_artifact::section::{SectionFlags, SectionKind};
 use phalcom_compiler_artifact::semantic::world::{SEMANTIC_WORLD_SCHEMA_V4, SemanticWorldV4};
 use phalcom_modules::{ModuleId, PackageAuthorityRegistrationError, ProjectError};
 use phalcom_native_meta::NATIVE_SURFACE_SCHEMA_VERSION;
+use phalcom_semantic::artifact::documentation::{owner_declaration_name, owner_module, project_documentation_records};
 use phalcom_semantic::artifact::export::{export_query_image_v4, export_semantic_world_v4_with_runtime_requirements};
 use phalcom_semantic::artifact::import::validate_and_import_semantic_world_with_module_world_and_project_universe_and_allocation_budget;
 use phalcom_semantic::artifact::query::reconstruct_query_image_v4_with_allocation_budget;
-use phalcom_semantic::artifact::documentation::{owner_declaration_name, owner_module, project_documentation_records};
 use phalcom_semantic::canonical_image::{CanonicalImageError, CanonicalSemanticWorldId, CanonicalUniverseFormalImage, CanonicalWorldProvenance};
 use phalcom_semantic::documentation::DocumentationOwnerId;
 use phalcom_semantic::static_value::StaticExportContext;
@@ -44,6 +42,7 @@ use phalcom_type_meta::allocation::{AllocationBudget, AllocationError};
 use phalcom_type_meta::{SEMANTIC_MODEL_VERSION, SemanticMetadataBundle, TYPE_METADATA_SCHEMA_VERSION};
 #[cfg(test)]
 use std::cell::Cell;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -51,7 +50,6 @@ use std::sync::Arc;
 #[cfg(feature = "allocation-diagnostics")]
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
-use std::collections::{BTreeMap, BTreeSet};
 
 #[cfg(feature = "allocation-diagnostics")]
 const LOAD_ALLOCATION_DIAGNOSTIC_STAGE_NAMES: [&str; 15] = [
@@ -558,27 +556,30 @@ fn project_universe_documentation(
             ))
             .is_some_and(|names| names.contains(name))
     };
-    let api_surface = phalcom_semantic::api_surface::build_api_surface(
-        &snapshot,
-        &owned_modules,
-        DocumentationRetentionV1::Public,
-        &is_exported,
-        identity_context,
-    ).map_err(|error| TeloscArtifactError::CanonicalImage(CanonicalImageError::IncompletePublication(error.to_string())))?;
+    let api_surface =
+        phalcom_semantic::api_surface::build_api_surface(&snapshot, &owned_modules, DocumentationRetentionV1::Public, &is_exported, identity_context)
+            .map_err(|error| TeloscArtifactError::CanonicalImage(CanonicalImageError::IncompletePublication(error.to_string())))?;
     let coverage = DocumentationCoverageV1 {
         documented_symbols: u32::try_from(records.len()).map_err(|_| {
-            TeloscArtifactError::CanonicalImage(CanonicalImageError::IncompletePublication("Universe documentation record count exceeds u32".into()))
+            TeloscArtifactError::CanonicalImage(CanonicalImageError::IncompletePublication(
+                "Universe documentation record count exceeds u32".into(),
+            ))
         })?,
-        total_symbols: u32::try_from(api_surface.total_eligible.max(records.len())).map_err(|_| {
-            TeloscArtifactError::CanonicalImage(CanonicalImageError::IncompletePublication("Universe API symbol count exceeds u32".into()))
-        })?,
+        total_symbols: u32::try_from(api_surface.total_eligible.max(records.len()))
+            .map_err(|_| TeloscArtifactError::CanonicalImage(CanonicalImageError::IncompletePublication("Universe API symbol count exceeds u32".into())))?,
     };
-    let type_projection = phalcom_semantic::api_surface::build_api_declaration_type_graph(
-        &snapshot, &owned_modules, &api_surface.symbols, identity_context, limits,
-    ).map_err(|error| TeloscArtifactError::CanonicalImage(CanonicalImageError::IncompletePublication(error.to_string())))?;
+    let type_projection =
+        phalcom_semantic::api_surface::build_api_declaration_type_graph(&snapshot, &owned_modules, &api_surface.symbols, identity_context, limits)
+            .map_err(|error| TeloscArtifactError::CanonicalImage(CanonicalImageError::IncompletePublication(error.to_string())))?;
     let mut section = PresentationSectionV1::with_api_surface(
-        DocumentationRetentionV1::Public, coverage, api_surface.symbols, api_surface.signatures, api_surface.relationships, records,
-    ).with_references(api_surface.references);
+        DocumentationRetentionV1::Public,
+        coverage,
+        api_surface.symbols,
+        api_surface.signatures,
+        api_surface.relationships,
+        records,
+    )
+    .with_references(api_surface.references);
     section.type_graph = type_projection.graph;
     section.type_roots = type_projection.roots;
     section.type_facts = type_projection.facts;

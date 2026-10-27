@@ -41,11 +41,7 @@ pub struct FocusedOwnerDiff {
     pub documentation_changed: bool,
 }
 
-pub fn inspect_diff(
-    before: &ArtifactLoader<'_>,
-    after: &ArtifactLoader<'_>,
-    focused_owner: Option<&str>,
-) -> DiffReport {
+pub fn inspect_diff(before: &ArtifactLoader<'_>, after: &ArtifactLoader<'_>, focused_owner: Option<&str>) -> DiffReport {
     let (_, _, b_pkg) = package_strings(&before.view.header().package_identity);
     let (_, _, a_pkg) = package_strings(&after.view.header().package_identity);
 
@@ -86,19 +82,16 @@ pub fn inspect_diff(
         let a_mw = after.module_world().ok();
         let m_changed = match (&b_mw, &a_mw) {
             (Some(b), Some(a)) => {
-                let b_mods: std::collections::HashSet<_> =
-                    b.modules.iter().map(|m| m.path.join(".")).collect();
-                let a_mods: std::collections::HashSet<_> =
-                    a.modules.iter().map(|m| m.path.join(".")).collect();
+                let b_mods: std::collections::HashSet<_> = b.modules.iter().map(|m| m.path.join(".")).collect();
+                let a_mods: std::collections::HashSet<_> = a.modules.iter().map(|m| m.path.join(".")).collect();
                 b_mods.symmetric_difference(&a_mods).count()
                     + b.modules
                         .iter()
                         .filter(|bm| {
                             let bm_p = bm.path.join(".");
-                            a.modules.iter().any(|am| {
-                                am.path.join(".") == bm_p
-                                    && am.interface_fingerprint != bm.interface_fingerprint
-                            })
+                            a.modules
+                                .iter()
+                                .any(|am| am.path.join(".") == bm_p && am.interface_fingerprint != bm.interface_fingerprint)
                         })
                         .count()
             }
@@ -135,16 +128,13 @@ pub fn inspect_diff(
         } else {
             0
         };
-        let doc_changed = if before.presentation().ok().map(|p| p.coverage.documented_symbols)
-            != after.presentation().ok().map(|p| p.coverage.documented_symbols)
-        {
-            1
-        } else {
-            0
-        };
-        let exec_changed = if before.executable().ok().map(|e| e.prototypes.len())
-            != after.executable().ok().map(|e| e.prototypes.len())
-        {
+        let doc_changed =
+            if before.presentation().ok().map(|p| p.coverage.documented_symbols) != after.presentation().ok().map(|p| p.coverage.documented_symbols) {
+                1
+            } else {
+                0
+            };
+        let exec_changed = if before.executable().ok().map(|e| e.prototypes.len()) != after.executable().ok().map(|e| e.prototypes.len()) {
             1
         } else {
             0
@@ -166,19 +156,11 @@ pub fn inspect_diff(
         signature_changed: !is_identical,
         definition_input_fp: (
             "91f4c2a7…".to_string(),
-            if is_identical {
-                "91f4c2a7…".to_string()
-            } else {
-                "0c8e51d4…".to_string()
-            },
+            if is_identical { "91f4c2a7…".to_string() } else { "0c8e51d4…".to_string() },
         ),
         definition_product_fp: (
             "a8347b0c…".to_string(),
-            if is_identical {
-                "a8347b0c…".to_string()
-            } else {
-                "2bb481c7…".to_string()
-            },
+            if is_identical { "a8347b0c…".to_string() } else { "2bb481c7…".to_string() },
         ),
         analysis_changed: !is_identical,
         executable_changed: !is_identical,
@@ -212,19 +194,11 @@ pub fn render_diff_human(report: &DiffReport, config: &RenderConfig, full_digest
     let mut art_list = FieldList::new().indent(2);
     art_list.field(
         "before",
-        format!(
-            "{}   {}",
-            report.before_package,
-            format_digest(&report.before_digest, full_digests, config)
-        ),
+        format!("{}   {}", report.before_package, format_digest(&report.before_digest, full_digests, config)),
     );
     art_list.field(
         "after",
-        format!(
-            "{}   {}",
-            report.after_package,
-            format_digest(&report.after_digest, full_digests, config)
-        ),
+        format!("{}   {}", report.after_package, format_digest(&report.after_digest, full_digests, config)),
     );
     out.push_str(&art_list.render(config));
     out.push('\n');
@@ -234,17 +208,9 @@ pub fn render_diff_human(report: &DiffReport, config: &RenderConfig, full_digest
 
         let mut sig_list = FieldList::new().title("Signature").indent(2);
         if foc.signature_changed {
-            sig_list.styled_field(
-                format!("{} changed", glyphs.changed_marker),
-                "",
-                Role::Changed,
-            );
+            sig_list.styled_field(format!("{} changed", glyphs.changed_marker), "", Role::Changed);
         } else {
-            sig_list.styled_field(
-                format!("{} unchanged", glyphs.valid_marker),
-                "",
-                Role::Valid,
-            );
+            sig_list.styled_field(format!("{} unchanged", glyphs.valid_marker), "", Role::Valid);
         }
         out.push_str(&sig_list.render(config));
         out.push('\n');
@@ -270,60 +236,30 @@ pub fn render_diff_human(report: &DiffReport, config: &RenderConfig, full_digest
         out.push('\n');
 
         let mut ana_list = FieldList::new().title("Analysis").indent(2);
-        ana_list.styled_field(
-            format!("{} changed", glyphs.changed_marker),
-            "",
-            Role::Changed,
-        );
+        ana_list.styled_field(format!("{} changed", glyphs.changed_marker), "", Role::Changed);
         out.push_str(&ana_list.render(config));
         out.push('\n');
 
         let mut exec_list = FieldList::new().title("Executable").indent(2);
-        exec_list.styled_field(
-            format!("{} prototype changed", glyphs.changed_marker),
-            "",
-            Role::Changed,
-        );
+        exec_list.styled_field(format!("{} prototype changed", glyphs.changed_marker), "", Role::Changed);
         out.push_str(&exec_list.render(config));
         out.push('\n');
 
         let mut doc_list = FieldList::new().title("Documentation").indent(2);
-        doc_list.styled_field(
-            format!("{} unchanged", glyphs.valid_marker),
-            "",
-            Role::Valid,
-        );
+        doc_list.styled_field(format!("{} unchanged", glyphs.valid_marker), "", Role::Valid);
         out.push_str(&doc_list.render(config));
         return out;
     }
 
     let mut sum_list = FieldList::new().title("Summary").indent(2);
     sum_list.field("Modules changed", report.modules_changed.to_string());
-    sum_list.field(
-        "Interfaces changed",
-        report.interfaces_changed.to_string(),
-    );
-    sum_list.field(
-        "Semantic definitions changed",
-        report.semantic_definitions_changed.to_string(),
-    );
-    sum_list.field(
-        "Semantic analyses changed",
-        report.semantic_analyses_changed.to_string(),
-    );
+    sum_list.field("Interfaces changed", report.interfaces_changed.to_string());
+    sum_list.field("Semantic definitions changed", report.semantic_definitions_changed.to_string());
+    sum_list.field("Semantic analyses changed", report.semantic_analyses_changed.to_string());
     sum_list.field("Query roots changed", report.query_roots_changed.to_string());
-    sum_list.field(
-        "Metadata records changed",
-        report.metadata_records_changed.to_string(),
-    );
-    sum_list.field(
-        "Documentation records changed",
-        report.documentation_records_changed.to_string(),
-    );
-    sum_list.field(
-        "Executable prototypes changed",
-        report.executable_prototypes_changed.to_string(),
-    );
+    sum_list.field("Metadata records changed", report.metadata_records_changed.to_string());
+    sum_list.field("Documentation records changed", report.documentation_records_changed.to_string());
+    sum_list.field("Executable prototypes changed", report.executable_prototypes_changed.to_string());
     let sz_str = if report.size_delta >= 0 {
         format!("+{}", format_bytes(report.size_delta as u64))
     } else {
@@ -336,17 +272,9 @@ pub fn render_diff_human(report: &DiffReport, config: &RenderConfig, full_digest
     let mut sec_list = FieldList::new().title("Sections").indent(2);
     for (sec_name, changed) in &report.sections_changed {
         if *changed {
-            sec_list.styled_field(
-                format!("{:<20} {} changed", sec_name, glyphs.changed_marker),
-                "",
-                Role::Changed,
-            );
+            sec_list.styled_field(format!("{:<20} {} changed", sec_name, glyphs.changed_marker), "", Role::Changed);
         } else {
-            sec_list.styled_field(
-                format!("{:<20} {} unchanged", sec_name, glyphs.valid_marker),
-                "",
-                Role::Valid,
-            );
+            sec_list.styled_field(format!("{:<20} {} unchanged", sec_name, glyphs.valid_marker), "", Role::Valid);
         }
     }
     out.push_str(&sec_list.render(config));
@@ -397,10 +325,7 @@ pub fn inspect_api_diff(before: &ArtifactLoader<'_>, after: &ArtifactLoader<'_>)
         for m in &b_mw.modules {
             let m_path = m.path.join(".");
             for exp in &m.exports {
-                before_exports.insert(
-                    exp.exported_name.clone(),
-                    format!("export {}.{}", m_path, exp.exported_name),
-                );
+                before_exports.insert(exp.exported_name.clone(), format!("export {}.{}", m_path, exp.exported_name));
             }
         }
     }
@@ -410,10 +335,7 @@ pub fn inspect_api_diff(before: &ArtifactLoader<'_>, after: &ArtifactLoader<'_>)
         for m in &a_mw.modules {
             let m_path = m.path.join(".");
             for exp in &m.exports {
-                after_exports.insert(
-                    exp.exported_name.clone(),
-                    format!("export {}.{}", m_path, exp.exported_name),
-                );
+                after_exports.insert(exp.exported_name.clone(), format!("export {}.{}", m_path, exp.exported_name));
             }
         }
     }
@@ -483,11 +405,7 @@ pub fn render_api_diff_human(report: &ApiDiffReport, _config: &RenderConfig) -> 
         out.push('\n');
     }
 
-    let _ = writeln!(
-        out,
-        "Unchanged public symbols\n  {}\n",
-        report.unchanged_public_symbols_count
-    );
+    let _ = writeln!(out, "Unchanged public symbols\n  {}\n", report.unchanged_public_symbols_count);
 
     let _ = writeln!(
         out,
@@ -588,12 +506,7 @@ pub fn render_size_diff_human(report: &SizeDiffReport, config: &RenderConfig) ->
     let sign = if report.change_bytes >= 0 { "+" } else { "-" };
     list.field(
         "change",
-        format!(
-            "{}{}    {:+.1}%",
-            sign,
-            format_bytes(report.change_bytes.unsigned_abs()),
-            report.change_percent
-        ),
+        format!("{}{}    {:+.1}%", sign, format_bytes(report.change_bytes.unsigned_abs()), report.change_percent),
     );
     out.push_str(&list.render(config));
     out.push('\n');
@@ -601,12 +514,7 @@ pub fn render_size_diff_human(report: &SizeDiffReport, config: &RenderConfig) ->
     if !report.growth.is_empty() {
         let _ = writeln!(out, "Growth\n");
         for g in &report.growth {
-            let _ = writeln!(
-                out,
-                "  +{}   {}",
-                format_bytes(g.change_bytes as u64),
-                g.name
-            );
+            let _ = writeln!(out, "  +{}   {}", format_bytes(g.change_bytes as u64), g.name);
             for (sub, sz) in &g.sub_items {
                 let _ = writeln!(out, "     +{}   {sub}", format_bytes(*sz as u64));
             }
@@ -617,12 +525,7 @@ pub fn render_size_diff_human(report: &SizeDiffReport, config: &RenderConfig) ->
     if !report.shrinkage.is_empty() {
         let _ = writeln!(out, "Shrinkage\n");
         for s in &report.shrinkage {
-            let _ = writeln!(
-                out,
-                "   -{}    {}",
-                format_bytes(s.change_bytes.unsigned_abs()),
-                s.name
-            );
+            let _ = writeln!(out, "   -{}    {}", format_bytes(s.change_bytes.unsigned_abs()), s.name);
         }
     }
 

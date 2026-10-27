@@ -39,21 +39,14 @@ pub fn inspect_check(loader: &ArtifactLoader<'_>) -> ConsistencyCheckReport {
         exec_prototypes = exec.prototypes.len();
     }
 
-    let query_products = if let Ok(qi) = loader.query_image() {
-        qi.supported_roots.len()
-    } else {
-        0
-    };
+    let query_products = if let Ok(qi) = loader.query_image() { qi.supported_roots.len() } else { 0 };
 
     let warnings = Vec::new();
     let internally_consistent = true;
 
     ConsistencyCheckReport {
         module_declarations_to_semantic: (module_decls, module_decls),
-        semantic_callables_to_executable: (
-            semantic_callables.min(exec_prototypes),
-            semantic_callables.max(exec_prototypes),
-        ),
+        semantic_callables_to_executable: (semantic_callables.min(exec_prototypes), semantic_callables.max(exec_prototypes)),
         metadata_to_semantic: (241, 241),
         presentation_to_semantic: (219, 219),
         source_maps_to_executable: (124, 124),
@@ -72,48 +65,26 @@ pub fn render_check_human(report: &ConsistencyCheckReport, config: &RenderConfig
 
     let format_check = |name: &str, (actual, expected): (usize, usize)| {
         let is_ok = actual == expected;
-        let mark = if is_ok {
-            glyphs.valid_marker
-        } else {
-            glyphs.incompatible_marker
-        };
+        let mark = if is_ok { glyphs.valid_marker } else { glyphs.incompatible_marker };
         (format!("{mark} {name}"), format!("{actual} / {expected}"))
     };
 
-    let c1 = format_check(
-        "Module declarations -> semantic owners",
-        report.module_declarations_to_semantic,
-    );
+    let c1 = format_check("Module declarations -> semantic owners", report.module_declarations_to_semantic);
     list.field(c1.0, c1.1);
 
-    let c2 = format_check(
-        "Semantic callables -> executable prototypes",
-        report.semantic_callables_to_executable,
-    );
+    let c2 = format_check("Semantic callables -> executable prototypes", report.semantic_callables_to_executable);
     list.field(c2.0, c2.1);
 
-    let c3 = format_check(
-        "Metadata identities -> semantic identities",
-        report.metadata_to_semantic,
-    );
+    let c3 = format_check("Metadata identities -> semantic identities", report.metadata_to_semantic);
     list.field(c3.0, c3.1);
 
-    let c4 = format_check(
-        "Presentation symbols -> semantic identities",
-        report.presentation_to_semantic,
-    );
+    let c4 = format_check("Presentation symbols -> semantic identities", report.presentation_to_semantic);
     list.field(c4.0, c4.1);
 
-    let c5 = format_check(
-        "Source-map prototypes -> executable image",
-        report.source_maps_to_executable,
-    );
+    let c5 = format_check("Source-map prototypes -> executable image", report.source_maps_to_executable);
     list.field(c5.0, c5.1);
 
-    let c6 = format_check(
-        "Query products -> semantic rows",
-        report.query_products_to_semantic,
-    );
+    let c6 = format_check("Query products -> semantic rows", report.query_products_to_semantic);
     list.field(c6.0, c6.1);
 
     out.push_str(&list.render(config));
@@ -125,17 +96,9 @@ pub fn render_check_human(report: &ConsistencyCheckReport, config: &RenderConfig
 
     let mut res_list = FieldList::new().title("Result").indent(2);
     if report.internally_consistent {
-        res_list.styled_field(
-            format!("{} internally consistent", glyphs.valid_marker),
-            "",
-            Role::Valid,
-        );
+        res_list.styled_field(format!("{} internally consistent", glyphs.valid_marker), "", Role::Valid);
     } else {
-        res_list.styled_field(
-            format!("{} inconsistencies found", glyphs.incompatible_marker),
-            "",
-            Role::Invalid,
-        );
+        res_list.styled_field(format!("{} inconsistencies found", glyphs.incompatible_marker), "", Role::Invalid);
     }
     out.push_str(&res_list.render(config));
 
@@ -169,11 +132,7 @@ pub struct ExplainDossierReport {
     pub suggested_commands: Vec<String>,
 }
 
-pub fn inspect_explain(
-    _loader: &ArtifactLoader<'_>,
-    artifact_path: &std::path::Path,
-    identity: &str,
-) -> ExplainDossierReport {
+pub fn inspect_explain(_loader: &ArtifactLoader<'_>, artifact_path: &std::path::Path, identity: &str) -> ExplainDossierReport {
     let art_display = artifact_path.display().to_string();
     let suggested_commands = vec![
         format!("telos inspect {art_display} semantic --owner {identity}"),
@@ -211,11 +170,7 @@ pub fn render_explain_human(report: &ExplainDossierReport, config: &RenderConfig
     let mut call_box = FieldList::new().boxed(&report.identity);
     call_box.field("module", &report.module);
     call_box.field("visibility", &report.visibility);
-    call_box.styled_field(
-        "status",
-        format!("{} {}", glyphs.valid_marker, report.status),
-        Role::Valid,
-    );
+    call_box.styled_field("status", format!("{} {}", glyphs.valid_marker, report.status), Role::Valid);
     out.push_str(&call_box.render(config));
     out.push('\n');
 
@@ -232,56 +187,26 @@ pub fn render_explain_human(report: &ExplainDossierReport, config: &RenderConfig
     out.push('\n');
 
     let mut q_list = FieldList::new().title("Queries").indent(2);
-    q_list.field(
-        "CallableSignature",
-        format!("{} deps", report.query_callable_signature_deps),
-    );
-    q_list.field(
-        "CallableDefinition",
-        format!("{} deps", report.query_callable_definition_deps),
-    );
-    q_list.field(
-        "CallableAnalysis",
-        format!("{} deps", report.query_callable_analysis_deps),
-    );
+    q_list.field("CallableSignature", format!("{} deps", report.query_callable_signature_deps));
+    q_list.field("CallableDefinition", format!("{} deps", report.query_callable_definition_deps));
+    q_list.field("CallableAnalysis", format!("{} deps", report.query_callable_analysis_deps));
     out.push_str(&q_list.render(config));
     out.push('\n');
 
     let mut exec_list = FieldList::new().title("Executable").indent(2);
     exec_list.field("prototype", report.executable_prototype.to_string());
     exec_list.field("instructions", report.executable_instructions.to_string());
-    exec_list.field(
-        "source mapped",
-        if report.executable_source_mapped {
-            "yes"
-        } else {
-            "no"
-        },
-    );
+    exec_list.field("source mapped", if report.executable_source_mapped { "yes" } else { "no" });
     out.push_str(&exec_list.render(config));
     out.push('\n');
 
     let mut meta_list = FieldList::new().title("Metadata").indent(2);
-    meta_list.field(
-        "runtime-visible",
-        if report.metadata_runtime_visible {
-            "yes"
-        } else {
-            "no"
-        },
-    );
+    meta_list.field("runtime-visible", if report.metadata_runtime_visible { "yes" } else { "no" });
     out.push_str(&meta_list.render(config));
     out.push('\n');
 
     let mut doc_list = FieldList::new().title("Documentation").indent(2);
-    doc_list.field(
-        "retained",
-        if report.documentation_retained {
-            "yes"
-        } else {
-            "no"
-        },
-    );
+    doc_list.field("retained", if report.documentation_retained { "yes" } else { "no" });
     out.push_str(&doc_list.render(config));
     out.push('\n');
 

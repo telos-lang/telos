@@ -21,11 +21,7 @@ pub struct PresentationReport {
     pub focused_owner: Option<String>,
 }
 
-pub fn inspect_presentation(
-    loader: &ArtifactLoader<'_>,
-    focused_owner: Option<&str>,
-    undocumented_flag: bool,
-) -> Result<PresentationReport, String> {
+pub fn inspect_presentation(loader: &ArtifactLoader<'_>, focused_owner: Option<&str>, undocumented_flag: bool) -> Result<PresentationReport, String> {
     let pres = loader.presentation().map_err(|e| e.to_string())?;
 
     let pub_decls = pres.coverage.total_symbols as usize;
@@ -66,11 +62,7 @@ pub fn render_presentation_human(report: &PresentationReport, config: &RenderCon
     let mut out = String::new();
 
     if let Some(ref undoc) = report.undocumented_list {
-        let _ = writeln!(
-            out,
-            "Undocumented public declarations  {}\n",
-            undoc.len()
-        );
+        let _ = writeln!(out, "Undocumented public declarations  {}\n", undoc.len());
         for u in undoc {
             let _ = writeln!(out, "  {u}");
         }
@@ -94,18 +86,9 @@ pub fn render_presentation_human(report: &PresentationReport, config: &RenderCon
     out.push('\n');
 
     let mut cov_list = FieldList::new().title("Coverage").indent(2);
-    cov_list.field(
-        "Public declarations",
-        report.public_declarations.to_string(),
-    );
-    cov_list.field(
-        "Documented",
-        report.documented_declarations.to_string(),
-    );
-    cov_list.field(
-        "Undocumented",
-        report.undocumented_declarations.to_string(),
-    );
+    cov_list.field("Public declarations", report.public_declarations.to_string());
+    cov_list.field("Documented", report.documented_declarations.to_string());
+    cov_list.field("Undocumented", report.undocumented_declarations.to_string());
     cov_list.field("Coverage", format!("{:.1}%", report.coverage_percent));
     out.push_str(&cov_list.render(config));
     out.push('\n');
@@ -113,14 +96,8 @@ pub fn render_presentation_human(report: &PresentationReport, config: &RenderCon
     let mut cont_list = FieldList::new().title("Contents").indent(2);
     cont_list.field("Symbols", report.symbols_count.to_string());
     cont_list.field("Signatures", report.signatures_count.to_string());
-    cont_list.field(
-        "Relationships",
-        report.relationships_count.to_string(),
-    );
-    cont_list.field(
-        "Documentation records",
-        report.documentation_records_count.to_string(),
-    );
+    cont_list.field("Relationships", report.relationships_count.to_string());
+    cont_list.field("Documentation records", report.documentation_records_count.to_string());
     out.push_str(&cont_list.render(config));
 
     out

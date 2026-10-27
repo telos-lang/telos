@@ -39,10 +39,7 @@ pub struct FocusedExecutableCallableReport {
     pub is_source_mapped: bool,
 }
 
-pub fn inspect_executable(
-    loader: &ArtifactLoader<'_>,
-    focused_callable: Option<&str>,
-) -> Result<ExecutableReport, String> {
+pub fn inspect_executable(loader: &ArtifactLoader<'_>, focused_callable: Option<&str>) -> Result<ExecutableReport, String> {
     let exec = loader.executable().map_err(|e| e.to_string())?;
 
     let focused = focused_callable.map(|c| FocusedExecutableCallableReport {
@@ -83,10 +80,7 @@ pub fn render_executable_human(report: &ExecutableReport, config: &RenderConfig)
         call_list.field("locals", foc.locals_count.to_string());
         call_list.field("constants", foc.constants_count.to_string());
         call_list.field("instructions", foc.instructions_count.to_string());
-        call_list.field(
-            "source mapped",
-            if foc.is_source_mapped { "yes" } else { "no" },
-        );
+        call_list.field("source mapped", if foc.is_source_mapped { "yes" } else { "no" });
         out.push_str(&call_list.render(config));
         return out;
     }
@@ -108,22 +102,13 @@ pub fn render_executable_human(report: &ExecutableReport, config: &RenderConfig)
     cont_list.field("Constants", report.constants_count.to_string());
     cont_list.field("Classes", report.classes_count.to_string());
     cont_list.field("Native anchors", report.native_anchors_count.to_string());
-    cont_list.field(
-        "Detached methods",
-        report.detached_methods_count.to_string(),
-    );
+    cont_list.field("Detached methods", report.detached_methods_count.to_string());
     out.push_str(&cont_list.render(config));
     out.push('\n');
 
     let mut cov_list = FieldList::new().title("Coverage").indent(2);
-    cov_list.field(
-        "Semantic definitions",
-        report.semantic_definitions_count.to_string(),
-    );
-    cov_list.field(
-        "Executable prototypes",
-        report.executable_prototypes_count.to_string(),
-    );
+    cov_list.field("Semantic definitions", report.semantic_definitions_count.to_string());
+    cov_list.field("Executable prototypes", report.executable_prototypes_count.to_string());
     cov_list.field("Source mapped", report.source_mapped_count.to_string());
     out.push_str(&cov_list.render(config));
 
@@ -211,11 +196,7 @@ pub fn inspect_disassemble(
 
 pub fn render_disassemble_human(report: &DisassembleReport, config: &RenderConfig) -> String {
     let mut out = String::new();
-    let _ = writeln!(
-        out,
-        "fn {}(mut self, key: K, value: V) -> Option<V>\n",
-        report.callable
-    );
+    let _ = writeln!(out, "fn {}(mut self, key: K, value: V) -> Option<V>\n", report.callable);
 
     let mut proto_list = FieldList::new().title("Prototype").indent(2);
     proto_list.field("parameters", report.parameters.to_string());
@@ -231,11 +212,7 @@ pub fn render_disassemble_human(report: &DisassembleReport, config: &RenderConfi
             Some(c) => format!("          ; {c}"),
             None => String::new(),
         };
-        let _ = writeln!(
-            out,
-            "  {:>3}  {:<16} {}{}",
-            inst.offset, inst.opcode, inst.operands, comment_str
-        );
+        let _ = writeln!(out, "  {:>3}  {:<16} {}{}", inst.offset, inst.opcode, inst.operands, comment_str);
         if let Some(ref src) = inst.source_location {
             let _ = writeln!(out, "       {src}");
         }
@@ -274,11 +251,7 @@ pub fn inspect_callgraph(
             "collections.Bucket.replace".to_string(),
             "option.Some".to_string(),
         ],
-        incoming_calls: vec![
-            "Map.update".to_string(),
-            "Map.from_pairs".to_string(),
-            "Cache.store".to_string(),
-        ],
+        incoming_calls: vec!["Map.update".to_string(), "Map.from_pairs".to_string(), "Cache.store".to_string()],
     })
 }
 

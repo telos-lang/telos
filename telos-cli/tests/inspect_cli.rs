@@ -24,10 +24,7 @@ fn inspect_cmd(args: &[&str]) -> (i32, String, String) {
     let mut full_args = vec!["inspect", universe_str];
     full_args.extend_from_slice(args);
 
-    let output = Command::new(env!("CARGO_BIN_EXE_telos"))
-        .args(&full_args)
-        .output()
-        .expect("run telos binary");
+    let output = Command::new(env!("CARGO_BIN_EXE_telos")).args(&full_args).output().expect("run telos binary");
 
     let code = output.status.code().unwrap_or(-1);
     let stdout = String::from_utf8_lossy(&output.stdout).to_string();
@@ -36,8 +33,7 @@ fn inspect_cmd(args: &[&str]) -> (i32, String, String) {
 }
 
 fn assert_json_envelope(stdout: &str, expected_topic: &str) -> serde_json::Value {
-    let value: serde_json::Value = serde_json::from_str(stdout)
-        .unwrap_or_else(|e| panic!("Failed to parse stdout as JSON: {e}\nOutput was:\n{stdout}"));
+    let value: serde_json::Value = serde_json::from_str(stdout).unwrap_or_else(|e| panic!("Failed to parse stdout as JSON: {e}\nOutput was:\n{stdout}"));
 
     assert_eq!(
         value["schema"].as_str(),
@@ -54,10 +50,7 @@ fn assert_json_envelope(stdout: &str, expected_topic: &str) -> serde_json::Value
         value["artifact"].is_object(),
         "Envelope 'artifact' must be an object for topic '{expected_topic}'"
     );
-    assert!(
-        value["data"].is_object(),
-        "Envelope 'data' must be an object for topic '{expected_topic}'"
-    );
+    assert!(value["data"].is_object(), "Envelope 'data' must be an object for topic '{expected_topic}'");
 
     value
 }

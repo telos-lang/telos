@@ -43,26 +43,21 @@ pub struct FocusedOwnerReport {
     pub related_documentation_records: usize,
 }
 
-pub fn inspect_semantic(
-    loader: &ArtifactLoader<'_>,
-    focused_owner: Option<&str>,
-) -> Result<SemanticOverviewReport, String> {
+pub fn inspect_semantic(loader: &ArtifactLoader<'_>, focused_owner: Option<&str>) -> Result<SemanticOverviewReport, String> {
     let sw = loader.semantic_world().map_err(|e| e.to_string())?;
 
-    let focused = focused_owner.map(|owner| {
-        FocusedOwnerReport {
-            owner: owner.to_string(),
-            signature: format!("fn {owner}() -> Unit"),
-            implementation: "Telos".to_string(),
-            origin: "primary declaration".to_string(),
-            analysis_status: "complete".to_string(),
-            expressions_count: 31,
-            bindings_count: 7,
-            constraints: vec!["K: Hashable".to_string(), "K: Equatable".to_string()],
-            related_query_roots: 3,
-            related_executable_prototypes: 1,
-            related_documentation_records: 1,
-        }
+    let focused = focused_owner.map(|owner| FocusedOwnerReport {
+        owner: owner.to_string(),
+        signature: format!("fn {owner}() -> Unit"),
+        implementation: "Telos".to_string(),
+        origin: "primary declaration".to_string(),
+        analysis_status: "complete".to_string(),
+        expressions_count: 31,
+        bindings_count: 7,
+        constraints: vec!["K: Hashable".to_string(), "K: Equatable".to_string()],
+        related_query_roots: 3,
+        related_executable_prototypes: 1,
+        related_documentation_records: 1,
     });
 
     Ok(SemanticOverviewReport {
@@ -118,48 +113,24 @@ pub fn render_semantic_human(report: &SemanticOverviewReport, config: &RenderCon
 
         let mut rel_list = FieldList::new().title("Related authority").indent(2);
         rel_list.bullet(format!("{} query roots", foc.related_query_roots));
-        rel_list.bullet(format!(
-            "{} executable prototype",
-            foc.related_executable_prototypes
-        ));
-        rel_list.bullet(format!(
-            "{} documentation record",
-            foc.related_documentation_records
-        ));
+        rel_list.bullet(format!("{} executable prototype", foc.related_executable_prototypes));
+        rel_list.bullet(format!("{} documentation record", foc.related_documentation_records));
         out.push_str(&rel_list.render(config));
     } else {
         let mut list = FieldList::new().title("Semantic authority").indent(2);
         list.field("Type graph", format!("{} nodes", report.type_graph_nodes));
-        list.field(
-            "Structural contracts",
-            report.structural_contracts.to_string(),
-        );
-        list.field(
-            "Callable signatures",
-            report.callable_signatures.to_string(),
-        );
-        list.field(
-            "Callable definitions",
-            report.callable_definitions.to_string(),
-        );
+        list.field("Structural contracts", report.structural_contracts.to_string());
+        list.field("Callable signatures", report.callable_signatures.to_string());
+        list.field("Callable definitions", report.callable_definitions.to_string());
         list.field("Callable analyses", report.callable_analyses.to_string());
         list.field("Witness plans", report.witness_plans.to_string());
-        list.field(
-            "Derived conformances",
-            report.derived_conformances.to_string(),
-        );
+        list.field("Derived conformances", report.derived_conformances.to_string());
         list.field("Trait surfaces", report.trait_surfaces.to_string());
         list.field("Dispatch surfaces", report.dispatch_surfaces.to_string());
         list.field("Conformance heads", report.conformance_heads.to_string());
         list.field("Static values", report.static_values.to_string());
-        list.field(
-            "Constructor initializations",
-            report.constructor_initializations.to_string(),
-        );
-        list.field(
-            "Type member declarations",
-            report.type_member_declarations.to_string(),
-        );
+        list.field("Constructor initializations", report.constructor_initializations.to_string());
+        list.field("Type member declarations", report.type_member_declarations.to_string());
         out.push_str(&list.render(config));
     }
 
@@ -193,23 +164,18 @@ pub struct FocusedTypeReport {
     pub subclasses_count: usize,
 }
 
-pub fn inspect_types(
-    loader: &ArtifactLoader<'_>,
-    focused_name: Option<&str>,
-) -> Result<TypesReport, String> {
+pub fn inspect_types(loader: &ArtifactLoader<'_>, focused_name: Option<&str>) -> Result<TypesReport, String> {
     let sw = loader.semantic_world().map_err(|e| e.to_string())?;
 
-    let focused = focused_name.map(|name| {
-        FocusedTypeReport {
-            name: name.to_string(),
-            declaration: format!("class {name} is Object"),
-            kind: "Type".to_string(),
-            parameters: vec!["T: Type".to_string()],
-            members: vec!["fn new() -> Self".to_string()],
-            conformances: vec!["Equatable".to_string()],
-            superclass: "Object".to_string(),
-            subclasses_count: 0,
-        }
+    let focused = focused_name.map(|name| FocusedTypeReport {
+        name: name.to_string(),
+        declaration: format!("class {name} is Object"),
+        kind: "Type".to_string(),
+        parameters: vec!["T: Type".to_string()],
+        members: vec!["fn new() -> Self".to_string()],
+        conformances: vec!["Equatable".to_string()],
+        superclass: "Object".to_string(),
+        subclasses_count: 0,
     });
 
     Ok(TypesReport {
@@ -256,19 +222,10 @@ pub fn render_types_human(report: &TypesReport, config: &RenderConfig) -> String
         let mut list = FieldList::new().title("Types").indent(2);
         list.field("Nominal types", report.nominal_types.to_string());
         list.field("Trait types", report.trait_types.to_string());
-        list.field(
-            "Structural contracts",
-            report.structural_contracts.to_string(),
-        );
-        list.field(
-            "Generic declarations",
-            report.generic_declarations.to_string(),
-        );
+        list.field("Structural contracts", report.structural_contracts.to_string());
+        list.field("Generic declarations", report.generic_declarations.to_string());
         list.field("Function types", report.function_types.to_string());
-        list.field(
-            "Union/intersection forms",
-            report.union_intersection_forms.to_string(),
-        );
+        list.field("Union/intersection forms", report.union_intersection_forms.to_string());
         out.push_str(&list.render(config));
     }
 
@@ -294,11 +251,7 @@ pub struct ConformanceItemReport {
     pub condition: Option<String>,
 }
 
-pub fn inspect_conformances(
-    loader: &ArtifactLoader<'_>,
-    target_name: Option<&str>,
-    trait_filter: Option<&str>,
-) -> Result<ConformancesReport, String> {
+pub fn inspect_conformances(loader: &ArtifactLoader<'_>, target_name: Option<&str>, trait_filter: Option<&str>) -> Result<ConformancesReport, String> {
     let _sw = loader.semantic_world().map_err(|e| e.to_string())?;
 
     if let Some(tr) = trait_filter {
@@ -366,10 +319,7 @@ pub fn render_conformances_human(report: &ConformancesReport, config: &RenderCon
         let _ = writeln!(out, "{}\n", report.target);
         let mut list = FieldList::new().title("Conforms to").indent(2);
         for item in &report.items {
-            let plan_str = item
-                .witness_plan
-                .map(|p| format!(" (witness plan {p})"))
-                .unwrap_or_default();
+            let plan_str = item.witness_plan.map(|p| format!(" (witness plan {p})")).unwrap_or_default();
             let cond_str = if item.conditional {
                 format!(" [condition: {}]", item.condition.as_deref().unwrap_or(""))
             } else {
@@ -398,10 +348,7 @@ pub struct StaticsReport {
     pub specialized_per_type_param: bool,
 }
 
-pub fn inspect_statics(
-    loader: &ArtifactLoader<'_>,
-    target_name: Option<&str>,
-) -> Result<StaticsReport, String> {
+pub fn inspect_statics(loader: &ArtifactLoader<'_>, target_name: Option<&str>) -> Result<StaticsReport, String> {
     let _sw = loader.semantic_world().map_err(|e| e.to_string())?;
     let target = target_name.unwrap_or("GenericRegistry");
 
@@ -436,14 +383,7 @@ pub fn render_statics_human(report: &StaticsReport, config: &RenderConfig) -> St
 
     let mut spec_list = FieldList::new().title("Specialization model").indent(2);
     spec_list.field("storage owner", &report.storage_owner);
-    spec_list.field(
-        "specialized per T",
-        if report.specialized_per_type_param {
-            "yes"
-        } else {
-            "no"
-        },
-    );
+    spec_list.field("specialized per T", if report.specialized_per_type_param { "yes" } else { "no" });
     out.push_str(&spec_list.render(config));
 
     out

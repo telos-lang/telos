@@ -132,15 +132,29 @@ fn retained_documentation_loads_source_free_and_never_affects_other_sections() {
     assert_eq!(all_section.retention, DocumentationRetentionV1::All);
     assert_eq!(public_section.retention, DocumentationRetentionV1::Public);
     assert!(all_section.type_graph.is_some(), "retained signatures must carry their source-free type graph");
-    assert!(all_section.type_roots.iter().any(|root| matches!(root.role, phalcom_compiler_artifact::presentation::SignatureRootRoleV1::ParameterDeclared)), "callable parameter roots must survive artifact loading");
-    let parameter = all_section.parameters.iter().find(|parameter| parameter.local_name == "n").expect("source-free constructor parameter");
+    assert!(
+        all_section
+            .type_roots
+            .iter()
+            .any(|root| matches!(root.role, phalcom_compiler_artifact::presentation::SignatureRootRoleV1::ParameterDeclared)),
+        "callable parameter roots must survive artifact loading"
+    );
+    let parameter = all_section
+        .parameters
+        .iter()
+        .find(|parameter| parameter.local_name == "n")
+        .expect("source-free constructor parameter");
     assert_eq!(parameter.external_label, None);
-    assert!(all_section.type_facts.iter().any(|fact| fact.owner == parameter.owner && fact.ordinal == parameter.ordinal
+    assert!(all_section.type_facts.iter().any(|fact| fact.owner == parameter.owner
+        && fact.ordinal == parameter.ordinal
         && matches!(fact.role, phalcom_compiler_artifact::presentation::SignatureRootRoleV1::ParameterDeclared)
-        && matches!(fact.knowledge, phalcom_compiler_artifact::presentation::SignatureFactKnowledgeV1::Declared {
-            state: phalcom_compiler_artifact::presentation::SignatureTypeStateV1::Canonical,
-            basis: phalcom_compiler_artifact::presentation::SignatureDeclaredBasisV1::SourceAnnotation,
-        })));
+        && matches!(
+            fact.knowledge,
+            phalcom_compiler_artifact::presentation::SignatureFactKnowledgeV1::Declared {
+                state: phalcom_compiler_artifact::presentation::SignatureTypeStateV1::Canonical,
+                basis: phalcom_compiler_artifact::presentation::SignatureDeclaredBasisV1::SourceAnnotation,
+            }
+        )));
 
     // Admission is checked against the artifact's module world, including
     // external projects, even when the package source is no longer present.
@@ -162,7 +176,10 @@ fn retained_documentation_loads_source_free_and_never_affects_other_sections() {
         })
         .expect("signature reference");
     targeted.references[reference_index as usize].target = PortableApiEntityRefV1::Declaration(StableDeclarationRef {
-        module: StableModuleRef { project: dependency.clone(), path: Box::new(["dependency".into()]) },
+        module: StableModuleRef {
+            project: dependency.clone(),
+            path: Box::new(["dependency".into()]),
+        },
         path: Box::new(["Element".into()]),
     });
     let presentation = targeted.encode().unwrap();
@@ -182,7 +199,11 @@ fn retained_documentation_loads_source_free_and_never_affects_other_sections() {
     };
     let unlisted = rebuild(view.require_section(SectionKind::ModuleWorld).unwrap());
     assert!(load_artifact_presentation(&unlisted, ArtifactPresentationPolicy::Documentation, &limits).is_err());
-    assert!(load_artifact_presentation(&unlisted, ArtifactPresentationPolicy::Ignore, &limits).unwrap().is_none());
+    assert!(
+        load_artifact_presentation(&unlisted, ArtifactPresentationPolicy::Ignore, &limits)
+            .unwrap()
+            .is_none()
+    );
     world.external_projects.push(dependency);
     world.external_projects.sort_unstable();
     world.refresh_portable_topology_fingerprint().unwrap();
@@ -225,7 +246,11 @@ fn retained_documentation_loads_source_free_and_never_affects_other_sections() {
     assert!(public_section.coverage.documented_symbols <= public_section.coverage.total_symbols);
     assert_eq!(all_section.coverage.documented_symbols as usize, all_section.records.len());
     // The API surface reads the same documentation as the records, not an empty package index.
-    let counter_symbol = all_section.symbols.iter().find(|symbol| symbol.name.as_ref() == "Counter").expect("Counter symbol");
+    let counter_symbol = all_section
+        .symbols
+        .iter()
+        .find(|symbol| symbol.name.as_ref() == "Counter")
+        .expect("Counter symbol");
     assert!(counter_symbol.documented);
     assert_eq!(counter_symbol.summary.as_deref(), Some("A counter that starts at a fixed value."));
 

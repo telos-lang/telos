@@ -1,7 +1,4 @@
-use phalcom_diagnostics::primitives::{
-    FieldList, MeterBar, Table, TableCell, TableColumn, TreeNode, TreeView, format_bytes, format_digest,
-    truncate_width,
-};
+use phalcom_diagnostics::primitives::{FieldList, MeterBar, Table, TableCell, TableColumn, TreeNode, TreeView, format_bytes, format_digest, truncate_width};
 use phalcom_diagnostics::style::{ColorMode, RenderConfig, Role};
 
 #[test]

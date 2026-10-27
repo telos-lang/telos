@@ -21,12 +21,8 @@ pub fn hex_digest(digest: &ArtifactDigest) -> String {
 
 pub fn package_strings(identity: &TeloscPackageIdentity) -> (String, String, String) {
     match identity {
-        TeloscPackageIdentity::Builtin { namespace, version } => {
-            (namespace.to_string(), version.to_string(), format!("{namespace}@{version}"))
-        }
-        TeloscPackageIdentity::Package { package, version } => {
-            (package.to_string(), version.to_string(), format!("{package}@{version}"))
-        }
+        TeloscPackageIdentity::Builtin { namespace, version } => (namespace.to_string(), version.to_string(), format!("{namespace}@{version}")),
+        TeloscPackageIdentity::Package { package, version } => (package.to_string(), version.to_string(), format!("{package}@{version}")),
     }
 }
 
@@ -157,11 +153,7 @@ pub fn inspect_summary(loader: &ArtifactLoader<'_>) -> SummaryReport {
         let doc = pres.coverage.documented_symbols as usize;
         public_symbols_count = Some(total);
         documented_symbols_count = Some(doc);
-        documentation_coverage_percent = if total > 0 {
-            Some((doc as f64 / total as f64) * 100.0)
-        } else {
-            Some(100.0)
-        };
+        documentation_coverage_percent = if total > 0 { Some((doc as f64 / total as f64) * 100.0) } else { Some(100.0) };
     }
 
     let mut executable_prototypes_count = None;
@@ -207,12 +199,7 @@ pub fn inspect_summary(loader: &ArtifactLoader<'_>) -> SummaryReport {
     }
 }
 
-pub fn render_summary_human(
-    report: &SummaryReport,
-    _loader: &ArtifactLoader<'_>,
-    config: &RenderConfig,
-    full_digests: bool,
-) -> String {
+pub fn render_summary_human(report: &SummaryReport, _loader: &ArtifactLoader<'_>, config: &RenderConfig, full_digests: bool) -> String {
     let mut out = String::new();
     let glyphs = config.glyphs.glyphs();
 
@@ -223,11 +210,7 @@ pub fn render_summary_human(
     artifact_box.field("package", &report.package);
     artifact_box.field("digest", &digest_str);
     artifact_box.field("size", &size_str);
-    artifact_box.styled_field(
-        "status",
-        format!("{} valid container", glyphs.valid_marker),
-        Role::Valid,
-    );
+    artifact_box.styled_field("status", format!("{} valid container", glyphs.valid_marker), Role::Valid);
     artifact_box.blank();
     for cap in &report.capabilities {
         artifact_box.bullet(cap);
@@ -238,11 +221,7 @@ pub fn render_summary_human(
     let mut compat_list = FieldList::new().title("Compatibility").indent(2);
     for (name, ver) in &report.schemas {
         let label = format!("{} {name}", glyphs.valid_marker);
-        let val = if name == "container" {
-            format!("telosc/{ver}")
-        } else {
-            ver.to_string()
-        };
+        let val = if name == "container" { format!("telosc/{ver}") } else { ver.to_string() };
         compat_list.styled_field(label, val, Role::Valid);
     }
     out.push_str(&compat_list.render(config));
@@ -299,19 +278,11 @@ pub fn render_summary_human(
     if let Some(n) = report.external_modules_count {
         dep_list.field("External modules", n.to_string());
     }
-    dep_list.styled_field(
-        "Composition",
-        format!("{} unchecked", glyphs.unchecked_marker),
-        Role::Changed,
-    );
+    dep_list.styled_field("Composition", format!("{} unchecked", glyphs.unchecked_marker), Role::Changed);
     out.push_str(&dep_list.render(config));
     out.push('\n');
 
-    let mut sec_table = Table::new(vec![
-        TableColumn::left("SECTION"),
-        TableColumn::left("SCHEMA"),
-        TableColumn::right("SIZE"),
-    ]);
+    let mut sec_table = Table::new(vec![TableColumn::left("SECTION"), TableColumn::left("SCHEMA"), TableColumn::right("SIZE")]);
     for sec in &report.sections {
         sec_table.add_row(vec![
             TableCell::styled(&sec.name, Role::PrimaryName),
@@ -379,13 +350,10 @@ pub struct HeaderDigests {
 pub fn inspect_header(loader: &ArtifactLoader<'_>) -> HeaderReport {
     let header = loader.view.header();
     let (_, _, identity) = package_strings(&header.package_identity);
-    let catalog = header
-        .native_catalog_fingerprint
-        .iter()
-        .fold(String::with_capacity(32), |mut s, b| {
-            let _ = write!(s, "{b:02x}");
-            s
-        });
+    let catalog = header.native_catalog_fingerprint.iter().fold(String::with_capacity(32), |mut s, b| {
+        let _ = write!(s, "{b:02x}");
+        s
+    });
 
     HeaderReport {
         package_identity: identity,
@@ -437,46 +405,19 @@ pub fn render_header_human(report: &HeaderReport, config: &RenderConfig, full_di
     out.push('\n');
 
     let mut nat_list = FieldList::new().title("Native/runtime").indent(2);
-    nat_list.field(
-        "native surface schema",
-        report.native_surface_schema_version.to_string(),
-    );
-    nat_list.field(
-        "native catalog",
-        format_digest(&report.native_catalog_fingerprint, full_digests, config),
-    );
-    nat_list.field(
-        "metadata schema",
-        report.type_metadata_schema_version.to_string(),
-    );
+    nat_list.field("native surface schema", report.native_surface_schema_version.to_string());
+    nat_list.field("native catalog", format_digest(&report.native_catalog_fingerprint, full_digests, config));
+    nat_list.field("metadata schema", report.type_metadata_schema_version.to_string());
     out.push_str(&nat_list.render(config));
     out.push('\n');
 
     let mut dig_list = FieldList::new().title("Digests").indent(2);
-    dig_list.field(
-        "source",
-        format_digest(&report.digests.source, full_digests, config),
-    );
-    dig_list.field(
-        "interface",
-        format_digest(&report.digests.interface, full_digests, config),
-    );
-    dig_list.field(
-        "semantic",
-        format_digest(&report.digests.semantic, full_digests, config),
-    );
-    dig_list.field(
-        "query",
-        format_digest(&report.digests.query, full_digests, config),
-    );
-    dig_list.field(
-        "metadata",
-        format_digest(&report.digests.metadata, full_digests, config),
-    );
-    dig_list.field(
-        "artifact",
-        format_digest(&report.digests.artifact, full_digests, config),
-    );
+    dig_list.field("source", format_digest(&report.digests.source, full_digests, config));
+    dig_list.field("interface", format_digest(&report.digests.interface, full_digests, config));
+    dig_list.field("semantic", format_digest(&report.digests.semantic, full_digests, config));
+    dig_list.field("query", format_digest(&report.digests.query, full_digests, config));
+    dig_list.field("metadata", format_digest(&report.digests.metadata, full_digests, config));
+    dig_list.field("artifact", format_digest(&report.digests.artifact, full_digests, config));
     out.push_str(&dig_list.render(config));
 
     out
@@ -588,17 +529,9 @@ pub fn render_sections_human(report: &SectionDirectoryReport, config: &RenderCon
         list.field("digest", format_digest(&foc.digest, full_digests, config));
         list.blank();
         if foc.integrity_valid {
-            list.styled_field(
-                format!("{} integrity valid", glyphs.valid_marker),
-                "",
-                Role::Valid,
-            );
+            list.styled_field(format!("{} integrity valid", glyphs.valid_marker), "", Role::Valid);
         } else {
-            list.styled_field(
-                format!("{} integrity invalid", glyphs.incompatible_marker),
-                "",
-                Role::Invalid,
-            );
+            list.styled_field(format!("{} integrity invalid", glyphs.incompatible_marker), "", Role::Invalid);
         }
         out.push_str(&list.render(config));
     } else {
@@ -656,12 +589,7 @@ pub struct LogicalContributorRow {
     pub attribution: &'static str, // "exact", "estimated", "not attributable"
 }
 
-pub fn inspect_size(
-    loader: &ArtifactLoader<'_>,
-    filter_section: Option<&str>,
-    top_n: Option<usize>,
-    _owner: Option<&str>,
-) -> SizeReport {
+pub fn inspect_size(loader: &ArtifactLoader<'_>, filter_section: Option<&str>, top_n: Option<usize>, _owner: Option<&str>) -> SizeReport {
     let header = loader.view.header();
     let (_, _, package) = package_strings(&header.package_identity);
     let file_size = loader.bytes.len() as u64;
@@ -680,11 +608,7 @@ pub fn inspect_size(
             }
         })
         .map(|e| {
-            let share_ratio = if file_size > 0 {
-                e.encoded_len as f64 / file_size as f64
-            } else {
-                0.0
-            };
+            let share_ratio = if file_size > 0 { e.encoded_len as f64 / file_size as f64 } else { 0.0 };
             SectionSizeRow {
                 name: e.kind.name().to_string(),
                 size: e.encoded_len,
@@ -764,11 +688,7 @@ pub fn render_size_human(report: &SizeReport, config: &RenderConfig, detail: Det
     out.push('\n');
 
     let _ = writeln!(out, "By section\n");
-    let mut table = Table::new(vec![
-        TableColumn::left("SECTION"),
-        TableColumn::right("SIZE"),
-        TableColumn::left("SHARE"),
-    ]);
+    let mut table = Table::new(vec![TableColumn::left("SECTION"), TableColumn::right("SIZE"), TableColumn::left("SHARE")]);
 
     for sec in &report.sections {
         let meter = MeterBar::render(sec.share_ratio, 15, config);

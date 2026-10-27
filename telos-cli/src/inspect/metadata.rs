@@ -24,10 +24,7 @@ pub struct MetadataReport {
     pub focused_owner: Option<String>,
 }
 
-pub fn inspect_metadata(
-    loader: &ArtifactLoader<'_>,
-    focused_owner: Option<&str>,
-) -> Result<MetadataReport, String> {
+pub fn inspect_metadata(loader: &ArtifactLoader<'_>, focused_owner: Option<&str>) -> Result<MetadataReport, String> {
     let meta = loader.metadata().map_err(|e| e.to_string())?;
 
     Ok(MetadataReport {

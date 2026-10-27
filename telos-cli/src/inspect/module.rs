@@ -71,11 +71,7 @@ pub fn inspect_modules(
 
     let mut modules = Vec::with_capacity(mw.modules.len());
     let mut focused = None;
-    let root = mw
-        .modules
-        .first()
-        .map(|m| m.path.join("."))
-        .unwrap_or_else(|| "none".to_string());
+    let root = mw.modules.first().map(|m| m.path.join(".")).unwrap_or_else(|| "none".to_string());
 
     for (idx, m) in mw.modules.iter().enumerate() {
         let name = m.path.join(".");
@@ -101,11 +97,7 @@ pub fn inspect_modules(
                     ModuleKindV1::Module => "source",
                     ModuleKindV1::Package => "package root",
                 };
-                let parent_str = if m.path.len() > 1 {
-                    Some(m.path[..m.path.len() - 1].join("."))
-                } else {
-                    None
-                };
+                let parent_str = if m.path.len() > 1 { Some(m.path[..m.path.len() - 1].join(".")) } else { None };
 
                 let init_pos = mw
                     .initialization_order
@@ -200,27 +192,15 @@ pub fn render_modules_human(report: &ModuleInventoryReport, config: &RenderConfi
 
         let mut sem_list = FieldList::new().title("Semantic authority").indent(2);
         sem_list.field("Type declarations", foc.type_declarations_count.to_string());
-        sem_list.field(
-            "Callable signatures",
-            foc.callable_signatures_count.to_string(),
-        );
-        sem_list.field(
-            "Callable definitions",
-            foc.callable_definitions_count.to_string(),
-        );
+        sem_list.field("Callable signatures", foc.callable_signatures_count.to_string());
+        sem_list.field("Callable definitions", foc.callable_definitions_count.to_string());
         sem_list.field("Callable analyses", foc.callable_analyses_count.to_string());
         out.push_str(&sem_list.render(config));
         out.push('\n');
 
         let mut doc_list = FieldList::new().title("Documentation").indent(2);
-        doc_list.field(
-            "Public declarations",
-            foc.public_declarations_count.to_string(),
-        );
-        doc_list.field(
-            "Documented",
-            foc.documented_declarations_count.to_string(),
-        );
+        doc_list.field("Public declarations", foc.public_declarations_count.to_string());
+        doc_list.field("Documented", foc.documented_declarations_count.to_string());
         doc_list.field("Coverage", format!("{:.1}%", foc.coverage_percent));
         out.push_str(&doc_list.render(config));
     } else {
@@ -234,10 +214,7 @@ pub fn render_modules_human(report: &ModuleInventoryReport, config: &RenderConfi
         if tree_mode {
             let mut tree = TreeView::new().indent(2);
             for m in &report.modules {
-                let node = TreeNode::styled(&m.name, Role::PrimaryName).with_metadata(format!(
-                    "{} decls, {} exports",
-                    m.declarations_count, m.exports_count
-                ));
+                let node = TreeNode::styled(&m.name, Role::PrimaryName).with_metadata(format!("{} decls, {} exports", m.declarations_count, m.exports_count));
                 tree.add_root(node);
             }
             out.push_str(&tree.render(config));
@@ -282,10 +259,7 @@ pub struct ImportRowReport {
     pub kind: String, // "internal" | "external"
 }
 
-pub fn inspect_imports(
-    loader: &ArtifactLoader<'_>,
-    filter_module: Option<&str>,
-) -> Result<ImportsReport, String> {
+pub fn inspect_imports(loader: &ArtifactLoader<'_>, filter_module: Option<&str>) -> Result<ImportsReport, String> {
     let mw = loader.module_world().map_err(|e| e.to_string())?;
     let mut imports = Vec::new();
 
@@ -329,18 +303,10 @@ pub fn render_imports_human(report: &ImportsReport, config: &RenderConfig) -> St
     let mut out = String::new();
     let _ = writeln!(out, "Imports\n");
 
-    let mut table = Table::new(vec![
-        TableColumn::left("FROM"),
-        TableColumn::left("IMPORTS"),
-        TableColumn::left("KIND"),
-    ]);
+    let mut table = Table::new(vec![TableColumn::left("FROM"), TableColumn::left("IMPORTS"), TableColumn::left("KIND")]);
 
     for imp in &report.imports {
-        let role = if imp.kind == "external" {
-            Role::Changed
-        } else {
-            Role::PrimaryName
-        };
+        let role = if imp.kind == "external" { Role::Changed } else { Role::PrimaryName };
         table.add_row(vec![
             TableCell::plain(&imp.from_module),
             TableCell::styled(&imp.imported_module, Role::Identity),
