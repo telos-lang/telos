@@ -1,7 +1,7 @@
 import { Badge } from "~/components/ui/badge";
 import type { Member } from "~/schema/api-docs";
 import { elide, fieldNote, needsSelfReceiver, VARIANT_ELISION_THRESHOLD } from "~/lib/sections";
-import { ApiSignature } from "./api-signature";
+import { SemanticSignature } from "./semantic/semantic-signature";
 import { DocumentationBody } from "./documentation-body";
 
 /** One group of members, separated by rules rather than cards (spec §14). */
@@ -31,7 +31,7 @@ function MemberRow({ member, selfReceiver }: { member: Member; selfReceiver: boo
         <div className="flex min-w-0 flex-1 items-baseline">
           {selfReceiver && needsSelfReceiver(member) && <span className="font-mono text-[13px] text-muted-foreground">Self.</span>}
           <div className="min-w-0 flex-1">
-            <ApiSignature signature={member.signature} />
+            <SemanticSignature signature={member.signature} />
           </div>
         </div>
         <a href={`#${member.anchor}`} className="text-muted-foreground opacity-0 hover:text-foreground focus:opacity-100 group-hover:opacity-100" aria-label={`Link to ${member.name}`}>#</a>

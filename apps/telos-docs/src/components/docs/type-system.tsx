@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type WheelEvent } from "react";
 import { EDGE_STYLE, MODES, MODE_EDGE_KINDS, neighbourhood, pageOf, viewOf, type Mode } from "~/lib/graph";
-import { NODE_HEIGHT, NODE_WIDTH, layoutLayers } from "~/lib/graph-layout";
+import { NODE_HEIGHT, NODE_WIDTH, layoutLayers, stepTo, type Direction } from "~/lib/graph-layout";
 import type { Graph, GraphNode } from "~/schema/api-docs";
 import { cn } from "~/lib/utils";
 
@@ -116,10 +116,15 @@ export default function TypeSystemExplorer({ graph, state, onState, hrefFor }: {
     setSelected(id);
     onState({ ...state, focus: id, depth: state.depth === 0 ? 1 : state.depth });
   };
-  const activate = (id: string) => (event: KeyboardEvent) => {
+  const ARROWS: Record<string, Direction> = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right" };
+  const activate = (id: string) => (event: KeyboardEvent<SVGGElement>) => {
     if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
       setSelected(id);
+    } else if (ARROWS[event.key]) {
+      event.preventDefault();
+      const next = stepTo(layout, shown, id, ARROWS[event.key]!);
+      if (next) frame.current?.querySelector<SVGGElement>(`[data-node="${CSS.escape(next)}"]`)?.focus();
     }
   };
   const toggle = (kind: string) => setHidden((current) => (current.has(kind) ? new Set([...current].filter((k) => k !== kind)) : new Set([...current, kind])));
@@ -214,7 +219,7 @@ export default function TypeSystemExplorer({ graph, state, onState, hrefFor }: {
               </div>
             </>
           ) : (
-            <p className="text-muted-foreground">Select a node to inspect it. Drag to pan, scroll to zoom.</p>
+            <p className="text-muted-foreground">Select a node to inspect it. Drag to pan, scroll to zoom; Tab to a node, arrow keys move between nodes, Enter inspects.</p>
           )}
           <div className="flex gap-2 border-t pt-3">
             <button className="rounded border px-2 py-0.5 hover:bg-accent" onClick={() => panZoom.set((v) => ({ ...v, k: Math.min(3, v.k * 1.25) }))} aria-label="Zoom in">+</button>

@@ -82,3 +82,26 @@ export function layoutLayers(view: GraphView): Layout {
   });
   return { positions, width, height: layers.length * (NODE_HEIGHT + GAP_Y) - GAP_Y, layers };
 }
+
+export type Direction = "up" | "down" | "left" | "right";
+
+/**
+ * The node an arrow key moves to: left and right walk the layer, up and down follow an edge to the
+ * nearest node in the adjacent layer (by horizontal distance), so the keyboard can reach every node.
+ */
+export function stepTo(layout: Layout, view: GraphView, from: string, direction: Direction): string | undefined {
+  const row = layout.layers.findIndex((layer) => layer.includes(from));
+  if (row < 0) return undefined;
+  if (direction === "left" || direction === "right") {
+    const layer = layout.layers[row]!;
+    return layer[layer.indexOf(from) + (direction === "left" ? -1 : 1)];
+  }
+  const wantedRow = row + (direction === "up" ? -1 : 1);
+  const here = layout.positions.get(from)!;
+  const linked = view.edges
+    .map(orient)
+    .flatMap(([upper, lower]) => (direction === "up" && lower === from ? [upper] : direction === "down" && upper === from ? [lower] : []))
+    .filter((id) => layout.layers[wantedRow]?.includes(id));
+  const pool = linked.length > 0 ? linked : (layout.layers[wantedRow] ?? []);
+  return [...pool].sort((a, b) => Math.abs(layout.positions.get(a)!.x - here.x) - Math.abs(layout.positions.get(b)!.x - here.x))[0];
+}

@@ -15,11 +15,11 @@ test("AT-UI-7: both symbol routes are thin adapters over SymbolPage", () => {
 
 test("a member row never wraps its signature in an anchor (signatures carry their own links)", () => {
   const list = readFileSync(new URL("../src/components/docs/member-list.tsx", import.meta.url), "utf8");
-  assert.ok(!/<a [^>]*>\s*<ApiSignature/.test(list), "ApiSignature is nested in an <a>");
+  assert.ok(!/<a [^>]*>\s*<SemanticSignature/.test(list), "SemanticSignature is nested in an <a>");
 });
 
 test("AT-REF-1 (source gate): signature atoms with a reference are focusable cards tied by aria-describedby", () => {
-  const signature = readFileSync(new URL("../src/components/docs/api-signature.tsx", import.meta.url), "utf8");
+  const signature = readFileSync(new URL("../src/components/docs/semantic/semantic-signature.tsx", import.meta.url), "utf8");
   const card = readFileSync(new URL("../src/components/docs/reference-card.tsx", import.meta.url), "utf8");
   assert.match(signature, /ReferenceHoverCard/);
   assert.match(signature, /tabIndex=\{0\}/, "an unlinked reference atom must be focusable");
@@ -29,7 +29,7 @@ test("AT-REF-1 (source gate): signature atoms with a reference are focusable car
 });
 
 test("signatures wrap through wrap.ts and the bundle carries layout spans", () => {
-  const signature = readFileSync(new URL("../src/components/docs/api-signature.tsx", import.meta.url), "utf8");
+  const signature = readFileSync(new URL("../src/components/docs/semantic/semantic-signature.tsx", import.meta.url), "utf8");
   assert.match(signature, /wrapSignature\(/);
   const schema = readFileSync(new URL("../src/schema/api-docs.ts", import.meta.url), "utf8");
   for (const kind of ["groupStart", "groupEnd", "break"]) assert.ok(schema.includes(`"${kind}"`), kind);

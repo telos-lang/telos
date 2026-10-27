@@ -77,3 +77,23 @@ test("neighbourhood stops at a node it may not expand", () => {
   assert.ok(!ids(near).includes("Dynamic"));
   assert.deepEqual(ids(neighbourhood(view, "Derived", 2, (id) => id !== "Never" && id !== "Any")), ["Any", "Base", "Base:class", "Derived", "Named", "Never"]);
 });
+
+test("arrow keys reach parents, children and layer neighbours", async () => {
+  const { stepTo } = await import("../src/lib/graph-layout.ts");
+  const view = viewOf(graph, "combined");
+  const layout = layoutLayers(view);
+  assert.equal(stepTo(layout, view, "Derived", "up"), "Base");
+  assert.equal(stepTo(layout, view, "Never", "up"), "Derived");
+  assert.equal(stepTo(layout, view, "Any", "up"), undefined);
+  // Every node is reachable from the top by arrows alone.
+  const seen = new Set<string>(layout.layers[0]);
+  const queue = [...seen];
+  while (queue.length) {
+    const id = queue.pop()!;
+    for (const dir of ["down", "left", "right"] as const) {
+      const next = stepTo(layout, view, id, dir);
+      if (next && !seen.has(next)) { seen.add(next); queue.push(next); }
+    }
+  }
+  assert.equal(seen.size, view.nodes.length);
+});

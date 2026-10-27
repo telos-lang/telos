@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { ApiBasePathContext, ApiSignature, ReferencesContext } from "~/components/docs/api-signature";
+import { ApiBasePathContext, SemanticSignature, ReferencesContext } from "~/components/docs/semantic/semantic-signature";
 import { DocumentationBody } from "~/components/docs/documentation-body";
 import { MemberList } from "~/components/docs/member-list";
 import { PageToc } from "~/components/docs/page-toc";
@@ -137,7 +137,7 @@ export function SymbolPage({ symbol, links }: { symbol: ApiSymbol; links: Symbol
             {symbol.deprecated && <Badge variant="warning">deprecated</Badge>}
           </div>
           <h1 className="mt-2 font-mono text-3xl font-semibold tracking-tight">{symbol.name}</h1>
-          <div className="mt-3 rounded-lg border bg-muted/50 px-4 py-3"><ApiSignature signature={symbol.signature} /></div>
+          <div className="mt-3 rounded-lg border bg-muted/50 px-4 py-3"><SemanticSignature signature={symbol.signature} /></div>
           <RelationshipStrip symbol={symbol} links={links} />
           <section id="overview" className="mt-5">
             {symbol.deprecated && <p className="mb-3 text-sm text-amber-700 dark:text-amber-300">Deprecated: {symbol.deprecated}</p>}
