@@ -659,3 +659,82 @@ fn trait_associated_types_are_projected_as_anchored_members() {
     let mut budget = phalcom_type_meta::allocation::AllocationBudget::new(8 * 1024 * 1024);
     PresentationSectionV1::decode_with_allocation_budget(&bytes, &ValidationLimits::default(), &mut budget).expect("referentially valid section");
 }
+
+fn associated_projection_surface() -> phalcom_semantic::api_surface::ApiSurfaceProjection {
+    let source = r#"trait Source {
+    type Item
+}
+
+trait Other {
+    type Item
+}
+
+trait Sink {
+    take<I>(_ source: I) -> <I as Source>::Item
+        where I |= Source
+    other<J>(_ source: J) -> <J as Other>::Item
+        where J |= Other
+}
+"#;
+
+    let parsed = parse(source, 0);
+    assert!(parsed.errors.is_empty(), "parser errors: {:?}", parsed.errors);
+    let module_id = ModuleId::universe_root();
+    let analysis = analyze_single_module(module_id.clone(), Arc::from(source), Arc::new(parsed.program)).expect("analysis succeeds");
+    build_api_surface(&analysis.snapshot, &[module_id], DocumentationRetentionV1::All, &|_, _| true)
+}
+
+fn sink_signature<'a>(surface: &'a phalcom_semantic::api_surface::ApiSurfaceProjection, member: &str) -> &'a [PortableApiSignatureElementV1] {
+    let sink = surface.symbols.iter().find(|symbol| symbol.name.as_ref() == "Sink").expect("Sink symbol");
+    let member = sink.members.iter().find(|candidate| candidate.name.as_ref() == member).expect("member");
+    let id = member.signature_id.as_deref().expect("signature id");
+    &surface.signatures.iter().find(|signature| signature.id.as_ref() == id).expect("signature").elements
+}
+
+#[test]
+fn associated_projection_renders_qualified_form_without_indices() {
+    let surface = associated_projection_surface();
+    let take = flat_text(sink_signature(&surface, "take"));
+    assert!(take.contains("<I as Source>::Item"), "AT-ASSOC-1: {take}");
+    assert!(!take.contains("::0"), "no raw requirement index: {take}");
+    assert_eq!(surface.report.fallback_placeholders, 0);
+}
+
+#[test]
+fn associated_projection_tokens_carry_typed_references() {
+    use phalcom_compiler_artifact::presentation::{PortableApiTargetV1, PortableApiTokenRoleV1};
+
+    let surface = associated_projection_surface();
+    let elements = sink_signature(&surface, "take");
+    let target_of = |text: &str, role: PortableApiTokenRoleV1| {
+        elements.iter().find_map(|element| match element {
+            PortableApiSignatureElementV1::Token { role: r, text: t, reference } if t.as_ref() == text && *r == role => {
+                reference.map(|index| &surface.references[index as usize].target)
+            }
+            _ => None,
+        })
+    };
+    assert!(matches!(target_of("Item", PortableApiTokenRoleV1::Member), Some(PortableApiTargetV1::AssociatedType { name, .. }) if name.as_ref() == "Item"));
+    assert!(matches!(target_of("I", PortableApiTokenRoleV1::TypeParameter), Some(PortableApiTargetV1::TypeParameter { .. })));
+    assert!(matches!(target_of("Source", PortableApiTokenRoleV1::NominalType), Some(PortableApiTargetV1::Declaration(_))));
+}
+
+#[test]
+fn same_named_associated_types_of_distinct_traits_have_distinct_targets() {
+    use phalcom_compiler_artifact::presentation::PortableApiTargetV1;
+
+    let surface = associated_projection_surface();
+    let item_owner = |trait_name: &str| {
+        let symbol = surface.symbols.iter().find(|symbol| symbol.name.as_ref() == trait_name).expect("trait");
+        let member = symbol.members.iter().find(|member| member.name.as_ref() == "Item").expect("Item");
+        member.id.clone()
+    };
+    let (source, other) = (item_owner("Source"), item_owner("Other"));
+    assert!(matches!(source, PortableApiTargetV1::AssociatedType { .. }));
+    assert_ne!(source, other);
+    let anchors: Vec<_> = ["Source", "Other"]
+        .iter()
+        .map(|name| surface.symbols.iter().find(|s| s.name.as_ref() == *name).unwrap().members[0].anchor.clone())
+        .collect();
+    assert_eq!(anchors[0], anchors[1], "anchors are per-owner, targets differ");
+}
