@@ -34,3 +34,11 @@ test("signatures wrap through wrap.ts and the bundle carries layout spans", () =
   const schema = readFileSync(new URL("../src/schema/api-docs.ts", import.meta.url), "utf8");
   for (const kind of ["groupStart", "groupEnd", "break"]) assert.ok(schema.includes(`"${kind}"`), kind);
 });
+
+test("E1: the explorer is a lazy chunk, so the entry bundle carries no graph layout code", () => {
+  for (const name of ["type-system.tsx", "packages.$package.$version.type-system.tsx"]) {
+    const source = route(name);
+    assert.match(source, /lazy\(\(\) => import\("~\/components\/docs\/type-system"\)\)/, name);
+    assert.ok(!/graph-layout/.test(source), `${name} imports the layout eagerly`);
+  }
+});

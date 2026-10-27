@@ -44,6 +44,7 @@ function ShellContents({ children }: { children: React.ReactNode }) {
             </div>
           </details>
         )}
+        {view.bundle.graph && <a href={`${view.basePath}/type-system`} className="text-sm text-muted-foreground hover:text-foreground">Type system</a>}
         <div className="ml-auto flex items-center gap-1.5"><Search /><ThemeToggle /></div>
       </header>
       <div className="mx-auto grid max-w-[90rem] lg:grid-cols-[17rem_minmax(0,1fr)]">
