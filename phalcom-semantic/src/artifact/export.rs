@@ -2842,6 +2842,37 @@ fn export_callable_analysis_record(
         });
     }
     known_invalid_positional_expansions.sort_unstable_by_key(|expansion| expansion.expression);
+    let mut type_tests = Vec::with_capacity(analysis.type_tests.len());
+    for (expression, test) in analysis.type_tests.iter() {
+        if expression != &test.expression {
+            return Err(referential("type-test key disagrees with its expression"));
+        }
+        let expression = *ordinals
+            .expressions
+            .get(expression)
+            .ok_or_else(|| referential("type test references an absent owner-local expression"))?;
+        let classification = match &test.classification {
+            crate::checker::type_test::TypeTestClassification::ProvenTrue => wire::CallableTypeTestClassificationV1::ProvenTrue,
+            crate::checker::type_test::TypeTestClassification::ProvenFalse => wire::CallableTypeTestClassificationV1::ProvenFalse,
+            crate::checker::type_test::TypeTestClassification::Runtime(crate::checker::type_test::TypeTestRuntimeEvidence::NominalAncestry { classes }) => {
+                wire::CallableTypeTestClassificationV1::NominalAncestry {
+                    classes: classes
+                        .iter()
+                        .map(|class| to_stable_declaration_with_context(class, types.identity_context()))
+                        .collect(),
+                }
+            }
+        };
+        type_tests.push(wire::CallableTypeTestV1 {
+            expression,
+            source_range: export_source_range(test.source_range)?,
+            subject_type: test.subject_type.map(|ty| types.ty(ty)).transpose()?,
+            target_type: types.ty(test.target_type)?,
+            negated: test.negated,
+            classification,
+        });
+    }
+    type_tests.sort_unstable_by_key(|test| test.expression);
 
     let mut sequence_literals = Vec::with_capacity(analysis.sequence_literals.len());
     for (expression, literal) in analysis.sequence_literals.iter() {
@@ -3106,6 +3137,7 @@ fn export_callable_analysis_record(
         for_iteration_lanes,
         positional_expansions,
         known_invalid_positional_expansions,
+        type_tests,
         sequence_literals,
         associated_resolutions,
         callable_reference_resolutions,
@@ -6477,6 +6509,7 @@ mod callable_analysis_status_tests {
         let callable = CallableId::method(owner.clone(), Selector::getter("factory").unwrap(), DispatchSide::Class);
         let initializer = CallableId::method(owner.clone(), Selector::getter("initialize").unwrap(), DispatchSide::Instance);
         let mut analysis = CallableAnalysis {
+            type_tests: Default::default(),
             callable: callable.clone(),
             body_source_owner: None,
             body_range: SourceRange::default(),
@@ -6890,6 +6923,7 @@ mod callable_analysis_status_tests {
         use std::sync::Arc;
 
         CallableAnalysis {
+            type_tests: Default::default(),
             callable,
             body_range: SourceRange::default(),
             body_source_owner: None,

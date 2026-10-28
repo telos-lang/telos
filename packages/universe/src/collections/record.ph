@@ -41,7 +41,7 @@ impl<**Fs: RecordFields> Record<**Fs> {
 
   /// Compares records by canonical key set and corresponding value equality.
   ==(_ other) {
-    if other is not Record {
+    if not other.is(Record) {
       return false
     }
     if self.size != other.size {

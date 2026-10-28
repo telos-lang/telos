@@ -167,6 +167,7 @@ fn presentation_index_projects_formal_sites_without_reanalysis() {
         TypeKnowledge::established(int, EvidenceOrigin::Flow),
     );
     let analysis = CallableAnalysis {
+        type_tests: Default::default(),
         callable: callable.clone(),
         body_source_owner: None,
         body_range: SourceRange { start: 0, end: 12 },
@@ -243,6 +244,7 @@ fn presentation_preserves_non_ready_formal_states() {
     );
     let callable = CallableId::new(declaration("Invalid"), Selector::getter("body").unwrap(), DispatchSide::Instance);
     let analysis = CallableAnalysis {
+        type_tests: Default::default(),
         callable: callable.clone(),
         body_source_owner: None,
         body_range: SourceRange { start: 0, end: 3 },

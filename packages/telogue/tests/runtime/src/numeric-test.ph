@@ -58,7 +58,7 @@ let errorResults = arithmeticEngine.solve(Query.of(
 match errorResults {
   Result::Ok(_) => { Test.expect(false, "unbound arithmetic should fail with an error") }
   Result::Error(error) => {
-    Test.expect(error is LogicInstantiationError, "unbound arithmetic error kind")
+    Test.expect(error.is(LogicInstantiationError), "unbound arithmetic error kind")
   }
 }
 
@@ -99,7 +99,7 @@ let typeErrorResults = arithmeticEngine.solve(Query.of(
 ))
 match typeErrorResults {
   Result::Ok(_) => { Test.expect(false, "nonnumeric arithmetic should fail") }
-  Result::Error(error) => { Test.expect(error is LogicTypeError, "nonnumeric arithmetic error kind") }
+  Result::Error(error) => { Test.expect(error.is(LogicTypeError), "nonnumeric arithmetic error kind") }
 }
 
 let zeroResults = arithmeticEngine.solve(Query.of(
@@ -110,7 +110,7 @@ let zeroResults = arithmeticEngine.solve(Query.of(
 ))
 match zeroResults {
   Result::Ok(_) => { Test.expect(false, "division by zero should fail") }
-  Result::Error(error) => { Test.expect(error is LogicDomainError, "division by zero error kind") }
+  Result::Error(error) => { Test.expect(error.is(LogicDomainError), "division by zero error kind") }
 }
 
 let invalidArguments = List<Dynamic>.new()
@@ -123,7 +123,7 @@ let invalidDomainResults = arithmeticEngine.solve(Query.of(
 ))
 match invalidDomainResults {
   Result::Ok(_) => { Test.expect(false, "invalid math domain should fail") }
-  Result::Error(error) => { Test.expect(error is LogicDomainError, "math domain error kind") }
+  Result::Error(error) => { Test.expect(error.is(LogicDomainError), "math domain error kind") }
 }
 
 let nanValue = Float.parse("NaN").unwrap

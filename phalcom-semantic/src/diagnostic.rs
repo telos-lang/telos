@@ -45,6 +45,26 @@ pub enum DiagnosticCode {
     AnnotationUnsupported,
     AnnotationUnsaturatedConstructor,
     KindExpectedType,
+    /// The right operand of `is` does not denote a proper `Type`. (`docs/specs/typing/type-tests.md` §35)
+    TypeTestInvalidTargetKind,
+    /// The tested expression has no completed static typing judgment. (`docs/specs/typing/type-tests.md` §35)
+    TypeTestUnresolvedSubjectType,
+    /// Membership is undecided statically and no sound runtime test exists. (`docs/specs/typing/type-tests.md` §35)
+    TypeTestRuntimeTestUnavailable,
+    /// Runtime membership against a type parameter has no transported witness. (`docs/specs/typing/type-tests.md` §35)
+    TypeTestMissingTypeWitness,
+    /// Runtime membership would need an erased generic specialization. (`docs/specs/typing/type-tests.md` §35)
+    TypeTestErasedSpecialization,
+    /// Structural or callable membership cannot be validated from runtime evidence. (`docs/specs/typing/type-tests.md` §35)
+    TypeTestStructuralTestUnavailable,
+    /// The type test is statically always true. (`docs/specs/typing/type-tests.md` §35)
+    TypeTestAlwaysTrue,
+    /// The type test is statically always false. (`docs/specs/typing/type-tests.md` §35)
+    TypeTestAlwaysFalse,
+    /// `Dynamic` is not a membership target. (`docs/specs/typing/type-tests.md` §35)
+    TypeTestDynamicTarget,
+    /// A required membership proof was blocked, cancelled, or exceeded its budget. (`docs/specs/typing/type-tests.md` §35)
+    TypeTestProofBlocked,
     ApplicationNotConstructor,
     ApplicationTooManyArguments,
     ApplicationArgumentKindMismatch,
@@ -192,6 +212,16 @@ impl DiagnosticCode {
             Self::AnnotationUnresolved => "type.annotation.unresolved",
             Self::AnnotationUnsupported => "type.annotation.unsupported",
             Self::AnnotationUnsaturatedConstructor => "type.annotation.unsaturated_constructor",
+            Self::TypeTestInvalidTargetKind => "type-test.invalid-target-kind",
+            Self::TypeTestUnresolvedSubjectType => "type-test.unresolved-subject-type",
+            Self::TypeTestRuntimeTestUnavailable => "type-test.runtime-test-unavailable",
+            Self::TypeTestMissingTypeWitness => "type-test.missing-type-witness",
+            Self::TypeTestErasedSpecialization => "type-test.erased-specialization",
+            Self::TypeTestStructuralTestUnavailable => "type-test.structural-test-unavailable",
+            Self::TypeTestAlwaysTrue => "type-test.always-true",
+            Self::TypeTestAlwaysFalse => "type-test.always-false",
+            Self::TypeTestDynamicTarget => "type-test.dynamic-target",
+            Self::TypeTestProofBlocked => "type-test.proof-blocked",
             Self::KindExpectedType => "type.kind.expected_type",
             Self::ApplicationNotConstructor => "type.application.not_constructor",
             Self::ApplicationTooManyArguments => "type.application.too_many_arguments",
@@ -339,6 +369,16 @@ impl DiagnosticCode {
             "type.annotation.unresolved" => Self::AnnotationUnresolved,
             "type.annotation.unsupported" => Self::AnnotationUnsupported,
             "type.annotation.unsaturated_constructor" => Self::AnnotationUnsaturatedConstructor,
+            "type-test.invalid-target-kind" => Self::TypeTestInvalidTargetKind,
+            "type-test.unresolved-subject-type" => Self::TypeTestUnresolvedSubjectType,
+            "type-test.runtime-test-unavailable" => Self::TypeTestRuntimeTestUnavailable,
+            "type-test.missing-type-witness" => Self::TypeTestMissingTypeWitness,
+            "type-test.erased-specialization" => Self::TypeTestErasedSpecialization,
+            "type-test.structural-test-unavailable" => Self::TypeTestStructuralTestUnavailable,
+            "type-test.always-true" => Self::TypeTestAlwaysTrue,
+            "type-test.always-false" => Self::TypeTestAlwaysFalse,
+            "type-test.dynamic-target" => Self::TypeTestDynamicTarget,
+            "type-test.proof-blocked" => Self::TypeTestProofBlocked,
             "type.kind.expected_type" => Self::KindExpectedType,
             "type.application.not_constructor" => Self::ApplicationNotConstructor,
             "type.application.too_many_arguments" => Self::ApplicationTooManyArguments,

@@ -110,13 +110,13 @@ Test.expect(not state.unify(
   ScopedTerm(value: Structure.named(#pair, unbound, 1), scope: scope),
   with: ScopedTerm(value: Structure.named(#pair, 2, 3), scope: scope)
 ), "compound mismatch fails")
-Test.expect(state.dereference(ScopedTerm(value: unbound, scope: scope)).raw is Variable, "failed unification rolls back")
+Test.expect(state.dereference(ScopedTerm(value: unbound, scope: scope)).raw.is(Variable), "failed unification rolls back")
 let sibling = state.copy
 Test.expect(state.unify(
   ScopedTerm(value: unbound, scope: scope),
   with: ScopedTerm(value: 4, scope: scope)
 ), "unification after failure can bind")
-Test.expect(sibling.dereference(ScopedTerm(value: unbound, scope: scope)).raw is Variable, "forks share history without sharing writes")
+Test.expect(sibling.dereference(ScopedTerm(value: unbound, scope: scope)).raw.is(Variable), "forks share history without sharing writes")
 
 // A cut commits its predicate's clauses, including when its suffix fails.
 let committed = Predicate<*Int>.named(#committed)
@@ -139,7 +139,7 @@ let limited = LogicEngine.new(recursive).solve(
 )
 match limited {
   Result::Ok(_) => { Test.expect(false, "nested search must return exhaustion") }
-  Result::Error(error) => { Test.expect(error is LogicResourceError, "nested error kind") }
+  Result::Error(error) => { Test.expect(error.is(LogicResourceError), "nested error kind") }
 }
 
 Test.pass("telogue-ergonomics")

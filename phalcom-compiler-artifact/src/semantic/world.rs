@@ -546,6 +546,23 @@ record!(CallableKnownInvalidPositionalExpansionV1 {
     source_type: ArtifactTypeId,
 });
 
+// Certified membership decision of one `is` / `is not` expression
+// (type-tests.md). Lowering consumes it without re-solving membership.
+tagged!(CallableTypeTestClassificationV1 {
+    0 => ProvenTrue,
+    1 => ProvenFalse,
+    2 => NominalAncestry { classes: Vec<StableDeclarationRef> },
+});
+
+record!(CallableTypeTestV1 {
+    expression: u32,
+    source_range: SpanV1,
+    subject_type: Option<ArtifactTypeId>,
+    target_type: ArtifactTypeId,
+    negated: bool,
+    classification: CallableTypeTestClassificationV1,
+});
+
 tagged!(CallableSequenceFamilyV1 {
     0 => List,
     1 => Array,
@@ -1066,6 +1083,7 @@ record!(CallableAnalysisRecordV1 {
     for_iteration_lanes: Vec<CallableForIterationLaneV1>,
     positional_expansions: Vec<CallablePositionalExpansionV1>,
     known_invalid_positional_expansions: Vec<CallableKnownInvalidPositionalExpansionV1>,
+    type_tests: Vec<CallableTypeTestV1>,
     sequence_literals: Vec<CallableSequenceLiteralV1>,
     associated_resolutions: Vec<CallableAssociatedResolutionV1>,
     callable_reference_resolutions: Vec<CallableReferenceResolutionV1>,
@@ -1279,6 +1297,7 @@ record!(CallableAnalysisRecordV2 {
     for_iteration_lanes: Vec<CallableForIterationLaneV1>,
     positional_expansions: Vec<CallablePositionalExpansionV1>,
     known_invalid_positional_expansions: Vec<CallableKnownInvalidPositionalExpansionV1>,
+    type_tests: Vec<CallableTypeTestV1>,
     sequence_literals: Vec<CallableSequenceLiteralV1>,
     associated_resolutions: Vec<CallableAssociatedResolutionV1>,
     callable_reference_resolutions: Vec<CallableReferenceResolutionV1>,
@@ -1317,6 +1336,7 @@ impl CallableAnalysisRecordV2 {
             for_iteration_lanes: record.for_iteration_lanes,
             positional_expansions: record.positional_expansions,
             known_invalid_positional_expansions: record.known_invalid_positional_expansions,
+            type_tests: record.type_tests,
             sequence_literals: record.sequence_literals,
             associated_resolutions: record.associated_resolutions,
             callable_reference_resolutions: record.callable_reference_resolutions,
@@ -1353,6 +1373,7 @@ impl CallableAnalysisRecordV2 {
             for_iteration_lanes: self.for_iteration_lanes.clone(),
             positional_expansions: self.positional_expansions.clone(),
             known_invalid_positional_expansions: self.known_invalid_positional_expansions.clone(),
+            type_tests: self.type_tests.clone(),
             sequence_literals: self.sequence_literals.clone(),
             associated_resolutions: self.associated_resolutions.clone(),
             callable_reference_resolutions: self.callable_reference_resolutions.clone(),
@@ -1967,6 +1988,7 @@ pub(super) struct CallableAnalysisValidationView<'a> {
     pub(super) for_iteration_lanes: &'a [CallableForIterationLaneV1],
     pub(super) positional_expansions: &'a [CallablePositionalExpansionV1],
     pub(super) known_invalid_positional_expansions: &'a [CallableKnownInvalidPositionalExpansionV1],
+    pub(super) type_tests: &'a [CallableTypeTestV1],
     pub(super) sequence_literals: &'a [CallableSequenceLiteralV1],
     pub(super) associated_resolutions: &'a [CallableAssociatedResolutionV1],
     pub(super) callable_reference_resolutions: &'a [CallableReferenceResolutionV1],
@@ -1999,6 +2021,7 @@ impl<'a> From<&'a CallableAnalysisRecordV1> for CallableAnalysisValidationView<'
             for_iteration_lanes: &record.for_iteration_lanes,
             positional_expansions: &record.positional_expansions,
             known_invalid_positional_expansions: &record.known_invalid_positional_expansions,
+            type_tests: &record.type_tests,
             sequence_literals: &record.sequence_literals,
             associated_resolutions: &record.associated_resolutions,
             callable_reference_resolutions: &record.callable_reference_resolutions,
@@ -2033,6 +2056,7 @@ impl<'a> From<&'a CallableAnalysisRecordV2> for CallableAnalysisValidationView<'
             for_iteration_lanes: &record.for_iteration_lanes,
             positional_expansions: &record.positional_expansions,
             known_invalid_positional_expansions: &record.known_invalid_positional_expansions,
+            type_tests: &record.type_tests,
             sequence_literals: &record.sequence_literals,
             associated_resolutions: &record.associated_resolutions,
             callable_reference_resolutions: &record.callable_reference_resolutions,
@@ -2606,6 +2630,19 @@ impl SemanticWorldValidationView<'_> {
                     return Err(invalid("known-invalid positional expansion source range is inverted"));
                 }
                 self.validate_denotation_type(expansion.source_type)?;
+            }
+            for test in analysis.type_tests {
+                if test.source_range.start > test.source_range.end {
+                    return Err(invalid("type-test source range is inverted"));
+                }
+                for ty in [test.subject_type, Some(test.target_type)].into_iter().flatten() {
+                    self.validate_denotation_type(ty)?;
+                }
+                if let CallableTypeTestClassificationV1::NominalAncestry { classes } = &test.classification
+                    && classes.is_empty()
+                {
+                    return Err(invalid("type-test nominal ancestry names no runtime class"));
+                }
             }
             for literal in analysis.sequence_literals {
                 if literal.source_range.start > literal.source_range.end {
@@ -5924,6 +5961,7 @@ impl<'a> CallableAnalysisOrdinalContext<'a> {
             record.for_iteration_lanes.len(),
             record.positional_expansions.len(),
             record.known_invalid_positional_expansions.len(),
+            record.type_tests.len(),
             record.sequence_literals.len(),
             record.associated_resolutions.len(),
             record.callable_reference_resolutions.len(),
@@ -5941,6 +5979,7 @@ impl<'a> CallableAnalysisOrdinalContext<'a> {
                 .known_invalid_positional_expansions
                 .windows(2)
                 .any(|pair| pair[0].expression >= pair[1].expression)
+            || record.type_tests.windows(2).any(|pair| pair[0].expression >= pair[1].expression)
             || record.sequence_literals.windows(2).any(|pair| pair[0].expression >= pair[1].expression)
             || record.associated_resolutions.windows(2).any(|pair| pair[0].expression >= pair[1].expression)
             || record
@@ -5957,6 +5996,7 @@ impl<'a> CallableAnalysisOrdinalContext<'a> {
                 .known_invalid_positional_expansions
                 .iter()
                 .any(|row| row.expression as usize >= record.expressions.len())
+            || record.type_tests.iter().any(|row| row.expression as usize >= record.expressions.len())
             || record.sequence_literals.iter().any(|row| row.expression as usize >= record.expressions.len())
             || record
                 .associated_resolutions
@@ -6026,6 +6066,7 @@ impl<'a> CallableAnalysisOrdinalContext<'a> {
             record.for_iteration_lanes.len(),
             record.positional_expansions.len(),
             record.known_invalid_positional_expansions.len(),
+            record.type_tests.len(),
             record.sequence_literals.len(),
             record.associated_resolutions.len(),
             record.callable_reference_resolutions.len(),

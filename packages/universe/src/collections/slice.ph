@@ -51,7 +51,7 @@ native class Slice<T> is Collection {
   }
 
   ==(_ other) -> Bool {
-    if other is not Slice { return false }
+    if not other.is(Slice) { return false }
     if self.size != other.size { return false }
     let mut i = 0
     while i < self.size {

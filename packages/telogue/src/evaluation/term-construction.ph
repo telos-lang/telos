@@ -30,7 +30,7 @@ class TermConstruction {
       )
     }
 
-    if not (functor is Symbol) {
+    if not functor.is(Symbol) {
       return Result<Object, LogicError>::Error(LogicError.typeError("compound functor must be an atom"))
     }
 
@@ -51,13 +51,13 @@ class TermConstruction {
       return Result<Object, LogicError>::Error(LogicError.domain("univ requires a non-empty list"))
     }
 
-    let functor = values.at(0)
+    let functor: Dynamic = values.at(0)
 
     if values.size == 1 {
       return Result<Object, LogicError>::Ok(functor)
     }
 
-    if not (functor is Symbol) {
+    if not functor.is(Symbol) {
       return Result<Object, LogicError>::Error(LogicError.typeError("univ compound functor must be an atom"))
     }
 

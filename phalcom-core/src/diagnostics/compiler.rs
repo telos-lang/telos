@@ -110,6 +110,7 @@ impl CompilerError {
             ProductLiteralNotLoweredYet(span) => ("compiler.product_literal_not_lowered", Unsupported, Some(*span), no_spans),
             MissingPositionalExpansionLowering(span) => ("compiler.missing_positional_expansion_lowering", Internal, Some(*span), no_spans),
             MissingSequenceLiteralLowering(span) => ("compiler.missing_sequence_literal_lowering", Internal, Some(*span), no_spans),
+            MissingTypeTestLowering(span) => ("compiler.missing_type_test_lowering", Internal, Some(*span), no_spans),
             ClassAlreadyDefined(_, current, previous, _, _) => (
                 "class.duplicate_definition",
                 User,

@@ -30,7 +30,7 @@ impl<T> Variable<T> {
 
   /// Compares logical identity rather than the display label.
   ==(_ other: Dynamic) -> Bool {
-    if other is Variable {
+    if other.is(Variable) {
       return id == other.identity
     }
     false

@@ -470,7 +470,7 @@ fn selected_external_trait_witness_emits_its_runtime_owner_requirement() {
 fn contract_attribute_analysis_retains_receiver_and_owner_callable_generics() {
     let fixture = phase_fixture(
         "class Provider {}\nexport Provider\n",
-        "class Box<T> {\n  @requires(self is T and self is U)\n  read<U>(input: U) { input }\n}\n",
+        "class Box<T> {\n  @requires(self.is(T) and self.is(U))\n  read<U>(input: U) { input }\n}\n",
         "class Unchanged {}\n",
     );
     let mut session = session_with_private_numbers_child_exposed(phalcom_semantic::identity::WorkspaceId::from_raw(912));
@@ -498,7 +498,7 @@ fn contract_attribute_analysis_retains_receiver_and_owner_callable_generics() {
 fn invariant_runtime_requirements_follow_the_selected_execution_mode() {
     let fixture = phase_fixture(
         "class Required {}\nclass Ensured {}\nclass InvariantValue {}\nclass BodyUsed {}\nexport Required, Ensured, InvariantValue, BodyUsed\n",
-        "from .provider import Required, Ensured, InvariantValue, BodyUsed\nclass Consumer {\n  @requires(self is Required)\n  required() {}\n  @ensures(self is Ensured)\n  ensured() {}\n  @invariant(self is InvariantValue)\n  invariantChecked() {}\n  bodyUse() { BodyUsed }\n}\n",
+        "from .provider import Required, Ensured, InvariantValue, BodyUsed\nclass Consumer {\n  @requires(self.is(Required))\n  required() {}\n  @ensures(self.is(Ensured))\n  ensured() {}\n  @invariant(self.is(InvariantValue))\n  invariantChecked() {}\n  bodyUse() { BodyUsed }\n}\n",
         "class Unchanged {}\n",
     );
     let run = |mode, workspace| {

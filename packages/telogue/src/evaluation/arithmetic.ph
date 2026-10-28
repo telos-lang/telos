@@ -20,7 +20,7 @@ class ArithmeticEvaluator {
   ) -> Result<Object, LogicError> {
     let resolved = substitution.dereference(ScopedTerm(value: value, scope: scope))
 
-    if resolved.raw is Variable {
+    if resolved.raw.is(Variable) {
       return Result<Object, LogicError>::Error(
         LogicError.instantiation("arithmetic expression contains an unbound variable")
       )
@@ -44,7 +44,7 @@ class ArithmeticEvaluator {
         self.arithmeticTerm(value, in: substitution, scope: scope)
       }
       ArithmeticExpr::Unary(operator, operand) => {
-        if not (operand is ArithmeticExpr) {
+        if not (operand.is(ArithmeticExpr)) {
           return Result<Object, LogicError>::Error(LogicError.typeError("invalid arithmetic operand"))
         }
 
@@ -54,7 +54,7 @@ class ArithmeticEvaluator {
         }
       }
       ArithmeticExpr::Binary(operator, left, right) => {
-        if not (left is ArithmeticExpr) or not (right is ArithmeticExpr) {
+        if not (left.is(ArithmeticExpr)) or not (right.is(ArithmeticExpr)) {
           return Result<Object, LogicError>::Error(LogicError.typeError("invalid arithmetic operand"))
         }
 
@@ -73,9 +73,9 @@ class ArithmeticEvaluator {
         let mut index = 0
 
         while index < expressions.size {
-          let expressionValue = expressions.at(index)
+          let expressionValue: Dynamic = expressions.at(index)
 
-          if not (expressionValue is ArithmeticExpr) {
+          if not (expressionValue.is(ArithmeticExpr)) {
             return Result<Object, LogicError>::Error(LogicError.typeError("invalid arithmetic function argument"))
           }
 

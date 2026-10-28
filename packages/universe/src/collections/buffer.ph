@@ -61,7 +61,7 @@ native class Buffer<T> is Collection {
   }
 
   ==(_ other) -> Bool {
-    if other is not Buffer { return false }
+    if not other.is(Buffer) { return false }
     if self.size != other.size { return false }
     let mut i = 0
     while i < self.size {

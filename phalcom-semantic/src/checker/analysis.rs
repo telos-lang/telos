@@ -722,6 +722,8 @@ pub struct CallableAnalysis {
     pub known_invalid_positional_expansions: Arc<KnownInvalidPositionalExpansionIndex>,
     /// Checked sequence literal resolution facts consumed by core lowering.
     pub sequence_literals: Arc<SequenceLiteralResolutionIndex>,
+    /// Certified type-test membership products consumed by core lowering.
+    pub type_tests: Arc<crate::checker::type_test::TypeTestAnalysisIndex>,
     pub associated_resolutions: Arc<crate::checker::associated::AssociatedResolutionIndex>,
     pub callable_reference_resolutions: Arc<crate::checker::associated::CallableReferenceResolutionIndex>,
     pub family_applications: Arc<crate::checker::associated::FamilyApplicationResolutionIndex>,
@@ -1088,6 +1090,7 @@ mod callable_analysis_table_tests {
             for_iteration_lanes: Arc::new(super::ForIterationLaneResolutionIndex::new()),
             positional_expansions: Arc::new(super::PositionalExpansionIterationResolutionIndex::new()),
             known_invalid_positional_expansions: Arc::new(super::KnownInvalidPositionalExpansionIndex::new()),
+            type_tests: Arc::new(crate::checker::type_test::TypeTestAnalysisIndex::new()),
             sequence_literals: Arc::new(SequenceLiteralResolutionIndex::new()),
             associated_resolutions: Arc::new(crate::checker::associated::AssociatedResolutionIndex::new()),
             callable_reference_resolutions: Arc::new(crate::checker::associated::CallableReferenceResolutionIndex::new()),

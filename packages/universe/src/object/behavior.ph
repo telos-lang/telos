@@ -34,7 +34,7 @@ native primitive class Behavior is Object {
   ///
   /// @param cls — Target attribute class.
   /// @returns List of matching attached attributes.
-  attributesOfType(_ cls) { rawAttributes.filter(|a| a is cls) }
+  attributesOfType(_ cls) { rawAttributes.filter(|a| a.is(cls)) }
 }
 
 export Behavior

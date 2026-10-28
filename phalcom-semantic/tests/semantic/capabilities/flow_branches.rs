@@ -2,7 +2,7 @@ use crate::semantic::support::{Fixture, assert_source_contract, assert_validated
 use phalcom_semantic::identity::DispatchSide;
 use phalcom_semantic::types::evidence::{EvidenceStatus, TypeKnowledge, UnknownReason};
 
-/// LAW: bare generic classifiers remain valid Bool tests but publish no improper refinement.
+/// LAW: legacy generic-family queries remain ordinary Bool sends without refinement authority.
 #[test]
 fn bare_generic_type_tests_preserve_applied_facts_through_branch_and_loop_joins() {
     let f = Fixture::new(
@@ -10,15 +10,15 @@ fn bare_generic_type_tests_preserve_applied_facts_through_branch_and_loop_joins(
 class Probe {
   @class
   check(_ flag: Bool, _ input: List<Int>) -> List<Int> {
-    let positive = input is List
-    let negative = input is not List
-    if flag and input is List {
+    let positive = input.is(List)
+    let negative = not input.is(List)
+    if flag and input.is(List) {
       let positive_branch = input
     } else {
       let negative_branch = input
     }
     let mut keep_going = flag
-    while keep_going and input is not List {
+    while keep_going and not input.is(List) {
       keep_going = false
     }
     input
@@ -29,8 +29,8 @@ class Probe {
 
     let run = f.callable("Probe", "check", DispatchSide::Class);
     let bool_ty = f.ty("Bool");
-    assert_eq!(f.expression(run, "input is List").knowledge.ty(), Some(bool_ty));
-    assert_eq!(f.expression_n(run, "input is not List", 0).knowledge.ty(), Some(bool_ty));
+    assert_eq!(f.expression_n(run, "input.is(List)", 0).knowledge.ty(), Some(bool_ty));
+    assert_eq!(f.expression_n(run, "input.is(List)", 1).knowledge.ty(), Some(bool_ty));
 
     let input = f.binding(run, "input");
     let declared = input.declared_type().expect("List<Int> input contract");
@@ -219,7 +219,7 @@ fn refined_branch_with_abrupt_else_publishes_only_normal_value() {
 class Probe {
   @class
   run(_ value: Object) {
-    if (value.is(Int)) {
+    if (value is Int) {
       return value
     } else {
       throw value
@@ -535,7 +535,7 @@ fn canonical_type_test_can_establish_exact_target_from_assumed_parameter() {
 class Probe {
   @class
   run(_ value: Object) {
-    if value.is(Int) {
+    if value is Int {
       let narrowed = value
     }
   }
@@ -559,7 +559,7 @@ class Dog is Animal {}
 class Probe {
   @class
   run(_ value: Cat) {
-    if value.is(Animal) {
+    if value is Animal {
       let narrowed = value
     }
   }
@@ -582,7 +582,7 @@ class Probe {
   @class
   run() {
     let value = "hello"
-    let result = if value.is(Int) {
+    let result = if value is Int {
       1
     } else {
       "ok"
@@ -605,7 +605,7 @@ class Probe {
   @class
   run() {
     let value = "hello"
-    if value.is(Int) {
+    if value is Int {
       let impossible = mystery()
     }
     let observed = value
@@ -627,7 +627,7 @@ fn assumed_type_contradicted_by_runtime_test_degrades_to_inference_conflict_and_
 class Probe {
   @class
   run(_ value: Int) {
-    if not value.is(Int) {
+    if value is not Int {
       let residual = value
     }
   }
@@ -753,7 +753,7 @@ fn trusted_narrowing_can_certify_declared_return_without_laundering_assumptions(
 class Probe {
   @class
   normalize(_ value: Object) -> Int {
-    if value.is(Int) {
+    if value is Int {
       return value
     }
     0

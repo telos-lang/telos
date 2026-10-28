@@ -120,11 +120,11 @@ native class Map<K, V> is Collection {
   /// Builds a mutable map from a record's labels and values.
   @class
   from(_ record) {
-    if record is not Record {
+    if not record.is(Record) {
       throw ArgumentError.new("Map.from: argument must be a Record")
     }
     let mut result = Map<Dynamic, Dynamic>.new()
-    if record is Record {
+    if record.is(Record) {
       let mut i = 0
       while i < record.rawSize {
         result.insert(record.rawValueAt(i), for: record.rawLabelAt(i))
@@ -136,7 +136,7 @@ native class Map<K, V> is Collection {
 
   /// Compares maps by key set and corresponding value equality.
   ==(_ other) {
-    if other is Map {
+    if other.is(Map) {
       let mut same = self.size == other.size
       let mut i = 0
       while same and i < self.size {

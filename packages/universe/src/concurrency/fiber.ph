@@ -79,7 +79,7 @@ native class System is Object {
   @class
   private writeObject(_ obj: Object) -> Object {
     let s = obj.toString
-    if s is String {
+    if s.is(String) {
       rawWrite(s)
     } else {
       rawWrite("invalid toString")

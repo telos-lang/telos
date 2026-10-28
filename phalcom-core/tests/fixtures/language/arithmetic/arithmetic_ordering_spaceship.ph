@@ -5,7 +5,7 @@ class NumWrapper {
   @get mut _n
   @constructor new(_ n) { _n = n }
 
-  compare(_ other) {
+  compare(_ other: Dynamic) {
     if (other is NumWrapper) {
       return _n <=> other.n
     }

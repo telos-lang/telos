@@ -252,7 +252,7 @@ impl<T> Chain<T> {
   }
 
   ==(_ other) -> Bool {
-    if other is not Chain { return false }
+    if not other.is(Chain) { return false }
     let mut left: Chain<T> = self
     let mut right: Chain<T> = other
     while true {
@@ -332,7 +332,7 @@ impl<T> NonEmpty<T> {
   filter(_ predicate: (T) -> Bool) -> Chain<T> { self.toChain.filter(predicate) }
   iterator -> ChainIterator<T> { self.toChain.iterator }
   ==(_ other) -> Bool {
-    if other is not NonEmpty { return false }
+    if not other.is(NonEmpty) { return false }
     self.head == other.head and self.tail == other.tail
   }
   !=(_ other) -> Bool { not (self == other) }

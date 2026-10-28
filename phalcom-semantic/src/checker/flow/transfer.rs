@@ -83,6 +83,17 @@ fn positive_type_refinement(
                 PredicateTransfer::Unchanged
             }
         }
+        // A runtime observation checks the Dynamic value itself, so the
+        // path gains a checked fact while the binding contract stays Dynamic.
+        TypeKnowledge::Dynamic(_) if authority == PredicateAuthority::AuthoritativeObservation => {
+            let refined = TypeKnowledge::established(target, EvidenceOrigin::Flow);
+            state.assign(binding, refined.clone());
+            PredicateTransfer::Refined(AppliedFlowRefinement {
+                binding,
+                prior: prior.clone(),
+                refined,
+            })
+        }
         TypeKnowledge::Dynamic(_) => PredicateTransfer::Unchanged,
         TypeKnowledge::Known(evidence) => {
             let prior_ty = evidence.ty();
@@ -100,11 +111,24 @@ fn positive_type_refinement(
                         refined,
                     })
                 } else if let crate::types::store::TypeData::Union(members) = store.get(prior_ty).clone() {
-                    let matched: Vec<TypeId> = members
-                        .iter()
-                        .copied()
-                        .filter(|&member| relation::is_subtype(store, hierarchy, member, target))
-                        .collect();
+                    // `prior ∩ target`, member-wise. A member that is neither a
+                    // subtype nor provably disjoint still overlaps the target;
+                    // its overlap is soundly approximated by `target` itself.
+                    let mut matched = Vec::<TypeId>::new();
+                    for member in members.iter().copied() {
+                        let overlap = if relation::is_subtype(store, hierarchy, member, target) {
+                            member
+                        } else if crate::checker::type_test::prove_disjoint(store, hierarchy, member, target) {
+                            continue;
+                        } else if authority == PredicateAuthority::AuthoritativeObservation {
+                            target
+                        } else {
+                            member
+                        };
+                        if !matched.contains(&overlap) {
+                            matched.push(overlap);
+                        }
+                    }
                     if !matched.is_empty() {
                         let refined_ty = store.union(&matched);
                         let refined = TypeKnowledge::established(refined_ty, EvidenceOrigin::Flow);
@@ -121,8 +145,20 @@ fn positive_type_refinement(
                     } else {
                         PredicateTransfer::Contradiction { binding, prior: prior.clone() }
                     }
-                } else {
+                } else if crate::checker::type_test::prove_disjoint(store, hierarchy, prior_ty, target) {
+                    // Contradiction requires a disjointness proof; a failed
+                    // subtype proof alone never makes a branch unreachable.
                     PredicateTransfer::Contradiction { binding, prior: prior.clone() }
+                } else if authority != PredicateAuthority::AuthoritativeObservation {
+                    PredicateTransfer::Unchanged
+                } else {
+                    let refined = TypeKnowledge::established(target, EvidenceOrigin::Flow);
+                    state.assign(binding, refined.clone());
+                    PredicateTransfer::Refined(AppliedFlowRefinement {
+                        binding,
+                        prior: prior.clone(),
+                        refined,
+                    })
                 }
             } else {
                 // Assumed prior

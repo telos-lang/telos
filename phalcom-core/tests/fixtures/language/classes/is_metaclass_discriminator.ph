@@ -1,12 +1,16 @@
 // area: classes
-// spec: next/is-tests.md; object-model.md §8
+// spec: typing/type-tests.md §30; object-model.md §8
 // status: PASS
-// U-IS: the metaclass-tower discriminator. A class is itself an object; its
+// The metaclass-tower discriminator. A class is itself an object; its
 // direct class is its own metaclass (not `Class` itself), but `Class` sits
-// on the metaclass's superclass chain — so a class is a kind-of `Class` but
-// not exactly `Class`.
+// on the metaclass's superclass chain — so a class is a member of `Class`
+// but its runtime class is not exactly `Class`.
 
 class Point {}
 
-System.print(Point is Class)
-System.print(Point is! Class)
+class Probe {
+  @class isClass(_ o: Object) -> Bool { o is Class }
+}
+
+System.print(Probe.isClass(Point))
+System.print(Point.class === Class)

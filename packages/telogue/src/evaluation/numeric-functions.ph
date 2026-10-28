@@ -15,21 +15,21 @@ class NumericFunctions {
       return Result<Object, LogicError>::Error(LogicError.domain("arithmetic function requires arguments"))
     }
 
-    let first = arguments.at(0)
+    let first: Dynamic = arguments.at(0)
 
     if name == #log {
       if arguments.size != 2 {
         return Result<Object, LogicError>::Error(LogicError.domain("log requires a value and a base"))
       }
 
-      let base = arguments.at(1)
+      let base: Dynamic = arguments.at(1)
 
-      if not (first is Int or first is Float) or not (base is Int or base is Float) {
+      if not (first.is(Int) or first.is(Float)) or not (base.is(Int) or base.is(Float)) {
         return Result<Object, LogicError>::Error(LogicError.typeError("log requires numeric arguments"))
       }
 
-      let valueFloat = if first is Int { Float.new(first) } else { first }
-      let baseFloat = if base is Int { Float.new(base) } else { base }
+      let valueFloat = if first.is(Int) { Float.new(first) } else { first }
+      let baseFloat = if base.is(Int) { Float.new(base) } else { base }
 
       if valueFloat <= 0.0 or baseFloat <= 0.0 or baseFloat == 1.0 or
         valueFloat.isNaN or valueFloat.isInfinite or baseFloat.isNaN or baseFloat.isInfinite {
@@ -44,18 +44,18 @@ class NumericFunctions {
     }
 
     if name == #abs {
-      if first is Int { return Result<Object, LogicError>::Ok(if first < 0 { -first } else { first }) }
+      if first.is(Int) { return Result<Object, LogicError>::Ok(if first < 0 { -first } else { first }) }
 
-      if first is Float {
+      if first.is(Float) {
         return Result<Object, LogicError>::Ok(first.abs)
       }
     }
 
-    if not (first is Int or first is Float) {
+    if not (first.is(Int) or first.is(Float)) {
       return Result<Object, LogicError>::Error(LogicError.typeError("arithmetic function requires numbers"))
     }
 
-    let firstFloat = if first is Int { Float.new(first) } else { first }
+    let firstFloat = if first.is(Int) { Float.new(first) } else { first }
 
     if name == #sqrt {
       if firstFloat < 0.0 or firstFloat.isNaN or firstFloat.isInfinite {

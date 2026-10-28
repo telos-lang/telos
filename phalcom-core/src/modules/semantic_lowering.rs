@@ -671,7 +671,31 @@ pub struct ModuleLoweringSemantics {
     pub positional_expansions: BTreeMap<SourceRange, PositionalExpansionLoweringSpec>,
     pub known_invalid_positional_expansions: BTreeMap<SourceRange, TypeId>,
     pub sequence_literals: BTreeMap<SourceRange, SequenceLiteralLoweringSpec>,
+    /// Certified type-test operations keyed by the test's source range.
+    pub type_tests: BTreeMap<SourceRange, TypeTestLoweringSpec>,
     pub detached_methods: BTreeMap<CallableId, DetachedMethodSpec>,
+}
+
+/// Certified lowering of one `is` / `is not` expression
+/// (`docs/specs/typing/type-tests.md` §29.1). The compiler evaluates the
+/// subject exactly once and then executes this operation; it never sends
+/// `is`, compiles the target as a value, or re-derives membership.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TypeTestLoweringSpec {
+    /// `true` for `is not`; applied to the runtime membership result.
+    pub negated: bool,
+    /// The checker-certified membership operation.
+    pub operation: TypeTestLoweringOperation,
+}
+
+/// Executable membership operation for one certified type test.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum TypeTestLoweringOperation {
+    /// Statically decided membership; the payload is the observed result
+    /// after negation. The subject is still evaluated and discarded.
+    Constant(bool),
+    /// Runtime class ancestry against these canonical class declarations.
+    NominalAncestry { classes: Box<[DeclarationId]> },
 }
 
 /// Checked sequence literal lowering specification (COLL006.C1.P1).
@@ -769,6 +793,7 @@ impl ModuleLoweringSemantics {
             positional_expansions: BTreeMap::new(),
             known_invalid_positional_expansions: BTreeMap::new(),
             sequence_literals: BTreeMap::new(),
+            type_tests: BTreeMap::new(),
             detached_methods: BTreeMap::new(),
         }
     }
@@ -789,6 +814,9 @@ pub enum ProjectionError {
     AmbiguousConstructorSuperInitializerAttachment(SourceRange),
     #[error("ambiguous contextual algebraic realization at {0:?}")]
     AmbiguousContextualRealization(SourceRange),
+    /// Two certified type tests at one source range disagree.
+    #[error("ambiguous certified type test at {0:?}")]
+    AmbiguousTypeTest(SourceRange),
     #[error("contextual algebraic realization {0:?} requires runtime reification for an assumed class-side receiver")]
     AssumedContextualRealizationReceiver(ExpressionId),
     #[error("contextual algebraic realization {0:?} has no canonical type-parameter receiver")]
@@ -1362,6 +1390,7 @@ pub(crate) fn project_module_lowering_with_source(
     let mut positional_expansions = BTreeMap::new();
     let mut known_invalid_positional_expansions = BTreeMap::new();
     let mut sequence_literals = BTreeMap::new();
+    let mut type_tests = BTreeMap::new();
     let mut detached_methods = BTreeMap::new();
 
     for definition in snapshot
@@ -1614,6 +1643,12 @@ pub(crate) fn project_module_lowering_with_source(
         }
         for expansion in analysis.known_invalid_positional_expansions.values() {
             known_invalid_positional_expansions.insert(expansion.source_range, expansion.source_type);
+        }
+        for test in analysis.type_tests.values() {
+            let spec = project_type_test(test);
+            if type_tests.insert(test.source_range, spec.clone()).is_some_and(|previous| previous != spec) {
+                return Err(ProjectionError::AmbiguousTypeTest(test.source_range));
+            }
         }
         for literal in analysis.sequence_literals.values() {
             sequence_literals.insert(
@@ -1868,8 +1903,29 @@ pub(crate) fn project_module_lowering_with_source(
         positional_expansions,
         known_invalid_positional_expansions,
         sequence_literals,
+        type_tests,
         detached_methods,
     })
+}
+
+/// Projects a certified type-test product into its executable operation.
+/// This is a representation change only: membership was decided by the
+/// semantic checker and is never re-solved here.
+fn project_type_test(test: &phalcom_semantic::checker::type_test::TypeTestAnalysis) -> TypeTestLoweringSpec {
+    use phalcom_semantic::checker::type_test::{TypeTestClassification, TypeTestRuntimeEvidence};
+
+    let operation = match &test.classification {
+        TypeTestClassification::ProvenTrue | TypeTestClassification::ProvenFalse => {
+            TypeTestLoweringOperation::Constant(test.constant_result().expect("statically decided type test has a constant result"))
+        }
+        TypeTestClassification::Runtime(TypeTestRuntimeEvidence::NominalAncestry { classes }) => {
+            TypeTestLoweringOperation::NominalAncestry { classes: classes.clone() }
+        }
+    };
+    TypeTestLoweringSpec {
+        negated: test.negated,
+        operation,
+    }
 }
 
 fn project_static_constants(module: &ModuleId, snapshot: &SemanticSnapshot) -> BTreeMap<String, StaticConstantLoweringSpec> {
@@ -2324,6 +2380,7 @@ fn collect_anonymous_product_expr(expr: &phalcom_ast::ast::Expr, out: &mut Vec<A
         | Expr::TypeForm(_)
         | Expr::Membership(_)
         | Expr::IsMembership(_) => {}
+        Expr::TypeTest(e) => collect_anonymous_product_expr(&e.subject, out),
     }
 }
 

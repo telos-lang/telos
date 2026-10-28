@@ -266,6 +266,16 @@ pub enum SyntaxErrorKind {
     #[error("data.mixed_body: algebraic declaration body cannot mix product components and sum cases")]
     MixedAlgebraicBody,
 
+    /// The retired strict type-test spelling `x is! T` (type-tests.md §3.5,
+    /// §35.12). `is!` is not a semantic type-test operator; exact runtime
+    /// class identity is written `x.class === C`.
+    #[error("`is!` is not a type-test operator; use `value.class === C` for exact runtime class identity, or `is` for semantic type membership")]
+    LegacyStrictTypeTest,
+
+    /// A chained type test such as `a is B is C` (type-tests.md §3.3, §35.13).
+    #[error("type tests do not chain: `is` yields a `Bool`; parenthesize or combine tests with `and`/`or`")]
+    ChainedTypeTest,
+
     /// A syntax error with no more specific classification.
     #[error("Unknown error")]
     Unknown,
@@ -312,6 +322,8 @@ impl SyntaxErrorKind {
             Self::EnumBehaviorUnsupported => "syntax.enum.behavior_unsupported",
             Self::DataVariantMarkerRetired => "syntax.data.variant_marker_retired",
             Self::MixedAlgebraicBody => "syntax.algebraic.mixed_body",
+            Self::LegacyStrictTypeTest => "type-test.legacy-is-bang",
+            Self::ChainedTypeTest => "type-test.chained",
             Self::Unknown => "syntax.unknown",
             Self::Message(_) => "syntax.message",
         }

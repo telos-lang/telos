@@ -1,0 +1,415 @@
+//! Semantic type tests `e is T` / `e is not T`
+//! (`docs/specs/typing/type-tests.md`).
+//!
+//! A type test is compiler-owned membership, never an ordinary `is` send.
+//! This module forms the right operand as a proper type, classifies the
+//! membership judgment, and publishes one [`TypeTestAnalysis`] per checked
+//! test. Flow refinement and core lowering consume only that certified
+//! product; neither rediscovers type semantics from syntax or selectors.
+//!
+//! Classification follows §5–§6 of the specification:
+//!
+//! - a proven subtype relation `S <: T` is [`TypeTestClassification::ProvenTrue`];
+//! - a proven disjointness `S & T == Never` is [`TypeTestClassification::ProvenFalse`];
+//! - otherwise the test needs a sound runtime plan
+//!   ([`TypeTestClassification::Runtime`]) or it is rejected with an
+//!   evidence-specific diagnostic. A failed subtype proof is never treated
+//!   as disjointness.
+
+use super::context::CheckingContext;
+use super::expected::ExpectedType;
+use super::expression::analyze_expression;
+use super::flow::predicate::{FlowPredicate, PredicateAuthority, TrustedFlowPredicate};
+use super::typed_expr::TypedExpression;
+use crate::checker::analysis_map::AnalysisMap;
+use crate::diagnostic::{DiagnosticCode, SemanticDiagnostic};
+use crate::identity::{DeclarationId, ExpressionId};
+use crate::types::annotation::{TypeFormResolution, TypeFormationSite};
+use crate::types::evidence::{EvidenceOrigin, TypeKnowledge, UnknownReason};
+use crate::types::id::TypeId;
+use crate::types::KindId;
+use crate::types::outcome::RelationOutcome;
+use crate::types::relation::{self, TypeHierarchy};
+use crate::types::store::{TypeData, TypeStore};
+use phalcom_ast::ast::{Expr, TypeTestExpr, UnaryOp};
+use phalcom_common::range::SourceRange;
+
+/// Checked semantic product of one `is` / `is not` expression.
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct TypeTestAnalysis {
+    /// The type-test expression itself.
+    pub expression: ExpressionId,
+    /// Source span of the whole test; core lowering attaches by this range.
+    pub source_range: SourceRange,
+    /// Static type of the subject, or `None` for an authorized `Dynamic` subject.
+    pub subject_type: Option<TypeId>,
+    /// The formed proper target type.
+    pub target_type: TypeId,
+    /// `true` for `is not`.
+    pub negated: bool,
+    /// Certified membership decision for the un-negated test.
+    pub classification: TypeTestClassification,
+}
+
+impl TypeTestAnalysis {
+    /// The observed Boolean when this test is statically decided, after
+    /// applying `is not` negation.
+    pub fn constant_result(&self) -> Option<bool> {
+        match self.classification {
+            TypeTestClassification::ProvenTrue => Some(!self.negated),
+            TypeTestClassification::ProvenFalse => Some(self.negated),
+            TypeTestClassification::Runtime(_) => None,
+        }
+    }
+}
+
+/// Membership decision for `subject ∈ target` (spec §6). Unsupported,
+/// invalid, and blocked tests are never represented here: they are rejected
+/// through ordinary diagnostics and analysis status.
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub enum TypeTestClassification {
+    /// Membership is statically established; the subject is still evaluated.
+    ProvenTrue,
+    /// Non-membership is statically established by a disjointness proof.
+    ProvenFalse,
+    /// Static reasoning is insufficient; runtime evidence decides membership.
+    Runtime(TypeTestRuntimeEvidence),
+}
+
+/// Authoritative runtime evidence certified for a runtime-dependent test.
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub enum TypeTestRuntimeEvidence {
+    /// The value is a member iff its runtime class inherits from one of these
+    /// class declarations (spec §9, §13.2). Every listed declaration is a
+    /// non-generic runtime class whose instances are exactly its semantic
+    /// inhabitants, so class ancestry is complete membership evidence.
+    NominalAncestry {
+        /// Residual union members tested in source order, deduplicated.
+        classes: Box<[DeclarationId]>,
+    },
+}
+
+/// Per-callable index of checked type tests.
+pub type TypeTestAnalysisIndex = AnalysisMap<ExpressionId, TypeTestAnalysis>;
+
+/// Static membership proof outcome; `Undecided` never means `false`.
+enum StaticMembership {
+    AlwaysTrue,
+    AlwaysFalse,
+    Undecided,
+    Blocked,
+}
+
+/// Why no runtime plan exists for an undecided test.
+enum RuntimeUnavailable {
+    ErasedSpecialization(TypeId),
+    MissingWitness(TypeId),
+    Structural(TypeId),
+    Other(TypeId),
+}
+
+/// Synthesizes `subject is T` / `subject is not T`.
+pub(crate) fn synthesize_type_test(ctx: &mut CheckingContext<'_>, test: &TypeTestExpr) -> TypedExpression {
+    let expression = ctx.current_expression_id();
+    let subject = analyze_expression(ctx, &test.subject, &ExpectedType::None);
+
+    let Some(target) = form_target(ctx, test) else {
+        return invalid_result(subject, None);
+    };
+
+    let subject_type = match &subject.knowledge {
+        TypeKnowledge::Known(evidence) => Some(evidence.ty()),
+        TypeKnowledge::Dynamic(_) => None,
+        TypeKnowledge::Unknown(reason) => {
+            if subject.causal_invalidity.suppression_cause().is_some() || matches!(reason, UnknownReason::SuppressedByInvalidCause) {
+                return invalid_result(subject, None);
+            }
+            let cause = ctx.emit_diagnostic(SemanticDiagnostic::error_in(
+                ctx.current_module.clone(),
+                DiagnosticCode::TypeTestUnresolvedSubjectType,
+                "tested expression has no completed static type; a type test is not an inference escape hatch",
+                test.subject.range(),
+            ));
+            return invalid_result(subject, cause);
+        }
+    };
+
+    let proof = match subject_type {
+        Some(subject_type) => prove_membership(ctx, subject_type, target),
+        None => StaticMembership::Undecided,
+    };
+    let classification = match proof {
+        StaticMembership::AlwaysTrue => {
+            warn_constant(ctx, test, subject_type, target, true);
+            TypeTestClassification::ProvenTrue
+        }
+        StaticMembership::AlwaysFalse => {
+            warn_constant(ctx, test, subject_type, target, false);
+            TypeTestClassification::ProvenFalse
+        }
+        StaticMembership::Blocked => {
+            let cause = ctx.emit_diagnostic(SemanticDiagnostic::error_in(
+                ctx.current_module.clone(),
+                DiagnosticCode::TypeTestProofBlocked,
+                "the membership proof for this type test could not be completed",
+                test.range,
+            ));
+            return invalid_result(subject, cause);
+        }
+        StaticMembership::Undecided => match runtime_evidence(ctx, subject_type, target) {
+            // Every residual member was disjoint from the subject.
+            Ok(TypeTestRuntimeEvidence::NominalAncestry { classes }) if classes.is_empty() => TypeTestClassification::ProvenFalse,
+            Ok(evidence) => TypeTestClassification::Runtime(evidence),
+            Err(reason) => {
+                let cause = report_unavailable(ctx, test, reason);
+                return invalid_result(subject, cause);
+            }
+        },
+    };
+
+    if let Some(expression) = expression {
+        ctx.type_tests
+            .insert_source(
+                expression,
+                TypeTestAnalysis {
+                    expression,
+                    source_range: test.range,
+                    subject_type,
+                    target_type: target,
+                    negated: test.negated,
+                    classification,
+                },
+            )
+            .expect("checking context type tests are source mutable");
+    }
+
+    let mut result = match ctx.core_type(&ctx.core_ids.bool_.clone()) {
+        Some(bool_ty) => TypedExpression::established(bool_ty, EvidenceOrigin::DeclarationSemantics, test.range),
+        None => TypedExpression::unknown(UnknownReason::SuppressedByInvalidCause),
+    };
+    crate::checker::composition::propagate_required_dependencies(&mut result, &[subject]);
+    result
+}
+
+/// Forms the right operand through canonical type formation and requires a
+/// proper `Type` (spec §4.2, §17.2).
+fn form_target(ctx: &mut CheckingContext<'_>, test: &TypeTestExpr) -> Option<TypeId> {
+    let resolver = ctx.resolver.static_case_tracking();
+    let mut site = if let Some(owner) = ctx.current_class.clone() {
+        TypeFormationSite::member(ctx.current_module.clone(), owner, ctx.current_side)
+    } else {
+        TypeFormationSite::module(ctx.current_module.clone())
+    };
+    if let Some(self_type) = ctx.instance_self_override {
+        site = site.with_self_type_override(self_type);
+    }
+    let (resolution, causal) = ctx.resolve_type_form(&resolver, &site, &test.target);
+    match resolution {
+        TypeFormResolution::Ready(target) if ctx.store.kind_of(target) == KindId::TYPE => Some(target),
+        TypeFormResolution::Ready(target) => {
+            let message = format!(
+                "type test requires a proper Type, but `{}` has kind `{}`",
+                ctx.store.format_type(target),
+                ctx.store.format_kind(ctx.store.kind_of(target))
+            );
+            ctx.emit_diagnostic(SemanticDiagnostic::error_in(
+                ctx.current_module.clone(),
+                DiagnosticCode::TypeTestInvalidTargetKind,
+                message,
+                test.target.range,
+            ));
+            None
+        }
+        TypeFormResolution::Dynamic => {
+            ctx.emit_diagnostic(SemanticDiagnostic::error_in(
+                ctx.current_module.clone(),
+                DiagnosticCode::TypeTestDynamicTarget,
+                "`Dynamic` is not a membership target; it is not a set of values a runtime test can decide",
+                test.target.range,
+            ));
+            None
+        }
+        _ => {
+            if causal.suppression_cause().is_none() {
+                ctx.emit_diagnostic(SemanticDiagnostic::error_in(
+                    ctx.current_module.clone(),
+                    DiagnosticCode::TypeTestInvalidTargetKind,
+                    "type test requires a well-formed proper Type",
+                    test.target.range,
+                ));
+            }
+            None
+        }
+    }
+}
+
+fn invalid_result(subject: TypedExpression, cause: Option<crate::identity::DiagnosticCauseId>) -> TypedExpression {
+    let mut result = TypedExpression::unknown(UnknownReason::SuppressedByInvalidCause);
+    crate::checker::composition::propagate_required_dependencies(&mut result, &[subject]);
+    if let Some(cause) = cause {
+        result.invalidate(cause);
+    } else if let Some(cause) = result.causal_invalidity.suppression_cause() {
+        result.status = crate::checker::analysis::AnalysisStatus::Suppressed(cause);
+    }
+    result
+}
+
+fn prove_membership(ctx: &mut CheckingContext<'_>, subject: TypeId, target: TypeId) -> StaticMembership {
+    if matches!(ctx.store.get(target), TypeData::Never) {
+        return StaticMembership::AlwaysFalse;
+    }
+    let mut budget = crate::types::outcome::QueryBudget::default();
+    let cancellation = crate::types::outcome::CancellationToken::new();
+    match relation::check_subtype_bounded(ctx.store, &ctx.hierarchy, subject, target, &mut budget, &cancellation) {
+        RelationOutcome::Proven { .. } => return StaticMembership::AlwaysTrue,
+        RelationOutcome::Refuted(_) | RelationOutcome::DynamicBoundary(_) => {}
+        RelationOutcome::Blocked(_) | RelationOutcome::Cancelled | RelationOutcome::BudgetExceeded(_) | RelationOutcome::InternalFailure(_) => {
+            return StaticMembership::Blocked;
+        }
+    }
+    if prove_disjoint(ctx.store, &ctx.hierarchy, subject, target) {
+        StaticMembership::AlwaysFalse
+    } else {
+        StaticMembership::Undecided
+    }
+}
+
+/// Builds the certified runtime plan for an undecided test, testing only the
+/// target members that are not provably disjoint from the subject (§13.1).
+fn runtime_evidence(ctx: &mut CheckingContext<'_>, subject: Option<TypeId>, target: TypeId) -> Result<TypeTestRuntimeEvidence, RuntimeUnavailable> {
+    let members = match ctx.store.get(target) {
+        TypeData::Union(members) => members.to_vec(),
+        _ => vec![target],
+    };
+    let mut classes = Vec::<DeclarationId>::new();
+    for member in members {
+        if subject.is_some_and(|subject| prove_disjoint(ctx.store, &ctx.hierarchy, subject, member)) {
+            continue;
+        }
+        let declaration = match ctx.store.get(member).clone() {
+            TypeData::Never => continue,
+            TypeData::Nominal { declaration } => declaration,
+            TypeData::Applied { .. } => return Err(RuntimeUnavailable::ErasedSpecialization(member)),
+            TypeData::Parameter(_) | TypeData::SelfType(_) | TypeData::AssociatedProjection(_) | TypeData::TypeMemberProjection(_) => {
+                return Err(RuntimeUnavailable::MissingWitness(member));
+            }
+            TypeData::Tuple(_) | TypeData::Record(_) | TypeData::Callable(_) | TypeData::CallableFromPacks { .. } | TypeData::TupleFromPacks { .. } => {
+                return Err(RuntimeUnavailable::Structural(member));
+            }
+            _ => return Err(RuntimeUnavailable::Other(member)),
+        };
+        if !is_runtime_class(&ctx.hierarchy, &declaration) || ctx.declaration_is_type_only(&declaration) {
+            return Err(RuntimeUnavailable::Other(member));
+        }
+        if !classes.contains(&declaration) {
+            classes.push(declaration);
+        }
+    }
+    Ok(TypeTestRuntimeEvidence::NominalAncestry {
+        classes: classes.into_boxed_slice(),
+    })
+}
+
+fn report_unavailable(ctx: &mut CheckingContext<'_>, test: &TypeTestExpr, reason: RuntimeUnavailable) -> Option<crate::identity::DiagnosticCauseId> {
+    let (code, message) = match reason {
+        RuntimeUnavailable::ErasedSpecialization(member) => (
+            DiagnosticCode::TypeTestErasedSpecialization,
+            format!(
+                "cannot test this value against `{}` at runtime: the runtime value identifies its class, but its type-argument specialization is erased here",
+                ctx.store.format_type(member)
+            ),
+        ),
+        RuntimeUnavailable::MissingWitness(member) => (
+            DiagnosticCode::TypeTestMissingTypeWitness,
+            format!(
+                "runtime membership against `{}` cannot be established: this context carries no runtime witness for it",
+                ctx.store.format_type(member)
+            ),
+        ),
+        RuntimeUnavailable::Structural(member) => (
+            DiagnosticCode::TypeTestStructuralTestUnavailable,
+            format!(
+                "structural membership against `{}` cannot be validated from authoritative runtime evidence",
+                ctx.store.format_type(member)
+            ),
+        ),
+        RuntimeUnavailable::Other(member) => (
+            DiagnosticCode::TypeTestRuntimeTestUnavailable,
+            format!(
+                "membership against `{}` is not statically decided and has no sound runtime test",
+                ctx.store.format_type(member)
+            ),
+        ),
+    };
+    ctx.emit_diagnostic(SemanticDiagnostic::error_in(ctx.current_module.clone(), code, message, test.range))
+}
+
+fn warn_constant(ctx: &mut CheckingContext<'_>, test: &TypeTestExpr, subject: Option<TypeId>, target: TypeId, value: bool) {
+    let subject = subject.map(|ty| ctx.store.format_type(ty)).unwrap_or_else(|| "Dynamic".to_string());
+    let target = ctx.store.format_type(target);
+    let (code, message) = if value {
+        (DiagnosticCode::TypeTestAlwaysTrue, format!("type test is always true: `{subject}` is a subtype of `{target}`"))
+    } else {
+        (DiagnosticCode::TypeTestAlwaysFalse, format!("type test can never succeed: `{subject}` and `{target}` are disjoint"))
+    };
+    ctx.emit_diagnostic(SemanticDiagnostic::warning_in(ctx.current_module.clone(), code, message, test.range));
+}
+
+/// Returns whether `declaration` participates in the single-inheritance
+/// runtime class hierarchy. Traits have no superclass edge, so only classes
+/// rooted at `Object` qualify.
+pub(crate) fn is_runtime_class(hierarchy: &dyn TypeHierarchy, declaration: &DeclarationId) -> bool {
+    *declaration == crate::core_surface::universe_declaration(phalcom_native_meta::UniverseKey::Object) || hierarchy.superclass(declaration).is_some()
+}
+
+/// The runtime class declaration whose instances include every inhabitant
+/// of `ty`, when one is known.
+fn class_bound(store: &TypeStore, ty: TypeId) -> Option<DeclarationId> {
+    store.nominal_origin_declaration(ty).cloned()
+}
+
+/// Proves `a & b == Never` (spec §5.3). Conservative: `false` means only
+/// that no proof was found. Two runtime classes are disjoint when neither
+/// inherits from the other, because class inheritance is single.
+pub(crate) fn prove_disjoint(store: &TypeStore, hierarchy: &dyn TypeHierarchy, a: TypeId, b: TypeId) -> bool {
+    match (store.get(a), store.get(b)) {
+        (TypeData::Never, _) | (_, TypeData::Never) => true,
+        (TypeData::Union(members), _) => members.iter().all(|member| prove_disjoint(store, hierarchy, *member, b)),
+        (_, TypeData::Union(members)) => members.iter().all(|member| prove_disjoint(store, hierarchy, a, *member)),
+        _ => {
+            let (Some(left), Some(right)) = (class_bound(store, a), class_bound(store, b)) else {
+                return false;
+            };
+            is_runtime_class(hierarchy, &left)
+                && is_runtime_class(hierarchy, &right)
+                && !hierarchy.is_subclass(&left, &right)
+                && !hierarchy.is_subclass(&right, &left)
+        }
+    }
+}
+
+/// Derives the trusted flow predicate of a checked type-test condition
+/// (spec §25, §29). Only a certified [`TypeTestAnalysis`] grants refinement
+/// authority; an ordinary method named `is` never does.
+pub(crate) fn trusted_type_test_predicate(ctx: &mut CheckingContext<'_>, condition: &Expr, truth: bool) -> Option<TrustedFlowPredicate> {
+    match condition {
+        Expr::Unary(unary) if matches!(unary.op, UnaryOp::Not) => trusted_type_test_predicate(ctx, &unary.expr, !truth),
+        Expr::TypeTest(test) => {
+            let Expr::Var { value: name, .. } = &test.subject else { return None };
+            let binding = ctx.lookup_binding_info(name)?.id;
+            let analysis = ctx.type_tests.values().find(|analysis| analysis.source_range == test.range)?;
+            let target = analysis.target_type;
+            let positive = truth != analysis.negated;
+            let predicate = if positive {
+                FlowPredicate::IsInstance { binding, target }
+            } else {
+                FlowPredicate::IsNotInstance { binding, target }
+            };
+            Some(TrustedFlowPredicate {
+                predicate,
+                authority: PredicateAuthority::AuthoritativeObservation,
+            })
+        }
+        _ => None,
+    }
+}

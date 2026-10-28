@@ -29,10 +29,11 @@ fn package_conformance_project(scratch: &Path, package: &str) -> PathBuf {
     let dependency = project.join(package);
     copy_source(&repo_package, &dependency);
     copy_source(&repo_package.join("tests/src"), &project.join("src"));
+    copy_source(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../packages/testkit"), &project.join("testkit"));
 
-    let namespace = format!("{package}_conformance");
+    let namespace = format!("{package}_tests");
     let manifest = format!(
-        "[package]\nname = \"{package}-conformance\"\nnamespace = \"{namespace}\"\nversion = \"0.0.0\"\n\n[lib]\n\n[[bin]]\nname = \"{package}-conformance\"\nentry = \"{namespace}.main\"\n\n[dependencies]\n{package} = {{ path = \"{package}\" }}\n"
+        "[package]\nname = \"{package}-conformance\"\nnamespace = \"{namespace}\"\nversion = \"0.0.0\"\n\n[lib]\n\n[[bin]]\nname = \"{package}-conformance\"\nentry = \"{namespace}.main\"\n\n[dependencies]\n{package} = {{ path = \"{package}\" }}\ntestkit = {{ path = \"testkit\" }}\n"
     );
     std::fs::write(project.join("Archon.toml"), manifest).unwrap();
     project
@@ -237,6 +238,11 @@ fn snowflake_package_conformance_runs_on_source_and_artifact_vms() {
     assert_package_conformance_runs_on_source_and_artifact_vms("snowflake");
 }
 
+#[test]
+fn nanoid_package_conformance_runs_on_source_and_artifact_vms() {
+    assert_package_conformance_runs_on_source_and_artifact_vms("nanoid");
+}
+
 fn replace_section(bytes: &[u8], kind: SectionKind, payload: Vec<u8>) -> Vec<u8> {
     let view = TeloscContainerView::parse(bytes, &ValidationLimits::default()).unwrap();
     let mut header = view.header().clone();
@@ -376,7 +382,7 @@ fn fresh_process_package_acceptance_runner() {
                 .run_compiled(&compiled)
                 .expect("artifact-backed SHA-1 known answers");
         }
-        "uuid-conformance" | "snowflake-conformance" => {
+        "uuid-conformance" | "snowflake-conformance" | "nanoid-conformance" => {
             let project = scratch.join(&mode);
             let entry = EntrySelection::Project(project);
             let compiled = universe

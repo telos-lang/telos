@@ -8,6 +8,7 @@ pub mod handle;
 pub mod identity;
 pub mod inspect;
 pub mod loader;
+pub mod membership;
 pub mod overlay;
 pub mod registry;
 pub mod reify;

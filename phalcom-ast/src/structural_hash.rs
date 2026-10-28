@@ -1522,6 +1522,10 @@ impl StructuralHash for Expr {
                 40u16.hash_structure(state);
                 value0.hash_structure(state);
             }
+            Self::TypeTest(value0) => {
+                41u16.hash_structure(state);
+                value0.hash_structure(state);
+            }
         }
     }
 }
@@ -2071,6 +2075,7 @@ structure!(ClosureParameters { fixed, positional_rest ;  });
 structure!(BlockExpr { params, body, expr_body ; range });
 structure!(MembershipExpr { left, right, negated ; op_range, range });
 structure!(IsMembershipExpr { left, candidates, strict, negated ; op_range, range });
+structure!(TypeTestExpr { subject, target, negated ; op_range, range });
 #[allow(deprecated)]
 impl StructuralHash for ImaginaryAxis {
     fn hash_structure(&self, state: &mut impl Hasher) {

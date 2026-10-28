@@ -398,6 +398,10 @@ fn analyze_non_binary_expr(expr: &Expr, context: &AdvisoryExpressionContext<'_>)
             let _ = analyze_expr(&membership.candidates, context);
             literal(context, context.builtins.boolean.clone(), range)
         }
+        Expr::TypeTest(test) => {
+            let _ = analyze_expr(&test.subject, context);
+            literal(context, context.builtins.boolean.clone(), range)
+        }
         Expr::ComparisonChain(chain) => {
             for operand in &chain.operands {
                 let _ = analyze_expr(operand, context);

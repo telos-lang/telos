@@ -60,7 +60,7 @@ fn test_predicate_transfer_pure_matrix() {
         assert_eq!(cur.status(), Some(EvidenceStatus::Established));
     }
 
-    // 2. Dynamic + authoritative is(Int) -> Dynamic unchanged
+    // 2. Dynamic + authoritative is(Int) -> Established<Int> flow fact
     {
         let mut state = FlowState::new();
         state.declare(
@@ -73,7 +73,10 @@ fn test_predicate_transfer_pure_matrix() {
         );
         let pred = FlowPredicate::IsInstance { binding: b, target: int_ty }.authoritative();
         let res = apply_predicate(&mut state, &pred, &mut store, &hierarchy);
-        assert_eq!(res, PredicateTransfer::Unchanged);
+        assert!(matches!(res, PredicateTransfer::Refined(_)));
+        let cur = state.get_current_type(b).unwrap();
+        assert_eq!(cur.ty(), Some(int_ty));
+        assert_eq!(cur.status(), Some(EvidenceStatus::Established));
     }
 
     // 3. Assumed<Object> + authoritative is(Int) -> Established<Int>

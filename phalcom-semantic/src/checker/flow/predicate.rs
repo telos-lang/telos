@@ -2,9 +2,7 @@ use crate::checker::context::CheckingContext;
 use crate::checker::typed_expr::TypedExpression;
 use crate::identity::{BindingId, CallableId, PredicateId};
 use crate::types::id::TypeId;
-use crate::types::store::TypeData;
 use phalcom_ast::ast::{BinaryOp, Expr, PackItem, UnaryOp};
-use phalcom_modules::DeclarationId;
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum PredicateAuthority {
@@ -143,32 +141,6 @@ pub fn extract_predicate_shape(ctx: &mut CheckingContext<'_>, expr: &Expr, truth
     match expr {
         Expr::Unary(unary) if matches!(unary.op, UnaryOp::Not) => extract_predicate_shape(ctx, &unary.expr, !truth),
         Expr::MethodCall(call) => match call.method.as_str() {
-            "is" | "is!" => {
-                let Expr::Var { value: name, .. } = &call.object else { return None };
-                let binding = ctx.lookup_binding_info(name)?.id;
-                let target_ty = match call.args.first()? {
-                    PackItem::Positional {
-                        expr: Expr::Var { value: type_name, .. },
-                        ..
-                    } => {
-                        let decl = ctx.resolve_type_name(type_name)?;
-                        trusted_refinement_target_for_class_test(ctx, &decl)?
-                    }
-                    _ => return None,
-                };
-
-                // `is!` tests exact direct class identity. Its false branch may
-                // still be a subclass instance of the target, so it cannot be
-                // represented by the subtype-negative `IsNotInstance` fact.
-                if call.method == "is!" && !truth {
-                    return None;
-                }
-                if truth {
-                    Some(FlowPredicate::IsInstance { binding, target: target_ty })
-                } else {
-                    Some(FlowPredicate::IsNotInstance { binding, target: target_ty })
-                }
-            }
             "==" => {
                 let Expr::Var { value: name, .. } = &call.object else { return None };
                 let binding = ctx.lookup_binding_info(name)?.id;
@@ -366,24 +338,6 @@ pub fn extract_predicate_shape(ctx: &mut CheckingContext<'_>, expr: &Expr, truth
     }
 }
 
-/// Returns the direct nominal declaration type that a canonical class test can
-/// safely expose as membership evidence.
-///
-/// A bare generic declaration is a constructor, not a runtime instance type;
-/// an applied generic target also remains unsupported until its exact runtime
-/// classifier/reification is checked. Thus this deliberately accepts only the
-/// declaration's own nominal, proper form. A successful canonical `is` test
-/// against that direct nominal classifier entails membership; a mere proper
-/// kind on some other type form would not establish that runtime relation.
-fn trusted_refinement_target_for_class_test(ctx: &mut CheckingContext<'_>, declaration: &DeclarationId) -> Option<TypeId> {
-    let target = ctx.nominal_type_of(declaration)?;
-    if !matches!(ctx.store.get(target), TypeData::Nominal { declaration: target_decl } if target_decl == declaration) {
-        return None;
-    }
-    ctx.store.proper_type(target).ok()?;
-    Some(target)
-}
-
 /// Extracts a trusted flow predicate only when semantic identity authorizes formal proof.
 pub fn extract_trusted_predicate(
     ctx: &mut CheckingContext<'_>,
@@ -391,19 +345,15 @@ pub fn extract_trusted_predicate(
     condition_typed: &TypedExpression,
     truth: bool,
 ) -> Option<TrustedFlowPredicate> {
+    // Type-membership facts come only from certified `Expr::TypeTest`
+    // analysis (type-tests.md §29); no selector named `is` grants them.
+    if let Some(type_test) = crate::checker::type_test::trusted_type_test_predicate(ctx, condition, truth) {
+        return Some(type_test);
+    }
     let predicate = extract_predicate_shape(ctx, condition, truth)?;
     let callable = resolve_predicate_callable(ctx, condition, condition_typed);
     match &predicate {
-        FlowPredicate::IsInstance { .. } | FlowPredicate::IsNotInstance { .. } => {
-            if is_canonical_type_test(ctx, callable.as_ref()) {
-                Some(TrustedFlowPredicate {
-                    predicate,
-                    authority: PredicateAuthority::AuthoritativeObservation,
-                })
-            } else {
-                None
-            }
-        }
+        FlowPredicate::IsInstance { .. } | FlowPredicate::IsNotInstance { .. } => None,
         FlowPredicate::IsNil { .. }
         | FlowPredicate::NotNil { .. }
         | FlowPredicate::Equal { .. }
@@ -444,9 +394,6 @@ pub fn extract_trusted_predicate(
 
 fn resolve_predicate_callable(ctx: &mut CheckingContext<'_>, condition: &Expr, condition_typed: &TypedExpression) -> Option<CallableId> {
     if let Some(ref callable) = condition_typed.callable {
-        if is_canonical_type_test(ctx, Some(callable)) {
-            return Some(callable.clone());
-        }
         if is_canonical_equality(ctx, Some(callable)) || is_canonical_ordered_comparison(ctx, Some(callable)) {
             return Some(callable.clone());
         }
@@ -505,14 +452,6 @@ fn resolve_predicate_callable(ctx: &mut CheckingContext<'_>, condition: &Expr, c
         },
         _ => condition_typed.callable.clone(),
     }
-}
-
-fn is_canonical_type_test(ctx: &CheckingContext<'_>, callable: Option<&CallableId>) -> bool {
-    let Some(callable) = callable else { return false };
-    let phalcom_common::selector::SelectorBase::Named(ref name) = callable.selector.base else {
-        return false;
-    };
-    callable.owner == ctx.core_ids.object && matches!(name.as_str(), "is" | "is!")
 }
 
 fn is_canonical_equality(ctx: &CheckingContext<'_>, callable: Option<&CallableId>) -> bool {

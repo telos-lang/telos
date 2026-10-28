@@ -18,8 +18,8 @@ class TermIdentity {
     let left = substitution.dereference(leftInput)
     let right = substitution.dereference(rightInput)
 
-    if left.raw is Variable or right.raw is Variable {
-      if not (left.raw is Variable and right.raw is Variable) {
+    if left.raw.is(Variable) or right.raw.is(Variable) {
+      if not (left.raw.is(Variable) and right.raw.is(Variable)) {
         return false
       }
 
@@ -48,8 +48,8 @@ class TermIdentity {
       return false
     }
 
-    if left.raw is Relationship or right.raw is Relationship {
-      if not (left.raw is Relationship and right.raw is Relationship) {
+    if left.raw.is(Relationship) or right.raw.is(Relationship) {
+      if not (left.raw.is(Relationship) and right.raw.is(Relationship)) {
         return false
       }
 

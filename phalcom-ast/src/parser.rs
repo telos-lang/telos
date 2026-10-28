@@ -7574,8 +7574,15 @@ impl<'source> Parser<'source> {
         })))
     }
 
-    /// Parses the `is` type-test operator suite (`is`, `is!`, `is not`,
-    /// `is! not`, `is in`, `is! in`, `is not in`, `is! not in`) following `left`.
+    /// Parses the `is` operator suite following `left`: the semantic type
+    /// test `is T` / `is not T` (`docs/specs/typing/type-tests.md` §3), and
+    /// the separately owned candidate-membership forms `is in`, `is! in`,
+    /// `is not in`, `is! not in`.
+    ///
+    /// The type-test right operand is a type form, never a runtime
+    /// expression, and the test is a dedicated [`Expr::TypeTest`] node rather
+    /// than a message send. The retired strict spelling `is! T` is rejected
+    /// with [`SyntaxErrorKind::LegacyStrictTypeTest`].
     fn parse_is(&mut self, left: Expr, start: usize) -> ParserResult<Expr> {
         let op_start = self.cur_start();
         self.advance(); // consume `is`
@@ -7618,36 +7625,35 @@ impl<'source> Parser<'source> {
             })));
         }
 
-        let rhs = self.parse_binary(4)?;
+        let op_range: SourceRange = (op_start..self.prev_end).into();
+        if strict {
+            return Err(SyntaxError {
+                kind: SyntaxErrorKind::LegacyStrictTypeTest,
+                range: op_range.start..op_range.end,
+            });
+        }
+
+        let target = self.parse_type_form()?;
         let range = (start..self.prev_end).into();
-        let method = if strict { "is!" } else { "is" }.to_string();
-        let base = Expr::MethodCall(Box::new(MethodCallExpr {
-            object: left,
-            method,
-            method_range: None,
-            args: vec![PackItem::Positional { expr: rhs, range }],
-            invocation_authority: Default::default(),
-            range,
-        }));
-        let result = if negate {
-            Expr::Unary(Box::new(UnaryExpr {
-                op: UnaryOp::Not,
-                op_range: None,
-                expr: base,
-                range,
-            }))
-        } else {
-            base
-        };
 
         if matches!(self.peek(), Token::Is) {
-            return Err(self.error_here(strs(&["an expression (chained `is` is not allowed — the result of `is` is a `Bool`)"])));
+            let chained = self.cur_start();
+            return Err(SyntaxError {
+                kind: SyntaxErrorKind::ChainedTypeTest,
+                range: chained..chained + 2,
+            });
         }
         if matches!(self.peek(), Token::In) || (matches!(self.peek(), Token::Not) && matches!(self.peek_next(), Token::In)) {
             return Err(self.error_here(strs(&["an expression (chained membership test is not allowed — the result is a `Bool`)"])));
         }
 
-        Ok(result)
+        Ok(Expr::TypeTest(Box::new(TypeTestExpr {
+            subject: left,
+            target,
+            negated: negate,
+            op_range,
+            range,
+        })))
     }
 
     /// Parses a prefix unary expression (`+x`, `-x`, `not x`, `~x`), or

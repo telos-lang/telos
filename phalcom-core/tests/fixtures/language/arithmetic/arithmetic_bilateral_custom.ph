@@ -5,28 +5,28 @@ class CustomVal {
   @get mut _val
   @constructor new(_ val) { _val = val }
 
-  +(_ other) {
+  +(_ other: Dynamic) {
     if (other is CustomVal) {
       return CustomVal.new(_val + other.val)
     }
     unsupported
   }
 
-  +(from other) {
+  +(from other: Dynamic) {
     if (other is Int) {
       return CustomVal.new(other + _val)
     }
     unsupported
   }
 
-  -(from other) {
+  -(from other: Dynamic) {
     if (other is Int) {
       return CustomVal.new(other - _val)
     }
     unsupported
   }
 
-  /(from other) {
+  /(from other: Dynamic) {
     if (other is Int) {
       return CustomVal.new(other ~/ _val)
     }
@@ -39,7 +39,7 @@ class CustomVal {
 class SubVal is CustomVal {
   @constructor new(_ val) { super.new(val) }
 
-  +(from other) {
+  +(from other: Dynamic) {
     CustomVal.new(999)
   }
 }

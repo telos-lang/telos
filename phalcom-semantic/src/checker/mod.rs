@@ -39,6 +39,7 @@ pub mod statement;
 pub mod static_body;
 pub mod static_iteration;
 pub mod type_member_declaration;
+pub mod type_test;
 pub mod typed_expr;
 
 pub use proof_predicate::{

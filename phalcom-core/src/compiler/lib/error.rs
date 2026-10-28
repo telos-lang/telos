@@ -217,6 +217,12 @@ pub enum CompilerError {
     #[error("missing sequence literal lowering specification at {0:?}")]
     MissingSequenceLiteralLowering(SourceRange),
 
+    /// A type test (`is` / `is not`) reached code generation without a
+    /// checker-certified lowering. Type tests never fall back to selector
+    /// dispatch (`docs/specs/typing/type-tests.md` §29).
+    #[error("missing type-test lowering specification at {0:?}")]
+    MissingTypeTestLowering(SourceRange),
+
     /// A second `class X` declaration in the same module, or a `class`
     /// whose name collides with an `import … as Name` already bound in this
     /// unit (PDR-0001 ruling 2, PDR-0002, U-CLASSCLOSE §2.1/§8).

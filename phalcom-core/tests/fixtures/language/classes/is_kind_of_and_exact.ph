@@ -1,27 +1,23 @@
 // area: classes
-// spec: next/is-tests.md
+// spec: typing/type-tests.md §2.2, §30
 // status: PASS
-// U-IS: the base `is`/`is!` surface — kind-of vs exact-class. Numeric
-// literals are `Int` instances, so `3` is a kind of abstract `Number` but is
-// not exactly `Number`. `3 is "str"` / `3 is 4` pin I-4 (a
-// non-class RHS returns `false`, never raises).
+// `is` is semantic membership: `3` is an `Int`, and `Int <: Number`, so
+// `3 is Number` holds. Exact runtime-class identity is `value.class === C`,
+// not a second type-test operator. The explicit `.is(_)` / `.is!(_)` Object
+// methods keep their ordinary behavior, including a non-class argument
+// answering `false`.
 
 System.print(3 is Number) // true
-System.print(3 is! Number) // false
+System.print(3.class === Number) // false
 System.print(3 is Int) // true
-System.print(3 is! Int) // true
+System.print(3.class === Int) // true
 
 System.print(3.is(Number)) // true
 System.print(3.is!(Number)) // false
 System.print(3.is(Int)) // true
 System.print(3.is!(Int)) // true
 
-System.print(3 is "str" ) // false
-System.print(3 is! "str") // false
-System.print(3 is 4 ) // false
-System.print(3 is! 4) // false
-
-System.print(3.is("str") ) // false
+System.print(3.is("str")) // false
 System.print(3.is!("str")) // false
-System.print(3.is(4) ) // false
+System.print(3.is(4)) // false
 System.print(3.is!(4)) // false

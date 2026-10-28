@@ -2776,3 +2776,68 @@ fn general_type_positions_do_not_parse_bare_lane_expansions() {
     let src2 = "class C { @class f() -> *P {} }\n";
     assert!(parse_source(src2, 0).is_err());
 }
+
+fn single_type_test(src: &str) -> phalcom_ast::ast::TypeTestExpr {
+    let program = parse_source(src, 0).unwrap_or_else(|error| panic!("{src:?} should parse: {error}"));
+    match program.statements.into_iter().next() {
+        Some(Statement::Expr {
+            expr: Expr::TypeTest(test), ..
+        }) => *test,
+        other => panic!("expected TypeTest for {src:?}, got {other:?}"),
+    }
+}
+
+#[test]
+fn type_test_parses_to_dedicated_node_with_type_form_target() {
+    let test = single_type_test("x is Dog\n");
+    assert!(!test.negated);
+    assert!(matches!(test.subject, Expr::Var { .. }));
+    assert!(matches!(test.target.expr, TypeAnnotationExpr::Reference(_)));
+
+    let applied = single_type_test("x is List<Int>\n");
+    assert!(matches!(applied.target.expr, TypeAnnotationExpr::Application { .. }));
+}
+
+#[test]
+fn type_test_negation_is_a_flag_not_a_unary_not() {
+    let test = single_type_test("x is not Dog\n");
+    assert!(test.negated);
+    assert!(matches!(test.target.expr, TypeAnnotationExpr::Reference(_)));
+}
+
+#[test]
+fn type_test_rejects_legacy_strict_form() {
+    let error = parse_source("x is! Dog\n", 0).expect_err("`is!` is not a type-test operator");
+    assert_eq!(error.kind, SyntaxErrorKind::LegacyStrictTypeTest);
+    assert_eq!(error.kind.code(), "type-test.legacy-is-bang");
+}
+
+#[test]
+fn type_test_rejects_chaining() {
+    let error = parse_source("a is B is C\n", 0).expect_err("type tests do not chain");
+    assert_eq!(error.kind, SyntaxErrorKind::ChainedTypeTest);
+    assert_eq!(error.kind.code(), "type-test.chained");
+}
+
+#[test]
+fn type_test_target_does_not_swallow_if_block() {
+    let program = parse_source("if x is Dog { 1 } else { 2 }\n", 0).expect("type test in if condition should parse");
+    match &program.statements[0] {
+        Statement::Expr { expr: Expr::If(if_expr), .. } => {
+            assert!(matches!(if_expr.condition, Expr::TypeTest(_)));
+            assert!(if_expr.else_body.is_some());
+        }
+        other => panic!("expected If, got {other:?}"),
+    }
+}
+
+#[test]
+fn explicit_is_method_call_stays_ordinary_dispatch() {
+    let program = parse_source("x.is(Dog)\n", 0).expect("explicit `.is(_)` send should parse");
+    match &program.statements[0] {
+        Statement::Expr {
+            expr: Expr::MethodCall(call), ..
+        } => assert_eq!(call.method, "is"),
+        other => panic!("expected MethodCall, got {other:?}"),
+    }
+}

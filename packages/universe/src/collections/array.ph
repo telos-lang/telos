@@ -110,7 +110,7 @@ native class Array<T> is Collection {
 
   /// Compares arrays by size and corresponding element equality.
   ==(_ other) {
-    if other is Array {
+    if other.is(Array) {
       let mut same = self.size == other.size
       let mut i = 0
       while same and i < self.size {

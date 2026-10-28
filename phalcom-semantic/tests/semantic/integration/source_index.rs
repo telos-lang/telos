@@ -1082,6 +1082,7 @@ fn formal_products_attach_by_callable_and_checker_ids() {
     let expression_id = phalcom_semantic::identity::ExpressionId::new(phalcom_semantic::identity::BodyId(1), phalcom_semantic::identity::LocalExpressionId(0));
     let binding_id = phalcom_semantic::identity::BindingId(0);
     let analysis = CallableAnalysis {
+        type_tests: Default::default(),
         callable: callable.clone(),
         body_source_owner: None,
         body_range: (source.find('{').unwrap()..source.rfind('}').unwrap() + 1).into(),
@@ -1259,6 +1260,7 @@ fn module_body_closure_parameters_attach_to_exact_module_sites_by_analysis_owner
         })
         .collect::<BTreeMap<_, _>>();
     let analysis = CallableAnalysis {
+        type_tests: Default::default(),
         callable: module_main.clone(),
         body_source_owner: Some(SourceOwner::Module(module.clone())),
         body_range: SourceRange::new(0, source.len()),

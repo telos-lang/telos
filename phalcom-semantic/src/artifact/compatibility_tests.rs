@@ -1753,6 +1753,7 @@ fn p7_callable_binding_state_reconstructs_without_claiming_full_callable_analysi
         .callable_analyses
         .push(CallableAnalysisRecordV2::from_v1_with_observed_import_phases(
             CallableAnalysisRecordV1 {
+                type_tests: Default::default(),
                 callable: callable.clone(),
                 body_source_owner: Some(CallableAnalysisSourceOwnerV1::Callable { callable: callable.clone() }),
                 body_range: SpanV1 { start: 0, end: 0 },
@@ -2159,6 +2160,7 @@ fn p7_static_application_denotation_binds_to_imported_checked_application_identi
         .callable_analyses
         .push(CallableAnalysisRecordV2::from_v1_with_observed_import_phases(
             CallableAnalysisRecordV1 {
+                type_tests: Default::default(),
                 callable: callable.clone(),
                 body_source_owner: Some(CallableAnalysisSourceOwnerV1::Callable { callable: callable.clone() }),
                 body_range: SpanV1 { start: 0, end: 1 },

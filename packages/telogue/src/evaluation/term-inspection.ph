@@ -18,11 +18,11 @@ class TermInspection {
   ) -> Bool {
     let term = substitution.dereference(ScopedTerm(value: value, scope: scope))
 
-    if term.raw is Variable {
+    if term.raw.is(Variable) {
       return false
     }
 
-    if term.raw is Relationship or term.raw is Structure or term.raw is ResolvedStructure {
+    if term.raw.is(Relationship) or term.raw is Structure or term.raw is ResolvedStructure {
       let mut index = 0
 
       while index < term.raw.arity {
@@ -53,7 +53,7 @@ class TermInspection {
   /// Reads a zero-based compound argument; list cells expose head and tail.
   @class
   internal termArgument(_ value: Dynamic, at index: Int) -> Option<Dynamic> {
-    if value is Relationship or value is Structure or value is ResolvedStructure {
+    if value.is(Relationship) or value is Structure or value is ResolvedStructure {
       if index < 0 or index >= value.arity {
         return Option<Dynamic>::None
       }
@@ -84,15 +84,15 @@ class TermInspection {
   /// Reads the symbolic functor, list-cell name, or atomic value.
   @class
   internal termFunctor(_ value: Dynamic) -> Dynamic {
-    if value is Relationship {
+    if value.is(Relationship) {
       return value.predicateName
     }
 
-    if value is Structure {
+    if value.is(Structure) {
       return value.functor
     }
 
-    if value is ResolvedStructure {
+    if value.is(ResolvedStructure) {
       return value.functor
     }
 
@@ -109,7 +109,7 @@ class TermInspection {
   /// Returns the compound arity, treating a nonempty list cell as arity two.
   @class
   internal termArity(_ value: Dynamic) -> Int {
-    if value is Relationship or value is Structure or value is ResolvedStructure {
+    if value.is(Relationship) or value is Structure or value is ResolvedStructure {
       return value.arity
     }
 

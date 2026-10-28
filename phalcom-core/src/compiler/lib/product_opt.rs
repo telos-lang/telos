@@ -949,6 +949,7 @@ impl<'a> ProductPlanner<'a> {
                 self.visit_expression(&m.left, UseContext::Value);
                 self.visit_expression(&m.candidates, UseContext::Value);
             }
+            Expr::TypeTest(test) => self.visit_expression(&test.subject, UseContext::Value),
             Expr::SuperVar { .. }
             | Expr::SelfVar { .. }
             | Expr::TypeForm(_)

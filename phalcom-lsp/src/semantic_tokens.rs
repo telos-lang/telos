@@ -982,6 +982,7 @@ fn collect_decl_names_in_expr(expr: &Expr, out: &mut Vec<DeclNameOverride>) {
             collect_decl_names_in_expr(&membership.left, out);
             collect_decl_names_in_expr(&membership.candidates, out);
         }
+        Expr::TypeTest(test) => collect_decl_names_in_expr(&test.subject, out),
         Expr::Match(match_expr) => {
             collect_decl_names_in_expr(&match_expr.value, out);
             for arm in &match_expr.arms {

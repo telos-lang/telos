@@ -1443,6 +1443,28 @@ fn hash_known_invalid_positional_expansions(
     }
 }
 
+fn hash_type_tests(tests: &crate::checker::type_test::TypeTestAnalysisIndex, identity: &PortableIdentity<'_>, hasher: &mut impl Hasher) {
+    use crate::checker::type_test::{TypeTestClassification, TypeTestRuntimeEvidence};
+
+    tests.len().hash(hasher);
+    for (expression, test) in tests {
+        expression.hash(hasher);
+        test.expression.hash(hasher);
+        test.source_range.hash(hasher);
+        test.subject_type.map(|ty| identity.ty(ty)).hash(hasher);
+        identity.ty(test.target_type).hash(hasher);
+        test.negated.hash(hasher);
+        match &test.classification {
+            TypeTestClassification::ProvenTrue => 0u8.hash(hasher),
+            TypeTestClassification::ProvenFalse => 1u8.hash(hasher),
+            TypeTestClassification::Runtime(TypeTestRuntimeEvidence::NominalAncestry { classes }) => {
+                2u8.hash(hasher);
+                classes.hash(hasher);
+            }
+        }
+    }
+}
+
 fn hash_sequence_literals(literals: &crate::checker::analysis::SequenceLiteralResolutionIndex, identity: &PortableIdentity<'_>, hasher: &mut impl Hasher) {
     literals.len().hash(hasher);
     for (expression, literal) in literals {
@@ -2330,6 +2352,7 @@ fn callable_body_product_fingerprint_with_identity(analysis: &CallableAnalysis, 
     hash_iteration_lanes(&analysis.for_iteration_lanes, identity, &mut hasher);
     hash_positional_expansions(&analysis.positional_expansions, identity, &mut hasher);
     hash_known_invalid_positional_expansions(&analysis.known_invalid_positional_expansions, identity, &mut hasher);
+    hash_type_tests(&analysis.type_tests, identity, &mut hasher);
     hash_sequence_literals(&analysis.sequence_literals, identity, &mut hasher);
     hash_callable_reference_resolutions(&analysis.callable_reference_resolutions, identity, &mut hasher);
     hash_family_application_resolutions(&analysis.family_applications, identity, &mut hasher);

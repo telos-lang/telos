@@ -82,7 +82,7 @@ native class List<T> is Collection {
   }
 
   [_ index] {
-    if index is Range {
+    if index.is(Range) {
       return self.sliceByRange(index)
     }
     let mut raw = self.rawAt(index)
@@ -258,10 +258,10 @@ native class List<T> is Collection {
 
   /// Replaces the selected range with elements from a list.
   replace(_ range, with replacements) {
-    if range is not Range {
+    if not range.is(Range) {
       return Result::Error(SliceError.new("List#replace: first argument must be a Range"))
     }
-    if replacements is not List {
+    if not replacements.is(List) {
       return Result::Error(SliceError.new("List#replace: replacement must be a List"))
     }
     return range.rawSliceBounds(self.size).match(
@@ -281,7 +281,7 @@ native class List<T> is Collection {
 
   /// Assigns an element or replaces a range through the subscript protocol.
   [_ i]=(_ val) {
-    if i is Range {
+    if i.is(Range) {
       return self.replace(i, with: val).unwrap
     }
     return self.at(i, put: val)
@@ -289,7 +289,7 @@ native class List<T> is Collection {
 
   /// Compares lists by size and corresponding element equality.
   ==(_ other) {
-    if other is List {
+    if other.is(List) {
       let mut same = self.size == other.size
       let mut i = 0
       while same and i < self.size {

@@ -1272,6 +1272,7 @@ mod tests {
                 .insert_source(binding, crate::checker::analysis::CallableBindingOrigin::BodyLocal)
                 .unwrap();
             CallableAnalysis {
+                type_tests: Default::default(),
                 callable,
                 body_range: SourceRange::new(0, source.len()),
                 body_source_owner: Some(SourceOwner::Module(module.clone())),

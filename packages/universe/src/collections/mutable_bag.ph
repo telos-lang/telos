@@ -53,7 +53,7 @@ native class MutableBag<T> is Collection {
   }
 
   ==(_ other) {
-    if not (other is MutableBag) { return false }
+    if not (other.is(MutableBag)) { return false }
     let mut left = List<Dynamic>.new()
     let mut i = 0
     while i < self.distinctCount {
@@ -76,7 +76,7 @@ native class MutableBag<T> is Collection {
       while not found and j < right.size {
         let mut candidate = right.at(j)
         let mut keyEqual = entry.value == candidate.value
-        if not keyEqual and entry.value is Float and candidate.value is Float {
+        if not keyEqual and entry.value.is(Float) and candidate.value.is(Float) {
           keyEqual = entry.value.isNaN and candidate.value.isNaN
         }
         if keyEqual {

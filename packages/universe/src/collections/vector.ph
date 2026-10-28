@@ -59,7 +59,7 @@ native class Vector<T, N: Int> is Collection {
   }
 
   ==(_ other) -> Bool {
-    if other is Vector {
+    if other.is(Vector) {
       if self.size != other.size { return false }
       let mut i = 0
       while i < self.size {

@@ -69,7 +69,7 @@ native class Bijection<K, V> is Collection {
   }
 
   ==(_ other) {
-    if not (other is Bijection) { return false }
+    if not (other.is(Bijection)) { return false }
     if self.size != other.size { return false }
     let keys = self.rawKeys
     let mut i = 0

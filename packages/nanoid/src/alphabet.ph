@@ -18,7 +18,7 @@ impl Alphabet {
   /// Minimum size is 2, maximum size is 94. Duplicates and non-printable characters are rejected.
   @class
   new(_ symbols: String) -> Alphabet {
-    if symbols is not String {
+    if not symbols.is(String) {
       throw InvalidAlphabetError.new("Alphabet.new: argument must be a String")
     }
 

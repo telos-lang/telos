@@ -2296,6 +2296,29 @@ impl<'vm> Compiler<'vm> {
 
                 self.release_pack_scratch_from(left_slot, 2, range);
             }
+            Expr::TypeTest(test) => {
+                let test = *test;
+                let spec = self
+                    .lowering()
+                    .and_then(|lowering| lowering.type_tests.get(&test.range))
+                    .cloned()
+                    .ok_or(CompilerError::MissingTypeTestLowering(test.range))?;
+                // The target is a type form, never a value; only the subject is evaluated.
+                self.compile_expr(test.subject)?;
+                match spec.operation {
+                    crate::modules::semantic_lowering::TypeTestLoweringOperation::Constant(result) => {
+                        self.emit(Bytecode::Pop, test.range);
+                        self.emit(if result { Bytecode::True } else { Bytecode::False }, test.range);
+                    }
+                    crate::modules::semantic_lowering::TypeTestLoweringOperation::NominalAncestry { classes } => {
+                        let count = u16::try_from(classes.len()).map_err(|_| CompilerError::MissingTypeTestLowering(test.range))?;
+                        for class in classes.iter() {
+                            self.emit_declaration_class_reference(class, test.range)?;
+                        }
+                        self.emit(Bytecode::TypeTestClasses { count, negated: spec.negated }, test.range);
+                    }
+                }
+            }
             Expr::IsMembership(m) => {
                 let range = m.range;
                 let left_sym = self.fresh_scratch_symbol("$is_mem_left");

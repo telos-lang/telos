@@ -1944,6 +1944,8 @@ impl SourceScopeBuilder<'_> {
                 self.visit_expr(scope, &membership.left);
                 self.visit_expr(scope, &membership.candidates);
             }
+            // The target is a static type form, not a value read.
+            Expr::TypeTest(test) => self.visit_expr(scope, &test.subject),
             Expr::UnqualifiedCall(call) => self.visit_pack_items(scope, &call.args),
             Expr::MethodCall(call) => {
                 self.visit_expr(scope, &call.object);

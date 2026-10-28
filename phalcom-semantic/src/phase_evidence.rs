@@ -862,6 +862,10 @@ fn collect_attribute_expr_roots(expression: &Expr, roots: &mut Vec<String>, comp
             collect_attribute_expr_roots(&expr.left, roots, complete);
             collect_attribute_expr_roots(&expr.candidates, roots, complete);
         }
+        Expr::TypeTest(expr) => {
+            collect_attribute_expr_roots(&expr.subject, roots, complete);
+            collect_type_annotation_roots(&expr.target, roots);
+        }
         Expr::Match(expr) => {
             *complete = false;
             collect_attribute_expr_roots(&expr.value, roots, complete);
@@ -1142,6 +1146,7 @@ fn collect_materialized_loop_control_trap_ranges(statements: &[Statement]) -> Ve
                 scan_expr(&expr.left, function_depth, loop_depths, traps);
                 scan_expr(&expr.candidates, function_depth, loop_depths, traps);
             }
+            Expr::TypeTest(expr) => scan_expr(&expr.subject, function_depth, loop_depths, traps),
             Expr::Match(expr) => {
                 scan_expr(&expr.value, function_depth, loop_depths, traps);
                 for arm in &expr.arms {

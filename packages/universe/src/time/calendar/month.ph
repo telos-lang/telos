@@ -152,7 +152,7 @@ impl Month {
   /// @raises ArgumentError — When `number` is not between 1 and 12.
   @class
   fromNumber(_ number: Int) -> Month {
-    if number is not Int { ArgumentError.new("Month.fromNumber: number must be an Int").raise() }
+    if not number.is(Int) { ArgumentError.new("Month.fromNumber: number must be an Int").raise() }
     if number == 1 { return Month::January }
     if number == 2 { return Month::February }
     if number == 3 { return Month::March }

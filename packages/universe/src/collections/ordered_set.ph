@@ -112,7 +112,7 @@ native class OrderedSet<T> is Collection {
   }
 
   ==(_ other) {
-    if not (other is OrderedSet) { return false }
+    if not (other.is(OrderedSet)) { return false }
     let mut left = List<Dynamic>.new()
     let mut i = 0
     while i < self.size {
@@ -132,7 +132,7 @@ native class OrderedSet<T> is Collection {
       let mut a = left.at(i)
       let mut b = right.at(i)
       let mut memberEqual = a == b
-      if not memberEqual and a is Float and b is Float {
+      if not memberEqual and a.is(Float) and b.is(Float) {
         memberEqual = a.isNaN and b.isNaN
       }
       same = memberEqual

@@ -1978,6 +1978,11 @@ fn instruction_stack_transfer(
             Ok(linear(2, 1))
         }
         I::CopyVector {} => Ok(linear(1, 1)),
+        I::TypeTestClasses { count, .. } => {
+            let operands = usize::from(count) + 1;
+            require_stack_values(state, prototype, instruction_index, operands)?;
+            Ok(linear(operands, 1))
+        }
         I::Enum { .. } | I::Data { .. } | I::LoadVariantSingleton { .. } | I::LoadDataSingleton { .. } => Ok(linear(0, 1)),
         I::FinalizeEnum { .. } | I::FinalizeData { .. } => Ok(linear(0, 0)),
         I::VariantMethod { .. } => {

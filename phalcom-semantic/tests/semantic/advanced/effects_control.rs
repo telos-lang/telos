@@ -29,6 +29,7 @@ fn test_expr_id(local: u32) -> ExpressionId {
 
 fn mock_callable(expressions: BTreeMap<ExpressionId, ExpressionAnalysis>) -> CallableAnalysis {
     CallableAnalysis {
+        type_tests: Default::default(),
         callable: test_callable_id(),
         body_source_owner: None,
         body_range: RANGE,

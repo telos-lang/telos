@@ -143,6 +143,12 @@ pub(super) fn register_callable_analysis_roots(
     for expansion in analysis.known_invalid_positional_expansions.values() {
         roots.ty(expansion.source_type)?;
     }
+    for test in analysis.type_tests.values() {
+        if let Some(subject_type) = test.subject_type {
+            roots.ty(subject_type)?;
+        }
+        roots.ty(test.target_type)?;
+    }
     for literal in analysis.sequence_literals.values() {
         roots.ty(literal.result_type)?;
         roots.ty(literal.element_type)?;
@@ -1757,6 +1763,7 @@ mod tests {
 
     fn callable_analysis(callable: CallableId) -> CallableAnalysis {
         CallableAnalysis {
+            type_tests: Default::default(),
             callable,
             body_range: SourceRange::default(),
             body_source_owner: None,

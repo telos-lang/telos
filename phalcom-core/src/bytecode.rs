@@ -132,6 +132,7 @@ pub const BYTECODE_NAMES: [&str; Bytecode::VARIANTS] = [
     "FinishVectorLiteral",
     "BeginVectorLiteral",
     "CopyVector",
+    "TypeTestClasses",
 ];
 
 /// Distinguishes exact selector identity from a structural selector pattern
@@ -527,6 +528,18 @@ pub enum Bytecode {
     BuildVector(u16),
     /// Copies native immutable storage under a checked extent identity proof.
     CopyVector,
+    /// Compiler-certified nominal type test (`docs/specs/typing/type-tests.md`).
+    ///
+    /// Stack effect: `[subject, class_1 .. class_count]` becomes one `Bool`.
+    /// The result is whether the subject's runtime class is, or inherits
+    /// from, any listed class, XOR `negated`. Membership goes through
+    /// `typing::membership` and never dispatches a selector.
+    TypeTestClasses {
+        /// Number of class operands above the subject.
+        count: u16,
+        /// Whether the source test was `is not`.
+        negated: bool,
+    },
     /// Appends native Vector or closed product positional storage to a private
     /// dense builder, checking the semantically projected expected count.
     VectorExpandExactPositionals {
@@ -815,7 +828,7 @@ pub enum Bytecode {
 impl Bytecode {
     /// Number of distinct opcodes — the length of [`BYTECODE_NAMES`] and of the
     /// histogram in `opcode_stats`.
-    pub const VARIANTS: usize = 128;
+    pub const VARIANTS: usize = 129;
 
     /// This opcode's dense index in `0..VARIANTS`, for array-indexed bookkeeping.
     ///
@@ -954,6 +967,7 @@ impl Bytecode {
             Bytecode::FinishVectorLiteral(..) => 125,
             Bytecode::BeginVectorLiteral => 126,
             Bytecode::CopyVector => 127,
+            Bytecode::TypeTestClasses { .. } => 128,
         }
     }
 

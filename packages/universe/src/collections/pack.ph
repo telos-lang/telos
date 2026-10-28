@@ -60,7 +60,7 @@ impl<***Es: CompleteTypePack> Pack<***Es> {
   }
 
   ==(_ other) {
-    if other is not Pack {
+    if not other.is(Pack) {
       return false
     }
     let mut same = self.rawPositionalSize == other.rawPositionalSize and self.rawLabeledSize == other.rawLabeledSize

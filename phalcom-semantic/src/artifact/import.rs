@@ -5233,6 +5233,7 @@ pub(super) struct ImportedCallableResolutionAuthority {
     for_iteration_lanes: Arc<crate::checker::analysis::ForIterationLaneResolutionIndex>,
     pub(super) positional_expansions: Arc<crate::checker::analysis::PositionalExpansionIterationResolutionIndex>,
     pub(super) known_invalid_positional_expansions: Arc<crate::checker::analysis::KnownInvalidPositionalExpansionIndex>,
+    type_tests: Arc<crate::checker::type_test::TypeTestAnalysisIndex>,
     sequence_literals: Arc<crate::checker::analysis::SequenceLiteralResolutionIndex>,
     associated_resolutions: Arc<crate::checker::associated::AssociatedResolutionIndex>,
     callable_reference_resolutions: Arc<crate::checker::associated::CallableReferenceResolutionIndex>,
@@ -5395,6 +5396,36 @@ pub(super) fn import_callable_resolution_authority(
     }
     let known_invalid_positional_expansions = import_analysis_map(invalid, importer.allocations, "known-invalid positional expansions are not canonical")?;
     let known_invalid_positional_expansions = importer.allocations.arc(known_invalid_positional_expansions).map_err(allocation_error)?;
+    let mut tests = importer.allocations.vector(record.type_tests.len()).map_err(allocation_error)?;
+    for test in &record.type_tests {
+        let id = expression(test.expression)?;
+        let classification = match &test.classification {
+            wire::CallableTypeTestClassificationV1::ProvenTrue => crate::checker::type_test::TypeTestClassification::ProvenTrue,
+            wire::CallableTypeTestClassificationV1::ProvenFalse => crate::checker::type_test::TypeTestClassification::ProvenFalse,
+            wire::CallableTypeTestClassificationV1::NominalAncestry { classes } => {
+                let mut imported = importer.allocations.vector(classes.len()).map_err(allocation_error)?;
+                for class in classes {
+                    imported.push(import_stable_declaration_with_allocation_budget(class, importer.allocations)?);
+                }
+                crate::checker::type_test::TypeTestClassification::Runtime(crate::checker::type_test::TypeTestRuntimeEvidence::NominalAncestry {
+                    classes: imported.into_iter().collect(),
+                })
+            }
+        };
+        tests.push((
+            id,
+            crate::checker::type_test::TypeTestAnalysis {
+                expression: id,
+                source_range: import_callable_range(&test.source_range)?,
+                subject_type: test.subject_type.map(|ty| relocation.ty(ty)).transpose()?,
+                target_type: relocation.ty(test.target_type)?,
+                negated: test.negated,
+                classification,
+            },
+        ));
+    }
+    let type_tests = import_analysis_map(tests, importer.allocations, "callable type tests are not canonical")?;
+    let type_tests = importer.allocations.arc(type_tests).map_err(allocation_error)?;
     record_callable_import_allocation_diagnostic_stage(24, importer.allocations, &mut diagnostic_previous_observed, &mut diagnostic_previous_ledger);
 
     let mut literals = importer.allocations.vector(record.sequence_literals.len()).map_err(allocation_error)?;
@@ -5562,6 +5593,7 @@ pub(super) fn import_callable_resolution_authority(
         for_iteration_lanes,
         positional_expansions,
         known_invalid_positional_expansions,
+        type_tests,
         sequence_literals,
         associated_resolutions,
         callable_reference_resolutions,
@@ -6044,6 +6076,7 @@ pub(super) fn import_callable_analysis_records(
             for_iteration_lanes: resolutions.for_iteration_lanes,
             positional_expansions: resolutions.positional_expansions,
             known_invalid_positional_expansions: resolutions.known_invalid_positional_expansions,
+            type_tests: resolutions.type_tests,
             sequence_literals: resolutions.sequence_literals,
             associated_resolutions: resolutions.associated_resolutions,
             callable_reference_resolutions: resolutions.callable_reference_resolutions,
@@ -8070,6 +8103,7 @@ mod tests {
             },
         };
         let record = CallableAnalysisRecordV1 {
+            type_tests: Default::default(),
             explanations: Vec::new(),
             return_explanation: None,
             diagnostic_cause_count: 0,
@@ -8302,6 +8336,7 @@ mod tests {
         let module = stable_declaration.module.clone();
         let record = CallableAnalysisRecordV2::from_v1_with_observed_import_phases(
             CallableAnalysisRecordV1 {
+                type_tests: Default::default(),
                 explanations: Vec::new(),
                 return_explanation: None,
                 diagnostic_cause_count: 0,
@@ -9267,6 +9302,7 @@ mod tests {
         };
         phalcom_compiler_artifact::semantic::world::CallableAnalysisRecordV2::from_v1_with_observed_import_phases(
             phalcom_compiler_artifact::semantic::world::CallableAnalysisRecordV1 {
+                type_tests: Default::default(),
                 explanations: Vec::new(),
                 return_explanation: None,
                 diagnostic_cause_count: 0,

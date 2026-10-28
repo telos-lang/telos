@@ -1,5 +1,5 @@
 // area: classes
-// spec: next/is-tests.md
+// spec: typing/type-tests.md §3.3
 // status: NEGATIVE
 // `is` is non-chaining: its result is a `Bool`, so `a is B is C` (a second
 // `is` immediately following the first) is a compile-time parse error, not

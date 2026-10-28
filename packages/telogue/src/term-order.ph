@@ -13,7 +13,7 @@ class TermOrder {
   /// Ranks variables before numbers, atoms, and compounds.
   @class
   private category(_ value: Dynamic) -> Int {
-    if value is Variable {
+    if value.is(Variable) {
       return 0
     }
 
@@ -29,7 +29,7 @@ class TermOrder {
       return if value.isNil { 2 } else { 3 }
     }
 
-    if value is Structure or value is ResolvedStructure or value is Relationship {
+    if value is Structure or value is ResolvedStructure or value.is(Relationship) {
       return 3
     }
 
@@ -109,9 +109,9 @@ class TermOrder {
   /// Reads a compound argument, including a list cell's head or tail.
   @class
   private compoundArgument(_ value: Dynamic, at index: Int) -> Dynamic {
-    if value is LogicList {
+    if value.is(LogicList) {
       if value.isNil {
-        return LogicList::Nil
+        return value
       }
 
       if index == 0 {
@@ -187,7 +187,7 @@ class TermOrder {
       index = index + 1
     }
 
-    if left is Relationship and right is Relationship {
+    if left.is(Relationship) and right.is(Relationship) {
       // Same-name typed predicates can still be distinct declarations.
       return left.predicateIdentity.orderKey.compare(right.predicateIdentity.orderKey)
     }

@@ -675,6 +675,7 @@ fn sample_callable_analysis() -> phalcom_compiler_artifact::semantic::world::Cal
         parents: vec![],
     };
     let source = CallableAnalysisRecordV1 {
+        type_tests: Default::default(),
         callable: callable.clone(),
         body_source_owner: None,
         body_range: SpanV1 { start: 0, end: 8 },

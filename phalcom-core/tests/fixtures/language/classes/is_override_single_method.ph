@@ -1,20 +1,26 @@
 // area: classes
-// spec: next/is-tests.md
+// spec: typing/type-tests.md §29.2
 // status: PASS
-// U-IS: only two magic methods exist (`is(_)`/`is!(_)`) — negation is
-// a compile-time `.not` wrap, not a selector. So a structural override of
-// `is(cls)` alone governs both `is` and `is not` with consistent polarity,
-// "for free": no `isNot` to separately override or get out of sync.
+// Overriding the ordinary `is(_)` method changes only explicit `.is(_)`
+// sends. The `is` / `is not` type test is compiler-owned membership and
+// ignores the override, so flow refinement stays sound.
 
 class Drawable {}
 
 class Shape {
-  is(_ cls) {
+  is(_ cls: Dynamic) -> Bool {
     (cls == Drawable).ifTrue || { return true }
     return super.is(cls)
   }
 }
 
-let mut s = Shape.new()
-System.print(s is Drawable)
-System.print(s is not Drawable)
+class Probe {
+  @class drawable(_ o: Object) -> Bool { o is Drawable }
+  @class notDrawable(_ o: Object) -> Bool { o is not Drawable }
+}
+
+let s = Shape.new()
+System.print(Probe.drawable(s))
+System.print(Probe.notDrawable(s))
+System.print(s.is(Drawable))
+System.print(s.is(Shape))

@@ -60,10 +60,10 @@ class ComparisonGoals {
 
     if goal is TermPredicateGoal {
       let term = substitution.dereference(ScopedTerm(value: goal.term, scope: scope))
-      let isVariable = term.raw is Variable
+      let isVariable = term.raw.is(Variable)
       let isAtom = term.raw is Symbol or (term.raw is LogicList and term.raw == LogicList::Nil)
       let isNumber = term.raw is Int or term.raw is Float
-      let isCompound = term.raw is Relationship or term.raw is Structure or term.raw is ResolvedStructure or
+      let isCompound = term.raw.is(Relationship) or term.raw is Structure or term.raw is ResolvedStructure or
         (term.raw is LogicList and term.raw != LogicList::Nil)
       let accepted = if goal.kind == #var { isVariable } else if goal.kind == #nonvar {
         not isVariable

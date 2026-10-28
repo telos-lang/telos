@@ -778,6 +778,8 @@ impl OccurrenceBuilder<'_> {
                 self.expr(&membership.left, OccurrenceRole::Read);
                 self.expr(&membership.candidates, OccurrenceRole::Read);
             }
+            // The target is a static type form, not a value read.
+            Expr::TypeTest(test) => self.expr(&test.subject, OccurrenceRole::Read),
             Expr::Match(match_expr) => {
                 self.expr(&match_expr.value, OccurrenceRole::Read);
                 for arm in &match_expr.arms {

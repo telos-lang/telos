@@ -120,7 +120,7 @@ native class Bag<T> is Collection {
   }
 
   ==(_ other) {
-    if not (other is Bag) { return false }
+    if not (other.is(Bag)) { return false }
     if self.distinctCount != other.distinctCount or self.size != other.size {
       return false
     }

@@ -577,6 +577,7 @@ fn world(status: CallableAnalysisStatusV1) -> SemanticWorldV3 {
         callable_signatures: vec![],
         callable_definitions: vec![],
         callable_analyses: vec![CallableAnalysisRecordV1 {
+            type_tests: Default::default(),
             explanations: Vec::new(),
             return_explanation: None,
             diagnostic_cause_count: 0,

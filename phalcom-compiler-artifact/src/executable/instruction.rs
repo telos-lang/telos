@@ -497,6 +497,7 @@ instructions! {
     126 => FinishVectorLiteral => Fallthrough { operand0: u32 => Count },
     127 => BeginVectorLiteral => Fallthrough {  },
     128 => CopyVector => Fallthrough {  },
+    129 => TypeTestClasses => Fallthrough { count: u16 => Count, negated: bool => Flag },
 }
 
 const _: () = {

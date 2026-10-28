@@ -1146,6 +1146,7 @@ fn analyze_non_binary_expression(ctx: &mut CheckingContext<'_>, expr: &Expr, exp
         Expr::ComparisonChain(chain) => synthesize_comparison_chain(ctx, chain),
         Expr::Membership(m) => synthesize_membership_expr(ctx, m),
         Expr::IsMembership(m) => synthesize_is_membership_expr(ctx, m),
+        Expr::TypeTest(test) => super::type_test::synthesize_type_test(ctx, test),
         Expr::Range(r) => {
             if let Some(ref lower) = r.lower {
                 analyze_expression(ctx, lower, &ExpectedType::None);

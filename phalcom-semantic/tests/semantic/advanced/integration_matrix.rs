@@ -115,6 +115,7 @@ fn test_matrix_2_effects_pipeline_intra_and_interprocedural() {
     );
 
     let leaf_analysis = CallableAnalysis {
+        type_tests: Default::default(),
         callable: leaf_id.clone(),
         body_source_owner: None,
         body_range: RANGE,
@@ -148,6 +149,7 @@ fn test_matrix_2_effects_pipeline_intra_and_interprocedural() {
     };
 
     let caller_analysis = CallableAnalysis {
+        type_tests: Default::default(),
         callable: caller_id.clone(),
         body_source_owner: None,
         body_range: RANGE,
@@ -208,6 +210,7 @@ fn test_matrix_3_termination_and_control_facts() {
     assert!(facts.cycle_candidates.is_empty());
 
     let analysis = CallableAnalysis {
+        type_tests: Default::default(),
         callable: cid.clone(),
         body_source_owner: None,
         body_range: RANGE,
@@ -311,6 +314,7 @@ fn test_matrix_5_invariants_hold_across_boundaries() {
         },
     );
     let analysis = CallableAnalysis {
+        type_tests: Default::default(),
         callable: cid.clone(),
         body_source_owner: None,
         body_range: RANGE,

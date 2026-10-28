@@ -144,11 +144,11 @@ impl Date {
   /// @returns Resulting [`Date`].
   /// @raises ArgumentError — When `overflowStrategy` is `Reject` and the day overflows.
   advance(_ period: Period, onOverflow overflowStrategy: DateOverflow) -> Date {
-    if period is not Period {
+    if not period.is(Period) {
         ArgumentError.new("Date.advance: period must be a Period").raise()
     }
 
-    if overflowStrategy is not DateOverflow {
+    if not overflowStrategy.is(DateOverflow) {
         ArgumentError.new("Date.advance: overflow must be a DateOverflow").raise()
     }
 

@@ -148,6 +148,8 @@ fn is_pure_expr(expr: &Expr) -> bool {
         Expr::Binary(b) => is_pure_expr(&b.left) && is_pure_expr(&b.right),
         Expr::Membership(m) => is_pure_expr(&m.left) && is_pure_expr(&m.right),
         Expr::IsMembership(m) => is_pure_expr(&m.left) && is_pure_expr(&m.candidates),
+        // Membership is compiler-owned and dispatches no user code.
+        Expr::TypeTest(test) => is_pure_expr(&test.subject),
         Expr::MethodCall(m) => {
             // impure list: mutable sends like add, remove, put, or setter name=
             let impure_names = [
@@ -233,6 +235,7 @@ fn contains_old_call(expr: &Expr) -> bool {
         Expr::Binary(b) => contains_old_call(&b.left) || contains_old_call(&b.right),
         Expr::Membership(m) => contains_old_call(&m.left) || contains_old_call(&m.right),
         Expr::IsMembership(m) => contains_old_call(&m.left) || contains_old_call(&m.candidates),
+        Expr::TypeTest(test) => contains_old_call(&test.subject),
         Expr::Index(i) => contains_old_call(&i.object) || i.args.iter().any(contains_old_call_in_pack_item),
         Expr::GetProperty(g) => contains_old_call(&g.object),
         Expr::MapLiteral(map) => map.entries.iter().any(|entry| match entry {
@@ -511,6 +514,7 @@ fn rewrite_old_calls(expr: &mut Expr, old_lets: &mut Vec<Statement>) -> Result<(
             rewrite_old_calls(&mut m.left, old_lets)?;
             rewrite_old_calls(&mut m.candidates, old_lets)?;
         }
+        Expr::TypeTest(test) => rewrite_old_calls(&mut test.subject, old_lets)?,
         Expr::Index(i) => {
             rewrite_old_calls(&mut i.object, old_lets)?;
             for arg in &mut i.args {

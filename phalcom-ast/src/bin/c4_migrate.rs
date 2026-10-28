@@ -275,6 +275,7 @@ fn collect_bindings_from_expr(expr: &Expr, lets: &mut Vec<LetBinding>) {
             collect_bindings_from_expr(&m.left, lets);
             collect_bindings_from_expr(&m.candidates, lets);
         }
+        Expr::TypeTest(t) => collect_bindings_from_expr(&t.subject, lets),
         _ => {}
     }
 }

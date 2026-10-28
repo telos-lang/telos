@@ -4191,6 +4191,20 @@ impl VM {
                     let vector = self.heap.alloc_vector(elements);
                     self.stack.push(Value::obj(vector));
                 }
+                Bytecode::TypeTestClasses { count, negated } => {
+                    let mut classes = Vec::with_capacity(count as usize);
+                    for _ in 0..count {
+                        let class = self
+                            .pop()?
+                            .as_obj()
+                            .filter(|id| self.heap.as_class(*id).is_some())
+                            .ok_or_else(|| RuntimeError::Internal("type-test class operand is not a class".into()))?;
+                        classes.push(class);
+                    }
+                    let subject = self.pop()?;
+                    let matched = classes.iter().any(|class| crate::typing::membership::value_in_class_ancestry(self, subject, *class));
+                    self.stack.push(if matched != negated { TRUE } else { FALSE });
+                }
                 Bytecode::BuildVector(count) => {
                     let mut elements = Vec::with_capacity(count as usize);
                     for _ in 0..count {

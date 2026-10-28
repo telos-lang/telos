@@ -4,7 +4,7 @@ use phalcom_modules::DeclarationId;
 use phalcom_modules::identity::ModuleId;
 use phalcom_semantic::checker::check_program;
 use phalcom_semantic::checker::flow::graph::{FlowEdgeKind, FlowGraph, FlowNodeKind};
-use phalcom_semantic::checker::flow::predicate::{FlowPredicate, extract_predicate_shape};
+use phalcom_semantic::checker::flow::predicate::{FlowPredicate, extract_predicate_shape, extract_trusted_predicate};
 use phalcom_semantic::checker::flow::state::FlowState;
 use phalcom_semantic::checker::flow::transfer::apply_predicate;
 use phalcom_semantic::declarations::{DeclarationTypeTable, bootstrap_universe_declarations};
@@ -186,10 +186,11 @@ fn test_predicate_extraction_from_ast() {
         phalcom_semantic::checker::binding::BindingDeclarationResult::Redeclared(binding) => binding,
     };
 
-    // 1. is test
-    let is_expr = parse_expr_helper("x.is(Int)");
+    // Type-test syntax needs checker certification before it can refine.
+    let is_expr = parse_expr_helper("x is Int");
     let pred_is = extract_predicate_shape(&mut ctx, &is_expr, true);
-    assert!(matches!(pred_is, Some(FlowPredicate::IsInstance { binding, .. }) if binding == b1));
+    assert_eq!(pred_is, None);
+    assert_eq!(extract_predicate_shape(&mut ctx, &parse_expr_helper("x.is(Int)"), true), None);
 
     // 2. != None test
     let not_nil_expr = parse_expr_helper("x != None");
@@ -221,27 +222,65 @@ fn type_test_refinements_require_supported_proper_targets_and_respect_exactness(
     let string_ty = ctx.nominal_type_of(&string_decl).expect("String declaration type");
     assert_eq!(ctx.store.kind_of(string_ty), KindId::TYPE);
 
+    // Spec §29: refinement comes only from a checker-certified type test. A
+    // parsed test with no certified analysis grants nothing, and an ordinary
+    // send of a method named `is` never does.
     let is_string = parse_expr_helper("x is String");
+    let is_not_string = parse_expr_helper("x is not String");
+    let is_send = parse_expr_helper("x.is(String)");
+    let condition_typed = phalcom_semantic::checker::typed_expr::TypedExpression::new(TypeKnowledge::Unknown(UnknownReason::UncheckedExpression));
+    for expression in [&is_string, &is_not_string, &is_send] {
+        for truth in [true, false] {
+            assert_eq!(
+                extract_trusted_predicate(&mut ctx, expression, &condition_typed, truth),
+                None,
+                "uncertified type tests and `is` sends must not refine"
+            );
+        }
+    }
+    assert!(parse_source("x is! String", 0).is_err(), "`is!` is rejected while parsing");
+
+    for (local, expression) in [(0, &is_string), (1, &is_not_string)] {
+        let phalcom_ast::ast::Expr::TypeTest(test) = expression else {
+            panic!("expected a type-test node");
+        };
+        let id = phalcom_semantic::identity::ExpressionId::new(phalcom_semantic::identity::BodyId(1), phalcom_semantic::identity::LocalExpressionId(local));
+        ctx.type_tests
+            .insert_source(
+                id,
+                phalcom_semantic::checker::type_test::TypeTestAnalysis {
+                    expression: id,
+                    source_range: test.range,
+                    subject_type: None,
+                    target_type: string_ty,
+                    negated: test.negated,
+                    classification: phalcom_semantic::checker::type_test::TypeTestClassification::Runtime(
+                        phalcom_semantic::checker::type_test::TypeTestRuntimeEvidence::NominalAncestry {
+                            classes: Box::new([string_decl.clone()]),
+                        },
+                    ),
+                },
+            )
+            .expect("test context type tests are source mutable");
+    }
     assert_eq!(
-        extract_predicate_shape(&mut ctx, &is_string, true),
+        extract_trusted_predicate(&mut ctx, &is_string, &condition_typed, true).map(|trusted| trusted.predicate),
         Some(FlowPredicate::IsInstance { binding, target: string_ty }),
     );
     assert_eq!(
-        extract_predicate_shape(&mut ctx, &is_string, false),
+        extract_trusted_predicate(&mut ctx, &is_string, &condition_typed, false).map(|trusted| trusted.predicate),
         Some(FlowPredicate::IsNotInstance { binding, target: string_ty }),
     );
-
-    let strict_string = parse_expr_helper("x is! String");
     assert_eq!(
-        extract_predicate_shape(&mut ctx, &strict_string, true),
+        extract_trusted_predicate(&mut ctx, &is_not_string, &condition_typed, true).map(|trusted| trusted.predicate),
+        Some(FlowPredicate::IsNotInstance { binding, target: string_ty }),
+        "`is not` flips the certified polarity",
+    );
+    assert_eq!(
+        extract_trusted_predicate(&mut ctx, &is_not_string, &condition_typed, false).map(|trusted| trusted.predicate),
         Some(FlowPredicate::IsInstance { binding, target: string_ty }),
-        "exact-class success may provide the weaker membership fact",
     );
-    assert_eq!(
-        extract_predicate_shape(&mut ctx, &strict_string, false),
-        None,
-        "failing an exact-class test does not exclude subclasses",
-    );
+    assert_eq!(extract_trusted_predicate(&mut ctx, &is_send, &condition_typed, true), None, "certification never transfers to an `is` send");
 
     let list_decl = DeclarationId::new(module, "List".into());
     let list_form = ctx.nominal_type_of(&list_decl).expect("List declaration form");
@@ -296,15 +335,6 @@ fn type_test_refinements_require_supported_proper_targets_and_respect_exactness(
         "applied generic classifiers need checked runtime reification, not only a proper type",
     );
 
-    let subclass_ty = ctx.store.nominal(subclass_decl);
-    let subclass_knowledge = TypeKnowledge::established(subclass_ty, EvidenceOrigin::Syntax);
-    ctx.flow.assign(binding, subclass_knowledge.clone());
-    assert_eq!(extract_predicate_shape(&mut ctx, &strict_string, false), None);
-    assert_eq!(
-        ctx.flow.get_current_type(binding),
-        Some(&subclass_knowledge),
-        "false `is! String` must preserve a String subclass fact",
-    );
 }
 
 #[test]

@@ -32,7 +32,7 @@ impl<Tag> TaggedUUID<Tag> {
   toString -> String { self.value.toString }
 
   ==(_ other: Dynamic) -> Bool {
-    if other is not TaggedUUID<Tag> { return false }
+    if not other.is(TaggedUUID) { return false }
     self.value == other.value
   }
   hash -> Int { self.value.hash }

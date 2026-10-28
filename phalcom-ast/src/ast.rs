@@ -2575,6 +2575,9 @@ pub enum Expr {
     Membership(Box<MembershipExpr>),
     /// A type membership test `left is in candidates` / `left is! in candidates` / `left is not in candidates` / `left is! not in candidates`.
     IsMembership(Box<IsMembershipExpr>),
+    /// A semantic type test `subject is T` / `subject is not T`
+    /// (`docs/specs/typing/type-tests.md`). Never an ordinary message send.
+    TypeTest(Box<TypeTestExpr>),
     /// A value-space type form expression (e.g. `List<Int>` or `<T> =>> Result<T, Error>`) (Spec 04).
     TypeForm(Box<TypeAnnotation>),
     /// A pattern elimination match expression (Part 05.1).
@@ -2627,6 +2630,7 @@ impl Expr {
             Expr::BracketLiteral(e) => e.range,
             Expr::Membership(e) => e.range,
             Expr::IsMembership(e) => e.range,
+            Expr::TypeTest(e) => e.range,
             Expr::TypeForm(t) => t.range,
             Expr::Match(m) => m.range,
         }
@@ -3437,6 +3441,25 @@ pub struct MembershipExpr {
     pub right: Expr,
     pub negated: bool,
     pub op_range: Option<SourceRange>,
+    pub range: SourceRange,
+}
+
+/// A semantic type test `subject is T` or `subject is not T`
+/// (`docs/specs/typing/type-tests.md` §3).
+///
+/// The target is a static type form, never a runtime expression. The
+/// semantic checker owns its meaning; lowering never dispatches `is`.
+#[derive(Debug, Clone)]
+pub struct TypeTestExpr {
+    /// The tested value expression, evaluated exactly once.
+    pub subject: Expr,
+    /// The static type form tested against.
+    pub target: TypeAnnotation,
+    /// `true` for the `is not` spelling.
+    pub negated: bool,
+    /// Source span of the `is` / `is not` operator tokens.
+    pub op_range: SourceRange,
+    /// Source span of the whole test.
     pub range: SourceRange,
 }
 
