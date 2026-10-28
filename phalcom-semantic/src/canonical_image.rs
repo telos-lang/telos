@@ -1921,7 +1921,14 @@ pub(crate) fn aggregate_structural_fingerprint(snapshot: &SemanticSnapshot, key:
             .map(|product| fingerprint::type_member_declaration_product_fingerprint(product)),
         QueryKey::HierarchyEdge(id) => {
             if snapshot.declarations.contains(id) {
-                Some(fingerprint::hierarchy_edge_product_fingerprint(id, snapshot.hierarchy.superclass(id), None))
+                let form = if snapshot.data_semantics.data_info(id).is_some() {
+                    2
+                } else if snapshot.enum_semantics.enum_info(id).is_some() {
+                    1
+                } else {
+                    0
+                };
+                Some(fingerprint::hierarchy_edge_product_fingerprint(id, form, snapshot.hierarchy.superclass(id), None))
             } else {
                 None
             }

@@ -1,0 +1,18 @@
+[package]
+name = "phalcom-toolchain-info"
+version = "0.1.0"
+edition = "2024"
+description = "Build provenance and immutable local toolchain generation metadata."
+
+[dependencies]
+blake3 = { workspace = true }
+jiff = { workspace = true }
+phalcom-compiler-artifact = { path = "../phalcom-compiler-artifact" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+toml = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+phalcom-core = { path = "../phalcom-core" }
+tempfile = "3"

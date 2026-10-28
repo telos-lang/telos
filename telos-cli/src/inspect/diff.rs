@@ -375,45 +375,53 @@ pub fn inspect_api_diff(before: &ArtifactLoader<'_>, after: &ArtifactLoader<'_>)
     }
 }
 
-pub fn render_api_diff_human(report: &ApiDiffReport, _config: &RenderConfig) -> String {
+pub fn render_api_diff_human(report: &ApiDiffReport, config: &RenderConfig) -> String {
     let mut out = String::new();
+    let glyphs = config.glyphs.glyphs();
     let _ = writeln!(out, "API diff\n");
 
     if !report.added.is_empty() {
-        let _ = writeln!(out, "Added");
+        let mut list = FieldList::new().title(format!("Added  {}", report.added.len())).indent(2);
         for a in &report.added {
-            let _ = writeln!(out, "  + {a}");
+            list.styled_field(format!("{} {a}", glyphs.added_marker), "", Role::Valid);
         }
+        out.push_str(&list.render(config));
         out.push('\n');
     }
 
     if !report.removed.is_empty() {
-        let _ = writeln!(out, "Removed");
+        let mut list = FieldList::new().title(format!("Removed  {}", report.removed.len())).indent(2);
         for r in &report.removed {
-            let _ = writeln!(out, "  - {r}");
+            list.styled_field(format!("{} {r}", glyphs.removed_marker), "", Role::Invalid);
         }
+        out.push_str(&list.render(config));
         out.push('\n');
     }
 
     if !report.changed.is_empty() {
-        let _ = writeln!(out, "Changed");
+        let mut list = FieldList::new().title(format!("Changed  {}", report.changed.len())).indent(2);
         for c in &report.changed {
-            let _ = writeln!(out, "  ~ {}", c.name);
-            let _ = writeln!(out, "      before   {}", c.before_signature);
-            let _ = writeln!(out, "      after    {}", c.after_signature);
+            list.styled_field(format!("{} {}", glyphs.changed_marker, c.name), "", Role::Changed);
+            list.bullet(format!("  before  {}", c.before_signature));
+            list.bullet(format!("  after   {}", c.after_signature));
         }
+        out.push_str(&list.render(config));
         out.push('\n');
     }
 
-    let _ = writeln!(out, "Unchanged public symbols\n  {}\n", report.unchanged_public_symbols_count);
+    if report.added.is_empty() && report.removed.is_empty() && report.changed.is_empty() {
+        let mut list = FieldList::new().indent(2);
+        list.styled_field(format!("{} no API changes", glyphs.valid_marker), "", Role::Valid);
+        out.push_str(&list.render(config));
+        out.push('\n');
+    }
 
-    let _ = writeln!(
-        out,
-        "Summary\n  added       {}\n  removed     {}\n  changed     {}",
-        report.added.len(),
-        report.removed.len(),
-        report.changed.len()
-    );
+    let mut summary = FieldList::new().title("Summary").indent(2);
+    summary.field("added", report.added.len().to_string());
+    summary.field("removed", report.removed.len().to_string());
+    summary.field("changed", report.changed.len().to_string());
+    summary.field("unchanged", report.unchanged_public_symbols_count.to_string());
+    out.push_str(&summary.render(config));
 
     out
 }
@@ -498,35 +506,57 @@ pub fn inspect_size_diff(before: &ArtifactLoader<'_>, after: &ArtifactLoader<'_>
 
 pub fn render_size_diff_human(report: &SizeDiffReport, config: &RenderConfig) -> String {
     let mut out = String::new();
+    let glyphs = config.glyphs.glyphs();
     let _ = writeln!(out, "Artifact size\n");
 
-    let mut list = FieldList::new().indent(2);
+    let mut list = FieldList::new().boxed("Size comparison");
     list.field("before", format_bytes(report.before_size));
     list.field("after", format_bytes(report.after_size));
-    let sign = if report.change_bytes >= 0 { "+" } else { "-" };
-    list.field(
-        "change",
-        format!("{}{}    {:+.1}%", sign, format_bytes(report.change_bytes.unsigned_abs()), report.change_percent),
-    );
+    let change_str = if report.change_bytes >= 0 {
+        format!("+{}  ({:+.1}%)", format_bytes(report.change_bytes as u64), report.change_percent)
+    } else {
+        format!("-{}  ({:+.1}%)", format_bytes(report.change_bytes.unsigned_abs()), report.change_percent)
+    };
+    let change_role = if report.change_bytes > 0 {
+        Role::Changed
+    } else if report.change_bytes < 0 {
+        Role::Valid
+    } else {
+        Role::Valid
+    };
+    list.styled_field("change", change_str, change_role);
     out.push_str(&list.render(config));
     out.push('\n');
 
     if !report.growth.is_empty() {
-        let _ = writeln!(out, "Growth\n");
+        let mut growth_list = FieldList::new().title("Growth").indent(2);
         for g in &report.growth {
-            let _ = writeln!(out, "  +{}   {}", format_bytes(g.change_bytes as u64), g.name);
-            for (sub, sz) in &g.sub_items {
-                let _ = writeln!(out, "     +{}   {sub}", format_bytes(*sz as u64));
-            }
+            growth_list.styled_field(
+                format!("{} +{}", glyphs.changed_marker, format_bytes(g.change_bytes as u64)),
+                &g.name,
+                Role::Changed,
+            );
         }
+        out.push_str(&growth_list.render(config));
         out.push('\n');
     }
 
     if !report.shrinkage.is_empty() {
-        let _ = writeln!(out, "Shrinkage\n");
+        let mut shrink_list = FieldList::new().title("Shrinkage").indent(2);
         for s in &report.shrinkage {
-            let _ = writeln!(out, "   -{}    {}", format_bytes(s.change_bytes.unsigned_abs()), s.name);
+            shrink_list.styled_field(
+                format!("{} -{}", glyphs.valid_marker, format_bytes(s.change_bytes.unsigned_abs())),
+                &s.name,
+                Role::Valid,
+            );
         }
+        out.push_str(&shrink_list.render(config));
+    }
+
+    if report.growth.is_empty() && report.shrinkage.is_empty() {
+        let mut eq_list = FieldList::new().indent(2);
+        eq_list.styled_field(format!("{} identical", glyphs.valid_marker), "", Role::Valid);
+        out.push_str(&eq_list.render(config));
     }
 
     out

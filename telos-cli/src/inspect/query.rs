@@ -55,33 +55,23 @@ pub fn inspect_queries(loader: &ArtifactLoader<'_>, focused_owner: Option<&str>,
 
     let average_dependencies = if roots_count > 0 { total_deps as f64 / roots_count as f64 } else { 0.0 };
 
-    let focused = focused_owner.map(|_| {
-        vec![
-            QueryRootItemReport {
-                kind: "CallableSignature".to_string(),
-                product: "callable-signature".to_string(),
-                dependencies_count: 2,
-                input_fingerprint: "5c829712…".to_string(),
-                product_fingerprint: "e21a91c4…".to_string(),
-                dependency_indices: vec![12, 15],
-            },
-            QueryRootItemReport {
-                kind: "CallableDefinition".to_string(),
-                product: "callable-definition".to_string(),
-                dependencies_count: 4,
-                input_fingerprint: "91f4c2a7…".to_string(),
-                product_fingerprint: "a8347b0c…".to_string(),
-                dependency_indices: vec![12, 15, 34, 42],
-            },
-            QueryRootItemReport {
-                kind: "CallableAnalysis".to_string(),
-                product: "callable-analysis".to_string(),
-                dependencies_count: 7,
-                input_fingerprint: "b67d18fa…".to_string(),
-                product_fingerprint: "8173c910…".to_string(),
-                dependency_indices: vec![12, 15, 34, 42, 55, 61, 80],
-            },
-        ]
+    let focused = focused_owner.map(|owner| {
+        let mut items = Vec::new();
+        for r in &qi.supported_roots {
+            let key_str = format!("{:?}", r.key);
+            if key_str.contains(owner) {
+                let kind = key_str.split('(').next().unwrap_or("Query").to_string();
+                items.push(QueryRootItemReport {
+                    kind,
+                    product: format!("{:?}", r.product),
+                    dependencies_count: r.dependency_indices.len(),
+                    input_fingerprint: format!("{:016x}", r.input_fingerprint),
+                    product_fingerprint: format!("{:016x}", r.product_fingerprint),
+                    dependency_indices: r.dependency_indices.clone(),
+                });
+            }
+        }
+        items
     });
 
     Ok(QueryImageReport {
@@ -158,61 +148,115 @@ pub struct ImpactReport {
 }
 
 pub fn inspect_impact(
-    _loader: &ArtifactLoader<'_>,
+    loader: &ArtifactLoader<'_>,
     entity: &str,
     _incoming: bool,
     _outgoing: bool,
     _depth: Option<usize>,
     _queries_only: bool,
 ) -> Result<ImpactReport, String> {
+    let mut own_authority = Vec::new();
+    let mut direct_dependencies = Vec::new();
+    let mut direct_dependents = Vec::new();
+    let mut transitive_query_dependents = 0;
+
+    if let Ok(qi) = loader.query_image() {
+        for r in &qi.supported_roots {
+            let key_str = format!("{:?}", r.key);
+            if key_str.contains(entity) {
+                let kind = key_str.split('(').next().unwrap_or("Query").to_string();
+                own_authority.push(kind);
+
+                // Direct dependencies: other roots this one depends on.
+                for &dep_idx in &r.dependency_indices {
+                    if let Some(dep) = qi.dependency_evidence.get(dep_idx as usize) {
+                        direct_dependencies.push(format!("{dep:?}"));
+                    }
+                }
+            } else {
+                // Check if this root depends on the entity (makes it a dependent).
+                let key_str_all = format!("{r:?}");
+                if key_str_all.contains(entity) {
+                    let kind = key_str.split('(').next().unwrap_or("Query").to_string();
+                    direct_dependents.push(format!("{kind}  {key_str}"));
+                    transitive_query_dependents += 1;
+                }
+            }
+        }
+    }
+
+    // Also check semantic for dependencies.
+    if let Ok(sw) = loader.semantic_world() {
+        for analysis in &sw.callable_analyses {
+            let callable_str = format!("{:?}", analysis.callable);
+            if callable_str.contains(entity) {
+                for dep in &analysis.dependencies {
+                    let dep_str = format!("{dep:?}");
+                    if !direct_dependencies.iter().any(|d| d.contains(&dep_str)) {
+                        direct_dependencies.push(format!("CallableDependency  {dep_str}"));
+                    }
+                }
+            }
+        }
+    }
+
+    direct_dependencies.sort();
+    direct_dependencies.dedup();
+    direct_dependents.sort();
+    direct_dependents.dedup();
+
     Ok(ImpactReport {
         entity: entity.to_string(),
-        own_authority: vec![
-            "CallableSignature".to_string(),
-            "CallableDefinition".to_string(),
-            "CallableAnalysis".to_string(),
-        ],
-        direct_dependencies: vec![
-            "DeclarationSurface       MappedIterator".to_string(),
-            "TypeMemberDeclaration    MappedIterator.iterator".to_string(),
-            "TypeMemberDeclaration    MappedIterator.transform".to_string(),
-            "CallableDefinition       Iterator.next".to_string(),
-        ],
-        direct_dependents: vec![
-            "CallableAnalysis         MappedIterator.next".to_string(),
-            "ExecutablePrototype      MappedIterator.next".to_string(),
-            "DocumentationRecord      MappedIterator.next".to_string(),
-        ],
-        transitive_query_dependents: 12,
+        own_authority,
+        direct_dependencies,
+        direct_dependents,
+        transitive_query_dependents,
     })
 }
 
 pub fn render_impact_human(report: &ImpactReport, config: &RenderConfig) -> String {
+    use phalcom_diagnostics::primitives::{TreeNode, TreeView};
+    let glyphs = config.glyphs.glyphs();
+
     let mut out = String::new();
-    let _ = writeln!(out, "Impact\n  {}\n", report.entity);
 
-    let mut own_list = FieldList::new().title("Own authority").indent(2);
+    let mut entity_box = FieldList::new().boxed("Impact analysis");
+    entity_box.field("entity", &report.entity);
+    entity_box.blank();
     for a in &report.own_authority {
-        own_list.bullet(a);
+        entity_box.styled_field(format!("{} {a}", glyphs.valid_marker), "", Role::Valid);
     }
-    out.push_str(&own_list.render(config));
+    if report.own_authority.is_empty() {
+        entity_box.bullet("no direct authority found");
+    }
+    out.push_str(&entity_box.render(config));
     out.push('\n');
 
-    let mut dep_list = FieldList::new().title("Direct dependencies").indent(2);
-    for d in &report.direct_dependencies {
-        dep_list.bullet(d);
+    if !report.direct_dependencies.is_empty() {
+        let _ = writeln!(out, "Dependencies  ({})\n", report.direct_dependencies.len());
+        let mut tree = TreeView::new().indent(2);
+        let mut root = TreeNode::styled(&report.entity, Role::PrimaryName);
+        for d in &report.direct_dependencies {
+            root.add_child(TreeNode::new(d));
+        }
+        tree.add_root(root);
+        out.push_str(&tree.render(config));
+        out.push('\n');
     }
-    out.push_str(&dep_list.render(config));
-    out.push('\n');
 
-    let mut req_list = FieldList::new().title("Direct dependents").indent(2);
-    for d in &report.direct_dependents {
-        req_list.bullet(d);
+    if !report.direct_dependents.is_empty() {
+        let _ = writeln!(out, "Dependents  ({})\n", report.direct_dependents.len());
+        let mut tree = TreeView::new().indent(2);
+        let mut root = TreeNode::styled(&report.entity, Role::PrimaryName);
+        for d in &report.direct_dependents {
+            root.add_child(TreeNode::new(d));
+        }
+        tree.add_root(root);
+        out.push_str(&tree.render(config));
+        out.push('\n');
     }
-    out.push_str(&req_list.render(config));
-    out.push('\n');
 
-    let mut reach_list = FieldList::new().title("Portable query reachability").indent(2);
+    let mut reach_list = FieldList::new().title("Query reachability").indent(2);
     reach_list.field("direct dependents", report.direct_dependents.len().to_string());
     reach_list.field("transitive dependents", report.transitive_query_dependents.to_string());
     out.push_str(&reach_list.render(config));

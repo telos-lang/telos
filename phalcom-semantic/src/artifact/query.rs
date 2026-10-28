@@ -893,7 +893,14 @@ fn product_and_fingerprints(
         QueryKey::HierarchyEdge(class_decl) => {
             let super_decl = snapshot.hierarchy.superclass(class_decl).cloned();
             let product = Arc::new(crate::hierarchy_product::HierarchyEdgeProduct::new(class_decl.clone(), super_decl.clone()));
-            let product_fingerprint = crate::db::fingerprint::hierarchy_edge_product_fingerprint(class_decl, super_decl.as_ref(), None);
+            let form = if snapshot.data_semantics.data_info(class_decl).is_some() {
+                2
+            } else if snapshot.enum_semantics.enum_info(class_decl).is_some() {
+                1
+            } else {
+                0
+            };
+            let product_fingerprint = crate::db::fingerprint::hierarchy_edge_product_fingerprint(class_decl, form, super_decl.as_ref(), None);
             let input_fingerprint = crate::db::fingerprint::hierarchy_edge_input_fingerprint(class_decl, None, &super_decl);
             (SemanticProduct::HierarchyEdge(product), product_fingerprint, input_fingerprint)
         }

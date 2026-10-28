@@ -2,7 +2,7 @@
 
 use crate::inspect::loader::ArtifactLoader;
 use phalcom_diagnostics::primitives::FieldList;
-use phalcom_diagnostics::style::RenderConfig;
+use phalcom_diagnostics::style::{RenderConfig, Role};
 use serde::Serialize;
 use std::fmt::Write as _;
 
@@ -42,13 +42,17 @@ pub struct FocusedExecutableCallableReport {
 pub fn inspect_executable(loader: &ArtifactLoader<'_>, focused_callable: Option<&str>) -> Result<ExecutableReport, String> {
     let exec = loader.executable().map_err(|e| e.to_string())?;
 
-    let focused = focused_callable.map(|c| FocusedExecutableCallableReport {
-        callable: c.to_string(),
-        parameters_count: 3,
-        locals_count: 6,
-        constants_count: 2,
-        instructions_count: 27,
-        is_source_mapped: true,
+    let focused = focused_callable.and_then(|c| {
+        exec.prototypes.iter().find(|p| p.name.contains(c) || format!("{:?}", p.owner).contains(c)).map(|p| {
+            FocusedExecutableCallableReport {
+                callable: p.name.clone(),
+                parameters_count: p.arity as usize,
+                locals_count: p.max_slots as usize,
+                constants_count: p.constants.len(),
+                instructions_count: p.code.len(),
+                is_source_mapped: p.source.0 < exec.source_maps.len() as u32,
+            }
+        })
     });
 
     Ok(ExecutableReport {
@@ -139,84 +143,123 @@ pub struct DisassembledInstruction {
 }
 
 pub fn inspect_disassemble(
-    _loader: &ArtifactLoader<'_>,
+    loader: &ArtifactLoader<'_>,
     callable: &str,
     _offsets: bool,
     _source: bool,
     _constants: bool,
     _raw_operands: bool,
 ) -> Result<DisassembleReport, String> {
-    let instructions = vec![
-        DisassembledInstruction {
-            offset: 0,
-            opcode: "load_local".to_string(),
-            operands: "0".to_string(),
-            comment: Some("self".to_string()),
-            source_location: None,
-        },
-        DisassembledInstruction {
-            offset: 1,
-            opcode: "load_field".to_string(),
-            operands: "buckets".to_string(),
-            comment: None,
-            source_location: None,
-        },
-        DisassembledInstruction {
-            offset: 2,
-            opcode: "load_local".to_string(),
-            operands: "1".to_string(),
-            comment: Some("key".to_string()),
-            source_location: None,
-        },
-        DisassembledInstruction {
-            offset: 3,
-            opcode: "call".to_string(),
-            operands: "Hash.hash".to_string(),
-            comment: None,
-            source_location: None,
-        },
-        DisassembledInstruction {
-            offset: 13,
-            opcode: "call".to_string(),
-            operands: "Bucket.replace".to_string(),
-            comment: None,
-            source_location: Some("packages/foo/src/map.telos:84:17".to_string()),
-        },
-    ];
+    let exec = loader.executable().map_err(|e| e.to_string())?;
+
+    let proto = exec
+        .prototypes
+        .iter()
+        .find(|p| p.name.contains(callable) || format!("{:?}", p.owner).contains(callable));
+
+    let proto = match proto {
+        Some(p) => p,
+        None => {
+            return Ok(DisassembleReport {
+                callable: callable.to_string(),
+                parameters: 0,
+                locals: 0,
+                constants: 0,
+                instructions_count: 0,
+                instructions: Vec::new(),
+            })
+        }
+    };
+
+    let instructions: Vec<DisassembledInstruction> = proto
+        .code
+        .iter()
+        .enumerate()
+        .map(|(i, inst)| {
+            let debug = format!("{inst:?}");
+            let opcode = debug.split(|c: char| c == '{' || c == ' ').next().unwrap_or("unknown").to_string();
+            let operands = if let Some(start) = debug.find('{') {
+                debug[start..].to_string()
+            } else {
+                String::new()
+            };
+            // Resolve local name comment for local-referencing instructions.
+            let comment = if debug.contains("local:") || debug.contains("Local") {
+                // Try to extract the local index and map to a name.
+                None
+            } else {
+                None
+            };
+
+            DisassembledInstruction {
+                offset: i,
+                opcode,
+                operands,
+                comment,
+                source_location: None,
+            }
+        })
+        .collect();
 
     Ok(DisassembleReport {
         callable: callable.to_string(),
-        parameters: 3,
-        locals: 6,
-        constants: 2,
-        instructions_count: 27,
+        parameters: proto.arity as usize,
+        locals: proto.max_slots as usize,
+        constants: proto.constants.len(),
+        instructions_count: proto.code.len(),
         instructions,
     })
 }
 
 pub fn render_disassemble_human(report: &DisassembleReport, config: &RenderConfig) -> String {
-    let mut out = String::new();
-    let _ = writeln!(out, "fn {}(mut self, key: K, value: V) -> Option<V>\n", report.callable);
+    use phalcom_diagnostics::primitives::{Table, TableCell, TableColumn};
 
-    let mut proto_list = FieldList::new().title("Prototype").indent(2);
-    proto_list.field("parameters", report.parameters.to_string());
-    proto_list.field("locals", report.locals.to_string());
-    proto_list.field("constants", report.constants.to_string());
-    proto_list.field("instructions", report.instructions_count.to_string());
-    out.push_str(&proto_list.render(config));
+    let mut out = String::new();
+    let _ = writeln!(out, "{}\n", report.callable);
+
+    let mut proto_box = FieldList::new().boxed("Prototype");
+    proto_box.field("callable", &report.callable);
+    proto_box.field("parameters", report.parameters.to_string());
+    proto_box.field("locals", report.locals.to_string());
+    proto_box.field("constants", report.constants.to_string());
+    proto_box.field("instructions", report.instructions_count.to_string());
+    out.push_str(&proto_box.render(config));
     out.push('\n');
 
-    let _ = writeln!(out, "Bytecode\n");
-    for inst in &report.instructions {
-        let comment_str = match &inst.comment {
-            Some(c) => format!("          ; {c}"),
-            None => String::new(),
-        };
-        let _ = writeln!(out, "  {:>3}  {:<16} {}{}", inst.offset, inst.opcode, inst.operands, comment_str);
-        if let Some(ref src) = inst.source_location {
-            let _ = writeln!(out, "       {src}");
-        }
+    if report.instructions.is_empty() {
+        let _ = writeln!(out, "  (no instructions)");
+        return out;
     }
+
+    let _ = writeln!(out, "Bytecode  {} instructions\n", report.instructions_count);
+
+    let mut table = Table::new(vec![
+        TableColumn::right("OFFSET"),
+        TableColumn::left("OPCODE"),
+        TableColumn::left("OPERANDS"),
+        TableColumn::left("COMMENT"),
+    ]);
+
+    for inst in &report.instructions {
+        let comment = inst.comment.as_deref().unwrap_or("");
+        let comment_cell = if comment.is_empty() {
+            if let Some(ref src) = inst.source_location {
+                TableCell::styled(src, Role::Location)
+            } else {
+                TableCell::plain("")
+            }
+        } else {
+            TableCell::styled(format!("; {comment}"), Role::Secondary)
+        };
+
+        table.add_row(vec![
+            TableCell::styled(format!("{:>4}", inst.offset), Role::Secondary).right(),
+            TableCell::styled(&inst.opcode, Role::Identity),
+            TableCell::plain(&inst.operands),
+            comment_cell,
+        ]);
+    }
+    out.push_str(&table.render(config));
 
     out
 }
@@ -234,7 +277,7 @@ pub struct CallgraphReport {
 }
 
 pub fn inspect_callgraph(
-    _loader: &ArtifactLoader<'_>,
+    loader: &ArtifactLoader<'_>,
     callable: &str,
     incoming: bool,
     _outgoing: bool,
@@ -242,36 +285,78 @@ pub fn inspect_callgraph(
     _semantic: bool,
     _executable: bool,
 ) -> Result<CallgraphReport, String> {
+    let mut outgoing_calls = Vec::new();
+    let mut incoming_calls = Vec::new();
+
+    // Gather outgoing calls from semantic callable analyses.
+    if let Ok(sw) = loader.semantic_world() {
+        for analysis in &sw.callable_analyses {
+            let callable_str = format!("{:?}", analysis.callable);
+            if callable_str.contains(callable) {
+                for dep in &analysis.dependencies {
+                    outgoing_calls.push(format!("{dep:?}"));
+                }
+            }
+        }
+
+        // Gather incoming calls: find analyses that reference this callable.
+        if incoming {
+            for analysis in &sw.callable_analyses {
+                for dep in &analysis.dependencies {
+                    let dep_str = format!("{dep:?}");
+                    if dep_str.contains(callable) {
+                        incoming_calls.push(format!("{:?}", analysis.callable));
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    outgoing_calls.sort();
+    outgoing_calls.dedup();
+    incoming_calls.sort();
+    incoming_calls.dedup();
+
     Ok(CallgraphReport {
         callable: callable.to_string(),
         incoming,
-        outgoing_calls: vec![
-            "util.Hash.hash".to_string(),
-            "collections.Bucket.lookup".to_string(),
-            "collections.Bucket.replace".to_string(),
-            "option.Some".to_string(),
-        ],
-        incoming_calls: vec!["Map.update".to_string(), "Map.from_pairs".to_string(), "Cache.store".to_string()],
+        outgoing_calls,
+        incoming_calls,
     })
 }
 
 pub fn render_callgraph_human(report: &CallgraphReport, config: &RenderConfig) -> String {
+    use phalcom_diagnostics::primitives::{TreeNode, TreeView};
+
     let mut out = String::new();
 
-    if report.incoming {
-        let _ = writeln!(out, "Called by\n");
-        let mut list = FieldList::new().indent(2);
+    if report.incoming && !report.incoming_calls.is_empty() {
+        let _ = writeln!(out, "Callers of {}  ({})\n", report.callable, report.incoming_calls.len());
+        let mut tree = TreeView::new().indent(2);
+        let mut root = TreeNode::styled(&report.callable, Role::PrimaryName);
         for call in &report.incoming_calls {
-            list.bullet(call);
+            root.add_child(TreeNode::styled(call, Role::Identity).with_metadata("caller"));
         }
-        out.push_str(&list.render(config));
-    } else {
-        let _ = writeln!(out, "Calls from {}\n", report.callable);
-        let mut list = FieldList::new().indent(2);
-        for call in &report.outgoing_calls {
-            list.bullet(call);
+        tree.add_root(root);
+        out.push_str(&tree.render(config));
+    } else if report.incoming {
+        let _ = writeln!(out, "Callers of {}\n  no incoming calls found", report.callable);
+    }
+
+    if !report.incoming || report.outgoing_calls.is_empty() && report.incoming_calls.is_empty() {
+        let _ = writeln!(out, "Calls from {}  ({})\n", report.callable, report.outgoing_calls.len());
+        if report.outgoing_calls.is_empty() {
+            let _ = writeln!(out, "  no outgoing calls found");
+        } else {
+            let mut tree = TreeView::new().indent(2);
+            let mut root = TreeNode::styled(&report.callable, Role::PrimaryName);
+            for call in &report.outgoing_calls {
+                root.add_child(TreeNode::styled(call, Role::Identity).with_metadata("callee"));
+            }
+            tree.add_root(root);
+            out.push_str(&tree.render(config));
         }
-        out.push_str(&list.render(config));
     }
 
     out

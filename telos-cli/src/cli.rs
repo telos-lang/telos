@@ -1,22 +1,46 @@
 //! Argument model of the `telos` command line.
 
-use clap::{Args, Parser, Subcommand, ValueEnum};
+use clap::{ArgAction, Args, Parser, Subcommand, ValueEnum};
 use phalcom_core::diagnostics::style::ColorMode;
 use phalcom_semantic::DiagnosticDetail;
 use std::path::PathBuf;
 
-fn version_string() -> &'static str {
-    static VERSION: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
-        let mode = phalcom_modules::builtin::universe_source_mode();
-        format!("{} (universe: {mode})", env!("CARGO_PKG_VERSION"))
-    });
-    &VERSION
+pub(crate) fn version_report(verbose: bool) -> Result<String, String> {
+    let build = phalcom_toolchain_info::BuildMetadata {
+        built_at: env!("PHALCOM_BUILD_TIMESTAMP").into(),
+        source_revision: env!("PHALCOM_SOURCE_REVISION").into(),
+        host: env!("PHALCOM_BUILD_HOST").into(),
+    };
+    let generation = if verbose {
+        std::env::current_exe()
+            .ok()
+            .map(|path| phalcom_toolchain_info::discover_generation_for_executable(&path))
+            .transpose()
+            .map_err(|error| error.to_string())?
+            .flatten()
+    } else {
+        None
+    };
+    Ok(phalcom_toolchain_info::render_version_report(
+        "telos",
+        env!("CARGO_PKG_VERSION"),
+        &phalcom_modules::builtin::universe_source_mode().to_string(),
+        &build,
+        generation.as_ref(),
+        verbose,
+    ))
 }
 
 /// `telos`: compile an already-resolved package world.
 #[derive(Debug, Parser)]
-#[command(name = "telos", version = version_string(), about)]
+#[command(name = "telos", disable_version_flag = true, about)]
 pub struct Cli {
+    /// Show version and build information.
+    #[arg(short = 'V', long, action = ArgAction::SetTrue)]
+    pub version: bool,
+    /// Include toolchain generation provenance with `--version`.
+    #[arg(long, requires = "version")]
+    pub verbose: bool,
     /// Resolve diagnostic color automatically, always, or never.
     #[arg(long, value_enum, default_value_t = ColorMode::Auto, global = true)]
     pub color: ColorMode,
@@ -31,7 +55,7 @@ pub struct Cli {
     pub diagnostic_format: DiagnosticFormatArg,
     /// The operation to perform.
     #[command(subcommand)]
-    pub command: Command,
+    pub command: Option<Command>,
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, ValueEnum)]

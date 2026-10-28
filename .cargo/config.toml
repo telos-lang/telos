@@ -1,6 +1,9 @@
 [unstable]
 feature-unification = true
 
+[alias]
+xtask = "run --package xtask --"
+
 [resolver]
 feature-unification = "workspace"
 

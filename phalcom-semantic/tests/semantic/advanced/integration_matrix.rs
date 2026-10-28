@@ -54,15 +54,32 @@ fn test_matrix_1_record_row_subtyping_and_unification() {
         RecordRowField::symbol_required("b", str_ty),
     ]));
 
-    // sup: { a: Int }
-    let sup = store.record(Box::new([RecordRowField::symbol_required("a", int_ty)]));
-
-    // Structural width subtyping: { a: Int, b: String } <: { a: Int }
+    // sup_closed: { a: Int }
+    let sup_closed = store.record(Box::new([RecordRowField::symbol_required("a", int_ty)]));
     assert!(
-        is_subtype(&mut store, &hier, sub, sup),
-        "Record width subtyping must succeed for read-only fields"
+        !is_subtype(&mut store, &hier, sub, sup_closed),
+        "Closed structural records are exact"
     );
-    assert!(!is_subtype(&mut store, &hier, sup, sub), "Narrow cannot subtype wide");
+
+    // sup_open: { a: Int, ... }
+    let field_key_ty = store.field_key_type_from_core();
+    let sup_open_row = store
+        .record_row_checked(
+            vec![RecordRowField::symbol_required("a", int_ty)],
+            RecordRowTail::Anonymous(phalcom_semantic::types::row::AnonymousRecordRemainder::Unconstrained { key_type: field_key_ty }),
+        )
+        .unwrap();
+    let sup_open = store.intern_with_kind(
+        phalcom_semantic::types::store::TypeData::Record(sup_open_row),
+        phalcom_semantic::types::id::KindId::TYPE,
+    );
+
+    // Structural width subtyping: { a: Int, b: String } <: { a: Int, ... }
+    assert!(
+        is_subtype(&mut store, &hier, sub, sup_open),
+        "Record width subtyping must succeed for open records"
+    );
+    assert!(!is_subtype(&mut store, &hier, sup_open, sub), "Narrow cannot subtype wide");
 
     // Row solver unification
     let single_row = store

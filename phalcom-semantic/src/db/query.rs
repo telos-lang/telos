@@ -921,6 +921,7 @@ pub fn query_hierarchy_edge(
         && super_decl != &class_decl
     {
         captured_dependencies.insert(crate::checker::analysis::SemanticDependency::DeclarationShell(super_decl.clone()));
+        captured_dependencies.insert(crate::checker::analysis::SemanticDependency::HierarchyEdge(super_decl.clone()));
     }
 
     let mut recorder = crate::db::DependencyRecorder::new(key.clone());
@@ -962,7 +963,7 @@ pub fn query_hierarchy_edge(
     } else {
         HierarchyEdgeProduct::new(class_decl.clone(), effective_super_decl)
     });
-    let product_fingerprint = crate::db::fingerprint::hierarchy_edge_product_fingerprint(&class_decl, product.super_decl.as_ref(), superclass_syntax);
+    let product_fingerprint = crate::db::fingerprint::hierarchy_edge_product_fingerprint(&class_decl, form, product.super_decl.as_ref(), superclass_syntax);
     let dependencies = recorder.finish();
     if let Err(error) = publish_current_product(
         db,
@@ -1002,7 +1003,7 @@ pub fn query_bootstrap_hierarchy_edge(
     db.metrics().record_miss();
 
     let product = Arc::new(HierarchyEdgeProduct::new(class_decl.clone(), super_decl.clone()));
-    let product_fingerprint = crate::db::fingerprint::hierarchy_edge_product_fingerprint(&class_decl, super_decl.as_ref(), None);
+    let product_fingerprint = crate::db::fingerprint::hierarchy_edge_product_fingerprint(&class_decl, 0, super_decl.as_ref(), None);
     if let Err(error) = publish_current_product(
         db,
         key.clone(),

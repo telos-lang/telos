@@ -3085,7 +3085,7 @@ fn is_applied_core_collection(store: &crate::types::store::TypeStore, applied_ty
     declaration == *core_decl && matches!(store.get(applied_ty), TypeData::Applied { arguments, .. } if arguments.len() == arity)
 }
 
-fn localize_composite_result(ctx: &CheckingContext<'_>, result: &TypeKnowledge, operands: &[TypedExpression]) -> Option<crate::types::rigid::LocalType> {
+pub(crate) fn localize_composite_result(ctx: &CheckingContext<'_>, result: &TypeKnowledge, operands: &[TypedExpression]) -> Option<crate::types::rigid::LocalType> {
     let result_ty = result.ty()?;
     let replacements = operands
         .iter()

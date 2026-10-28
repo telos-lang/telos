@@ -27,19 +27,42 @@ pub struct MetadataReport {
 pub fn inspect_metadata(loader: &ArtifactLoader<'_>, focused_owner: Option<&str>) -> Result<MetadataReport, String> {
     let meta = loader.metadata().map_err(|e| e.to_string())?;
 
+    // Derive content counts from semantic world when available.
+    let (types_count, callables_count, conformances_count) = if let Ok(sw) = loader.semantic_world() {
+        (
+            sw.structural_contracts.declaration_shells.len(),
+            sw.callable_signatures.len(),
+            sw.conformance_heads.len(),
+        )
+    } else {
+        (0, 0, 0)
+    };
+
+    let fields_count = if let Ok(sw) = loader.semantic_world() {
+        sw.type_member_declarations.len()
+    } else {
+        0
+    };
+
+    let static_members_count = if let Ok(sw) = loader.semantic_world() {
+        sw.static_definitions.len()
+    } else {
+        0
+    };
+
     Ok(MetadataReport {
         wrapper_schema: meta.wrapper_version,
         inner_schema: meta.inner_schema_version,
-        profile: "runtime-public".to_string(),
-        identity_mode: "stable".to_string(),
+        profile: format!("{:?}", meta.profile),
+        identity_mode: format!("{:?}", meta.identity_mode),
         preflight_tokens: meta.preflight_tokens,
         preflight_containers: meta.preflight_containers,
         preflight_max_nesting: meta.preflight_nesting,
-        types_count: 93,
-        callables_count: 182,
-        fields_count: 147,
-        static_members_count: 31,
-        conformances_count: 42,
+        types_count,
+        callables_count,
+        fields_count,
+        static_members_count,
+        conformances_count,
         records_count: meta.preflight_tokens as usize,
         focused_owner: focused_owner.map(|s| s.to_string()),
     })

@@ -2020,11 +2020,13 @@ pub fn declaration_surface_root_input_fingerprint(declaration: &DeclarationId, f
 /// fingerprint so those callers cannot reuse a stale specialization.
 pub fn hierarchy_edge_product_fingerprint(
     class_decl: &DeclarationId,
+    form: u8,
     super_decl: Option<&DeclarationId>,
     superclass_syntax: Option<&str>,
 ) -> ProductFingerprint {
     let mut hasher = StableHasher::new();
     class_decl.hash(&mut hasher);
+    form.hash(&mut hasher);
     super_decl.hash(&mut hasher);
     superclass_syntax.map(str::as_bytes).hash(&mut hasher);
     finish_product(hasher)

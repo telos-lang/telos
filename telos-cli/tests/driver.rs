@@ -8,6 +8,7 @@ use phalcom_core::modules::canonical_artifact::{build_full_universe_telosc, writ
 use phalcom_core::modules::canonical_universe::canonical_universe_program;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
+use std::process::Command as ProcessCommand;
 use std::sync::OnceLock;
 
 /// The Universe all tests share. `PHALCOM_TEST_FULL_TELOSC_PATH` names a
@@ -50,6 +51,97 @@ fn write_package(root: &Path, name: &str, files: &[(&str, &str)]) -> PathBuf {
 
 fn path(path: &Path) -> &str {
     path.to_str().expect("utf-8 path")
+}
+
+fn write_generation_fixture(root: &Path, telos_binary: &Path) {
+    let bin = root.join("bin");
+    let universe = root.join("lib/telos/universe.telosc");
+    std::fs::create_dir_all(&bin).unwrap();
+    std::fs::create_dir_all(universe.parent().unwrap()).unwrap();
+    let archon_component = executable_component("archon");
+    let telos_component = executable_component("telos");
+    std::fs::write(bin.join(&archon_component), b"archon fixture bytes").unwrap();
+    std::fs::copy(telos_binary, bin.join(&telos_component)).unwrap();
+    std::fs::copy(universe_path(), &universe).unwrap();
+    let manifest = phalcom_toolchain_info::build_manifest(
+        root,
+        phalcom_toolchain_info::GenerationVersions {
+            toolchain: "0.1.0-test.1".into(),
+            archon: "0.1.0".into(),
+            telos: env!("CARGO_PKG_VERSION").into(),
+        },
+        "aarch64-apple-darwin".into(),
+        "b".repeat(40),
+        phalcom_toolchain_info::ComponentPaths {
+            archon: format!("bin/{archon_component}"),
+            telos: format!("bin/{telos_component}"),
+            universe: "lib/telos/universe.telosc".into(),
+        },
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("toolchain.toml"),
+        format!(
+            "id = \"{}\"\ncompatibility = \"{}\"\nuniverse = \"{}\"\n",
+            manifest.versions.toolchain, manifest.digests.compatibility, manifest.components.universe
+        ),
+    )
+    .unwrap();
+    phalcom_toolchain_info::write_generation_manifest(root, &manifest).unwrap();
+}
+
+fn executable_component(name: &str) -> String {
+    format!("{name}{}", std::env::consts::EXE_SUFFIX)
+}
+
+#[test]
+fn version_output_is_multiline_and_reports_build_provenance() {
+    let scratch = tempfile::tempdir().unwrap();
+    let basic = ProcessCommand::new(env!("CARGO_BIN_EXE_telos"))
+        .args(["--version"])
+        .current_dir(scratch.path())
+        .env_remove("ARCHON_TOOLCHAIN")
+        .output()
+        .unwrap();
+    assert!(basic.status.success());
+    let lines = String::from_utf8(basic.stdout).unwrap().lines().map(str::to_owned).collect::<Vec<_>>();
+    assert_eq!(lines[0], format!("telos {}", env!("CARGO_PKG_VERSION")));
+    let built_at = lines[1].strip_prefix("Built at: ").expect("labeled build timestamp");
+    assert!(built_at.contains('T') && built_at.ends_with('Z'), "{built_at}");
+    if let Ok(epoch) = std::env::var("SOURCE_DATE_EPOCH") {
+        let expected = phalcom_toolchain_info::format_epoch_utc(epoch.parse().unwrap()).unwrap();
+        assert_eq!(built_at, expected);
+    }
+    assert!(lines[2] == "Universe: live" || lines[2] == "Universe: embedded");
+
+    let verbose = ProcessCommand::new(env!("CARGO_BIN_EXE_telos"))
+        .args(["--version", "--verbose"])
+        .current_dir(scratch.path())
+        .env_remove("ARCHON_TOOLCHAIN")
+        .output()
+        .unwrap();
+    assert!(verbose.status.success());
+    let verbose = String::from_utf8(verbose.stdout).unwrap();
+    assert!(verbose.contains("Toolchain version: unavailable"));
+    assert!(verbose.contains("Source revision:"));
+    assert!(verbose.contains("Host target:"));
+}
+
+#[test]
+fn version_verbose_reads_a_published_generation() {
+    let scratch = tempfile::tempdir().unwrap();
+    let root = scratch.path().join("0.1.0-test.1/aarch64-apple-darwin");
+    write_generation_fixture(&root, Path::new(env!("CARGO_BIN_EXE_telos")));
+    let executable = root.join("bin").join(executable_component("telos"));
+    let output = ProcessCommand::new(&executable).args(["--version", "--verbose"]).output().unwrap();
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    assert!(stdout.contains("Toolchain version: 0.1.0-test.1"));
+    assert!(stdout.contains("Archon version: 0.1.0"));
+    assert!(stdout.contains("Generation digest: blake3:"));
+    assert!(stdout.contains("Compatibility digest: blake3:"));
+    assert!(stdout.contains("Universe artifact digest: blake3:"));
+    assert!(stdout.contains("Installed path:"));
 }
 
 #[test]

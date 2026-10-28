@@ -16,7 +16,7 @@ pub mod site_writer;
 pub mod universe;
 pub mod web_build;
 
-use clap::Parser as _;
+use clap::{CommandFactory, Parser as _, error::ErrorKind};
 use cli::{Cli, Command, DiagnosticFormatArg};
 use error::CliError;
 use phalcom_core::diagnostics::style::RenderConfig;
@@ -43,13 +43,37 @@ pub fn execute(args: impl IntoIterator<Item = OsString>) -> u8 {
             return u8::try_from(code).unwrap_or(error::ExitClass::Usage as u8);
         }
     };
+    if cli.version && cli.command.is_some() {
+        let error = Cli::command().error(ErrorKind::ArgumentConflict, "--version cannot be used with a subcommand");
+        let code = error.exit_code();
+        let _ = error.print();
+        return u8::try_from(code).unwrap_or(error::ExitClass::Usage as u8);
+    }
+    if cli.version {
+        match cli::version_report(cli.verbose) {
+            Ok(report) => {
+                print!("{report}");
+                return 0;
+            }
+            Err(error) => {
+                eprintln!("telos version provenance is invalid: {error}");
+                return 1;
+            }
+        }
+    }
+    let Some(command) = cli.command else {
+        let error = Cli::command().error(ErrorKind::MissingSubcommand, "a subcommand is required");
+        let code = error.exit_code();
+        let _ = error.print();
+        return u8::try_from(code).unwrap_or(error::ExitClass::Usage as u8);
+    };
     let config = RenderConfig::from_env(cli.color, cli.plain);
     let detail: DiagnosticDetail = cli.diagnostic_detail.into();
     let format = match cli.diagnostic_format {
         DiagnosticFormatArg::Text => DiagnosticFormat::Text,
         DiagnosticFormatArg::Json => DiagnosticFormat::Json,
     };
-    match dispatch(cli.command) {
+    match dispatch(command) {
         Ok(()) => 0,
         Err(error) => {
             let context = ToolchainDiagnosticContext::default();

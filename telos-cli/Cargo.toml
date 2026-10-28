@@ -3,6 +3,7 @@ name = "telos-cli"
 version = "0.1.0"
 edition = "2024"
 description = "The `telos` compiler driver: compiles an already-resolved package world."
+build = "build.rs"
 
 [lib]
 name = "telos_cli"
@@ -26,6 +27,10 @@ phalcom-type-meta = { path = "../phalcom-type-meta" }
 serde = { workspace = true }
 serde_json = { workspace = true }
 blake3 = { workspace = true }
+phalcom-toolchain-info = { path = "../phalcom-toolchain-info" }
+
+[build-dependencies]
+phalcom-toolchain-info = { path = "../phalcom-toolchain-info" }
 
 [dev-dependencies]
 tempfile = "3"

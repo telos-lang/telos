@@ -23,6 +23,8 @@ members = [
     "telos-doc",
     "telos-doc-site",
     "telos-producer-fingerprint",
+    "phalcom-toolchain-info",
+    "tools/xtask",
     "archon",
 ]
 resolver = "2"

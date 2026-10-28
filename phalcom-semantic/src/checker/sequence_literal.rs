@@ -453,6 +453,7 @@ pub(crate) fn synthesize(ctx: &mut CheckingContext<'_>, literal: &BracketLiteral
         };
         let mut result = TypedExpression::established(result_type, EvidenceOrigin::Syntax, literal.range);
         super::composition::propagate_required_dependencies(&mut result, &operands);
+        result.local_type = super::expression::localize_composite_result(ctx, &result.knowledge, &operands);
         // Fixed slots in a partial outer annotation are contracts too. The
         // enclosing inference owner still solves its holes; do not finish it here.
         if literal.head.is_some() && expected.ty().is_none() {
@@ -481,7 +482,9 @@ pub(crate) fn synthesize(ctx: &mut CheckingContext<'_>, literal: &BracketLiteral
         }
         // An explicit head refines construction but does not erase the surrounding
         // contract. Establish that relation before publishing executable facts.
-        if let (Some(expected_type), Some(owner)) = (expected.ty(), ctx.current_expression_id()) {
+        if literal.head.is_some()
+            && let (Some(expected_type), Some(owner)) = (expected.ty(), ctx.current_expression_id())
+        {
             let application = ctx.apply_knowledge_against_type_owned(
                 &result.knowledge,
                 expected_type,
@@ -517,6 +520,7 @@ pub(crate) fn synthesize(ctx: &mut CheckingContext<'_>, literal: &BracketLiteral
         }
         if !valid {
             result.knowledge = TypeKnowledge::Unknown(UnknownReason::SuppressedByInvalidCause);
+            result.local_type = None;
         }
         result
     })();

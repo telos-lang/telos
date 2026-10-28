@@ -67,17 +67,17 @@ impl Parser {
 
         arena.addStmt(
             Stmt::Let {
-                mutable: mutable,
-                name: name,
-                type: type,
-                value: value,
+                mutable,
+                name,
+                type,
+                value,
                 span: Span(start, end)
             }
         )
     }
 
     parseReturnStatement -> StmtId {
-        let start = advance.span.start
+        let start = advance().span.start
         let value =
             if beginsExpression(current.kind) {
                 Some(parseExpression())

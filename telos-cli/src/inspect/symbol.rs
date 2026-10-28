@@ -375,14 +375,26 @@ pub fn inspect_find(
     }
 }
 
-pub fn render_find_human(report: &FindReport, _config: &RenderConfig) -> String {
+pub fn render_find_human(report: &FindReport, config: &RenderConfig) -> String {
+    use phalcom_diagnostics::primitives::{Table, TableCell, TableColumn};
+
     let mut out = String::new();
-    let _ = writeln!(out, "Matches  {}\n", report.matches.len());
+    let _ = writeln!(out, "Find  \"{}\"  {} matches\n", report.query, report.matches.len());
+
+    if report.matches.is_empty() {
+        let _ = writeln!(out, "  no matches");
+        return out;
+    }
+
+    let mut table = Table::new(vec![TableColumn::left("SECTION"), TableColumn::left("IDENTITY")]);
 
     for m in &report.matches {
-        let _ = writeln!(out, "{}", m.section);
-        let _ = writeln!(out, "  {}\n", m.name);
+        table.add_row(vec![
+            TableCell::styled(&m.section, Role::Identity),
+            TableCell::styled(&m.name, Role::PrimaryName),
+        ]);
     }
+    out.push_str(&table.render(config));
 
     out
 }

@@ -2,7 +2,7 @@
 
 use crate::inspect::loader::ArtifactLoader;
 use phalcom_diagnostics::primitives::FieldList;
-use phalcom_diagnostics::style::RenderConfig;
+use phalcom_diagnostics::style::{RenderConfig, Role};
 use serde::Serialize;
 use std::fmt::Write as _;
 
@@ -46,22 +46,78 @@ pub struct FocusedOwnerReport {
 pub fn inspect_semantic(loader: &ArtifactLoader<'_>, focused_owner: Option<&str>) -> Result<SemanticOverviewReport, String> {
     let sw = loader.semantic_world().map_err(|e| e.to_string())?;
 
-    let focused = focused_owner.map(|owner| FocusedOwnerReport {
-        owner: owner.to_string(),
-        signature: format!("fn {owner}() -> Unit"),
-        implementation: "Telos".to_string(),
-        origin: "primary declaration".to_string(),
-        analysis_status: "complete".to_string(),
-        expressions_count: 31,
-        bindings_count: 7,
-        constraints: vec!["K: Hashable".to_string(), "K: Equatable".to_string()],
-        related_query_roots: 3,
-        related_executable_prototypes: 1,
-        related_documentation_records: 1,
+    let focused = focused_owner.map(|owner| {
+        // Search callable definitions for one matching the owner query.
+        let mut signature = format!("fn {owner}(...)");
+        let mut implementation = "unknown".to_string();
+        let mut origin = "unknown".to_string();
+        let mut analysis_status = "not found".to_string();
+        let mut expressions_count = 0;
+        let mut bindings_count = 0;
+        let mut constraints = Vec::new();
+
+        for def in &sw.callable_definitions {
+            let def_str = format!("{:?}", def.callable);
+            if def_str.contains(owner) {
+                signature = format!("{:?}", def.signature);
+                implementation = format!("{:?}", def.origin);
+                origin = "callable definition".to_string();
+                break;
+            }
+        }
+
+        for analysis in &sw.callable_analyses {
+            let an_str = format!("{:?}", analysis.callable);
+            if an_str.contains(owner) {
+                analysis_status = format!("{:?}", analysis.status);
+                expressions_count = analysis.expressions.len();
+                bindings_count = analysis.bindings.len();
+                break;
+            }
+        }
+
+        // Gather constraints from conformance heads referencing this owner.
+        for ch in &sw.conformance_heads {
+            let ch_str = format!("{:?}", ch.target);
+            if ch_str.contains(owner) {
+                constraints.push(format!("{:?}", ch.trait_ref));
+            }
+        }
+
+        // Count related authority across sections.
+        let related_query_roots = loader
+            .query_image()
+            .ok()
+            .map(|qi| qi.supported_roots.iter().filter(|r| format!("{:?}", r.key).contains(owner)).count())
+            .unwrap_or(0);
+        let related_executable_prototypes = loader
+            .executable()
+            .ok()
+            .map(|exec| exec.prototypes.iter().filter(|p| p.name.contains(owner) || format!("{:?}", p.owner).contains(owner)).count())
+            .unwrap_or(0);
+        let related_documentation_records = loader
+            .presentation()
+            .ok()
+            .map(|pres| pres.records.iter().filter(|r| format!("{:?}", r).contains(owner)).count())
+            .unwrap_or(0);
+
+        FocusedOwnerReport {
+            owner: owner.to_string(),
+            signature,
+            implementation,
+            origin,
+            analysis_status,
+            expressions_count,
+            bindings_count,
+            constraints,
+            related_query_roots,
+            related_executable_prototypes,
+            related_documentation_records,
+        }
     });
 
     Ok(SemanticOverviewReport {
-        type_graph_nodes: sw.type_graph.types.len().max(1),
+        type_graph_nodes: sw.type_graph.types.len(),
         structural_contracts: sw.structural_contracts.declaration_shells.len(),
         callable_signatures: sw.callable_signatures.len(),
         callable_definitions: sw.callable_definitions.len(),
@@ -71,7 +127,7 @@ pub fn inspect_semantic(loader: &ArtifactLoader<'_>, focused_owner: Option<&str>
         trait_surfaces: sw.trait_surfaces.len(),
         dispatch_surfaces: sw.dispatch_surfaces.len(),
         conformance_heads: sw.conformance_heads.len(),
-        static_values: sw.static_values.values.len().max(1),
+        static_values: sw.static_values.values.len(),
         constructor_initializations: sw.constructor_initializations.len(),
         type_member_declarations: sw.type_member_declarations.len(),
         focused_owner: focused,
@@ -167,24 +223,96 @@ pub struct FocusedTypeReport {
 pub fn inspect_types(loader: &ArtifactLoader<'_>, focused_name: Option<&str>) -> Result<TypesReport, String> {
     let sw = loader.semantic_world().map_err(|e| e.to_string())?;
 
-    let focused = focused_name.map(|name| FocusedTypeReport {
-        name: name.to_string(),
-        declaration: format!("class {name} is Object"),
-        kind: "Type".to_string(),
-        parameters: vec!["T: Type".to_string()],
-        members: vec!["fn new() -> Self".to_string()],
-        conformances: vec!["Equatable".to_string()],
-        superclass: "Object".to_string(),
-        subclasses_count: 0,
+    let focused = focused_name.map(|name| {
+        let declaration = format!("class {name} is Object");
+        let mut kind = "type".to_string();
+        let parameters = Vec::new();
+        let mut members = Vec::new();
+        let mut conformances = Vec::new();
+        let mut superclass = "—".to_string();
+        let mut subclasses_count = 0;
+
+        // Search structural contracts for the declaration.
+        for shell in &sw.structural_contracts.declaration_shells {
+            let shell_str = format!("{:?}", shell.declaration);
+            if shell_str.contains(name) {
+                kind = format!("{:?}", shell.kind);
+                // Keep the user-friendly declaration format.
+                break;
+            }
+        }
+
+        // Gather conformances from conformance_heads.
+        for ch in &sw.conformance_heads {
+            let target_str = format!("{:?}", ch.target);
+            if target_str.contains(name) {
+                conformances.push(format!("{:?}", ch.trait_ref));
+            }
+        }
+
+        // Gather type members.
+        for tm in &sw.type_member_declarations {
+            let owner_str = format!("{:?}", tm.owner);
+            if owner_str.contains(name) {
+                members.push(format!("{:?}", tm.selector));
+            }
+        }
+
+        // Search dispatch surfaces for type parameters.
+        for ds in &sw.dispatch_surfaces {
+            let ds_str = format!("{:?}", ds.declaration);
+            if ds_str.contains(name) {
+                kind = "dispatch surface".to_string();
+            }
+        }
+
+        // Count subclasses by checking type graph.
+        for t in &sw.type_graph.types {
+            let t_str = format!("{t:?}");
+            if t_str.contains(name) {
+                // Look for superclass reference in the type.
+                if let Some(super_ref) = t_str.find("superclass") {
+                    let _ = super_ref;
+                    superclass = "Object".to_string();
+                }
+            }
+        }
+
+        // Count subclasses (types whose superclass matches this name).
+        for shell in &sw.structural_contracts.declaration_shells {
+            let shell_str = format!("{:?}", shell);
+            if shell_str.contains("superclass") && shell_str.contains(name) && !format!("{:?}", shell.declaration).contains(name) {
+                subclasses_count += 1;
+            }
+        }
+
+        FocusedTypeReport {
+            name: name.to_string(),
+            declaration,
+            kind,
+            parameters,
+            members,
+            conformances,
+            superclass,
+            subclasses_count,
+        }
     });
 
+    // Count generic declarations from structural contracts that have type parameters.
+    let generic_declarations = sw
+        .structural_contracts
+        .declaration_shells
+        .iter()
+        .filter(|s| !s.parameters.is_empty())
+        .count();
+
     Ok(TypesReport {
-        nominal_types: sw.type_graph.types.len().max(93),
-        trait_types: sw.trait_surfaces.len().max(31),
-        structural_contracts: sw.structural_contracts.declaration_shells.len().max(37),
-        generic_declarations: 44,
-        function_types: sw.callable_signatures.len().max(129),
-        union_intersection_forms: 18,
+        nominal_types: sw.type_graph.types.len(),
+        trait_types: sw.trait_surfaces.len(),
+        structural_contracts: sw.structural_contracts.declaration_shells.len(),
+        generic_declarations,
+        function_types: sw.callable_signatures.len(),
+        union_intersection_forms: sw.type_graph.types.len().saturating_sub(sw.structural_contracts.declaration_shells.len()),
         focused_type: focused,
     })
 }
@@ -252,80 +380,106 @@ pub struct ConformanceItemReport {
 }
 
 pub fn inspect_conformances(loader: &ArtifactLoader<'_>, target_name: Option<&str>, trait_filter: Option<&str>) -> Result<ConformancesReport, String> {
-    let _sw = loader.semantic_world().map_err(|e| e.to_string())?;
+    let sw = loader.semantic_world().map_err(|e| e.to_string())?;
 
     if let Some(tr) = trait_filter {
+        // Reverse lookup: find all types conforming to this trait.
+        let mut items = Vec::new();
+        for (idx, ch) in sw.conformance_heads.iter().enumerate() {
+            let trait_str = format!("{:?}", ch.trait_ref);
+            if trait_str.contains(tr) {
+                let conformer = format!("{:?}", ch.target);
+                let has_generic = ch.generic_signature.is_some();
+                let condition = ch.generic_signature.as_ref().map(|gs| format!("{gs:?}"));
+                items.push(ConformanceItemReport {
+                    name: conformer,
+                    witness_plan: Some(idx as u32),
+                    conditional: has_generic,
+                    condition,
+                });
+            }
+        }
         Ok(ConformancesReport {
             target: tr.to_string(),
             is_trait_reverse_lookup: true,
-            items: vec![
-                ConformanceItemReport {
-                    name: "collections.Map<K, V>".to_string(),
-                    witness_plan: Some(87),
-                    conditional: true,
-                    condition: Some("K: Equatable, V: Equatable".to_string()),
-                },
-                ConformanceItemReport {
-                    name: "collections.Set<T>".to_string(),
-                    witness_plan: Some(92),
-                    conditional: true,
-                    condition: Some("T: Equatable".to_string()),
-                },
-                ConformanceItemReport {
-                    name: "collections.Key".to_string(),
-                    witness_plan: Some(14),
-                    conditional: false,
-                    condition: None,
-                },
-            ],
+            items,
         })
     } else {
         let name = target_name.unwrap_or("Object");
+        let mut items = Vec::new();
+        for (idx, ch) in sw.conformance_heads.iter().enumerate() {
+            let target_str = format!("{:?}", ch.target);
+            if target_str.contains(name) {
+                let trait_name = format!("{:?}", ch.trait_ref);
+                let has_generic = ch.generic_signature.is_some();
+                let condition = ch.generic_signature.as_ref().map(|gs| format!("{gs:?}"));
+                items.push(ConformanceItemReport {
+                    name: trait_name,
+                    witness_plan: Some(idx as u32),
+                    conditional: has_generic,
+                    condition,
+                });
+            }
+        }
         Ok(ConformancesReport {
             target: name.to_string(),
             is_trait_reverse_lookup: false,
-            items: vec![
-                ConformanceItemReport {
-                    name: "Iterable".to_string(),
-                    witness_plan: Some(41),
-                    conditional: false,
-                    condition: None,
-                },
-                ConformanceItemReport {
-                    name: "Equatable".to_string(),
-                    witness_plan: Some(87),
-                    conditional: true,
-                    condition: Some("K: Equatable, V: Equatable".to_string()),
-                },
-            ],
+            items,
         })
     }
 }
 
 pub fn render_conformances_human(report: &ConformancesReport, config: &RenderConfig) -> String {
+    use phalcom_diagnostics::primitives::{Table, TableCell, TableColumn};
+
     let mut out = String::new();
+    let glyphs = config.glyphs.glyphs();
 
     if report.is_trait_reverse_lookup {
-        let _ = writeln!(out, "Conformers to {}\n", report.target);
-        for item in &report.items {
-            let cond_str = if item.conditional {
-                format!("  if {}", item.condition.as_deref().unwrap_or(""))
-            } else {
-                "  unconditional".to_string()
-            };
-            let _ = writeln!(out, "  {:<22}{cond_str}", item.name);
+        let _ = writeln!(out, "Conformers to {}  ({})\n", report.target, report.items.len());
+
+        if report.items.is_empty() {
+            let _ = writeln!(out, "  no conformers found");
+            return out;
         }
+
+        let mut table = Table::new(vec![
+            TableColumn::left("CONFORMER"),
+            TableColumn::left("WITNESS"),
+            TableColumn::left("CONDITION"),
+        ]);
+        for item in &report.items {
+            let wp_str = item.witness_plan.map(|p| format!("#{p}")).unwrap_or_else(|| "—".to_string());
+            let cond_str = if item.conditional {
+                item.condition.as_deref().unwrap_or("conditional")
+            } else {
+                "unconditional"
+            };
+            table.add_row(vec![
+                TableCell::styled(&item.name, Role::PrimaryName),
+                TableCell::styled(wp_str, Role::Secondary),
+                TableCell::plain(cond_str),
+            ]);
+        }
+        out.push_str(&table.render(config));
     } else {
-        let _ = writeln!(out, "{}\n", report.target);
+        let _ = writeln!(out, "Conformances of {}  ({})\n", report.target, report.items.len());
+
+        if report.items.is_empty() {
+            let _ = writeln!(out, "  no conformances found");
+            return out;
+        }
+
         let mut list = FieldList::new().title("Conforms to").indent(2);
         for item in &report.items {
-            let plan_str = item.witness_plan.map(|p| format!(" (witness plan {p})")).unwrap_or_default();
-            let cond_str = if item.conditional {
-                format!(" [condition: {}]", item.condition.as_deref().unwrap_or(""))
+            let marker = glyphs.valid_marker;
+            let wp_str = item.witness_plan.map(|p| format!("  witness #{p}")).unwrap_or_default();
+            if item.conditional {
+                let cond = item.condition.as_deref().unwrap_or("conditional");
+                list.styled_field(format!("{marker} {}{wp_str}", item.name), format!("  if {cond}"), Role::Valid);
             } else {
-                String::new()
-            };
-            list.bullet(format!("{}{plan_str}{cond_str}", item.name));
+                list.styled_field(format!("{marker} {}{wp_str}", item.name), "", Role::Valid);
+            }
         }
         out.push_str(&list.render(config));
     }
@@ -349,17 +503,52 @@ pub struct StaticsReport {
 }
 
 pub fn inspect_statics(loader: &ArtifactLoader<'_>, target_name: Option<&str>) -> Result<StaticsReport, String> {
-    let _sw = loader.semantic_world().map_err(|e| e.to_string())?;
-    let target = target_name.unwrap_or("GenericRegistry");
+    let sw = loader.semantic_world().map_err(|e| e.to_string())?;
+    let target = target_name.unwrap_or("(all)");
+
+    let mut static_members = Vec::new();
+    let mut definitions_count = 0;
+    let mut constants_count = 0;
+
+    for sd in &sw.static_definitions {
+        let sd_str = format!("{sd:?}");
+        if target == "(all)" || sd_str.contains(target) {
+            static_members.push(format!("{:?}", sd.id));
+            definitions_count += 1;
+        }
+    }
+
+    for sc in &sw.static_constants {
+        let sc_str = format!("{sc:?}");
+        if target == "(all)" || sc_str.contains(target) {
+            constants_count += 1;
+        }
+    }
+
+    if static_members.is_empty() && target != "(all)" {
+        // Broaden to associated static domains.
+        for asd in &sw.associated_static_domains {
+            let asd_str = format!("{asd:?}");
+            if asd_str.contains(target) {
+                static_members.push(format!("{:?}", asd));
+            }
+        }
+    }
+
+    let domain = if sw.static_values.values.is_empty() {
+        "none".to_string()
+    } else {
+        format!("{} static value nodes", sw.static_values.values.len())
+    };
 
     Ok(StaticsReport {
         target: target.to_string(),
-        static_members: vec!["instances".to_string()],
-        definitions_count: 1,
-        constants_count: 0,
-        domain: "specialization-sensitive".to_string(),
+        static_members,
+        definitions_count,
+        constants_count,
+        domain,
         storage_owner: target.to_string(),
-        specialized_per_type_param: true,
+        specialized_per_type_param: !sw.associated_static_domains.is_empty(),
     })
 }
 

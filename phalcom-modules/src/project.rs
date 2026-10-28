@@ -633,7 +633,7 @@ impl ProjectUniverse {
             .map(|project| project.id);
         let next_id = match existing {
             Some(id) => id,
-            None => self.allocate_project_id(validated.version.as_deref().map(|version| (validated.name.as_str(), version)))?,
+            None => self.allocate_project_id(validated.version.as_deref().map(|version| (validated.raw_name.as_str(), version)))?,
         };
 
         let mut import_roots = BTreeMap::new();

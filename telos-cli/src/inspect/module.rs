@@ -389,15 +389,22 @@ pub fn inspect_exports(
     Ok(ExportsReport { modules })
 }
 
-pub fn render_exports_human(report: &ExportsReport, _config: &RenderConfig) -> String {
+pub fn render_exports_human(report: &ExportsReport, config: &RenderConfig) -> String {
     let mut out = String::new();
-    let _ = writeln!(out, "Exports\n");
+
+    let total_exports: usize = report.modules.values().map(|v| v.len()).sum();
+    let _ = writeln!(out, "Exports  {} symbols across {} modules\n", total_exports, report.modules.len());
 
     for (mod_name, decls) in &report.modules {
-        let _ = writeln!(out, "{mod_name}");
+        let mut mod_list = FieldList::new().title(mod_name).indent(2);
         for d in decls {
-            let _ = writeln!(out, "  {}", d.signature);
+            let kind_prefix = if d.kind == "linked" { "linked " } else { "" };
+            mod_list.bullet(format!("{kind_prefix}{}", d.name));
         }
+        if decls.is_empty() {
+            mod_list.bullet("(no exports)");
+        }
+        out.push_str(&mod_list.render(config));
         out.push('\n');
     }
 

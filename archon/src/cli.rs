@@ -6,7 +6,7 @@ use crate::harness::{HarnessSink, TargetReport};
 use crate::manifest::{Manifest, ManifestError, TargetKind};
 use crate::target::{self, TargetError};
 use crate::toolchain::{Toolchain, ToolchainError};
-use clap::{Args, Parser, Subcommand, ValueEnum};
+use clap::{ArgAction, Args, CommandFactory, Parser, Subcommand, ValueEnum, error::ErrorKind};
 use phalcom_core::modules::{ArtifactPresentationPolicy, PackageDocumentation, load_artifact_presentation, load_package_telosc};
 use phalcom_core::toolchain::BuildAction;
 use phalcom_core::vm::RuntimeOutput;
@@ -24,18 +24,42 @@ use thiserror::Error;
 /// Environment variable naming the toolchain directory.
 pub const TOOLCHAIN_ENV: &str = "ARCHON_TOOLCHAIN";
 
-fn version_string() -> &'static str {
-    static VERSION: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
-        let mode = phalcom_modules::builtin::universe_source_mode();
-        format!("{} (universe: {mode})", env!("CARGO_PKG_VERSION"))
-    });
-    &VERSION
+fn version_report(verbose: bool) -> Result<String, String> {
+    let build = phalcom_toolchain_info::BuildMetadata {
+        built_at: env!("PHALCOM_BUILD_TIMESTAMP").into(),
+        source_revision: env!("PHALCOM_SOURCE_REVISION").into(),
+        host: env!("PHALCOM_BUILD_HOST").into(),
+    };
+    let generation = if verbose {
+        std::env::current_exe()
+            .ok()
+            .map(|path| phalcom_toolchain_info::discover_generation_for_executable(&path))
+            .transpose()
+            .map_err(|error| error.to_string())?
+            .flatten()
+    } else {
+        None
+    };
+    Ok(phalcom_toolchain_info::render_version_report(
+        "archon",
+        env!("CARGO_PKG_VERSION"),
+        &phalcom_modules::builtin::universe_source_mode().to_string(),
+        &build,
+        generation.as_ref(),
+        verbose,
+    ))
 }
 
 /// `archon`: the Telos package manager.
 #[derive(Debug, Parser)]
-#[command(name = "archon", version = version_string(), about)]
+#[command(name = "archon", disable_version_flag = true, about)]
 pub struct Cli {
+    /// Show version and build information.
+    #[arg(short = 'V', long, action = ArgAction::SetTrue)]
+    pub version: bool,
+    /// Include toolchain generation provenance with `--version`.
+    #[arg(long, requires = "version")]
+    pub verbose: bool,
     /// Resolve terminal color automatically, always, or never.
     #[arg(long, value_enum, default_value_t = ColorMode::Auto, global = true)]
     pub color: ColorMode,
@@ -50,7 +74,7 @@ pub struct Cli {
     pub diagnostic_format: DiagnosticFormatArg,
     /// The operation to perform.
     #[command(subcommand)]
-    pub command: Command,
+    pub command: Option<Command>,
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, ValueEnum)]
@@ -270,6 +294,30 @@ pub fn execute(args: impl IntoIterator<Item = OsString>) -> u8 {
             return u8::try_from(code).unwrap_or(2);
         }
     };
+    if cli.version && cli.command.is_some() {
+        let error = Cli::command().error(ErrorKind::ArgumentConflict, "--version cannot be used with a subcommand");
+        let code = error.exit_code();
+        let _ = error.print();
+        return u8::try_from(code).unwrap_or(2);
+    }
+    if cli.version {
+        match version_report(cli.verbose) {
+            Ok(report) => {
+                print!("{report}");
+                return 0;
+            }
+            Err(error) => {
+                eprintln!("archon version provenance is invalid: {error}");
+                return 1;
+            }
+        }
+    }
+    let Some(command) = cli.command else {
+        let error = Cli::command().error(ErrorKind::MissingSubcommand, "a subcommand is required");
+        let code = error.exit_code();
+        let _ = error.print();
+        return u8::try_from(code).unwrap_or(2);
+    };
     let diagnostic_options = DiagnosticOptions {
         config: RenderConfig::from_env(cli.color, cli.plain),
         detail: cli.diagnostic_detail.into(),
@@ -278,7 +326,7 @@ pub fn execute(args: impl IntoIterator<Item = OsString>) -> u8 {
             DiagnosticFormatArg::Json => phalcom_core::diagnostics::toolchain::DiagnosticFormat::Json,
         },
     };
-    match dispatch(cli.command) {
+    match dispatch(command) {
         Ok(()) => 0,
         Err(error) => {
             eprint!("{}", render_archon_error(&error, &diagnostic_options));
