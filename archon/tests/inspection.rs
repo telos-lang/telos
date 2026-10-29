@@ -159,7 +159,8 @@ fn metadata_outputs_machine_readable_graph() {
     assert_eq!(code, 0, "metadata failed: {stderr}");
 
     let val: serde_json::Value = serde_json::from_str(&stdout).expect("valid JSON from metadata");
-    assert_eq!(val["version"], 1);
+    assert_eq!(val["version"], 2);
+    assert_eq!(val["workspace_members"], serde_json::json!([]));
 
     let packages = val["packages"].as_array().expect("packages array");
     assert!(packages.iter().any(|p| p["name"] == "app"));
@@ -175,7 +176,8 @@ fn metadata_outputs_machine_readable_graph() {
     assert_eq!(code_nd, 0, "metadata --no-deps failed: {stderr_nd}");
 
     let val_nd: serde_json::Value = serde_json::from_str(&stdout_nd).expect("valid JSON from metadata --no-deps");
-    assert_eq!(val_nd["version"], 1);
+    assert_eq!(val_nd["version"], 2);
+    assert_eq!(val_nd["workspace_members"], serde_json::json!([]));
     let packages_nd = val_nd["packages"].as_array().expect("packages array");
     assert_eq!(packages_nd.len(), 1, "only root package should be present with --no-deps");
     assert!(val_nd["resolve"].is_null(), "resolve should be null with --no-deps");

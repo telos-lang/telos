@@ -6,7 +6,7 @@ use crate::identity::{
     SyntheticProjectIdAllocator,
 };
 use crate::layout::PACKAGE_ROOT_FILE;
-use crate::manifest::{DependencyProvider, DependencySpec, DevelopmentKind, MANIFEST_FILE_NAME, Manifest, NullDependencyProvider, World};
+use crate::manifest::{ArchonDocument, DependencyProvider, DependencySpec, DevelopmentKind, MANIFEST_FILE_NAME, Manifest, NullDependencyProvider, World};
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use telos_common::identity::BUILTIN_UNIVERSE;
@@ -1047,7 +1047,9 @@ pub fn locate_project(location: &Path) -> Result<(PathBuf, World), ProjectError>
         if !manifest_path.is_file() {
             continue;
         }
-        let manifest = Manifest::load_file(&manifest_path)?;
+        let ArchonDocument::Package(manifest) = ArchonDocument::load_file(&manifest_path)? else {
+            break;
+        };
         for kind in DevelopmentKind::ALL {
             if let Some(world) = manifest.development_world(kind)
                 && package_dir.join(&world.path).starts_with(&directory)
@@ -1080,7 +1082,9 @@ pub fn discover_owning_project(source_path: &Path) -> Result<Option<PathBuf>, Pr
     while let Some(dir) = current {
         let manifest_path = dir.join(MANIFEST_FILE_NAME);
         if manifest_path.is_file() {
-            let manifest = Manifest::load_file(&manifest_path)?;
+            let ArchonDocument::Package(manifest) = ArchonDocument::load_file(&manifest_path)? else {
+                return Ok(None);
+            };
             let canonical = crate::source::canonicalize_path(source_path);
             let canonical_dir = crate::source::canonicalize_path(&dir);
             for kind in DevelopmentKind::ALL {

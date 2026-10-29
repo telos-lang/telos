@@ -6,6 +6,7 @@
 //! authority: target selection, dependency graph resolution, and builds.
 
 pub use telos_modules::manifest::{
-    DependencySpec, DevelopmentKind, DevelopmentWorld, Manifest, ManifestAuthority, ManifestError, ModuleIdentity, PackageDecl, PackageMetadata, PackageName,
-    SOURCE_DIRECTORY, Target, TargetKind, World,
+    ArchonDocument, DependencyEntry, DependencyKind, DependencySpec, DevelopmentKind, DevelopmentWorld, MANIFEST_FILE_NAME, Manifest, ManifestAuthority,
+    ManifestError, ManifestResolutionDescriptor, ManifestResolutionDigest, ModuleIdentity, NormalizedRequirement, NormalizedRequirementSource, PackageDecl,
+    PackageMetadata, PackageName, SOURCE_DIRECTORY, Target, TargetKind, WorkspaceManifest, WorkspaceMemberPattern, World, manifest_authority_for,
 };

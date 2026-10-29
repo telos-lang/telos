@@ -21,7 +21,7 @@ use telos_core::toolchain::{
 };
 use telos_modules::ModuleComponent;
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use thiserror::Error;
 
 pub use crate::graph::{GraphIndex, ReverseDependencyEdge};
@@ -99,11 +99,38 @@ pub enum BuildError {
     },
 }
 
+pub fn package_state_dir(node: &GraphNode, output_dir: &Path) -> PathBuf {
+    match &node.source {
+        ResolvedPackageSource::Registry {
+            registry,
+            version,
+            source_digest,
+            ..
+        } => {
+            let digest_hex = format!("{:02x}", source_digest);
+            output_dir
+                .join("build-state")
+                .join("registry")
+                .join(registry.as_str())
+                .join(node.manifest.package.name.as_str())
+                .join(version.to_string())
+                .join(digest_hex)
+        }
+        _ => node.root_dir.join(".telos"),
+    }
+}
+
 pub(crate) fn package_origin(node: &GraphNode) -> PackageOrigin {
     match &node.source {
-        ResolvedPackageSource::Workspace => PackageOrigin::Workspace,
+        ResolvedPackageSource::WorkspaceMember { .. } | ResolvedPackageSource::StandaloneRoot { .. } => {
+            PackageOrigin::Workspace
+        }
         ResolvedPackageSource::Path { .. } => PackageOrigin::Path,
-        ResolvedPackageSource::Registry { registry, source_digest, .. } => PackageOrigin::Registry {
+        ResolvedPackageSource::Registry {
+            registry,
+            source_digest,
+            ..
+        } => PackageOrigin::Registry {
             registry: registry.as_str().to_owned(),
             source_digest: source_digest.into_bytes(),
         },
@@ -382,7 +409,8 @@ impl<'a> Builder<'a> {
             package: package.clone(),
             error: Box::new(error),
         };
-        let state = self.graph.nodes[position].root_dir.join(".telos");
+        let state = package_state_dir(&self.graph.nodes[position], &self.output_dir);
+        let _ = std::fs::create_dir_all(&state);
         build_package_artifact_incremental(
             &plan,
             &self.toolchain.universe,
@@ -426,6 +454,21 @@ impl<'a> Builder<'a> {
     fn build_dependencies(&mut self) -> Result<(), BuildError> {
         let root = self.graph.root();
         self.build_libraries(self.closure(root), PackageOrigin::Workspace)
+    }
+
+    /// Injects an already built package into this builder's cache.
+    pub fn inject_built_package(&mut self, position: usize, built: BuiltPackage) {
+        self.built.insert(position, built);
+    }
+
+    /// Builds the library artifact of a single node in the graph.
+    pub fn build_single_library(&mut self, position: usize, origin: PackageOrigin) -> Result<BuiltPackage, BuildError> {
+        let node = &self.graph.nodes[position];
+        let target = crate::target::library_target(&node.manifest).expect("graph loading requires dependencies to declare a library");
+        let destination = self.artifact_path(position);
+        let built = self.freeze(position, BuildAction::Build, &target, destination, origin)?;
+        self.built.insert(position, built.clone());
+        Ok(built)
     }
 
     /// Where the executable of a development target is written.

@@ -395,6 +395,198 @@ pub struct DependencyEntry {
     pub span: Option<std::ops::Range<usize>>,
 }
 
+/// A member or exclusion pattern in `[workspace]`, preserving raw string and source span.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct WorkspaceMemberPattern {
+    /// Raw member/exclude pattern as written (e.g. `"packages/*"` or `"packages/slotmap"`).
+    pub raw: Box<str>,
+    /// Byte span of the pattern in `Archon.toml` for diagnostics.
+    pub span: Option<std::ops::Range<usize>>,
+}
+
+impl WorkspaceMemberPattern {
+    /// Creates a pattern without a source span.
+    pub fn new(raw: impl Into<Box<str>>) -> Self {
+        Self {
+            raw: raw.into(),
+            span: None,
+        }
+    }
+
+    /// Returns the raw pattern string.
+    pub fn as_str(&self) -> &str {
+        &self.raw
+    }
+}
+
+/// A validated virtual `[workspace]` manifest.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct WorkspaceManifest {
+    /// Positive member path/glob declarations.
+    pub members: Vec<WorkspaceMemberPattern>,
+    /// Paths subtracted from `members` expansion.
+    pub exclude: Vec<WorkspaceMemberPattern>,
+    /// Default member package identities for bare set commands at the workspace root.
+    pub default_members: Vec<PackageName>,
+    /// Default member entries preserving byte spans for diagnostics.
+    pub default_member_spans: Vec<(PackageName, Option<std::ops::Range<usize>>)>,
+}
+
+/// Top-level `Archon.toml` document: either a package manifest or a virtual workspace manifest.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum ArchonDocument {
+    /// A package manifest (`[package]`).
+    Package(Manifest),
+    /// A virtual workspace manifest (`[workspace]`).
+    Workspace(WorkspaceManifest),
+}
+
+/// Whether a dependency requirement is normal (`[dependencies]`) or development (`[dev-dependencies]`).
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, serde::Serialize, serde::Deserialize)]
+pub enum DependencyKind {
+    /// Normal production dependency (`[dependencies]`).
+    Normal,
+    /// Development-only dependency (`[dev-dependencies]`).
+    Dev,
+}
+
+/// Normalized dependency acquisition authority for resolution fingerprinting.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum NormalizedRequirementSource {
+    /// Mutable local path dependency.
+    Path {
+        /// Path as written (or canonicalized relative/absolute coordinate).
+        path: PathBuf,
+    },
+    /// Registry release dependency.
+    Registry {
+        /// Normalized registry package identity.
+        package: PackageName,
+        /// Version requirement.
+        requirement: VersionReq,
+    },
+}
+
+/// A single normalized dependency requirement in a [`ManifestResolutionDescriptor`].
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct NormalizedRequirement {
+    /// Normalized import alias.
+    pub alias: ModuleComponent,
+    /// Normal or Dev dependency kind.
+    pub kind: DependencyKind,
+    /// Acquisition authority.
+    pub source: NormalizedRequirementSource,
+}
+
+/// Resolution-relevant semantic projection of a package [`Manifest`].
+///
+/// Excludes comments, formatting, target lists, and descriptive metadata (`authors`,
+/// `description`, `license`, `homepage`, `repository`).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ManifestResolutionDescriptor {
+    /// Normalized package identity.
+    pub package: PackageName,
+    /// Canonical production module namespace.
+    pub namespace: ModuleComponent,
+    /// Package semantic version.
+    pub version: Version,
+    /// Sorted normal dependencies.
+    pub dependencies: Box<[NormalizedRequirement]>,
+    /// Sorted development dependencies.
+    pub dev_dependencies: Box<[NormalizedRequirement]>,
+}
+
+/// Domain-separated BLAKE3 digest (`blake3:<hex>`) of resolution-relevant manifest inputs.
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, serde::Serialize, serde::Deserialize)]
+pub struct ManifestResolutionDigest(pub String);
+
+impl ManifestResolutionDigest {
+    const DOMAIN_PACKAGE: &'static [u8] = b"telos.archon.manifest-resolution.v1\0";
+    const DOMAIN_WORKSPACE: &'static [u8] = b"telos.archon.workspace-resolution.v1\0";
+
+    /// Returns the `blake3:<hex>` string representation.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
+    /// Computes the resolution digest for a package [`ManifestResolutionDescriptor`].
+    pub fn from_descriptor(desc: &ManifestResolutionDescriptor) -> Self {
+        let mut hasher = blake3::Hasher::new();
+        hasher.update(Self::DOMAIN_PACKAGE);
+        hash_str(&mut hasher, desc.package.as_str());
+        hash_str(&mut hasher, desc.namespace.as_str());
+        hash_str(&mut hasher, &desc.version.to_string());
+        hash_requirements(&mut hasher, &desc.dependencies);
+        hash_requirements(&mut hasher, &desc.dev_dependencies);
+        Self(format!("blake3:{}", hasher.finalize().to_hex()))
+    }
+
+    /// Computes the composite workspace resolution digest over sorted `(relative_member_path, member_digest)` pairs
+    /// and any resolved external path package `(lock_source, digest)` pairs.
+    pub fn for_workspace<'a>(
+        members: impl IntoIterator<Item = (&'a str, &'a ManifestResolutionDigest)>,
+        external_paths: impl IntoIterator<Item = (&'a str, &'a ManifestResolutionDigest)>,
+    ) -> Self {
+        let mut sorted_members: Vec<(&str, &str)> = members.into_iter().map(|(p, d)| (p, d.as_str())).collect();
+        sorted_members.sort_by(|a, b| a.0.cmp(b.0).then_with(|| a.1.cmp(b.1)));
+
+        let mut sorted_ext: Vec<(&str, &str)> = external_paths.into_iter().map(|(p, d)| (p, d.as_str())).collect();
+        sorted_ext.sort_by(|a, b| a.0.cmp(b.0).then_with(|| a.1.cmp(b.1)));
+
+        let mut hasher = blake3::Hasher::new();
+        hasher.update(Self::DOMAIN_WORKSPACE);
+        hasher.update(&(sorted_members.len() as u64).to_le_bytes());
+        for (rel_path, digest) in sorted_members {
+            hash_str(&mut hasher, rel_path);
+            hash_str(&mut hasher, digest);
+        }
+        hasher.update(&(sorted_ext.len() as u64).to_le_bytes());
+        for (source, digest) in sorted_ext {
+            hash_str(&mut hasher, source);
+            hash_str(&mut hasher, digest);
+        }
+        Self(format!("blake3:{}", hasher.finalize().to_hex()))
+    }
+}
+
+impl fmt::Display for ManifestResolutionDigest {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.0)
+    }
+}
+
+fn hash_str(hasher: &mut blake3::Hasher, s: &str) {
+    hasher.update(&(s.len() as u64).to_le_bytes());
+    hasher.update(s.as_bytes());
+}
+
+fn hash_requirements(hasher: &mut blake3::Hasher, reqs: &[NormalizedRequirement]) {
+    hasher.update(&(reqs.len() as u64).to_le_bytes());
+    for req in reqs {
+        hash_str(hasher, req.alias.as_str());
+        match req.kind {
+            DependencyKind::Normal => {
+                hasher.update(&[0u8]);
+            }
+            DependencyKind::Dev => {
+                hasher.update(&[1u8]);
+            }
+        }
+        match &req.source {
+            NormalizedRequirementSource::Path { path } => {
+                hasher.update(&[0u8]);
+                let normalized_path = path.to_string_lossy().replace('\\', "/");
+                hash_str(hasher, &normalized_path);
+            }
+            NormalizedRequirementSource::Registry { package, requirement } => {
+                hasher.update(&[1u8]);
+                hash_str(hasher, package.as_str());
+                hash_str(hasher, &requirement.to_string());
+            }
+        }
+    }
+}
+
 /// A validated `Archon.toml`.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Manifest {
@@ -432,6 +624,41 @@ impl Manifest {
     pub fn dev_dependency_entries(&self) -> &[DependencyEntry] {
         &self.dev_dependency_entries
     }
+
+    /// Projects this manifest into a canonical [`ManifestResolutionDescriptor`].
+    pub fn resolution_descriptor(&self) -> ManifestResolutionDescriptor {
+        let project_reqs = |deps: &BTreeMap<ModuleComponent, DependencySpec>, kind: DependencyKind| -> Box<[NormalizedRequirement]> {
+            deps.iter()
+                .map(|(alias, spec)| {
+                    let source = match spec {
+                        DependencySpec::Path { path } => NormalizedRequirementSource::Path { path: path.clone() },
+                        DependencySpec::Registry { package, requirement } => NormalizedRequirementSource::Registry {
+                            package: package.clone(),
+                            requirement: requirement.clone(),
+                        },
+                    };
+                    NormalizedRequirement {
+                        alias: alias.clone(),
+                        kind,
+                        source,
+                    }
+                })
+                .collect::<Vec<_>>()
+                .into_boxed_slice()
+        };
+        ManifestResolutionDescriptor {
+            package: self.package.name.clone(),
+            namespace: self.package.namespace.clone(),
+            version: self.package.version.clone(),
+            dependencies: project_reqs(&self.dependencies, DependencyKind::Normal),
+            dev_dependencies: project_reqs(&self.dev_dependencies, DependencyKind::Dev),
+        }
+    }
+
+    /// Computes the domain-separated resolution digest for this package manifest.
+    pub fn resolution_digest(&self) -> ManifestResolutionDigest {
+        ManifestResolutionDigest::from_descriptor(&self.resolution_descriptor())
+    }
 }
 
 #[derive(Deserialize)]
@@ -454,7 +681,141 @@ struct RawManifest {
     dependencies: BTreeMap<String, toml::Spanned<RawDependency>>,
     #[serde(default, rename = "dev-dependencies")]
     dev_dependencies: BTreeMap<String, toml::Spanned<RawDependency>>,
-    workspace: Option<toml::Value>,
+    workspace: Option<RawWorkspace>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawWorkspace {
+    members: Option<Vec<toml::Spanned<String>>>,
+    #[serde(default)]
+    exclude: Vec<toml::Spanned<String>>,
+    #[serde(default, rename = "default-members")]
+    default_members: Vec<toml::Spanned<String>>,
+}
+
+impl RawManifest {
+    fn has_any_package_fields(&self) -> bool {
+        self.package.is_some()
+            || self.lib.is_some()
+            || !self.bin.is_empty()
+            || !self.test.is_empty()
+            || !self.example.is_empty()
+            || !self.bench.is_empty()
+            || self.tests.is_some()
+            || self.examples.is_some()
+            || self.benches.is_some()
+            || !self.dependencies.is_empty()
+            || !self.dev_dependencies.is_empty()
+    }
+}
+
+fn validate_workspace(raw: RawWorkspace) -> Result<WorkspaceManifest, ManifestError> {
+    let raw_members = raw.members.ok_or(ManifestError::Missing("workspace.members"))?;
+    let mut members = Vec::with_capacity(raw_members.len());
+    for spanned in raw_members {
+        let span = spanned.span();
+        let value = spanned.into_inner();
+        if value.trim().is_empty() {
+            return Err(invalid("workspace.members", "member pattern cannot be empty"));
+        }
+        members.push(WorkspaceMemberPattern {
+            raw: value.into_boxed_str(),
+            span: Some(span),
+        });
+    }
+
+    let mut exclude = Vec::with_capacity(raw.exclude.len());
+    for spanned in raw.exclude {
+        let span = spanned.span();
+        let value = spanned.into_inner();
+        if value.trim().is_empty() {
+            return Err(invalid("workspace.exclude", "exclude pattern cannot be empty"));
+        }
+        exclude.push(WorkspaceMemberPattern {
+            raw: value.into_boxed_str(),
+            span: Some(span),
+        });
+    }
+
+    let mut default_members = Vec::with_capacity(raw.default_members.len());
+    let mut default_member_spans = Vec::with_capacity(raw.default_members.len());
+    for spanned in raw.default_members {
+        let span = spanned.span();
+        let text = spanned.into_inner();
+        let pkg = PackageName::parse(&text)
+            .map_err(|error| invalid("workspace.default-members", format!("`{text}` is not a valid package name: {error}")))?;
+        if default_members.contains(&pkg) {
+            return Err(invalid(
+                "workspace.default-members",
+                format!("duplicate default member `{text}` (normalized `{}`)", pkg.as_str()),
+            ));
+        }
+        default_members.push(pkg.clone());
+        default_member_spans.push((pkg, Some(span)));
+    }
+
+    Ok(WorkspaceManifest {
+        members,
+        exclude,
+        default_members,
+        default_member_spans,
+    })
+}
+
+impl WorkspaceManifest {
+    /// Parses and validates a virtual `[workspace]` manifest from `text`.
+    pub fn parse(text: &str) -> Result<Self, ManifestError> {
+        match ArchonDocument::parse(text)? {
+            ArchonDocument::Workspace(ws) => Ok(ws),
+            ArchonDocument::Package(_) => Err(ManifestError::Missing("[workspace]")),
+        }
+    }
+
+    /// Reads and validates the virtual `[workspace]` manifest at `path`.
+    pub fn load_file(path: impl AsRef<Path>) -> Result<Self, ProjectError> {
+        let path = path.as_ref();
+        let text =
+            std::fs::read_to_string(path).map_err(|error| ProjectError::InvalidProjectManifest(format!("Failed to read {}: {error}", path.display())))?;
+        Self::parse(&text).map_err(|error| ProjectError::InvalidProjectManifest(format!("{}: {error}", path.display())))
+    }
+}
+
+impl ArchonDocument {
+    /// Parses and validates `text` as either a `[package]` or a `[workspace]` document under ordinary authority.
+    pub fn parse(text: &str) -> Result<Self, ManifestError> {
+        Self::parse_with_authority(text, ManifestAuthority::Ordinary)
+    }
+
+    /// Parses and validates `text` as either a `[package]` or a `[workspace]` document under `authority`.
+    pub fn parse_with_authority(text: &str, authority: ManifestAuthority) -> Result<Self, ManifestError> {
+        let raw: RawManifest = toml::from_str(text).map_err(|error| ManifestError::Syntax(error.message().to_owned()))?;
+        let has_pkg_fields = raw.has_any_package_fields();
+        if let Some(raw_ws) = raw.workspace {
+            if has_pkg_fields {
+                return Err(invalid(
+                    "workspace",
+                    "virtual `[workspace]` manifests cannot declare `[package]` or package tables in V1",
+                ));
+            }
+            return Ok(Self::Workspace(validate_workspace(raw_ws)?));
+        }
+        Manifest::from_raw(raw, authority).map(Self::Package)
+    }
+
+    /// Reads and validates the document at `path` under path-derived authority.
+    pub fn load_file(path: impl AsRef<Path>) -> Result<Self, ProjectError> {
+        let path = path.as_ref();
+        Self::load_file_with_authority(path, manifest_authority_for(path))
+    }
+
+    /// Reads and validates the document at `path` under the specified [`ManifestAuthority`].
+    pub fn load_file_with_authority(path: impl AsRef<Path>, authority: ManifestAuthority) -> Result<Self, ProjectError> {
+        let path = path.as_ref();
+        let text =
+            std::fs::read_to_string(path).map_err(|error| ProjectError::InvalidProjectManifest(format!("Failed to read {}: {error}", path.display())))?;
+        Self::parse_with_authority(&text, authority).map_err(|error| ProjectError::InvalidProjectManifest(format!("{}: {error}", path.display())))
+    }
 }
 
 #[derive(Deserialize)]
@@ -530,8 +891,21 @@ impl Manifest {
     pub fn parse_with_authority(text: &str, authority: ManifestAuthority) -> Result<Self, ManifestError> {
         let raw: RawManifest = toml::from_str(text).map_err(|error| ManifestError::Syntax(error.message().to_owned()))?;
         if raw.workspace.is_some() {
-            return Err(ManifestError::WorkspaceNotYetSupported);
+            if raw.has_any_package_fields() {
+                return Err(invalid(
+                    "workspace",
+                    "virtual `[workspace]` manifests cannot declare `[package]` or package tables in V1",
+                ));
+            }
+            return Err(invalid(
+                "workspace",
+                "expected a package manifest (`[package]`), found a virtual `[workspace]` manifest",
+            ));
         }
+        Self::from_raw(raw, authority)
+    }
+
+    fn from_raw(raw: RawManifest, authority: ManifestAuthority) -> Result<Self, ManifestError> {
         let package = validate_package(raw.package.ok_or(ManifestError::Missing("[package]"))?, authority)?;
         let lib = raw.lib.map(|lib| validate_lib(lib, &package)).transpose()?;
         let bins = validate_targets("bin", TargetKind::Bin, raw.bin)?;
@@ -1310,5 +1684,114 @@ test-support = "0.3"
         assert_eq!(tests.dependencies.len(), 5, "dependencies + dev-dependencies + the package library");
         assert!(matches!(&tests.dependencies[&component("parse_tools")].1, DependencySpec::Path { path } if path == Path::new(".")));
         assert!(manifest.world_view(World::Development(DevelopmentKind::Examples)).is_none());
+    }
+
+    #[test]
+    fn workspace_only_manifest_parses() {
+        let text = r#"
+[workspace]
+members = [
+    "packages/*",
+]
+exclude = [
+    "packages/immer",
+]
+default-members = [
+    "parse-tools",
+    "slotmap",
+]
+"#;
+        let doc = ArchonDocument::parse(text).expect("valid workspace manifest");
+        let ArchonDocument::Workspace(ws) = doc else {
+            panic!("expected Workspace document");
+        };
+        assert_eq!(ws.members.len(), 1);
+        assert_eq!(ws.members[0].as_str(), "packages/*");
+        assert!(ws.members[0].span.is_some());
+        assert_eq!(ws.exclude.len(), 1);
+        assert_eq!(ws.exclude[0].as_str(), "packages/immer");
+        assert_eq!(ws.default_members.len(), 2);
+        assert_eq!(ws.default_members[0].as_str(), "parse_tools");
+        assert_eq!(ws.default_members[1].as_str(), "slotmap");
+
+        // Manifest::parse still requires a package manifest
+        assert!(matches!(Manifest::parse(text), Err(ManifestError::Invalid { field, .. }) if field == "workspace"));
+    }
+
+    #[test]
+    fn workspace_and_package_rejected_v1() {
+        let text = r#"
+[workspace]
+members = ["packages/*"]
+
+[package]
+name = "root"
+namespace = "root"
+version = "0.1.0"
+
+[lib]
+"#;
+        assert!(matches!(ArchonDocument::parse(text), Err(ManifestError::Invalid { field, .. }) if field == "workspace"));
+        assert!(matches!(Manifest::parse(text), Err(ManifestError::Invalid { field, .. }) if field == "workspace"));
+    }
+
+    #[test]
+    fn resolution_digest_ignores_metadata_and_formatting() {
+        let m1 = Manifest::parse(
+            r#"
+[package]
+name = "parse-tools"
+namespace = "parse_tools"
+version = "1.2.0"
+description = "Original description"
+authors = ["Ada"]
+
+[lib]
+
+[dependencies]
+text = "^1.0"
+"#,
+        )
+        .unwrap();
+        let m2 = Manifest::parse(
+            r#"
+# extra comment
+[package]
+name = "ParseTools"
+namespace = "parse_tools"
+version = "1.2.0"
+description = "Updated description that should not change resolution digest"
+license = "MIT"
+homepage = "https://example.com"
+
+[lib]
+root = "parse_tools"
+
+[[bin]]
+name = "cli"
+entry = "parse_tools.cli"
+
+[dependencies]
+text = "^1.0"
+"#,
+        )
+        .unwrap();
+        assert_eq!(m1.resolution_digest(), m2.resolution_digest());
+
+        let m3 = Manifest::parse(
+            r#"
+[package]
+name = "parse-tools"
+namespace = "parse_tools"
+version = "1.2.0"
+
+[lib]
+
+[dependencies]
+text = "^2.0"
+"#,
+        )
+        .unwrap();
+        assert_ne!(m1.resolution_digest(), m3.resolution_digest());
     }
 }
