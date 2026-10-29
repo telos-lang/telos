@@ -224,7 +224,7 @@ impl PackageInfoDescriptor {
             description: Some("Primordial language and object universe for Telos.".to_string()),
             license: Some("Apache-2.0 OR MIT".to_string()),
             homepage: None,
-            repository: Some("https://github.com/aureat/phalcom-lang".to_string()),
+            repository: Some("https://github.com/aureat/telos-lang".to_string()),
             requirements: vec![],
             default_entry: None,
             identity: PackageArtifactIdentity::Builtin(BUILTIN_UNIVERSE.namespace.to_string().into_boxed_str()),

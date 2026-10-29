@@ -38,7 +38,7 @@ is withheld. No P3 promotion is authorized.
 The continuation was based on `3690f668ea67dd0041161c88430a654f3dada88c` and
 is now delivered at `a6ccd24f8`. The delivered query-owner migration passed
 both focused CI jobs in
-[run 40075434005](https://github.com/aureat/phalcom-lang/actions/runs/40075434005).
+[run 40075434005](https://github.com/aureat/telos-lang/actions/runs/40075434005).
 That resolves the former pending-CI sentence. The compatibility importer stays
 test-only and current-schema owner regressions use the private production
 resolver with an explicit V5 catalog.

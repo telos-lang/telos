@@ -226,7 +226,7 @@ blocker is closed on `feat/consolidation-universe` by merged PR #21,
 commit `57c7cb66`. The separate local repair `3d61f2b4` was merged with
 the latest consolidation baseline and verified on the integration head
 `b1ee59f4` by the scoped GitHub Actions run
-https://github.com/aureat/phalcom-lang/actions/runs/38613486708.
+https://github.com/aureat/telos-lang/actions/runs/38613486708.
 
 The first integration run detected an additional runtime correctness defect:
 the authored-import source index scheduled `collections.interval` before

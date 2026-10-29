@@ -36,7 +36,7 @@ review_mode: read-only
 
 ## Provenance and discrimination
 
-- **Reviewed commit:** [608c8c6cd3346556f3bbc98f0713a6df6e0a72ac](https://github.com/aureat/phalcom-lang/commit/608c8c6cd3346556f3bbc98f0713a6df6e0a72ac).
+- **Reviewed commit:** [608c8c6cd3346556f3bbc98f0713a6df6e0a72ac](https://github.com/aureat/telos-lang/commit/608c8c6cd3346556f3bbc98f0713a6df6e0a72ac).
 - **Prior execution evidence:** full uploaded `t7-residual-specialization-environment-review.json` logs; last run of outside-repository Rust probe and the source in `Pasted text.txt`. Prior Rust probe had explanatory expected-outcome comments, not assertions: failures are the observed output contrasted with specification and cold results.
 - **This turn:** GitHub current main branch and source inspected; no working-copy checkout or Cargo test was run. Do not classify this turn as a fresh behavioral execution.
 - **Baseline tests:** previous log records 11 static-recursive integration and 12 residual-foundation tests passed. Those are not a substitute for expanded acceptance.

@@ -1,6 +1,6 @@
 # LANG007.C4.P7 — Implementation Status Audit and Full-Correctness Requirements
 
-**Repository:** [`aureat/telos-lang`](https://github.com/aureat/phalcom-lang)  
+**Repository:** [`aureat/telos-lang`](https://github.com/aureat/telos-lang)  
 **Audited branch:** `main`  
 **Latest observed repository revision:** `dbcdcd13ec054b84a358ca5d05c6414f75307d0d`  
 **Audit date:** October 13, 2026  
@@ -138,11 +138,11 @@ The relevant delivery sequence includes:
 
 | Commit | Change | Significance |
 |---|---|---|
-| [`608c8c6c`](https://github.com/aureat/phalcom-lang/commit/608c8c6cd3346556f3bbc98f0713a6df6e0a72ac) | `feat(LANG007.C4.P7.T7): specialize static residuals` | Introduces the T7 specialization implementation |
-| [`db016f07`](https://github.com/aureat/phalcom-lang/commit/db016f0727b8330ac0c5f3590de871c6053242f6) | `fix(static-eval): harden residual specialization` | Corrective specialization work |
-| [`0651b762`](https://github.com/aureat/phalcom-lang/commit/0651b762ac2a0c5cb1a1abd38d01c14e3afe8297) | `fix(static-eval): validate residual specialization` | Additional validation work |
-| [`b00d75b3`](https://github.com/aureat/phalcom-lang/commit/b00d75b3ac9f50d37cf9abfddfde00917e099031) | `fix(static-eval): preserve residual specialization context` | Addresses context preservation |
-| [`10f7297c`](https://github.com/aureat/phalcom-lang/commit/10f7297cf530139e4c4803be91f7769aa40c850d) | `fix(semantic): make workspace publication transactional` | Changes adjacent semantic publication behavior |
+| [`608c8c6c`](https://github.com/aureat/telos-lang/commit/608c8c6cd3346556f3bbc98f0713a6df6e0a72ac) | `feat(LANG007.C4.P7.T7): specialize static residuals` | Introduces the T7 specialization implementation |
+| [`db016f07`](https://github.com/aureat/telos-lang/commit/db016f0727b8330ac0c5f3590de871c6053242f6) | `fix(static-eval): harden residual specialization` | Corrective specialization work |
+| [`0651b762`](https://github.com/aureat/telos-lang/commit/0651b762ac2a0c5cb1a1abd38d01c14e3afe8297) | `fix(static-eval): validate residual specialization` | Additional validation work |
+| [`b00d75b3`](https://github.com/aureat/telos-lang/commit/b00d75b3ac9f50d37cf9abfddfde00917e099031) | `fix(static-eval): preserve residual specialization context` | Addresses context preservation |
+| [`10f7297c`](https://github.com/aureat/telos-lang/commit/10f7297cf530139e4c4803be91f7769aa40c850d) | `fix(semantic): make workspace publication transactional` | Changes adjacent semantic publication behavior |
 
 The important observation is that **T7 underwent several corrections after its initial implementation and focused acceptance**.
 
@@ -158,12 +158,12 @@ The following modules are present on `main`.
 
 | Source file | Audited responsibility | Assessment |
 |---|---|---|
-| [`static_eval/mod.rs`](https://github.com/aureat/phalcom-lang/blob/main/phalcom-semantic/src/static_eval/mod.rs) | Public exports and module composition | Implemented |
-| [`static_eval/application.rs`](https://github.com/aureat/phalcom-lang/blob/main/phalcom-semantic/src/static_eval/application.rs) | Application keys, environments, normalization, cycle identity | Implemented |
-| [`static_eval/residual.rs`](https://github.com/aureat/phalcom-lang/blob/main/phalcom-semantic/src/static_eval/residual.rs) | Residual IR, store, interning, fingerprints | Implemented, incomplete operational coverage |
-| [`static_eval/specialize.rs`](https://github.com/aureat/phalcom-lang/blob/main/phalcom-semantic/src/static_eval/specialize.rs) | Residual specialization | Four families implemented |
-| [`static_eval/machine.rs`](https://github.com/aureat/phalcom-lang/blob/main/phalcom-semantic/src/static_eval/machine.rs) | Evaluator, application execution, control flow, residual construction | Substantial implementation |
-| [`db/fingerprint.rs`](https://github.com/aureat/phalcom-lang/blob/main/phalcom-semantic/src/db/fingerprint.rs) | Semantic product fingerprints | Symbolic fingerprint correctness remains open |
+| [`static_eval/mod.rs`](https://github.com/aureat/telos-lang/blob/main/telos-semantic/src/static_eval/mod.rs) | Public exports and module composition | Implemented |
+| [`static_eval/application.rs`](https://github.com/aureat/telos-lang/blob/main/telos-semantic/src/static_eval/application.rs) | Application keys, environments, normalization, cycle identity | Implemented |
+| [`static_eval/residual.rs`](https://github.com/aureat/telos-lang/blob/main/telos-semantic/src/static_eval/residual.rs) | Residual IR, store, interning, fingerprints | Implemented, incomplete operational coverage |
+| [`static_eval/specialize.rs`](https://github.com/aureat/telos-lang/blob/main/telos-semantic/src/static_eval/specialize.rs) | Residual specialization | Four families implemented |
+| [`static_eval/machine.rs`](https://github.com/aureat/telos-lang/blob/main/telos-semantic/src/static_eval/machine.rs) | Evaluator, application execution, control flow, residual construction | Substantial implementation |
+| [`db/fingerprint.rs`](https://github.com/aureat/telos-lang/blob/main/telos-semantic/src/db/fingerprint.rs) | Semantic product fingerprints | Symbolic fingerprint correctness remains open |
 
 The existence of `specialize.rs` and its registration in `mod.rs` confirms that the T7 specialization engine is integrated, not merely an experimental file.
 

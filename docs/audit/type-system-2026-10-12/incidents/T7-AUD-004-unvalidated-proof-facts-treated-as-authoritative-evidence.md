@@ -28,9 +28,9 @@ The public normalized specialization environment accepts canonical-shaped equali
 
 ## Live implementation anchors
 
-- [`telos-semantic/src/static_eval/application.rs:109-244`](https://github.com/aureat/phalcom-lang/blob/608c8c6cd3346556f3bbc98f0713a6df6e0a72ac/phalcom-semantic/src/static_eval/application.rs#L109-L244)
-- [`telos-semantic/src/static_eval/application.rs:465-494`](https://github.com/aureat/phalcom-lang/blob/608c8c6cd3346556f3bbc98f0713a6df6e0a72ac/phalcom-semantic/src/static_eval/application.rs#L465-L494)
-- [`telos-semantic/src/static_eval/machine.rs:3225-3285`](https://github.com/aureat/phalcom-lang/blob/608c8c6cd3346556f3bbc98f0713a6df6e0a72ac/phalcom-semantic/src/static_eval/machine.rs#L3225-L3285)
+- [`telos-semantic/src/static_eval/application.rs:109-244`](https://github.com/aureat/telos-lang/blob/608c8c6cd3346556f3bbc98f0713a6df6e0a72ac/telos-semantic/src/static_eval/application.rs#L109-L244)
+- [`telos-semantic/src/static_eval/application.rs:465-494`](https://github.com/aureat/telos-lang/blob/608c8c6cd3346556f3bbc98f0713a6df6e0a72ac/telos-semantic/src/static_eval/application.rs#L465-L494)
+- [`telos-semantic/src/static_eval/machine.rs:3225-3285`](https://github.com/aureat/telos-lang/blob/608c8c6cd3346556f3bbc98f0713a6df6e0a72ac/telos-semantic/src/static_eval/machine.rs#L3225-L3285)
 
 ## Architectural repair requirements
 

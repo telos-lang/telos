@@ -3287,33 +3287,33 @@ The requirements analysis was checked against the current repository sources bel
 
 ## Authoritative specifications
 
-- [`docs/specs/README.md`](https://github.com/aureat/phalcom-lang/blob/main/docs/specs/README.md)
-- [`docs/specs/generic-constraints.md`](https://github.com/aureat/phalcom-lang/blob/main/docs/specs/generic-constraints.md)
-- [`docs/specs/associated-types.md`](https://github.com/aureat/phalcom-lang/blob/main/docs/specs/associated-types.md)
-- [`docs/specs/source-declarations.md`](https://github.com/aureat/phalcom-lang/blob/main/docs/specs/source-declarations.md)
-- [`docs/specs/objects/values.md`](https://github.com/aureat/phalcom-lang/blob/main/docs/specs/objects/values.md)
-- [`docs/specs/objects/impl.md`](https://github.com/aureat/phalcom-lang/blob/main/docs/specs/objects/impl.md)
-- [`docs/specs/objects/traits.md`](https://github.com/aureat/phalcom-lang/blob/main/docs/specs/objects/traits.md)
-- [`docs/specs/universe.md`](https://github.com/aureat/phalcom-lang/blob/main/docs/specs/universe.md)
-- [`docs/specs/vm/products.md`](https://github.com/aureat/phalcom-lang/blob/main/docs/specs/vm/products.md)
-- [`docs/specs/vm/values-and-objects.md`](https://github.com/aureat/phalcom-lang/blob/main/docs/specs/vm/values-and-objects.md)
+- [`docs/specs/README.md`](https://github.com/aureat/telos-lang/blob/main/docs/specs/README.md)
+- [`docs/specs/generic-constraints.md`](https://github.com/aureat/telos-lang/blob/main/docs/specs/generic-constraints.md)
+- [`docs/specs/associated-types.md`](https://github.com/aureat/telos-lang/blob/main/docs/specs/associated-types.md)
+- [`docs/specs/source-declarations.md`](https://github.com/aureat/telos-lang/blob/main/docs/specs/source-declarations.md)
+- [`docs/specs/objects/values.md`](https://github.com/aureat/telos-lang/blob/main/docs/specs/objects/values.md)
+- [`docs/specs/objects/impl.md`](https://github.com/aureat/telos-lang/blob/main/docs/specs/objects/impl.md)
+- [`docs/specs/objects/traits.md`](https://github.com/aureat/telos-lang/blob/main/docs/specs/objects/traits.md)
+- [`docs/specs/universe.md`](https://github.com/aureat/telos-lang/blob/main/docs/specs/universe.md)
+- [`docs/specs/vm/products.md`](https://github.com/aureat/telos-lang/blob/main/docs/specs/vm/products.md)
+- [`docs/specs/vm/values-and-objects.md`](https://github.com/aureat/telos-lang/blob/main/docs/specs/vm/values-and-objects.md)
 
 ## Current semantic/compiler implementation
 
-- [`telos-semantic/src/types/kind.rs`](https://github.com/aureat/phalcom-lang/blob/main/phalcom-semantic/src/types/kind.rs)
-- [`telos-semantic/src/types/store.rs`](https://github.com/aureat/phalcom-lang/blob/main/phalcom-semantic/src/types/store.rs)
-- [`telos-semantic/src/types/row.rs`](https://github.com/aureat/phalcom-lang/blob/main/phalcom-semantic/src/types/row.rs)
-- [`telos-semantic/src/types/instantiation.rs`](https://github.com/aureat/phalcom-lang/blob/main/phalcom-semantic/src/types/instantiation.rs)
-- [`telos-semantic/src/types/type_lambda.rs`](https://github.com/aureat/phalcom-lang/blob/main/phalcom-semantic/src/types/type_lambda.rs)
+- [`telos-semantic/src/types/kind.rs`](https://github.com/aureat/telos-lang/blob/main/telos-semantic/src/types/kind.rs)
+- [`telos-semantic/src/types/store.rs`](https://github.com/aureat/telos-lang/blob/main/telos-semantic/src/types/store.rs)
+- [`telos-semantic/src/types/row.rs`](https://github.com/aureat/telos-lang/blob/main/telos-semantic/src/types/row.rs)
+- [`telos-semantic/src/types/instantiation.rs`](https://github.com/aureat/telos-lang/blob/main/telos-semantic/src/types/instantiation.rs)
+- [`telos-semantic/src/types/type_lambda.rs`](https://github.com/aureat/telos-lang/blob/main/telos-semantic/src/types/type_lambda.rs)
 
 ## Universe runtime surfaces
 
-- [`telos-core/core/universe/src/collections/tuple.telos`](https://github.com/aureat/phalcom-lang/blob/main/phalcom-core/core/universe/src/collections/tuple.ph)
-- [`telos-core/core/universe/src/collections/record.telos`](https://github.com/aureat/phalcom-lang/blob/main/phalcom-core/core/universe/src/collections/record.ph)
+- [`telos-core/core/universe/src/collections/tuple.telos`](https://github.com/aureat/telos-lang/blob/main/telos-core/core/universe/src/collections/tuple.telos)
+- [`telos-core/core/universe/src/collections/record.telos`](https://github.com/aureat/telos-lang/blob/main/telos-core/core/universe/src/collections/record.telos)
 
 ## Workflow convention
 
-- [`docs/workflow/implementation-record-lifecycle-convention.md`](https://github.com/aureat/phalcom-lang/blob/main/docs/workflow/implementation-record-lifecycle-convention.md)
+- [`docs/workflow/implementation-record-lifecycle-convention.md`](https://github.com/aureat/telos-lang/blob/main/docs/workflow/implementation-record-lifecycle-convention.md)
 
 ---
 

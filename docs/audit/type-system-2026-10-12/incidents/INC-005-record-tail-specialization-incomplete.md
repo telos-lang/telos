@@ -101,11 +101,11 @@ This immediately returns any `RecordRowTail::Anonymous(Typed { key_type, value_t
 
 ## 9. Source references
 
-- [`environment.rs` L14–72 and L224–240](https://github.com/aureat/phalcom-lang/blob/608c8c6cd3346556f3bbc98f0713a6df6e0a72ac/phalcom-semantic/src/types/environment.rs#L224-L240)
-- [`instantiation.rs` L347–405](https://github.com/aureat/phalcom-lang/blob/608c8c6cd3346556f3bbc98f0713a6df6e0a72ac/phalcom-semantic/src/types/instantiation.rs#L347-L405)
-- [`substitution.rs` L207–245](https://github.com/aureat/phalcom-lang/blob/608c8c6cd3346556f3bbc98f0713a6df6e0a72ac/phalcom-semantic/src/types/substitution.rs#L207-L245)
-- [`row.rs` L16–46 and L87–100](https://github.com/aureat/phalcom-lang/blob/608c8c6cd3346556f3bbc98f0713a6df6e0a72ac/phalcom-semantic/src/types/row.rs#L16-L100)
-- [Normative `structural-products.md` §3.4](https://github.com/aureat/phalcom-lang/blob/608c8c6cd3346556f3bbc98f0713a6df6e0a72ac/docs/specs/structural-products.md#L256-L280)
+- [`environment.rs` L14–72 and L224–240](https://github.com/aureat/telos-lang/blob/608c8c6cd3346556f3bbc98f0713a6df6e0a72ac/telos-semantic/src/types/environment.rs#L224-L240)
+- [`instantiation.rs` L347–405](https://github.com/aureat/telos-lang/blob/608c8c6cd3346556f3bbc98f0713a6df6e0a72ac/telos-semantic/src/types/instantiation.rs#L347-L405)
+- [`substitution.rs` L207–245](https://github.com/aureat/telos-lang/blob/608c8c6cd3346556f3bbc98f0713a6df6e0a72ac/telos-semantic/src/types/substitution.rs#L207-L245)
+- [`row.rs` L16–46 and L87–100](https://github.com/aureat/telos-lang/blob/608c8c6cd3346556f3bbc98f0713a6df6e0a72ac/telos-semantic/src/types/row.rs#L16-L100)
+- [Normative `structural-products.md` §3.4](https://github.com/aureat/telos-lang/blob/608c8c6cd3346556f3bbc98f0713a6df6e0a72ac/docs/specs/structural-products.md#L256-L280)
 
 **Verification:** High-confidence static reproduction by direct control-flow inspection; no compiler execution, no remote working-tree visibility, no source patch.
 

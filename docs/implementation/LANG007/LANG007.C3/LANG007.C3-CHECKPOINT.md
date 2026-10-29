@@ -3274,7 +3274,7 @@ intrinsic authority. Source-visible projections keep their canonical member
 declaration IDs. Different subjects and unrelated user-owned members do not
 collapse.
 
-Focused evidence from [Actions run 36264589395](https://github.com/aureat/phalcom-lang/actions/runs/36264589395):
+Focused evidence from [Actions run 36264589395](https://github.com/aureat/telos-lang/actions/runs/36264589395):
 
 - `complete_pack_reassembles_only_its_own_intrinsic_lanes`: 1 passed, 118
   filtered;

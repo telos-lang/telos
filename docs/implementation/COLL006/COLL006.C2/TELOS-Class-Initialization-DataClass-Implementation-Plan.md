@@ -3,8 +3,8 @@
 **Detailed repository-grounded implementation plan**  
 **Status:** PROPOSED / NOT IMPLEMENTED  
 **Prepared:** 2026-10-11  
-**Repository:** [`aureat/telos-lang`](https://github.com/aureat/phalcom-lang) (the project is named Telos; repository paths still use `telos`)  
-**Inspected reference:** default branch `main`, commit [`c2dd635ee34f2cef3e64e86c87a5e77992f29fa7`](https://github.com/aureat/phalcom-lang/commit/c2dd635ee34f2cef3e64e86c87a5e77992f29fa7)  
+**Repository:** [`aureat/telos-lang`](https://github.com/aureat/telos-lang) (the project is named Telos; repository paths still use `telos`)  
+**Inspected reference:** default branch `main`, commit [`c2dd635ee34f2cef3e64e86c87a5e77992f29fa7`](https://github.com/aureat/telos-lang/commit/c2dd635ee34f2cef3e64e86c87a5e77992f29fa7)  
 **Normative input:** attached *Telos Class-Side, Initialization, Data-Class, and Concise Member Syntax Specification*, sections 1–56 and invariants C1–C34.  
 **Audience:** advanced reasoning implementer agents, technical reviewer, semantic/compiler/runtime maintainers.  
 **Scope:** a design-to-implementation program, **not** a claim that code or tests have already changed or passed.
@@ -44,22 +44,22 @@ Repository observations below were checked against the stated `main` commit usin
 
 | Subsystem | Observed current implementation | Required change |
 |---|---|---|
-| AST body | [`telos-ast/src/ast.rs`](https://github.com/aureat/phalcom-lang/blob/c2dd635ee34f2cef3e64e86c87a5e77992f29fa7/phalcom-ast/src/ast.rs#L2063), `MemberBody::{Declaration, Block}` | Add `Expression(Expr)` and update every exhaustive consumer. |
+| AST body | [`telos-ast/src/ast.rs`](https://github.com/aureat/telos-lang/blob/c2dd635ee34f2cef3e64e86c87a5e77992f29fa7/telos-ast/src/ast.rs#L2063), `MemberBody::{Declaration, Block}` | Add `Expression(Expr)` and update every exhaustive consumer. |
 | AST class/members | `ClassDef` ~L234, `ClassMember` ~L1696, `GetterDef` ~L2120 | Distinguish `data class`, explicit initializer source form, callable origin, cached getter, side-marker syntax. |
 | `via` AST | `DelegatedAccessorDef` ~L631 contains name, kind, target field, attributes | Preserve target-side `mut`, fused backing type/default, exposure mutability, visibility, source ranges. |
-| Member parser | [`parser.rs::parse_class_member`](https://github.com/aureat/phalcom-lang/blob/c2dd635ee34f2cef3e64e86c87a5e77992f29fa7/phalcom-ast/src/parser.rs#L5945) | `Self` heads, `self(...)`, `init`, class-body `=`, `via`, new field disambiguation, `const`. |
+| Member parser | [`parser.rs::parse_class_member`](https://github.com/aureat/telos-lang/blob/c2dd635ee34f2cef3e64e86c87a5e77992f29fa7/telos-ast/src/parser.rs#L5945) | `Self` heads, `self(...)`, `init`, class-body `=`, `via`, new field disambiguation, `const`. |
 | Index parser | `parser.rs::parse_index_member` ~L6192 | Expression-bodied subscripts, unnamed assigned-value parameter → `value`, class-side `Self[...]`. |
 | Body parser | `parser.rs::parse_member_body` ~L6779 accepts block/declaration | Add explicit `= expr`, without conflating with setter-head `=`. |
 | Attribute parser | `parser.rs::parse_attribute` ~L5768 special-cases `@construct`, `@class`, `@data` | Bounded `@derive(Init)`; remove old attributes after migration, avoid `construct` keyword hack. |
 | Selectors | `telos-common/src/selector.rs` with `SelectorBase`/`SelectorSlot` | Reuse exactly; canonical selector notation `call(x, y)`, never colon-suffixed strings. |
-| Constructor authority | [`telos-semantic/src/signature.rs::ConstructorInitializationProduct`](https://github.com/aureat/phalcom-lang/blob/c2dd635ee34f2cef3e64e86c87a5e77992f29fa7/phalcom-semantic/src/signature.rs#L248) ~L248–L290 | Reuse factory+initializer pair, canonical field mappings and fingerprints; evolve origin names. |
-| Intrinsic `new` | [`declaration_signature.rs::canonical_core_class_new_signature`](https://github.com/aureat/phalcom-lang/blob/c2dd635ee34f2cef3e64e86c87a5e77992f29fa7/phalcom-semantic/src/checker/declaration_signature.rs#L417) | Delete universal `Class.new()` semantic privilege at migration cutover. |
+| Constructor authority | [`telos-semantic/src/signature.rs::ConstructorInitializationProduct`](https://github.com/aureat/telos-lang/blob/c2dd635ee34f2cef3e64e86c87a5e77992f29fa7/telos-semantic/src/signature.rs#L248) ~L248–L290 | Reuse factory+initializer pair, canonical field mappings and fingerprints; evolve origin names. |
+| Intrinsic `new` | [`declaration_signature.rs::canonical_core_class_new_signature`](https://github.com/aureat/telos-lang/blob/c2dd635ee34f2cef3e64e86c87a5e77992f29fa7/telos-semantic/src/checker/declaration_signature.rs#L417) | Delete universal `Class.new()` semantic privilege at migration cutover. |
 | Super proof | `telos-semantic/src/checker/body.rs` ~L299 checks first `super.new(...)` | Resolve `super(...)` and named super factories via canonical products, not text `new`. |
-| Field proof | [`checker/field_lifecycle.rs`](https://github.com/aureat/phalcom-lang/blob/c2dd635ee34f2cef3e64e86c87a5e77992f29fa7/phalcom-semantic/src/checker/field_lifecycle.rs) | Retain definitely/maybe initialized field flow; layer receiver confinement, completion. |
-| Constructor lowering | [`telos-core/src/compiler/attributes.rs::lower_constructors`](https://github.com/aureat/phalcom-lang/blob/c2dd635ee34f2cef3e64e86c87a5e77992f29fa7/phalcom-core/src/compiler/attributes.rs#L2794) | Keep verified allocate → hidden initializer → factory result; migrate selector/provenance/completion. |
+| Field proof | [`checker/field_lifecycle.rs`](https://github.com/aureat/telos-lang/blob/c2dd635ee34f2cef3e64e86c87a5e77992f29fa7/telos-semantic/src/checker/field_lifecycle.rs) | Retain definitely/maybe initialized field flow; layer receiver confinement, completion. |
+| Constructor lowering | [`telos-core/src/compiler/attributes.rs::lower_constructors`](https://github.com/aureat/telos-lang/blob/c2dd635ee34f2cef3e64e86c87a5e77992f29fa7/telos-core/src/compiler/attributes.rs#L2794) | Keep verified allocate → hidden initializer → factory result; migrate selector/provenance/completion. |
 | Legacy `@data` | `attributes.rs::derive_data` ~L1854; `build_data_eq/hash/to_string/with` | **Replace**, do not merely rename: today uses raw field scans, peer getter calls, `None` omission, and `.new` reconstruction. |
-| Runtime allocator | [`primitive/class.rs::class_new_`](https://github.com/aureat/phalcom-lang/blob/c2dd635ee34f2cef3e64e86c87a5e77992f29fa7/phalcom-core/src/primitive/class.rs#L175) actually binds internal `Class.allocate()` | Keep internal allocator and native/abstract refusal guards. Do **not** expose as normal construction. |
-| Class runtime | [`heap/class.rs::ClassObject`](https://github.com/aureat/phalcom-lang/blob/c2dd635ee34f2cef3e64e86c87a5e77992f29fa7/phalcom-core/src/heap/class.rs#L25): methods, rest methods, instance/static slots | Attach/resolve runtime structural layout and cached getter state without new object kind. |
+| Runtime allocator | [`primitive/class.rs::class_new_`](https://github.com/aureat/telos-lang/blob/c2dd635ee34f2cef3e64e86c87a5e77992f29fa7/telos-core/src/primitive/class.rs#L175) actually binds internal `Class.allocate()` | Keep internal allocator and native/abstract refusal guards. Do **not** expose as normal construction. |
+| Class runtime | [`heap/class.rs::ClassObject`](https://github.com/aureat/telos-lang/blob/c2dd635ee34f2cef3e64e86c87a5e77992f29fa7/telos-core/src/heap/class.rs#L25): methods, rest methods, instance/static slots | Attach/resolve runtime structural layout and cached getter state without new object kind. |
 | Rest dispatch | `RestMode::Labeled`; `ClassObject.rest_methods`; `vm/dispatch.rs` | Reuse for a single generated `with(**changes)` family. |
 | Pattern semantics | `checker/pattern.rs::resolve_pattern` and variant handling; `compiler/lib/patterns.rs` | Extend nominal patterns with data-class products; don't disguise classes as enum variants. |
 | Primitive equality/hash | `primitive/object.rs::{object_eq,object_hash,object_same}` | Preserve `===`; structural `==` and coherent type-stable mutable hash in derived class behavior. |

@@ -1,7 +1,7 @@
 # COLL006.C1.P3 — Implementation Architecture, Repository Audit, and Execution Plan
 
 **Target:** `Vector<T, N>` — canonical statically dimensioned, immutable sequence  
-**Repository:** [`aureat/telos-lang`](https://github.com/aureat/phalcom-lang)  
+**Repository:** [`aureat/telos-lang`](https://github.com/aureat/telos-lang)  
 **Branch:** `feat/telos-collections-upgrade`  
 **Date:** 8 October 2026  
 **Implementation stage:** P1 and P2 completed; P3 pending
@@ -92,11 +92,11 @@ The collection branch is **two commits ahead of `main`**. The implementation pla
 
 Primary repository records:
 
-- [C1 checkpoint](https://github.com/aureat/phalcom-lang/blob/5fee70c9/docs/implementation/COLL006/COLL006.C1/COLL006.C1-CHECKPOINT.md)
-- [C1 detailed implementation plan](https://github.com/aureat/phalcom-lang/blob/5fee70c9/docs/implementation/COLL006/COLL006.C1/COLL006.C1-detailed-implementation-plan.md)
-- [C1 master implementation record](https://github.com/aureat/phalcom-lang/blob/5fee70c9/docs/implementation/COLL006/COLL006.C1/COLL006.C1-master-implementation-record.md)
-- [P2 implementation walkthrough](https://github.com/aureat/phalcom-lang/blob/5fee70c9/docs/implementation/COLL006/COLL006.C1/COLL006.C1.P2-walkthrough.md)
-- [P2 handoff](https://github.com/aureat/phalcom-lang/blob/5fee70c9/docs/implementation/COLL006/COLL006.C1/COLL006.C1.P2-handoff.md)
+- [C1 checkpoint](https://github.com/aureat/telos-lang/blob/5fee70c9/docs/implementation/COLL006/COLL006.C1/COLL006.C1-CHECKPOINT.md)
+- [C1 detailed implementation plan](https://github.com/aureat/telos-lang/blob/5fee70c9/docs/implementation/COLL006/COLL006.C1/COLL006.C1-detailed-implementation-plan.md)
+- [C1 master implementation record](https://github.com/aureat/telos-lang/blob/5fee70c9/docs/implementation/COLL006/COLL006.C1/COLL006.C1-master-implementation-record.md)
+- [P2 implementation walkthrough](https://github.com/aureat/telos-lang/blob/5fee70c9/docs/implementation/COLL006/COLL006.C1/COLL006.C1.P2-walkthrough.md)
+- [P2 handoff](https://github.com/aureat/telos-lang/blob/5fee70c9/docs/implementation/COLL006/COLL006.C1/COLL006.C1.P2-handoff.md)
 
 ### 2.1 Important discrepancy between planning records
 
@@ -146,7 +146,7 @@ The following classifications distinguish source-confirmed defects from unverifi
 
 ### 3.2 A01 — Static generic values are elaborated as expression types
 
-**Location:** [`telos-semantic/src/checker/annotation_elaboration.rs`](https://github.com/aureat/phalcom-lang/blob/5fee70c9/phalcom-semantic/src/checker/annotation_elaboration.rs#L162-L202)
+**Location:** [`telos-semantic/src/checker/annotation_elaboration.rs`](https://github.com/aureat/telos-lang/blob/5fee70c9/telos-semantic/src/checker/annotation_elaboration.rs#L162-L202)
 
 The current implementation contains the equivalent of:
 
@@ -209,7 +209,7 @@ There is an additional defensive requirement: the current partial elaborator fal
 
 ### 3.3 A02 — Complete source type applications cannot form `Vector<Int, 3>`
 
-**Location:** [`telos-semantic/src/types/annotation.rs`](https://github.com/aureat/phalcom-lang/blob/5fee70c9/phalcom-semantic/src/types/annotation.rs#L3180-L3240)
+**Location:** [`telos-semantic/src/types/annotation.rs`](https://github.com/aureat/telos-lang/blob/5fee70c9/telos-semantic/src/types/annotation.rs#L3180-L3240)
 
 The non-variadic generic-application resolver currently accepts `GenericArgumentSyntax::Single(...)` and rejects other forms, including `GenericArgumentSyntax::Value(...)`.
 
@@ -232,7 +232,7 @@ The implementation must resolve a static-bound identifier `N` through the establ
 
 ### 3.4 A03 — Universe bootstrap cannot predeclare static-domain parameters
 
-**Location:** [`telos-semantic/src/declarations.rs`](https://github.com/aureat/phalcom-lang/blob/5fee70c9/phalcom-semantic/src/declarations.rs#L403-L455)
+**Location:** [`telos-semantic/src/declarations.rs`](https://github.com/aureat/telos-lang/blob/5fee70c9/telos-semantic/src/declarations.rs#L403-L455)
 
 The current bootstrap calls:
 
@@ -274,9 +274,9 @@ Ordinary source declarations must eventually use the same canonical domain ident
 
 **Locations:**
 
-- [`telos-semantic/src/types/store.rs`](https://github.com/aureat/phalcom-lang/blob/5fee70c9/phalcom-semantic/src/types/store.rs#L263-L267)
-- [`telos-semantic/src/scalar.rs`](https://github.com/aureat/phalcom-lang/blob/5fee70c9/phalcom-semantic/src/scalar.rs)
-- [`telos-type-meta/src/type_node.rs`](https://github.com/aureat/phalcom-lang/blob/5fee70c9/phalcom-type-meta/src/type_node.rs#L110-L171)
+- [`telos-semantic/src/types/store.rs`](https://github.com/aureat/telos-lang/blob/5fee70c9/telos-semantic/src/types/store.rs#L263-L267)
+- [`telos-semantic/src/scalar.rs`](https://github.com/aureat/telos-lang/blob/5fee70c9/telos-semantic/src/scalar.rs)
+- [`telos-type-meta/src/type_node.rs`](https://github.com/aureat/telos-lang/blob/5fee70c9/telos-type-meta/src/type_node.rs#L110-L171)
 
 The semantic type store currently uses:
 
@@ -334,9 +334,9 @@ The current spread compiler supports a Tuple/Unit positional fast path and a gen
 
 **Locations:**
 
-- [`telos-core/src/compiler/lib/expr.rs`](https://github.com/aureat/phalcom-lang/blob/5fee70c9/phalcom-core/src/compiler/lib/expr.rs#L103-L170)
-- [`telos-core/src/vm/dispatch.rs`](https://github.com/aureat/phalcom-lang/blob/5fee70c9/phalcom-core/src/vm/dispatch.rs#L198-L242)
-- [`telos-semantic/src/checker/iteration.rs`](https://github.com/aureat/phalcom-lang/blob/5fee70c9/phalcom-semantic/src/checker/iteration.rs#L323-L371)
+- [`telos-core/src/compiler/lib/expr.rs`](https://github.com/aureat/telos-lang/blob/5fee70c9/telos-core/src/compiler/lib/expr.rs#L103-L170)
+- [`telos-core/src/vm/dispatch.rs`](https://github.com/aureat/telos-lang/blob/5fee70c9/telos-core/src/vm/dispatch.rs#L198-L242)
+- [`telos-semantic/src/checker/iteration.rs`](https://github.com/aureat/telos-lang/blob/5fee70c9/telos-semantic/src/checker/iteration.rs#L323-L371)
 
 Suppose:
 
@@ -380,7 +380,7 @@ Three related issues deserve a coordinated correction.
 
 #### Compiler-facing lowering omits the extent
 
-**Location:** [`telos-core/src/modules/semantic_lowering.rs`](https://github.com/aureat/phalcom-lang/blob/5fee70c9/phalcom-core/src/modules/semantic_lowering.rs#L578-L582)
+**Location:** [`telos-core/src/modules/semantic_lowering.rs`](https://github.com/aureat/telos-lang/blob/5fee70c9/telos-core/src/modules/semantic_lowering.rs#L578-L582)
 
 The semantic resolution already contains:
 
@@ -405,7 +405,7 @@ The compiler may convert a proved concrete extent to a machine count for bytecod
 
 #### Missing lowering metadata causes family reconstruction
 
-**Location:** [`telos-core/src/compiler/lib/expr.rs`](https://github.com/aureat/phalcom-lang/blob/5fee70c9/phalcom-core/src/compiler/lib/expr.rs#L1404-L1417)
+**Location:** [`telos-core/src/compiler/lib/expr.rs`](https://github.com/aureat/telos-lang/blob/5fee70c9/telos-core/src/compiler/lib/expr.rs#L1404-L1417)
 
 The compiler currently contains:
 
@@ -440,7 +440,7 @@ Ideally, the compiler's required-semantic mode should be explicit rather than in
 
 #### Invalid semantic results can still produce fallback resolutions
 
-**Location:** [`telos-semantic/src/checker/expression.rs`](https://github.com/aureat/phalcom-lang/blob/5fee70c9/phalcom-semantic/src/checker/expression.rs#L2740-L2777)
+**Location:** [`telos-semantic/src/checker/expression.rs`](https://github.com/aureat/telos-lang/blob/5fee70c9/telos-semantic/src/checker/expression.rs#L2740-L2777)
 
 When a bracket literal's type is unknown, the implementation can construct a fallback type using `Never` and still insert a sequence resolution into the context.
 
@@ -466,8 +466,8 @@ Preserve diagnostic recovery separately from executable semantic products.
 
 **Locations:**
 
-- [`collections/array.telos`](https://github.com/aureat/phalcom-lang/blob/5fee70c9/phalcom-core/core/universe/src/collections/array.ph)
-- [`primitive/array.rs`](https://github.com/aureat/phalcom-lang/blob/5fee70c9/phalcom-core/src/primitive/array.rs)
+- [`collections/array.telos`](https://github.com/aureat/telos-lang/blob/5fee70c9/telos-core/core/universe/src/collections/array.telos)
+- [`primitive/array.rs`](https://github.com/aureat/telos-lang/blob/5fee70c9/telos-core/src/primitive/array.rs)
 
 The current Array source declares:
 
@@ -517,7 +517,7 @@ The Vector source API should expose `T`-typed reads and typed iteration, not a p
 
 ### 3.9 A10 — Array builder finalization copies the collection
 
-**Location:** [`telos-core/src/vm/dispatch.rs`](https://github.com/aureat/phalcom-lang/blob/5fee70c9/phalcom-core/src/vm/dispatch.rs#L4033-L4044)
+**Location:** [`telos-core/src/vm/dispatch.rs`](https://github.com/aureat/telos-lang/blob/5fee70c9/telos-core/src/vm/dispatch.rs#L4033-L4044)
 
 Current finalization uses:
 
@@ -555,7 +555,7 @@ For Vector, finalization must additionally receive or retrieve the semantically 
 
 ### 3.10 A11 — Semantic explanations still identify Array literals as List
 
-**Location:** [`telos-semantic/src/checker/expression.rs`](https://github.com/aureat/phalcom-lang/blob/5fee70c9/phalcom-semantic/src/checker/expression.rs#L105-L120)
+**Location:** [`telos-semantic/src/checker/expression.rs`](https://github.com/aureat/telos-lang/blob/5fee70c9/telos-semantic/src/checker/expression.rs#L105-L120)
 
 The expression-analysis explanation currently constructs:
 
@@ -578,7 +578,7 @@ The source syntax is neutral; therefore, reporting `List` for all bracket litera
 
 ### 3.11 A12 — Static-domain kind classification needs a focused probe
 
-**Location:** [`telos-semantic/src/types/annotation.rs`](https://github.com/aureat/phalcom-lang/blob/5fee70c9/phalcom-semantic/src/types/annotation.rs#L593-L655)
+**Location:** [`telos-semantic/src/types/annotation.rs`](https://github.com/aureat/telos-lang/blob/5fee70c9/telos-semantic/src/types/annotation.rs#L593-L655)
 
 The contextual kind resolver contains an intrinsic-domain lookup, but its fallback uses:
 

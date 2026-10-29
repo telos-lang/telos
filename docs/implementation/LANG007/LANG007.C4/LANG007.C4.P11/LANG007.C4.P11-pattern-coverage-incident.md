@@ -152,7 +152,7 @@ blocked rather than being reported impossible.
 ## 17. Implementation progress after decision
 
 The resulting implementation is committed and pushed as
-[`800e1793`](https://github.com/aureat/phalcom-lang/commit/800e179325a4fa0d97e3cd1efa636d09d6fab393)
+[`800e1793`](https://github.com/aureat/telos-lang/commit/800e179325a4fa0d97e3cd1efa636d09d6fab393)
 on `codex/lang007-c4-p4-r1-stdlib`. It adds Char literal patterns to AST and
 semantic resolution, closed Unicode-scalar coverage and witnesses, semantic
 match products, canonical executable-pattern projection, and direct exact

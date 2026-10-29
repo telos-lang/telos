@@ -12,7 +12,7 @@ date: 2026-10-24
 This continuation starts at `3690f668ea67dd0041161c88430a654f3dada88c` on
 `feat/artifact-universe-consolidation`. It follows the delivered query-owner
 test migration. Its focused CI passed both jobs in
-[run 40075434005](https://github.com/aureat/phalcom-lang/actions/runs/40075434005).
+[run 40075434005](https://github.com/aureat/telos-lang/actions/runs/40075434005).
 The separate dirty main checkout was preserved.
 
 ## Changes

@@ -39,7 +39,7 @@ The focused discriminators cover:
 
 ## Verification
 
-[Actions run 36264589395](https://github.com/aureat/phalcom-lang/actions/runs/36264589395)
+[Actions run 36264589395](https://github.com/aureat/telos-lang/actions/runs/36264589395)
 confirmed selection and passed exactly these focused tests:
 
 | Test | Result |

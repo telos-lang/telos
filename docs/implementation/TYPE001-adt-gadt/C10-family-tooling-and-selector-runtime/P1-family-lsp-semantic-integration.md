@@ -35,10 +35,10 @@ deferred_reason: null
 
 - `telos-lsp/Cargo.toml` deliberately excludes `telos-core` and documents the VM-free startup boundary. Preserve it.
 - `telos-lsp/src/selectors.rs` currently duplicates the VM's comma-form selector construction and label escaping because the common crate did not yet own selector semantics. It contains `comma_form`, `comma_form_from_labels`, `call_selector`, getter/setter/index helpers, and a private `encode_label_component`. This duplication should collapse onto `telos-common::selector`.
-- `ValueShape` currently has `Callable(CallableId)` and only one Family shape: `Family { receiver: Box<ValueShape>, base: String }`. See [`telos-lsp/src/semantic/facts.rs`](https://github.com/aureat/phalcom-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/phalcom-lsp/src/semantic/facts.rs#L1-L120).
-- The analyzer currently treats `MethodRefKind::Open` as `ValueShape::Family`, but treats `MethodRefKind::Pinned` as immediately resolved `ValueShape::Callable`, which conflicts with the ratified semantics: exact `obj::foo(_)` remains a live dynamic Family. See [`telos-lsp/src/semantic/analyzer.rs`](https://github.com/aureat/phalcom-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/phalcom-lsp/src/semantic/analyzer.rs#L1-L380), especially `analyze_unqualified_call` and `analyze_method_ref`.
-- `DispatchResolver` already centralizes VM-free side-aware inherited lookup and resolves to the declaration owner's `CallableId`. See [`telos-lsp/src/semantic/dispatch.rs`](https://github.com/aureat/phalcom-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/phalcom-lsp/src/semantic/dispatch.rs#L1-L210). Extend this instead of creating a second resolver.
-- `ClassSurface.members` is currently `BTreeMap<String, MemberSides>`, keyed by canonical selector String; `MemberSurface` stores `CallableId`, `MemberKind`, visibility, side, source ranges, and parameter surface, but not a structural Selector or rest layout. See [`telos-lsp/src/semantic/surface.rs`](https://github.com/aureat/phalcom-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/phalcom-lsp/src/semantic/surface.rs#L1-L300).
+- `ValueShape` currently has `Callable(CallableId)` and only one Family shape: `Family { receiver: Box<ValueShape>, base: String }`. See [`telos-lsp/src/semantic/facts.rs`](https://github.com/aureat/telos-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/telos-lsp/src/semantic/facts.rs#L1-L120).
+- The analyzer currently treats `MethodRefKind::Open` as `ValueShape::Family`, but treats `MethodRefKind::Pinned` as immediately resolved `ValueShape::Callable`, which conflicts with the ratified semantics: exact `obj::foo(_)` remains a live dynamic Family. See [`telos-lsp/src/semantic/analyzer.rs`](https://github.com/aureat/telos-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/telos-lsp/src/semantic/analyzer.rs#L1-L380), especially `analyze_unqualified_call` and `analyze_method_ref`.
+- `DispatchResolver` already centralizes VM-free side-aware inherited lookup and resolves to the declaration owner's `CallableId`. See [`telos-lsp/src/semantic/dispatch.rs`](https://github.com/aureat/telos-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/telos-lsp/src/semantic/dispatch.rs#L1-L210). Extend this instead of creating a second resolver.
+- `ClassSurface.members` is currently `BTreeMap<String, MemberSides>`, keyed by canonical selector String; `MemberSurface` stores `CallableId`, `MemberKind`, visibility, side, source ranges, and parameter surface, but not a structural Selector or rest layout. See [`telos-lsp/src/semantic/surface.rs`](https://github.com/aureat/telos-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/telos-lsp/src/semantic/surface.rs#L1-L300).
 - `ParamSurface` currently stores name/label/ranges but drops `ParameterDef.rest_mode`. MethodFamily semantic capture needs finite rest-candidate acceptance metadata, so this must be retained structurally.
 - The current source/inference architecture already has module/class surfaces, callable summaries, scoped local facts, parameter contributions, immutable generations, and callable-level invalidation. Family support must plug into those products rather than add request-local mutable caches.
 - Recent performance work at the pinned head has made semantic solving contribution-local, invalidation callable-seeded, published generations structurally shared, and editor refreshes selective. Family indexing must preserve those properties.
@@ -308,7 +308,7 @@ git commit -am "refactor(lsp): share structural selector semantics"
 - native member surface adapters
 - surface tests
 
-Current reference: [`semantic/surface.rs`](https://github.com/aureat/phalcom-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/phalcom-lsp/src/semantic/surface.rs#L1-L300).
+Current reference: [`semantic/surface.rs`](https://github.com/aureat/telos-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/telos-lsp/src/semantic/surface.rs#L1-L300).
 
 ## Step 2.1 — Extend MemberSurface
 
@@ -383,7 +383,7 @@ git commit -am "feat(lsp): retain selector and rest structure in class surfaces"
 - `telos-lsp/src/semantic/flow.rs`
 - fact/flow tests
 
-Current reference: [`semantic/facts.rs`](https://github.com/aureat/phalcom-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/phalcom-lsp/src/semantic/facts.rs#L1-L120).
+Current reference: [`semantic/facts.rs`](https://github.com/aureat/telos-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/telos-lsp/src/semantic/facts.rs#L1-L120).
 
 ## Step 3.1 — Add exact semantic variants
 
@@ -441,7 +441,7 @@ git commit -am "feat(lsp): model dynamic and captured callable families"
 - analyzer tests
 - `semantic/flow.rs` only if expression propagation needs support
 
-Current semantic bug is visible in [`analyzer.rs`](https://github.com/aureat/phalcom-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/phalcom-lsp/src/semantic/analyzer.rs#L1-L380): Pinned MethodRef resolves to `Callable` immediately.
+Current semantic bug is visible in [`analyzer.rs`](https://github.com/aureat/telos-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/telos-lsp/src/semantic/analyzer.rs#L1-L380): Pinned MethodRef resolves to `Callable` immediately.
 
 ## Step 4.1 — Analyze first-class selector specs
 
@@ -532,7 +532,7 @@ git commit -am "fix(lsp): keep exact method references dynamically dispatched"
 - `semantic/surface.rs`
 - dispatch tests
 
-Current exact resolver: [`semantic/dispatch.rs`](https://github.com/aureat/phalcom-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/phalcom-lsp/src/semantic/dispatch.rs#L1-L210).
+Current exact resolver: [`semantic/dispatch.rs`](https://github.com/aureat/telos-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/telos-lsp/src/semantic/dispatch.rs#L1-L210).
 
 ## Step 5.1 — Keep exact resolve unchanged semantically
 

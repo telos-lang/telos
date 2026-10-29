@@ -3,7 +3,7 @@
 **Date:** 2026-10-21  
 **Classification:** architecture/requirements assessment; *not* an approved implementation plan or certification report  
 **Target:** `aureat/telos-lang`, branch `feat/artifact-universe-consolidation`  
-**Verified remote HEAD:** [`aad6a88db904de04059ee9027240ab168b136c5c`](https://github.com/aureat/phalcom-lang/commit/aad6a88db904de04059ee9027240ab168b136c5c) (GitHub branch API, 2026-10-21 13:36:58 UTC).  
+**Verified remote HEAD:** [`aad6a88db904de04059ee9027240ab168b136c5c`](https://github.com/aureat/telos-lang/commit/aad6a88db904de04059ee9027240ab168b136c5c) (GitHub branch API, 2026-10-21 13:36:58 UTC).  
 **Evidence boundary:** Remote GitHub files inspected read-only and two user-uploaded lifecycle documents; no local branch checkout, execution, test, Git working-tree status inspection, or implementation modification. The implementer's clean worktree claim is reported, not independently verified by remote branch inspection.
 
 ## 1. Executive decision

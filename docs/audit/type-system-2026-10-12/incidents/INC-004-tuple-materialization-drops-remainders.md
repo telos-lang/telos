@@ -118,11 +118,11 @@ Correct **both** `types/environment.rs::materialize_view` and `types/instantiati
 
 ## 10. Source links
 
-- [`environment.rs` L213–223](https://github.com/aureat/phalcom-lang/blob/608c8c6cd3346556f3bbc98f0713a6df6e0a72ac/phalcom-semantic/src/types/environment.rs#L213-L223)
-- [`instantiation.rs` L172–184](https://github.com/aureat/phalcom-lang/blob/608c8c6cd3346556f3bbc98f0713a6df6e0a72ac/phalcom-semantic/src/types/instantiation.rs#L172-L184)
-- [`store.rs` L1057–1097](https://github.com/aureat/phalcom-lang/blob/608c8c6cd3346556f3bbc98f0713a6df6e0a72ac/phalcom-semantic/src/types/store.rs#L1057-L1097)
-- [`substitution.rs` L289–306](https://github.com/aureat/phalcom-lang/blob/608c8c6cd3346556f3bbc98f0713a6df6e0a72ac/phalcom-semantic/src/types/substitution.rs#L289-L306)
-- [Normative `structural-products.md` §3.2](https://github.com/aureat/phalcom-lang/blob/608c8c6cd3346556f3bbc98f0713a6df6e0a72ac/docs/specs/structural-products.md#L217-L240)
+- [`environment.rs` L213–223](https://github.com/aureat/telos-lang/blob/608c8c6cd3346556f3bbc98f0713a6df6e0a72ac/telos-semantic/src/types/environment.rs#L213-L223)
+- [`instantiation.rs` L172–184](https://github.com/aureat/telos-lang/blob/608c8c6cd3346556f3bbc98f0713a6df6e0a72ac/telos-semantic/src/types/instantiation.rs#L172-L184)
+- [`store.rs` L1057–1097](https://github.com/aureat/telos-lang/blob/608c8c6cd3346556f3bbc98f0713a6df6e0a72ac/telos-semantic/src/types/store.rs#L1057-L1097)
+- [`substitution.rs` L289–306](https://github.com/aureat/telos-lang/blob/608c8c6cd3346556f3bbc98f0713a6df6e0a72ac/telos-semantic/src/types/substitution.rs#L289-L306)
+- [Normative `structural-products.md` §3.2](https://github.com/aureat/telos-lang/blob/608c8c6cd3346556f3bbc98f0713a6df6e0a72ac/docs/specs/structural-products.md#L217-L240)
 
 **Verification:** Source contradiction confirmed on live GitHub `main` code consistent with indexed commit `608c8c6...`; direct test, local working-tree state, and source-level reachable exploit remain **unverified**.
 

@@ -60,11 +60,11 @@ history, not unpushed worktree changes.
 
 ## Final merge and validation closure (2026-10-15)
 
-PR [#22](https://github.com/aureat/phalcom-lang/pull/22) was merged into
+PR [#22](https://github.com/aureat/telos-lang/pull/22) was merged into
 `feat/consolidation-universe` as **`60c2c6ab0480e0eb45c9873d54e88100161eeb41`**.
 The source tree was independently validated on its exact pre-merge head
 `10ed730e6634ed59c93c3078b84c72eee10bb9ba` by the successful focused
-GitHub Actions [run 38623529172](https://github.com/aureat/phalcom-lang/actions/runs/38623529172).
+GitHub Actions [run 38623529172](https://github.com/aureat/telos-lang/actions/runs/38623529172).
 Both focused jobs succeeded:
 
 | Exact acceptance | Focused CI result |
@@ -88,7 +88,7 @@ construction was also adjusted to keep both branches reachable, and a
 generic contextual expectation regression was added. No late runtime read
 insertion, relaxed cycle validation or generic-inference bypass was introduced.
 
-**Full workspace CI remains red, not certified.** [Run 38623537797](https://github.com/aureat/phalcom-lang/actions/runs/38623537797)
+**Full workspace CI remains red, not certified.** [Run 38623537797](https://github.com/aureat/telos-lang/actions/runs/38623537797)
 failed on the known external parser/snapshot integration cases (7 failures in
 `telos-ast --test integration`), Clippy in untouched `telos-ast` and
 `telos-type-meta`, repository-wide Rustfmt drift and VS Code E2E.

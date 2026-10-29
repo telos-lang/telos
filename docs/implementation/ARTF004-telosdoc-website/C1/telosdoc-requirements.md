@@ -90,7 +90,7 @@ The repository also contains an ARTF004 implementation status document identifyi
 
 The clearest issue appears in:
 
-[`telos-doc-site/src/bundle.rs`](https://github.com/aureat/phalcom-lang/blob/main/telos-doc-site/src/bundle.rs?utm_source=chatgpt.com)
+[`telos-doc-site/src/bundle.rs`](https://github.com/aureat/telos-lang/blob/main/telos-doc-site/src/bundle.rs?utm_source=chatgpt.com)
 
 The current implementation explicitly acknowledges that `PRESENTATION` records carry no type information and that documented implementation callables cannot yet be placed in the bundle schema.
 
@@ -129,13 +129,13 @@ Consequently, API enumeration depends on retained documentation records. This is
 
 A second important finding is in:
 
-[`apps/telos-docs/src/schema/api-docs.ts`](https://github.com/aureat/phalcom-lang/blob/main/apps/telos-docs/src/schema/api-docs.ts?utm_source=chatgpt.com)
+[`apps/telos-docs/src/schema/api-docs.ts`](https://github.com/aureat/telos-lang/blob/main/apps/telos-docs/src/schema/api-docs.ts?utm_source=chatgpt.com)
 
 The Zod schema already anticipates richer symbols, signature spans, declaration kinds, and conformance groups. However, these fields are not being populated with sufficient compiler information. The frontend contract is ahead of the actual exporter, yet still lacks the semantic relationship model needed for the proposed site.
 
 A third finding is:
 
-[`telos-compiler-artifact/src/presentation.rs`](https://github.com/aureat/phalcom-lang/blob/main/phalcom-compiler-artifact/src/presentation.rs?utm_source=chatgpt.com)
+[`telos-compiler-artifact/src/presentation.rs`](https://github.com/aureat/telos-lang/blob/main/telos-compiler-artifact/src/presentation.rs?utm_source=chatgpt.com)
 
 Its retained records are keyed by canonical stable documentation owners and carry authored documentation. That is valuable infrastructure worth preserving, but it is insufficient as the complete API documentation representation.
 
@@ -947,7 +947,7 @@ version = "0.1.0"
 [lib]
 ```
 
-In [`telos-modules/src/manifest.rs`](https://github.com/aureat/phalcom-lang/blob/main/phalcom-modules/src/manifest.rs?utm_source=chatgpt.com), the shared manifest validator declares:
+In [`telos-modules/src/manifest.rs`](https://github.com/aureat/telos-lang/blob/main/telos-modules/src/manifest.rs?utm_source=chatgpt.com), the shared manifest validator declares:
 
 ```
 const RESERVED_NAMESPACES: [&str; 3] =

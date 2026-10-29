@@ -336,7 +336,7 @@ structural-proof invariant.
 
 Current code:
 
-[`telos-core/src/compiler/lib/expr.rs`, lines 93–150](https://github.com/aureat/phalcom-lang/blob/b7a73454c742e64973f4729ab577d91a2166238a/phalcom-core/src/compiler/lib/expr.rs#L93-L150)
+[`telos-core/src/compiler/lib/expr.rs`, lines 93–150](https://github.com/aureat/telos-lang/blob/b7a73454c742e64973f4729ab577d91a2166238a/telos-core/src/compiler/lib/expr.rs#L93-L150)
 
 ```rust
 let spec = self
@@ -374,7 +374,7 @@ The implementation does the opposite whenever the lowering product is missing.
 
 Call argument expansion:
 
-[`telos-semantic/src/checker/call.rs`, lines 301–312](https://github.com/aureat/phalcom-lang/blob/b7a73454c742e64973f4729ab577d91a2166238a/phalcom-semantic/src/checker/call.rs#L301-L312)
+[`telos-semantic/src/checker/call.rs`, lines 301–312](https://github.com/aureat/telos-lang/blob/b7a73454c742e64973f4729ab577d91a2166238a/telos-semantic/src/checker/call.rs#L301-L312)
 
 ```rust
 if let ApplicationArgument::Expansion { range, .. } = argument {
@@ -391,7 +391,7 @@ if let ApplicationArgument::Expansion { range, .. } = argument {
 
 The resolver itself explicitly returns the reason:
 
-[`telos-semantic/src/checker/iteration.rs`, lines 320–343](https://github.com/aureat/phalcom-lang/blob/b7a73454c742e64973f4729ab577d91a2166238a/phalcom-semantic/src/checker/iteration.rs#L320-L343)
+[`telos-semantic/src/checker/iteration.rs`, lines 320–343](https://github.com/aureat/telos-lang/blob/b7a73454c742e64973f4729ab577d91a2166238a/telos-semantic/src/checker/iteration.rs#L320-L343)
 
 ```rust
 match resolve_implicit_iteration(...) {
@@ -404,7 +404,7 @@ but the caller discards it with `_`.
 
 List and Tuple literal spread analysis does the same thing:
 
-[`telos-semantic/src/checker/expression.rs`, lines 1740–1755](https://github.com/aureat/phalcom-lang/blob/b7a73454c742e64973f4729ab577d91a2166238a/phalcom-semantic/src/checker/expression.rs#L1740-L1755)
+[`telos-semantic/src/checker/expression.rs`, lines 1740–1755](https://github.com/aureat/telos-lang/blob/b7a73454c742e64973f4729ab577d91a2166238a/telos-semantic/src/checker/expression.rs#L1740-L1755)
 
 ```rust
 let (resolution, _) = resolve_positional_expansion(...);
@@ -499,7 +499,7 @@ That violates the central P5 migration objective.
 `semantic_lowering.rs` clearly intends expansion and `for` to share the same runtime
 environment attachment:
 
-[`telos-core/src/modules/semantic_lowering.rs`, lines 503–532](https://github.com/aureat/phalcom-lang/blob/b7a73454c742e64973f4729ab577d91a2166238a/phalcom-core/src/modules/semantic_lowering.rs#L503-L532)
+[`telos-core/src/modules/semantic_lowering.rs`, lines 503–532](https://github.com/aureat/telos-lang/blob/b7a73454c742e64973f4729ab577d91a2166238a/telos-core/src/modules/semantic_lowering.rs#L503-L532)
 
 ```rust
 for spec in lowering.for_iteration_lanes.values_mut() {
@@ -516,7 +516,7 @@ for spec in lowering.positional_expansions.values_mut() {
 However, `ProgramCompiler::project_analyzed` gathers runtime trait roots only from ordinary
 expression trait dispatches and `analysis.for_iteration_lanes`:
 
-[`telos-core/src/modules/compile.rs`, lines 670–730](https://github.com/aureat/phalcom-lang/blob/b7a73454c742e64973f4729ab577d91a2166238a/phalcom-core/src/modules/compile.rs#L670-L730)
+[`telos-core/src/modules/compile.rs`, lines 670–730](https://github.com/aureat/telos-lang/blob/b7a73454c742e64973f4729ab577d91a2166238a/telos-core/src/modules/compile.rs#L670-L730)
 
 There is no corresponding loop over:
 
@@ -583,7 +583,7 @@ The final source does not implement those contracts.
 
 ### 4.3.1 Iterator defaults are dynamically typed
 
-[`iterator_laws.telos`, lines 3–22](https://github.com/aureat/phalcom-lang/blob/b7a73454c742e64973f4729ab577d91a2166238a/phalcom-core/core/universe/src/collections/iterator_laws.ph#L3-L22)
+[`iterator_laws.telos`, lines 3–22](https://github.com/aureat/telos-lang/blob/b7a73454c742e64973f4729ab577d91a2166238a/telos-core/core/universe/src/collections/iterator_laws.telos#L3-L22)
 
 ```telos
 trait Iterator {
@@ -607,7 +607,7 @@ are present.
 
 ### 4.3.2 `flatMap`, `flatten`, zip and indexing explicitly erase Item to Dynamic
 
-[`iterator_laws.telos`, lines 445–524](https://github.com/aureat/phalcom-lang/blob/b7a73454c742e64973f4729ab577d91a2166238a/phalcom-core/core/universe/src/collections/iterator_laws.ph#L445-L524)
+[`iterator_laws.telos`, lines 445–524](https://github.com/aureat/telos-lang/blob/b7a73454c742e64973f4729ab577d91a2166238a/telos-core/core/universe/src/collections/iterator_laws.telos#L445-L524)
 
 ```telos
 impl<I, S> Iterator for FlatMapIterator<I, S> {
@@ -619,7 +619,7 @@ impl<I> Iterator for FlattenIterator<I> {
 }
 ```
 
-[`iterator_laws.telos`, lines 780–846](https://github.com/aureat/phalcom-lang/blob/b7a73454c742e64973f4729ab577d91a2166238a/phalcom-core/core/universe/src/collections/iterator_laws.ph#L780-L846)
+[`iterator_laws.telos`, lines 780–846](https://github.com/aureat/telos-lang/blob/b7a73454c742e64973f4729ab577d91a2166238a/telos-core/core/universe/src/collections/iterator_laws.telos#L780-L846)
 
 ```telos
 impl<I, J> Iterator for StrictZipIterator<I, J> {
@@ -633,7 +633,7 @@ impl<I> Iterator for IndexedIterator<I> {
 
 ### 4.3.3 `ChainIterator` is materially unsound against its own published Item contract
 
-[`iterator_laws.telos`, lines 526–559](https://github.com/aureat/phalcom-lang/blob/b7a73454c742e64973f4729ab577d91a2166238a/phalcom-core/core/universe/src/collections/iterator_laws.ph#L526-L559)
+[`iterator_laws.telos`, lines 526–559](https://github.com/aureat/telos-lang/blob/b7a73454c742e64973f4729ab577d91a2166238a/telos-core/core/universe/src/collections/iterator_laws.telos#L526-L559)
 
 ```telos
 class ChainIterator<I, J> {
@@ -780,7 +780,7 @@ Then run the exact T10/G4 language-corpus commands before claiming G4.
 The final implementation broadened the semantic associated-type model to represent an
 explicit Dynamic associated binding:
 
-[`telos-semantic/src/impls.rs`, around lines 472–480](https://github.com/aureat/phalcom-lang/blob/b7a73454c742e64973f4729ab577d91a2166238a/phalcom-semantic/src/impls.rs#L472-L480)
+[`telos-semantic/src/impls.rs`, around lines 472–480](https://github.com/aureat/telos-lang/blob/b7a73454c742e64973f4729ab577d91a2166238a/telos-semantic/src/impls.rs#L472-L480)
 
 ```rust
 pub enum AssociatedTypeBindingValue {
@@ -815,7 +815,7 @@ and returns `None` for `Dynamic`.
 
 Reference:
 
-[`telos-semantic/src/types/projection.rs`, lines 109–115](https://github.com/aureat/phalcom-lang/blob/b7a73454c742e64973f4729ab577d91a2166238a/phalcom-semantic/src/types/projection.rs#L109-L115)
+[`telos-semantic/src/types/projection.rs`, lines 109–115](https://github.com/aureat/telos-lang/blob/b7a73454c742e64973f4729ab577d91a2166238a/telos-semantic/src/types/projection.rs#L109-L115)
 
 ```rust
 pub fn type_id(&self) -> Option<TypeId> {
@@ -898,7 +898,7 @@ compiler special case.
 
 Current single-lane lowering:
 
-[`telos-core/src/compiler/lib/loops.rs`, lines 138–169](https://github.com/aureat/phalcom-lang/blob/b7a73454c742e64973f4729ab577d91a2166238a/phalcom-core/src/compiler/lib/loops.rs#L138-L169)
+[`telos-core/src/compiler/lib/loops.rs`, lines 138–169](https://github.com/aureat/telos-lang/blob/b7a73454c742e64973f4729ab577d91a2166238a/telos-core/src/compiler/lib/loops.rs#L138-L169)
 
 ```rust
 self.emit(Bytecode::GetLocal(iterator_slot as u16), range);
@@ -928,7 +928,7 @@ The remaining `None` is never popped.
 
 This is not implicitly cleaned by lexical scope teardown. `end_scope` explicitly says:
 
-[`telos-core/src/compiler/lib/scope.rs`, lines 195–221](https://github.com/aureat/phalcom-lang/blob/b7a73454c742e64973f4729ab577d91a2166238a/phalcom-core/src/compiler/lib/scope.rs#L195-L221)
+[`telos-core/src/compiler/lib/scope.rs`, lines 195–221](https://github.com/aureat/telos-lang/blob/b7a73454c742e64973f4729ab577d91a2166238a/telos-core/src/compiler/lib/scope.rs#L195-L221)
 
 > “We therefore never `Pop` locals here…”
 

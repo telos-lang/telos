@@ -28,8 +28,8 @@ An unresolved proof inside a block can escape as the complete residual even thou
 
 ## Live implementation anchors
 
-- [`telos-semantic/src/static_eval/machine.rs:2567-2614`](https://github.com/aureat/phalcom-lang/blob/608c8c6cd3346556f3bbc98f0713a6df6e0a72ac/phalcom-semantic/src/static_eval/machine.rs#L2567-L2614)
-- [`telos-semantic/src/static_eval/machine.rs:2659-2684`](https://github.com/aureat/phalcom-lang/blob/608c8c6cd3346556f3bbc98f0713a6df6e0a72ac/phalcom-semantic/src/static_eval/machine.rs#L2659-L2684)
+- [`telos-semantic/src/static_eval/machine.rs:2567-2614`](https://github.com/aureat/telos-lang/blob/608c8c6cd3346556f3bbc98f0713a6df6e0a72ac/telos-semantic/src/static_eval/machine.rs#L2567-L2614)
+- [`telos-semantic/src/static_eval/machine.rs:2659-2684`](https://github.com/aureat/telos-lang/blob/608c8c6cd3346556f3bbc98f0713a6df6e0a72ac/telos-semantic/src/static_eval/machine.rs#L2659-L2684)
 
 ## Architectural repair requirements
 

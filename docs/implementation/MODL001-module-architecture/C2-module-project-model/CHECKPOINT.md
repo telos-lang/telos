@@ -161,7 +161,7 @@ initialization ordering. Other P4 T4/T7/T8 coverage gaps remain open.
 Integrated native-floor bootstrap availability closure and related
 compiler/VM repairs were merged by PR #21 into `feat/consolidation-universe`
 at `57c7cb66`. The integrated source head `b1ee59f4` passed focused CI
-(https://github.com/aureat/phalcom-lang/actions/runs/38613486708):
+(https://github.com/aureat/telos-lang/actions/runs/38613486708):
 `telos-core` check; graph 5/5; linker 25/25; semantic phase evidence
 12/12; canonical bootstrap order 3/3; pattern scratch 3/3; negative
 post-bootstrap source-value proof 1/1; native-floor inventory 1/1; executable

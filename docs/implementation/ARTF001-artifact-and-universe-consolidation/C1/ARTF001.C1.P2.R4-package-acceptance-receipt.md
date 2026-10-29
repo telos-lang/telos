@@ -19,7 +19,7 @@ committed package-acceptance continuation described in the walkthrough. At
 receipt preparation, nothing had been staged and no new commit, push or CI run
 had been produced.
 Both focused jobs at the delivered query-test revision passed in
-[run 40075434005](https://github.com/aureat/phalcom-lang/actions/runs/40075434005).
+[run 40075434005](https://github.com/aureat/telos-lang/actions/runs/40075434005).
 That run does not certify the later producer changes; their focused CI result
 is pending.
 

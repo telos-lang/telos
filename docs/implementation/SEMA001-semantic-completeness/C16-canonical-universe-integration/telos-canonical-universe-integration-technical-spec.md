@@ -178,7 +178,7 @@ These tiers are implementation/dependency classifications, not import roots.
 
 ### 4.1 Identity still models two builtin packages and a fake core module
 
-[`telos-modules/src/identity.rs`](https://github.com/aureat/phalcom-lang/blob/49d74f9a7d95f695c8ff38c954eca938e6fec16f/phalcom-modules/src/identity.rs) currently defines:
+[`telos-modules/src/identity.rs`](https://github.com/aureat/telos-lang/blob/49d74f9a7d95f695c8ff38c954eca938e6fec16f/telos-modules/src/identity.rs) currently defines:
 
 ```rust
 pub enum BuiltinPackage {
@@ -205,7 +205,7 @@ pub fn core() -> Self {
 
 ### 4.2 Builtin source topology is split
 
-[`telos-modules/src/builtin.rs`](https://github.com/aureat/phalcom-lang/blob/49d74f9a7d95f695c8ff38c954eca938e6fec16f/phalcom-modules/src/builtin.rs) has `UNIVERSE_NODES` and a separate `STD_NODES`.
+[`telos-modules/src/builtin.rs`](https://github.com/aureat/telos-lang/blob/49d74f9a7d95f695c8ff38c954eca938e6fec16f/telos-modules/src/builtin.rs) has `UNIVERSE_NODES` and a separate `STD_NODES`.
 
 `STD_NODES` currently owns facilities including:
 
@@ -229,17 +229,17 @@ These are to become children of Universe.
 
 ### 4.3 Project root tables inject both builtin roots
 
-[`telos-modules/src/project.rs`](https://github.com/aureat/phalcom-lang/blob/49d74f9a7d95f695c8ff38c954eca938e6fec16f/phalcom-modules/src/project.rs) inserts both `universe` and `std` into every resolved project and standalone package import-root table.
+[`telos-modules/src/project.rs`](https://github.com/aureat/telos-lang/blob/49d74f9a7d95f695c8ff38c954eca938e6fec16f/telos-modules/src/project.rs) inserts both `universe` and `std` into every resolved project and standalone package import-root table.
 
 ### 4.4 Resolver special-cases both names
 
-[`telos-modules/src/resolver.rs`](https://github.com/aureat/phalcom-lang/blob/49d74f9a7d95f695c8ff38c954eca938e6fec16f/phalcom-modules/src/resolver.rs), `ModuleResolver::resolve_import_with_trace`, recognizes `universe` and `std` with bespoke branches and rejects `core`.
+[`telos-modules/src/resolver.rs`](https://github.com/aureat/telos-lang/blob/49d74f9a7d95f695c8ff38c954eca938e6fec16f/telos-modules/src/resolver.rs), `ModuleResolver::resolve_import_with_trace`, recognizes `universe` and `std` with bespoke branches and rejects `core`.
 
 The builtin branch also bypasses the ordinary resolved-project external exposure traversal. Universe needs the same package-interface semantics as other external packages.
 
 ### 4.5 Semantic bootstrap invents core-owned declarations
 
-[`telos-semantic/src/session.rs`](https://github.com/aureat/phalcom-lang/blob/49d74f9a7d95f695c8ff38c954eca938e6fec16f/phalcom-semantic/src/session.rs), `SemanticWorkspaceSession::with_workspace`, currently calls:
+[`telos-semantic/src/session.rs`](https://github.com/aureat/telos-lang/blob/49d74f9a7d95f695c8ff38c954eca938e6fec16f/telos-semantic/src/session.rs), `SemanticWorkspaceSession::with_workspace`, currently calls:
 
 ```rust
 bootstrap_universe_declarations(
@@ -257,7 +257,7 @@ It also constructs a dummy `LinkedProgram` whose entry and initialization order 
 
 ### 4.6 Type resolution still contains a core fallback
 
-[`telos-semantic/src/resolver.rs`](https://github.com/aureat/phalcom-lang/blob/49d74f9a7d95f695c8ff38c954eca938e6fec16f/phalcom-semantic/src/resolver.rs) stores a `prelude_module: ModuleId`, builds a declaration under that module, and then separately retries:
+[`telos-semantic/src/resolver.rs`](https://github.com/aureat/telos-lang/blob/49d74f9a7d95f695c8ff38c954eca938e6fec16f/telos-semantic/src/resolver.rs) stores a `prelude_module: ModuleId`, builds a declaration under that module, and then separately retries:
 
 ```rust
 let core_decl =
@@ -268,7 +268,7 @@ This must be replaced by a name-to-canonical-target prelude map.
 
 ### 4.7 Native/source surface merge manufactures core identities
 
-[`telos-semantic/src/core_surface/merge.rs`](https://github.com/aureat/phalcom-lang/blob/49d74f9a7d95f695c8ff38c954eca938e6fec16f/phalcom-semantic/src/core_surface/merge.rs) turns a native owner name into:
+[`telos-semantic/src/core_surface/merge.rs`](https://github.com/aureat/telos-lang/blob/49d74f9a7d95f695c8ff38c954eca938e6fec16f/telos-semantic/src/core_surface/merge.rs) turns a native owner name into:
 
 ```rust
 DeclarationId::new(
@@ -277,7 +277,7 @@ DeclarationId::new(
 )
 ```
 
-while source declarations already correctly derive `DeclarationId` from their actual module in [`core_surface/source.rs`](https://github.com/aureat/phalcom-lang/blob/49d74f9a7d95f695c8ff38c954eca938e6fec16f/phalcom-semantic/src/core_surface/source.rs).
+while source declarations already correctly derive `DeclarationId` from their actual module in [`core_surface/source.rs`](https://github.com/aureat/telos-lang/blob/49d74f9a7d95f695c8ff38c954eca938e6fec16f/telos-semantic/src/core_surface/source.rs).
 
 ### 4.8 A generated aggregate core presentation source remains
 
@@ -287,7 +287,7 @@ This produces editor provenance for declarations that already have authored modu
 
 ### 4.9 VM bootstrap still reconstructs the old monolith
 
-[`telos-core/src/vm/bootstrap.rs`](https://github.com/aureat/phalcom-lang/blob/49d74f9a7d95f695c8ff38c954eca938e6fec16f/phalcom-core/src/vm/bootstrap.rs) performs:
+[`telos-core/src/vm/bootstrap.rs`](https://github.com/aureat/telos-lang/blob/49d74f9a7d95f695c8ff38c954eca938e6fec16f/telos-core/src/vm/bootstrap.rs) performs:
 
 ```rust
 vm.install_core();
@@ -317,13 +317,13 @@ Thus modular source files are flattened back into the old execution namespace.
 
 ### 4.10 Runtime materialization already contains the better model
 
-[`telos-core/src/modules/materialize.rs`](https://github.com/aureat/phalcom-lang/blob/49d74f9a7d95f695c8ff38c954eca938e6fec16f/phalcom-core/src/modules/materialize.rs) already allocates one `ModuleObject` per `CompiledModule`, establishes package/root ownership, materializes `LinkedReadSpec`, and builds export tables.
+[`telos-core/src/modules/materialize.rs`](https://github.com/aureat/telos-lang/blob/49d74f9a7d95f695c8ff38c954eca938e6fec16f/telos-core/src/modules/materialize.rs) already allocates one `ModuleObject` per `CompiledModule`, establishes package/root ownership, materializes `LinkedReadSpec`, and builds export tables.
 
 That path should become the model for Universe source execution as well.
 
 ### 4.11 LSP still reconstructs a synthetic core document
 
-[`telos-lsp/src/core_documents.rs`](https://github.com/aureat/phalcom-lang/blob/49d74f9a7d95f695c8ff38c954eca938e6fec16f/phalcom-lsp/src/core_documents.rs) declares:
+[`telos-lsp/src/core_documents.rs`](https://github.com/aureat/telos-lang/blob/49d74f9a7d95f695c8ff38c954eca938e6fec16f/telos-lsp/src/core_documents.rs) declares:
 
 ```rust
 pub const CORE_MODULE_URI: &str = "telos://core";
@@ -335,7 +335,7 @@ This file should be removed rather than renamed.
 
 ### 4.12 Completion is close, but incomplete
 
-[`telos-lsp/src/import_completion.rs`](https://github.com/aureat/phalcom-lang/blob/49d74f9a7d95f695c8ff38c954eca938e6fec16f/phalcom-lsp/src/import_completion.rs) already queries `ModuleQueryFacade`, distinguishes external and relative child completion, and uses linked public exports.
+[`telos-lsp/src/import_completion.rs`](https://github.com/aureat/telos-lang/blob/49d74f9a7d95f695c8ff38c954eca938e6fec16f/telos-lsp/src/import_completion.rs) already queries `ModuleQueryFacade`, distinguishes external and relative child completion, and uses linked public exports.
 
 However:
 
@@ -780,7 +780,7 @@ No synthetic local import site is created for a prelude occurrence. The occurren
 
 ## 13. `LinkedTypeResolver`
 
-Change [`telos-semantic/src/resolver.rs`](https://github.com/aureat/phalcom-lang/blob/49d74f9a7d95f695c8ff38c954eca938e6fec16f/phalcom-semantic/src/resolver.rs):
+Change [`telos-semantic/src/resolver.rs`](https://github.com/aureat/telos-lang/blob/49d74f9a7d95f695c8ff38c954eca938e6fec16f/telos-semantic/src/resolver.rs):
 
 From:
 

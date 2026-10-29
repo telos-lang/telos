@@ -97,13 +97,13 @@ The repository's numeric architecture records identify the following characteris
 - The `math` package uses exported method-family captures and implementation modules rather than a universal mathematical object.
 - The existing numerical design explicitly discourages unrestricted implicit numeric promotion.
 
-These observations are documented in [the repository's numerical evidence ledger](https://github.com/aureat/phalcom-lang/blob/main/docs/math-proposals/02-repository-findings.md).
+These observations are documented in [the repository's numerical evidence ledger](https://github.com/aureat/telos-lang/blob/main/docs/math-proposals/02-repository-findings.md).
 
 Two existing design documents are particularly relevant.
 
-**[Complex-number architecture](https://github.com/aureat/phalcom-lang/blob/main/docs/math-proposals/06-complex-numbers.md)** recommends keeping `Complex<T>` as a distinct nominal type and imposing operation-specific scalar requirements. It also identifies complex division, branch cuts, IEEE behavior, and exact arithmetic as separate contracts.
+**[Complex-number architecture](https://github.com/aureat/telos-lang/blob/main/docs/math-proposals/06-complex-numbers.md)** recommends keeping `Complex<T>` as a distinct nominal type and imposing operation-specific scalar requirements. It also identifies complex division, branch cuts, IEEE behavior, and exact arithmetic as separate contracts.
 
-**[Numerical package architecture](https://github.com/aureat/phalcom-lang/blob/main/docs/math-proposals/08-package-architecture.md)** recommends keeping numerical representations and capabilities separate from higher-level mathematical algorithms, preserving the existing `universe.math` facade.
+**[Numerical package architecture](https://github.com/aureat/telos-lang/blob/main/docs/math-proposals/08-package-architecture.md)** recommends keeping numerical representations and capabilities separate from higher-level mathematical algorithms, preserving the existing `universe.math` facade.
 
 I agree with both directions.
 
@@ -234,7 +234,7 @@ Crucially, quaternion multiplication is associative but not commutative.
 
 These are ordinary Telos data values. Neither needs to inherit from the existing runtime `Number` class merely to qualify as a mathematical number.
 
-That point matters because [the current `Number` surface](https://github.com/aureat/phalcom-lang/blob/main/phalcom-core/core/universe/src/scalar/number.ph) includes ordering operations and a particular division contract. Those assumptions do not uniformly describe complex numbers and quaternions.
+That point matters because [the current `Number` surface](https://github.com/aureat/telos-lang/blob/main/telos-core/core/universe/src/scalar/number.telos) includes ordering operations and a particular division contract. Those assumptions do not uniformly describe complex numbers and quaternions.
 
 **Recommendation:** Do not force either data family into the existing `Number` inheritance hierarchy. Define their mathematical capabilities explicitly.
 
@@ -263,7 +263,7 @@ Quaternion<Float>
 
 A compact implementation could eventually use unboxed scalar aggregates, but the current data specification does not guarantee such storage.
 
-The repository's [data-object specification](https://github.com/aureat/phalcom-lang/blob/main/docs/specs/objects/data-objects.md) explicitly separates the semantic components of a data object from its physical representation.
+The repository's [data-object specification](https://github.com/aureat/telos-lang/blob/main/docs/specs/objects/data-objects.md) explicitly separates the semantic components of a data object from its physical representation.
 
 Therefore, I would establish a **semantic storage objective**, not a new ABI guarantee:
 
@@ -811,7 +811,7 @@ The inspected implementation provides a very specific architectural constraint.
 
 In:
 
-[`telos-semantic/src/checker/expression.rs`](https://github.com/aureat/phalcom-lang/blob/main/phalcom-semantic/src/checker/expression.rs)
+[`telos-semantic/src/checker/expression.rs`](https://github.com/aureat/telos-lang/blob/main/telos-semantic/src/checker/expression.rs)
 
 the current `synthesize_binary_expr` follows this general sequence:
 
@@ -881,7 +881,7 @@ The compiler needs a mechanism for gathering relevant contextual constraints bef
 
 ### 7.2 Do not change Telos's selector model
 
-The repository's [selector specification](https://github.com/aureat/phalcom-lang/blob/main/docs/specs/callables/selectors.md) defines selector identity structurally, independently of argument runtime types.
+The repository's [selector specification](https://github.com/aureat/telos-lang/blob/main/docs/specs/callables/selectors.md) defines selector identity structurally, independently of argument runtime types.
 
 The current semantic analyzer also implements bilateral reflected arithmetic in:
 
@@ -1341,13 +1341,13 @@ The actual Rust representation should be selected according to existing AST conv
 
 The relevant implementation owners are:
 
-- [`telos-ast/src/token.rs`](https://github.com/aureat/phalcom-lang/blob/main/phalcom-ast/src/token.rs)
-- [`telos-ast/src/lexer.rs`](https://github.com/aureat/phalcom-lang/blob/main/phalcom-ast/src/lexer.rs)
-- [`telos-ast/src/parser.rs`](https://github.com/aureat/phalcom-lang/blob/main/phalcom-ast/src/parser.rs)
+- [`telos-ast/src/token.rs`](https://github.com/aureat/telos-lang/blob/main/telos-ast/src/token.rs)
+- [`telos-ast/src/lexer.rs`](https://github.com/aureat/telos-lang/blob/main/telos-ast/src/lexer.rs)
+- [`telos-ast/src/parser.rs`](https://github.com/aureat/telos-lang/blob/main/telos-ast/src/parser.rs)
 
 The lexer currently distinguishes `Token::Int` from `Token::Float`, while the parser and semantic analyzer preserve that distinction.
 
-The accepted [TDR-0070 numeric-literal decision](https://github.com/aureat/phalcom-lang/blob/main/docs/decisions/accepted/0070-numeric-literals.md) explicitly defers complex and imaginary suffixes.
+The accepted [TDR-0070 numeric-literal decision](https://github.com/aureat/telos-lang/blob/main/docs/decisions/accepted/0070-numeric-literals.md) explicitly defers complex and imaginary suffixes.
 
 Therefore, adding them is a new language decision rather than an interpretation of already-approved syntax.
 

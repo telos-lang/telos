@@ -16,20 +16,20 @@
 
 ### 1.1 Repository observations this plan is based on
 
-- `telos-common` currently exports only `range`; it is explicitly described as compiler-stage-agnostic shared infrastructure. See [`telos-common/src/lib.rs`](https://github.com/aureat/phalcom-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/phalcom-common/src/lib.rs#L1-L27).
-- The AST currently represents `::` as `MethodRefExpr { kind: MethodRefKind }`, where `MethodRefKind` is `Open { name } | Pinned { name, labels }`, and `#name` is represented as a `SymbolLiteralKind::Name` meaning a base-name family rather than an exact getter. See [`telos-ast/src/ast.rs`](https://github.com/aureat/phalcom-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/phalcom-ast/src/ast.rs#L650-L1050), especially `MethodRefExpr`, `MethodRefKind`, `SymbolExpr`, and `SymbolLiteralKind`.
-- The lexer atomically scans `#name` / `#name(...)` in `scan_symbol`, `scan_symbol_name`, and `scan_selector_labels`; `scan_selector_labels` currently accepts only `_` and identifier labels. See [`telos-ast/src/lexer.rs`](https://github.com/aureat/phalcom-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/phalcom-ast/src/lexer.rs#L650-L1050).
-- The parser's `parse_call` currently interprets `Token::SelectorSymbol` after `::` as Pinned, rejects a `Token::NameSymbol` after `::`, and otherwise parses an identifier as Open. See [`telos-ast/src/parser.rs`](https://github.com/aureat/phalcom-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/phalcom-ast/src/parser.rs#L2450-L2780). `parse_primary` lowers the current symbol tokens to `Expr::Symbol`; see [`parser.rs`](https://github.com/aureat/phalcom-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/phalcom-ast/src/parser.rs#L3000-L3340).
-- The compiler's `Expr::MethodRef` arm interns either a bare name or encoded selector and emits one `Bytecode::MakeFamily`; the VM later guesses Open/Pinned from whether the string contains `(`. See [`telos-core/src/compiler/lib/expr.rs`](https://github.com/aureat/phalcom-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/phalcom-core/src/compiler/lib/expr.rs#L500-L720).
-- `Bytecode::MakeFamily(u16)` is currently documented to perform a reference-time empty-family check. See [`telos-core/src/bytecode.rs`](https://github.com/aureat/phalcom-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/phalcom-core/src/bytecode.rs#L320-L520).
-- The VM `MakeFamily` arm performs the string heuristic, method/base-name lookup, access check, dNU override check, and then allocates `FamilyObject { recv, selector, open }`. See [`telos-core/src/vm/dispatch.rs`](https://github.com/aureat/phalcom-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/phalcom-core/src/vm/dispatch.rs#L1250-L1540).
-- The heap currently has `Object::Family(FamilyObject)` and `Object::BoundMethod(BoundMethodObject)`; `FamilyObject` is exactly `{ recv: Value, selector: Symbol, open: bool }`. See [`telos-core/src/heap/object.rs`](https://github.com/aureat/phalcom-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/phalcom-core/src/heap/object.rs#L1-L280).
-- The existing shape-aware callable path is the correct implementation substrate. `activate_function` routes `BoundMethod` and `Family`; `activate_bound_method` activates a captured Method; `activate_family` derives/uses a selector and calls `dispatch_shape_at_as`. See [`telos-core/src/vm/send.rs`](https://github.com/aureat/phalcom-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/phalcom-core/src/vm/send.rs#L300-L700).
+- `telos-common` currently exports only `range`; it is explicitly described as compiler-stage-agnostic shared infrastructure. See [`telos-common/src/lib.rs`](https://github.com/aureat/telos-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/telos-common/src/lib.rs#L1-L27).
+- The AST currently represents `::` as `MethodRefExpr { kind: MethodRefKind }`, where `MethodRefKind` is `Open { name } | Pinned { name, labels }`, and `#name` is represented as a `SymbolLiteralKind::Name` meaning a base-name family rather than an exact getter. See [`telos-ast/src/ast.rs`](https://github.com/aureat/telos-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/telos-ast/src/ast.rs#L650-L1050), especially `MethodRefExpr`, `MethodRefKind`, `SymbolExpr`, and `SymbolLiteralKind`.
+- The lexer atomically scans `#name` / `#name(...)` in `scan_symbol`, `scan_symbol_name`, and `scan_selector_labels`; `scan_selector_labels` currently accepts only `_` and identifier labels. See [`telos-ast/src/lexer.rs`](https://github.com/aureat/telos-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/telos-ast/src/lexer.rs#L650-L1050).
+- The parser's `parse_call` currently interprets `Token::SelectorSymbol` after `::` as Pinned, rejects a `Token::NameSymbol` after `::`, and otherwise parses an identifier as Open. See [`telos-ast/src/parser.rs`](https://github.com/aureat/telos-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/telos-ast/src/parser.rs#L2450-L2780). `parse_primary` lowers the current symbol tokens to `Expr::Symbol`; see [`parser.rs`](https://github.com/aureat/telos-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/telos-ast/src/parser.rs#L3000-L3340).
+- The compiler's `Expr::MethodRef` arm interns either a bare name or encoded selector and emits one `Bytecode::MakeFamily`; the VM later guesses Open/Pinned from whether the string contains `(`. See [`telos-core/src/compiler/lib/expr.rs`](https://github.com/aureat/telos-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/telos-core/src/compiler/lib/expr.rs#L500-L720).
+- `Bytecode::MakeFamily(u16)` is currently documented to perform a reference-time empty-family check. See [`telos-core/src/bytecode.rs`](https://github.com/aureat/telos-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/telos-core/src/bytecode.rs#L320-L520).
+- The VM `MakeFamily` arm performs the string heuristic, method/base-name lookup, access check, dNU override check, and then allocates `FamilyObject { recv, selector, open }`. See [`telos-core/src/vm/dispatch.rs`](https://github.com/aureat/telos-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/telos-core/src/vm/dispatch.rs#L1250-L1540).
+- The heap currently has `Object::Family(FamilyObject)` and `Object::BoundMethod(BoundMethodObject)`; `FamilyObject` is exactly `{ recv: Value, selector: Symbol, open: bool }`. See [`telos-core/src/heap/object.rs`](https://github.com/aureat/telos-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/telos-core/src/heap/object.rs#L1-L280).
+- The existing shape-aware callable path is the correct implementation substrate. `activate_function` routes `BoundMethod` and `Family`; `activate_bound_method` activates a captured Method; `activate_family` derives/uses a selector and calls `dispatch_shape_at_as`. See [`telos-core/src/vm/send.rs`](https://github.com/aureat/telos-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/telos-core/src/vm/send.rs#L300-L700).
 - The VM already separates exact lookup/rest fallback/dNU in `dispatch_shape_at_as`, and rest method installation is separately represented by `RestLayout`/`RestMode`. Preserve this resolver order.
-- `Behavior` already exists natively. `behavior_name` and `behavior_methods` live in [`telos-core/src/primitive/class.rs`](https://github.com/aureat/phalcom-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/phalcom-core/src/primitive/class.rs#L1-L180), and they are installed on `behavior_class` in [`telos-core/src/universe/primitives.rs`](https://github.com/aureat/phalcom-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/phalcom-core/src/universe/primitives.rs#L1-L180). `Int` separately owns `>>(_)`, so `Behavior#>>(_)` can coexist through ordinary dispatch.
-- `Method#invokeOn` and `Method#bind` currently reject receivers using `VM::method_receiver_compatible`; see [`telos-core/src/primitive/method.rs`](https://github.com/aureat/phalcom-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/phalcom-core/src/primitive/method.rs) and the beginning of [`vm/send.rs`](https://github.com/aureat/phalcom-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/phalcom-core/src/vm/send.rs#L1-L120).
-- Bytecode field access is physical-slot based. The compiler emits `GetField(slot)` / `SetField(slot)` in [`compiler/lib/expr.rs`](https://github.com/aureat/phalcom-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/phalcom-core/src/compiler/lib/expr.rs#L930-L1170). Arbitrary Method transplantation is therefore unsound if the holder check is simply removed.
-- `>>` already parses as `BinaryOp::ShiftRight` and compiles as the ordinary selector `>>(_)`; no new extraction AST operator is required. The mapping is in [`compiler/lib/expr.rs`](https://github.com/aureat/phalcom-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/phalcom-core/src/compiler/lib/expr.rs#L1080-L1360).
+- `Behavior` already exists natively. `behavior_name` and `behavior_methods` live in [`telos-core/src/primitive/class.rs`](https://github.com/aureat/telos-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/telos-core/src/primitive/class.rs#L1-L180), and they are installed on `behavior_class` in [`telos-core/src/universe/primitives.rs`](https://github.com/aureat/telos-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/telos-core/src/universe/primitives.rs#L1-L180). `Int` separately owns `>>(_)`, so `Behavior#>>(_)` can coexist through ordinary dispatch.
+- `Method#invokeOn` and `Method#bind` currently reject receivers using `VM::method_receiver_compatible`; see [`telos-core/src/primitive/method.rs`](https://github.com/aureat/telos-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/telos-core/src/primitive/method.rs) and the beginning of [`vm/send.rs`](https://github.com/aureat/telos-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/telos-core/src/vm/send.rs#L1-L120).
+- Bytecode field access is physical-slot based. The compiler emits `GetField(slot)` / `SetField(slot)` in [`compiler/lib/expr.rs`](https://github.com/aureat/telos-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/telos-core/src/compiler/lib/expr.rs#L930-L1170). Arbitrary Method transplantation is therefore unsound if the holder check is simply removed.
+- `>>` already parses as `BinaryOp::ShiftRight` and compiles as the ordinary selector `>>(_)`; no new extraction AST operator is required. The mapping is in [`compiler/lib/expr.rs`](https://github.com/aureat/telos-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/telos-core/src/compiler/lib/expr.rs#L1080-L1360).
 
 ### 1.2 Ratified semantic invariants to preserve
 
@@ -560,7 +560,7 @@ Pattern:
 
 ## Step 4.3 — Rewrite `Expr::MethodRef`
 
-Replace the current `MethodRefKind` switch in [`compiler/lib/expr.rs`](https://github.com/aureat/phalcom-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/phalcom-core/src/compiler/lib/expr.rs#L500-L720) with:
+Replace the current `MethodRefKind` switch in [`compiler/lib/expr.rs`](https://github.com/aureat/telos-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/telos-core/src/compiler/lib/expr.rs#L500-L720) with:
 
 ```rust
 let method_ref = *method_ref;
@@ -605,7 +605,7 @@ Replace `{ recv, selector, open }` with `{ receiver, spec: FamilySpec }`.
 
 ## Step 5.2 — Rewrite VM `MakeFamily`
 
-In the current arm at [`vm/dispatch.rs`](https://github.com/aureat/phalcom-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/phalcom-core/src/vm/dispatch.rs#L1250-L1540):
+In the current arm at [`vm/dispatch.rs`](https://github.com/aureat/telos-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/telos-core/src/vm/dispatch.rs#L1250-L1540):
 
 - [ ] Delete `sym_str.contains('(')` discrimination.
 - [ ] Delete `responds_to_base_name` check.
@@ -696,7 +696,7 @@ Do not resolve label Symbols to Strings on every call.
 
 ## Step 6.3 — Rewrite `activate_family`
 
-Current code is at [`vm/send.rs`](https://github.com/aureat/phalcom-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/phalcom-core/src/vm/send.rs#L520-L610).
+Current code is at [`vm/send.rs`](https://github.com/aureat/telos-lang/blob/b5477b74dfa6f79a4b4487896a1d63699d98685e/telos-core/src/vm/send.rs#L520-L610).
 
 Exact branch:
 

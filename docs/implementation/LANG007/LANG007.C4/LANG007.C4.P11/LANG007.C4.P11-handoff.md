@@ -57,7 +57,7 @@ checks have been run, and no semantic or core regression test files were added
 in the implementation commit.
 
 For the remote audit, use branch
-[`codex/lang007-c4-p4-r1-stdlib`](https://github.com/aureat/phalcom-lang/tree/codex/lang007-c4-p4-r1-stdlib)
+[`codex/lang007-c4-p4-r1-stdlib`](https://github.com/aureat/telos-lang/tree/codex/lang007-c4-p4-r1-stdlib)
 at `800e1793`. Inspect the cross-layer paths named by the plan and verify in
 particular:
 

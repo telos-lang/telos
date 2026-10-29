@@ -18,7 +18,7 @@ been run.
 
 ## Implemented in the current revision
 
-Implementation commit [`800e1793`](https://github.com/aureat/phalcom-lang/commit/800e179325a4fa0d97e3cd1efa636d09d6fab393)
+Implementation commit [`800e1793`](https://github.com/aureat/telos-lang/commit/800e179325a4fa0d97e3cd1efa636d09d6fab393)
 adds the following cross-layer pieces:
 
 - A dedicated Char token and AST expression, single-quoted literal parsing,

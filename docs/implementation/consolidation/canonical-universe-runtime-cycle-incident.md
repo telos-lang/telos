@@ -163,6 +163,6 @@ graph 5/5, linker 25/25, semantic phase evidence 12/12, source-order 3/3,
 and pattern scratch 3/3 focused tests.
 
 Authoritative scoped CI:
-https://github.com/aureat/phalcom-lang/actions/runs/38613486708 (SUCCESS).
+https://github.com/aureat/telos-lang/actions/runs/38613486708 (SUCCESS).
 Historic failures above remain incident evidence only. Full workspace and
 release certification are separate and incomplete; P4 remains PARTIAL.

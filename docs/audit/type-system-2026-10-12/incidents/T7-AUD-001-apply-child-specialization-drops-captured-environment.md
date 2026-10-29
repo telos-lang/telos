@@ -28,7 +28,7 @@ An Apply residual composes captured and supplied specialization environments but
 
 ## Live implementation anchors
 
-- [`telos-semantic/src/static_eval/specialize.rs:99-160`](https://github.com/aureat/phalcom-lang/blob/608c8c6cd3346556f3bbc98f0713a6df6e0a72ac/phalcom-semantic/src/static_eval/specialize.rs#L99-L160)
+- [`telos-semantic/src/static_eval/specialize.rs:99-160`](https://github.com/aureat/telos-lang/blob/608c8c6cd3346556f3bbc98f0713a6df6e0a72ac/telos-semantic/src/static_eval/specialize.rs#L99-L160)
 
 ## Architectural repair requirements
 
